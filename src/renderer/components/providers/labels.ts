@@ -4,5 +4,6 @@ export const KIND_LABEL: Record<AdapterKind, string> = {
   claude: 'Claude Code',
   codex: 'Codex',
   pi: 'Pi',
+  omp: 'OMP',
   custom: 'Custom CLI',
 };

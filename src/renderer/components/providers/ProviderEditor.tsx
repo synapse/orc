@@ -16,6 +16,7 @@ const PROMPT_FORM: Record<AdapterKind, string> = {
   claude: 'claude -p <prompt>',
   codex: 'codex exec … <prompt>',
   pi: 'pi -p … <prompt>',
+  omp: 'omp -p … <prompt>',
   custom: '',
 };
 

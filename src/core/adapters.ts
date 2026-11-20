@@ -105,6 +105,23 @@ export function repairCodexSettings<T extends { args: string[]; permissionMode?:
 }
 
 // Invocation flags and defaults live in data/providers.json; output parsing stays specific to each protocol.
+// OMP streams the same JSON events as Pi (omp is built on pi): one parser serves both.
+const piOutput = (line: string): Parsed => {
+  const e = json(line);
+  if (e?.type === 'session' && typeof e.id === 'string') return { sessionId: e.id };
+  if (e?.type === 'message_end' && e.message) {
+    const text = e.message.role === 'assistant' ? textBlocks(e.message.content) : '';
+    const usage = e.message.usage ? {
+      input: tokenCount(e.message.usage.input),
+      output: tokenCount(e.message.usage.output),
+      cacheRead: tokenCount(e.message.usage.cacheRead),
+      cacheWrite: tokenCount(e.message.usage.cacheWrite),
+      ...costField(e.message.usage.cost?.total),
+    } : undefined;
+    if (text || usage) return { ...(text ? { text, final: text } : {}), ...(usage ? { usage } : {}) };
+  }
+  return {};
+};
 export const adapters: Record<AdapterKind, Adapter> = {
   claude: {
     defaultCommand: defaultsFor('claude')?.command ?? '',
@@ -147,22 +164,12 @@ export const adapters: Record<AdapterKind, Adapter> = {
   pi: {
     defaultCommand: defaultsFor('pi')?.command ?? '',
     build: buildInvocation,
-    parseLine: (line) => {
-      const e = json(line);
-      if (e?.type === 'session' && typeof e.id === 'string') return { sessionId: e.id };
-      if (e?.type === 'message_end' && e.message) {
-        const text = e.message.role === 'assistant' ? textBlocks(e.message.content) : '';
-        const usage = e.message.usage ? {
-          input: tokenCount(e.message.usage.input),
-          output: tokenCount(e.message.usage.output),
-          cacheRead: tokenCount(e.message.usage.cacheRead),
-          cacheWrite: tokenCount(e.message.usage.cacheWrite),
-          ...costField(e.message.usage.cost?.total),
-        } : undefined;
-        if (text || usage) return { ...(text ? { text, final: text } : {}), ...(usage ? { usage } : {}) };
-      }
-      return {};
-    },
+    parseLine: piOutput,
+  },
+  omp: {
+    defaultCommand: defaultsFor('omp')?.command ?? '',
+    build: buildInvocation,
+    parseLine: piOutput,
   },
   custom: {
     defaultCommand: defaultsFor('custom')?.command ?? '',

@@ -229,6 +229,72 @@
     "enabled": true
   },
   {
+    "id": "omp",
+    "name": "OMP",
+    "kind": "omp",
+    "command": "omp",
+    "efforts": [
+      "off",
+      "minimal",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "permissions": [],
+    "permissionLabel": "Permission mode",
+    "invocation": {
+      "args": [
+        "-p",
+        "--auto-approve",
+        "--mode",
+        "json",
+        {
+          "when": "sessionOff",
+          "args": [
+            "--no-session"
+          ]
+        },
+        {
+          "when": "sessionResume",
+          "args": [
+            "--resume",
+            "{{sessionId}}"
+          ]
+        },
+        {
+          "when": "skillsDisabled",
+          "args": [
+            "--no-skills"
+          ]
+        },
+        {
+          "when": "model",
+          "args": [
+            "--model",
+            "{{model}}"
+          ]
+        },
+        {
+          "when": "effort",
+          "args": [
+            "--thinking",
+            "{{effort}}"
+          ]
+        },
+        "{{args}}",
+        "{{prompt}}"
+      ]
+    },
+    "models": [],
+    "args": [],
+    "env": {},
+    "useHooks": false,
+    "useCliSkills": false,
+    "enabled": true
+  },
+  {
     "id": "custom",
     "name": "Custom CLI (set per node)",
     "kind": "custom",
