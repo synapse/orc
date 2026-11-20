@@ -101,7 +101,6 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
   };
   const press = (selector: string) => js(`const el=document.querySelector(${JSON.stringify(selector)}); if(!el) throw new Error('Missing '+${JSON.stringify(selector)}); el.focus(); el.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,button:0})); el.click();`);
   const pressText = (selector: string, text: string) => js(`const el=[...document.querySelectorAll(${JSON.stringify(selector)})].find(el=>el.textContent.includes(${JSON.stringify(text)})); if(!el) throw new Error('Missing '+${JSON.stringify(text)}); el.focus(); el.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,button:0})); el.click();`);
-  const toast = (type: string, text: string) => `[...document.querySelectorAll('[data-sonner-toast][data-type="${type}"]')].find(el=>el.textContent.includes(${JSON.stringify(text)}))`;
   const snap = async (suffix: string) => {
     await new Promise((resolve) => setTimeout(resolve, 300));
     fs.writeFileSync(screenshot.replace(/\.png$/, `${suffix}.png`), (await win.webContents.capturePage()).toPNG());
