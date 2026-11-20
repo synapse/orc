@@ -76,7 +76,7 @@ export const providerCatalog = z
     $id: 'orc-provider-catalog',
     title: 'Orc provider catalog (src/core/data/providers.json)',
     description:
-      'Configured agent CLI providers. kind selects the output-parsing adapter (claude, codex, pi, custom); custom CLIs ' +
+      'Configured agent CLI providers. kind selects the output-parsing adapter (claude, codex, pi, omp, custom); custom CLIs ' +
       'answer with plain stdout. "models": the first entry is the default. "args" is the argv template — custom providers ' +
       'must contain {{prompt}}; built-ins prepend {{model}}, {{effort}}, {{project.cwd}}… fragments. ' +
       '"invocation" overrides the argv assembly per adapter; conditional groups carry {when: model|effort|permissionMode|hooksDisabled|skillsDisabled|session|sessionStart|sessionResume|sessionOff}. ' +
