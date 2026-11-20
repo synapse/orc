@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import type { RunRecord } from '../../core/schema.ts';
+import { useEffect, useState, type ReactNode } from 'react';
+import type { NodeRun, RunRecord } from '../../core/schema.ts';
 import { formatUsage } from '../../core/usage.ts';
 import './run-states.css';
 import { Icon } from './Icon.tsx';
@@ -21,6 +21,33 @@ const inputText = (value: unknown): string => typeof value === 'string' ? value
   : value && typeof value === 'object' ? JSON.stringify(value, null, 2)
   : String(value);
 
+const formatElapsed = (ms: number) => {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = total % 60;
+  return hours ? `${hours}h ${minutes}m` : minutes ? `${minutes}m ${seconds}s` : `${seconds}s`;
+};
+
+/** Ticks once a second so a running node shows how long it has been running. */
+function Elapsed({ since }: { since: string }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return <span className="tabular-nums"> · {formatElapsed(now - new Date(since).getTime())}</span>;
+}
+
+/** Run header shared by the input and output panels; appends a live elapsed time while the node runs. */
+const RunHeader = ({ run, node }: { run: RunRecord; node: NodeRun }) => <>
+  <div className="flex flex-wrap items-center justify-between gap-2">
+    <span className={cn('status-label inline-flex items-center gap-1 font-sans text-[10px] capitalize', `st-${node.status}`)}>{node.status}{node.status === 'running' && node.startedAt ? <Elapsed since={node.startedAt} /> : ''}</span>
+    <span className="font-sans text-[10px] text-muted-foreground">{new Date(run.startedAt).toLocaleString()}</span>
+  </div>
+  <p className="font-sans text-[10px] text-muted-foreground">{run.snapshot.name} · Run {run.id.slice(0, 8)}</p>
+</>;
+
 /** Saved output belongs to the selected run, independently of current node edits. */
 export function NodeOutput({ run, nodeId, onCopy }: { run: RunRecord | null; nodeId: string; onCopy: (text: string) => void }) {
   const node = run?.nodes[nodeId];
@@ -31,11 +58,7 @@ export function NodeOutput({ run, nodeId, onCopy }: { run: RunRecord | null; nod
   const text = node.outputs?.text ?? '';
   const empty = node.status === 'running' ? 'Running… output will appear when this node finishes.' : node.status === 'pending' ? 'This node has not run yet.' : node.status === 'skipped' ? 'This node was skipped.' : 'This node produced no text output.';
   return <div className="inspector-output min-w-0 text-[11px]">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <span className={cn('status-label inline-flex items-center gap-1 font-sans text-[10px] capitalize', `st-${node.status}`)}>{node.status}</span>
-      <span className="font-sans text-[10px] text-muted-foreground">{new Date(run.startedAt).toLocaleString()}</span>
-    </div>
-    <p className="font-sans text-[10px] text-muted-foreground">{run.snapshot.name} · Run {run.id.slice(0, 8)}</p>
+    <RunHeader run={run} node={node} />
     {node.reusedFromRunId && <p className="font-sans text-[10px] text-muted-foreground">Saved output reused from the previous run.</p>}
     {node.usage && <p className="node-usage font-sans text-[10px] text-muted-foreground">{formatUsage(node.usage)}</p>}
     {node.sessionId && <p className="font-sans text-[10px] text-muted-foreground">Provider session {node.sessionId.slice(0, 8)}{node.inputs?.sessionResumed ? ' · continued' : ''}</p>}
@@ -60,11 +83,7 @@ export function NodeInput({ run, nodeId }: { run: RunRecord | null; nodeId: stri
     .map(([key, value]) => [key, inputText(value)] as const).filter(([, text]) => text !== '');
   const empty = node.status === 'running' ? 'Running… the resolved input appears as soon as this node starts.' : node.status === 'pending' ? 'This node has not run yet.' : 'This node received no resolved inputs.';
   return <div className="inspector-input min-w-0 text-[11px]">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <span className={cn('status-label inline-flex items-center gap-1 font-sans text-[10px] capitalize', `st-${node.status}`)}>{node.status}</span>
-      <span className="font-sans text-[10px] text-muted-foreground">{new Date(run.startedAt).toLocaleString()}</span>
-    </div>
-    <p className="font-sans text-[10px] text-muted-foreground">{run.snapshot.name} · Run {run.id.slice(0, 8)}</p>
+    <RunHeader run={run} node={node} />
     {rounds.map((round, index) => {
       const inputs = inputsOf(round);
       const latest = index === rounds.length - 1;

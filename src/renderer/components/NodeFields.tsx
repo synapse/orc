@@ -16,16 +16,108 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 
 type SettingsTab = 'configure' | 'appearance' | 'input' | 'output';
+type PromptSection = 'prompt' | 'prefix' | 'output';
+type ExecutionSection = 'execution' | 'reuse';
+const TAB_LABEL: Record<SettingsTab, string> = { configure: 'Config', appearance: 'Appearance', input: 'Input', output: 'Output' };
 
 /** Small token buttons that append a reference to the adjacent text field. `tucked` pulls the row up under a textarea it follows directly. */
 const TokenInsert = ({ tokens, onInsert, tucked = true }: { tokens: string[]; onInsert: (token: string) => void; tucked?: boolean }) => (
   <div className={cn('flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground', tucked && '-mt-2')}><span>Insert</span>{tokens.map((token) => <Button key={token} variant="outline" size="xs" onClick={() => onInsert(token)}>{token}</Button>)}</div>
 );
+
+/** Checkbox row used across the config panel and the session reuse fields. */
+const check = (id: string, checked: boolean, onChange: (checked: boolean) => void, label: ReactNode, title?: string) => <div title={title} className="flex items-center gap-2 text-sm">
+  <Checkbox id={id} checked={checked} onCheckedChange={(value) => onChange(value === true)} /><Label htmlFor={id} className="font-normal">{label}</Label>
+</div>;
+
+type FieldConfig = (patch: Record<string, unknown>) => void;
+type FieldProps = { draft: LibraryEntry; config: FieldConfig };
+
+/** The prompt textarea plus its insert tokens; the inspector keeps it in Config, the modal moves it to the Prompt tab. */
+const PromptFields = ({ draft, config }: FieldProps) => <>
+  <Field label="Prompt" help={<>Use <code>{'{{start}}'}</code> for the task, <code>{'{{input}}'}</code> for the previous step, <code>{'{{nodes.<id>.output}}'}</code> for any node (a node naming itself reads its previous loop pass; one that has not run yet reads as empty), <code>{'{{ask:Question}}'}</code> for a run input, or <code>{'{{vars.askName}}'}</code> for an answer saved by <code>{'{{ask[askName]:Question}}'}</code>.</>}>
+    <Textarea className="prompt" rows={14} spellCheck={false} value={draft.config.prompt ?? ''} onChange={(e) => config({ prompt: e.target.value })} />
+  </Field>
+  <TokenInsert tucked={false} tokens={['{{start}}', '{{input}}', '{{ask:Task}}', '{{ask[task]:Task}}', '{{vars.name}}', '{{item}}', '{{project.cwd}}', '{{loop.feedback}}', '{{nodes.<id>.output}}']} onInsert={(token) => config({ prompt: (draft.config.prompt ?? '') + token })} />
+</>;
+
+const PrefixSuffixFields = ({ draft, config }: FieldProps) => <>
+  <Field label="Prefix prompt"><Textarea rows={4} value={draft.config.promptPrefix ?? ''} onChange={(e) => config({ promptPrefix: e.target.value || undefined })} /></Field>
+  <Field label="Suffix prompt"><Textarea rows={4} value={draft.config.promptSuffix ?? ''} onChange={(e) => config({ promptSuffix: e.target.value || undefined })} /></Field>
+</>;
+
+const OutputFields = ({ draft, config }: FieldProps) => <>
+  <Field label="Output" help={<><code>{'{{output}}'}</code> is the agent's reply. Text around it (and any other reference) is added to what the next step receives. Empty passes the reply unchanged.</>}>
+    <Textarea className="prompt" rows={6} spellCheck={false} value={draft.config.output ?? ''} placeholder="{{output}}" onChange={(e) => config({ output: e.target.value || undefined })} />
+  </Field>
+  <TokenInsert tucked={false} tokens={['{{output}}', '{{start}}', '{{input}}', '{{nodes.<id>.output}}']} onInsert={(token) => config({ output: (draft.config.output ?? '') + token })} />
+</>;
+
+const SessionReuseFields = ({ draft, config }: FieldProps) => <>
+  {check('reuse-session', !!draft.config.reuseSession, (checked) => config({ reuseSession: checked }), ' Continue one provider session across loop rounds', 'Later rounds send the continuation prompt instead of the full prompt and attached skills, and keep the project context the agent already loaded. The provider stores the conversation on disk.')}
+  {draft.config.reuseSession && <>
+    <Field label="Continuation prompt" hint={<>Sent on later rounds instead of the prompt and skills. Usually <code>{'{{input}}'}</code> plus a short reminder.</>}>
+      <Textarea className="prompt" rows={6} spellCheck={false} value={draft.config.resumePrompt ?? ''} placeholder="Empty: send the full prompt again (the session still keeps the loaded project context)." onChange={(e) => config({ resumePrompt: e.target.value || undefined })} />
+    </Field>
+    <TokenInsert tucked={false} tokens={['{{input}}', '{{loop.feedback}}', '{{start}}', '{{item}}']} onInsert={(token) => config({ resumePrompt: (draft.config.resumePrompt ?? '') + token })} />
+    <Field label="Rounds per session" hint="After this many rounds the node starts a fresh session, so the conversation cannot grow without bound.">
+      <Input type="number" min={2} max={20} value={draft.config.maxSessionRounds ?? 5} onChange={(e) => config({ maxSessionRounds: Math.min(20, Math.max(2, Number(e.target.value) || 2)) })} />
+    </Field>
+  </>}
+</>;
+
+/** How the process runs; agent-only fields appear when the node resolves to one. */
+const ExecutionFields = ({ draft, config, provider, permissionOptions }: FieldProps & { provider?: ProviderDef; permissionOptions?: ReturnType<typeof providerPermissions> }) => {
+  const effectivePermission = draft.config.permissionMode;
+  return <>
+    {isAgentType(draft.type) && <>
+      <Field label="Executable override"><Input value={draft.config.command ?? ''} placeholder={provider?.command || (provider?.kind === 'custom' ? '/path/to/agent' : provider?.kind)} onChange={(e) => config({ command: e.target.value || undefined })} /></Field>
+      {!!permissionOptions?.options.length && <Field label={permissionOptions.label}><AppSelect ariaLabel={permissionOptions.label} value={effectivePermission ?? ''} onValueChange={(value) => config({ permissionMode: value || undefined })} options={[
+        { value: '', label: 'Provider default' },
+        ...(effectivePermission && !permissionOptions.options.some(([v]) => v === effectivePermission) ? [{ value: effectivePermission, label: `${effectivePermission} (verify for this provider)` }] : []),
+        ...permissionOptions.options.map(([v, label]) => ({ value: v, label })),
+      ]} /></Field>}
+      <Field label="CLI arguments · one per line" hint={provider?.kind === 'custom' ? 'Replaces the provider’s CLI arguments when set.' : undefined}><Lines value={draft.config.args ?? []} onChange={(args) => config({ args })} /></Field>
+    </>}
+    <div className="grid gap-3 sm:grid-cols-2"><Field label="Timeout · seconds"><Seconds value={draft.config.timeoutMs} onChange={(timeoutMs) => config({ timeoutMs })} /></Field>
+      <Field label="Retries"><Input type="number" min={0} max={5} value={draft.config.retries ?? 0} onChange={(e) => config({ retries: Number(e.target.value) })} /></Field></div>
+  </>;
+};
+
+/** Prompt group inside Config: the prompt itself, optional prefix &amp; suffix, and the reply pass-through. */
+function PromptTabs({ draft, config }: FieldProps) {
+  const [section, setSection] = useState<PromptSection>('prompt');
+  return <Tabs value={section} onValueChange={(value) => setSection(value as PromptSection)} className="w-full">
+    <TabsList aria-label="Prompt sections">
+      <TabsTrigger value="prompt">Prompt</TabsTrigger>
+      <TabsTrigger value="prefix">Prefix &amp; Suffix</TabsTrigger>
+      <TabsTrigger value="output">Output</TabsTrigger>
+    </TabsList>
+    <TabsContent value="prompt" className="flex flex-col gap-3 pt-2"><PromptFields draft={draft} config={config} /></TabsContent>
+    <TabsContent value="prefix" className="flex flex-col gap-3 pt-2"><PrefixSuffixFields draft={draft} config={config} /></TabsContent>
+    <TabsContent value="output" className="flex flex-col gap-3 pt-2"><OutputFields draft={draft} config={config} /></TabsContent>
+  </Tabs>;
+}
+
+/** Execution group inside Config: how the process runs, plus (for non-vote agents) session reuse across loop rounds. */
+function ExecutionTabs({ draft, config, provider, permissionOptions }: FieldProps & { provider?: ProviderDef; permissionOptions?: ReturnType<typeof providerPermissions> }) {
+  const [section, setSection] = useState<ExecutionSection>('execution');
+  const offersReuse = isAgentType(draft.type) && draft.type !== 'vote';
+  if (!offersReuse) return <ExecutionFields draft={draft} config={config} provider={provider} permissionOptions={permissionOptions} />;
+  return <Tabs value={section} onValueChange={(value) => setSection(value as ExecutionSection)} className="w-full">
+    <TabsList aria-label="Execution sections">
+      <TabsTrigger value="execution">Execution settings</TabsTrigger>
+      <TabsTrigger value="reuse">Session reuse</TabsTrigger>
+    </TabsList>
+    <TabsContent value="execution" className="flex flex-col gap-3 pt-2"><ExecutionFields draft={draft} config={config} provider={provider} permissionOptions={permissionOptions} /></TabsContent>
+    <TabsContent value="reuse" className="flex flex-col gap-3 pt-2"><SessionReuseFields draft={draft} config={config} /></TabsContent>
+  </Tabs>;
+}
 
 export function NodeFields({ draft, update, providers, defaultProvider = '', library = false, allowTypeChange = false, idField, compact = false, runPanels }: {
   draft: LibraryEntry; update: (patch: Partial<LibraryEntry>) => void; providers: ProviderDef[];
@@ -34,11 +126,11 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', lib
   const [tab, setTab] = useState<SettingsTab>('configure');
   const tabsId = useId();
   const { input: inputPanel, output: outputPanel } = runPanels ?? {};
+  const isAgent = isAgentType(draft.type);
+  const runsProcess = isAgent || draft.type === 'script' || draft.type === 'code';
   const tabs: SettingsTab[] = runPanels ? ['configure', 'appearance', 'input', 'output'] : ['configure', 'appearance'];
   const modelsId = useId();
   const config = (patch: Record<string, unknown>) => update({ config: { ...draft.config, ...patch } });
-  const isAgent = isAgentType(draft.type);
-  const runsProcess = isAgent || draft.type === 'script' || draft.type === 'code';
   const [workflows, setWorkflows] = useState<WorkflowSummary[]>([]);
   useEffect(() => { if (draft.type === 'subworkflow') orc.listWorkflows().then(setWorkflows).catch(() => {}); }, [draft.type]);
   const provider = providers.find((p) => p.id === (draft.config.provider || defaultProvider));
@@ -57,20 +149,16 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', lib
     try { resolveProvider({ ...draft.config, prompt: '', args: draft.config.args ?? [], retries: draft.config.retries ?? 0 }, providers, defaultProvider); }
     catch (error) { configurationError = (error as Error).message; }
   }
-  const effectivePermission = draft.config.permissionMode;
   const permissionOptions = provider ? providerPermissions(provider) : undefined;
   // A new type starts from its built-in library defaults.
   const changeType = (type: NodeType) => update({ type, config: structuredClone(BUILTIN_LIBRARY.find((e) => e.type === type && e.id !== 'tests')?.config ?? { prompt: '{{start}}\n\n{{input}}', output: '{{output}}', args: [], retries: 0 }) });
-  const check = (id: string, checked: boolean, onChange: (checked: boolean) => void, label: ReactNode, title?: string) => <div title={title} className="flex items-center gap-2 text-sm">
-    <Checkbox id={id} checked={checked} onCheckedChange={(value) => onChange(value === true)} /><Label htmlFor={id} className="font-normal">{label}</Label>
-  </div>;
   return <>
     {!compact && <div className="mb-4 flex items-center gap-3 rounded-lg border bg-sidebar p-3">
       <span className={cn('node-icon size-10 rounded-lg', `c-${draft.color}`)}><Icon name={draft.icon} size={22} /></span>
       <div className="min-w-0"><div className="truncate text-sm font-semibold">{draft.name || 'Untitled node'}</div><div className="text-[11px] capitalize text-muted-foreground">{draft.type}{library ? ' · Node library' : ' · Workflow node'}</div></div>
     </div>}
     <Tabs value={tab} onValueChange={(value) => setTab(value as SettingsTab)} className="mb-4 w-full">
-      <TabsList aria-label="Node settings" className="w-full">{tabs.map((item) => <TabsTrigger key={item} value={item} id={`${tabsId}-${item}`} data-node-tab={item} aria-controls={`${tabsId}-panel`}>{item === 'configure' ? 'Config' : item === 'appearance' ? 'Appearance' : item === 'input' ? 'Input' : 'Output'}</TabsTrigger>)}</TabsList>
+      <TabsList aria-label="Node settings" className="w-full">{tabs.map((item) => <TabsTrigger key={item} value={item} id={`${tabsId}-${item}`} data-node-tab={item} aria-controls={`${tabsId}-panel`}>{TAB_LABEL[item]}</TabsTrigger>)}</TabsList>
     </Tabs>
     <section role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${tab}`} tabIndex={0} className="flex flex-col gap-4">
     {tab === 'input' ? inputPanel : tab === 'output' ? outputPanel : tab === 'appearance' ? <>
@@ -110,44 +198,13 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', lib
         ]} /></Field>
         {configurationError && <Alert variant="destructive" className="notice error" role="alert"><AlertDescription>{configurationError}</AlertDescription></Alert>}
         {provider?.kind === 'codex' && <CodexSettingsRepair args={draft.config.args ?? []} permissionMode={draft.config.permissionMode} onRepair={config} />}
-        <Field label="Prompt" help={<>Use <code>{'{{start}}'}</code> for the task, <code>{'{{input}}'}</code> for the previous step, <code>{'{{nodes.<id>.output}}'}</code> for any node (a node naming itself reads its previous loop pass; one that has not run yet reads as empty), <code>{'{{ask:Question}}'}</code> for a run input, or <code>{'{{vars.askName}}'}</code> for an answer saved by <code>{'{{ask[askName]:Question}}'}</code>.</>}>
-          <Textarea className="prompt" rows={14} spellCheck={false} value={draft.config.prompt ?? ''} onChange={(e) => config({ prompt: e.target.value })} />
-        </Field>
-        <TokenInsert tokens={['{{start}}', '{{input}}', '{{ask:Task}}', '{{ask[task]:Task}}', '{{vars.name}}', '{{item}}', '{{project.cwd}}', '{{loop.feedback}}', '{{nodes.<id>.output}}']} onInsert={(token) => config({ prompt: (draft.config.prompt ?? '') + token })} />
-        <Collapsible><CollapsibleTrigger asChild><Button variant="outline" size="xs" className="group flex w-full items-center justify-between text-left">Output<Icon name="chevron-down" size={13} className="text-muted-foreground transition-transform group-data-[state=open]:rotate-180" /></Button></CollapsibleTrigger><CollapsibleContent>
-          <div className="space-y-3 pt-2">
-            <Field label="Output" help={<><code>{'{{output}}'}</code> is the agent's reply. Text around it (and any other reference) is added to what the next step receives. Empty passes the reply unchanged.</>}>
-              <Textarea className="prompt" rows={6} spellCheck={false} value={draft.config.output ?? ''} placeholder="{{output}}" onChange={(e) => config({ output: e.target.value || undefined })} />
-            </Field>
-            <TokenInsert tucked={false} tokens={['{{output}}', '{{start}}', '{{input}}', '{{nodes.<id>.output}}']} onInsert={(token) => config({ output: (draft.config.output ?? '') + token })} />
-          </div>
-        </CollapsibleContent></Collapsible>
-        {draft.type !== 'vote' && <Collapsible><CollapsibleTrigger asChild><Button variant="outline" size="xs" className="group flex w-full items-center justify-between text-left">Session reuse<Icon name="chevron-down" size={13} className="text-muted-foreground transition-transform group-data-[state=open]:rotate-180" /></Button></CollapsibleTrigger><CollapsibleContent>
-          <div className="space-y-3 pt-2">
-            {check('reuse-session', !!draft.config.reuseSession, (checked) => config({ reuseSession: checked }), ' Continue one provider session across loop rounds', 'Later rounds send the continuation prompt instead of the full prompt and attached skills, and keep the project context the agent already loaded. The provider stores the conversation on disk.')}
-            {draft.config.reuseSession && <>
-              <Field label="Continuation prompt" hint={<>Sent on later rounds instead of the prompt and skills. Usually <code>{'{{input}}'}</code> plus a short reminder.</>}>
-                <Textarea className="prompt" rows={6} spellCheck={false} value={draft.config.resumePrompt ?? ''} placeholder="Empty: send the full prompt again (the session still keeps the loaded project context)." onChange={(e) => config({ resumePrompt: e.target.value || undefined })} />
-              </Field>
-              <TokenInsert tucked={false} tokens={['{{input}}', '{{loop.feedback}}', '{{start}}', '{{item}}']} onInsert={(token) => config({ resumePrompt: (draft.config.resumePrompt ?? '') + token })} />
-              <Field label="Rounds per session" hint="After this many rounds the node starts a fresh session, so the conversation cannot grow without bound.">
-                <Input type="number" min={2} max={20} value={draft.config.maxSessionRounds ?? 5} onChange={(e) => config({ maxSessionRounds: Math.min(20, Math.max(2, Number(e.target.value) || 2)) })} />
-              </Field>
-            </>}
-          </div>
-        </CollapsibleContent></Collapsible>}
+        <PromptTabs draft={draft} config={config} />
         {library && (draft.type === 'review' || draft.type === 'router' || draft.type === 'vote') && <Collapsible className="advanced rounded-lg border px-3"><CollapsibleTrigger className="advanced-summary group flex w-full items-center justify-between py-2.5 text-left text-sm font-medium">Routing prompt<Icon name="chevron-down" size={15} className="text-muted-foreground transition-transform group-data-[state=open]:rotate-180" /></CollapsibleTrigger><CollapsibleContent>
           <Alert className="notice warn" role="note"><AlertDescription>Advanced. This text tells the agent how to answer so Orc can pick the exit ({draft.type === 'review' ? 'a final "VERDICT: GOOD" or "VERDICT: BAD" line' : draft.type === 'router' ? 'a final "ROUTE: <name>" line' : 'a final "BEST: <number>" line'}). Changing that format can break this node.</AlertDescription></Alert>
           <Field label="Routing prompt" hint={draft.type === 'router' ? '{{routes}} becomes the route names.' : draft.type === 'vote' ? '{{request}} is the prompt, {{answers}} the numbered answers, {{count}} how many.' : 'Appended after the prompt.'}>
             <Textarea className="prompt" rows={6} spellCheck={false} value={draft.config.routingPrompt ?? ''} placeholder="Empty: the built-in default" onChange={(e) => config({ routingPrompt: e.target.value || undefined })} />
           </Field>
         </CollapsibleContent></Collapsible>}
-        <Collapsible><CollapsibleTrigger asChild><Button variant="outline" size="xs" className="group flex w-full items-center justify-between text-left">Prompt prefix &amp; suffix<Icon name="chevron-down" size={13} className="text-muted-foreground transition-transform group-data-[state=open]:rotate-180" /></Button></CollapsibleTrigger><CollapsibleContent>
-          <div className="space-y-3 pt-2">
-            <Field label="Prefix prompt"><Textarea rows={4} value={draft.config.promptPrefix ?? ''} onChange={(e) => config({ promptPrefix: e.target.value || undefined })} /></Field>
-            <Field label="Suffix prompt"><Textarea rows={4} value={draft.config.promptSuffix ?? ''} onChange={(e) => config({ promptSuffix: e.target.value || undefined })} /></Field>
-          </div>
-        </CollapsibleContent></Collapsible>
       </>}
       {draft.type === 'code' && <>
         <div className="grid gap-3 sm:grid-cols-2"><Field label="Language"><AppSelect ariaLabel="Language" value={draft.config.language} onValueChange={(value) => config({ language: value })} options={CodeLanguages.map((l) => ({ value: l, label: l === 'node' ? 'Node.js' : l === 'python' ? 'Python' : 'Bash' }))} /></Field>
@@ -196,21 +253,7 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', lib
         {check('desktop-notification', draft.config.desktop ?? true, (checked) => config({ desktop: checked }), ' Desktop notification')}
         <Field label="Webhook" hint={'Posts {"text": …} (works with Slack incoming webhooks). Use $ENV_VAR to keep the URL out of the workflow file.'}><Input value={draft.config.webhook ?? ''} placeholder="$SLACK_WEBHOOK_URL" onChange={(e) => config({ webhook: e.target.value || undefined })} /></Field>
       </>}
-      {runsProcess && <Collapsible defaultOpen={provider?.kind === 'custom'}><CollapsibleTrigger asChild><Button variant="outline" size="xs" className="group flex w-full items-center justify-between text-left">Execution settings<Icon name="chevron-down" size={13} className="text-muted-foreground transition-transform group-data-[state=open]:rotate-180" /></Button></CollapsibleTrigger><CollapsibleContent>
-        <div className="space-y-3 pt-2">
-        {isAgent && <>
-          <Field label="Executable override"><Input value={draft.config.command ?? ''} placeholder={provider?.command || (provider?.kind === 'custom' ? '/path/to/agent' : provider?.kind)} onChange={(e) => config({ command: e.target.value || undefined })} /></Field>
-          {!!permissionOptions?.options.length && <Field label={permissionOptions.label}><AppSelect ariaLabel={permissionOptions.label} value={effectivePermission ?? ''} onValueChange={(value) => config({ permissionMode: value || undefined })} options={[
-            { value: '', label: 'Provider default' },
-            ...(effectivePermission && !permissionOptions.options.some(([v]) => v === effectivePermission) ? [{ value: effectivePermission, label: `${effectivePermission} (verify for this provider)` }] : []),
-            ...permissionOptions.options.map(([v, label]) => ({ value: v, label })),
-          ]} /></Field>}
-          <Field label="CLI arguments · one per line" hint={provider?.kind === 'custom' ? 'Replaces the provider’s CLI arguments when set.' : undefined}><Lines value={draft.config.args ?? []} onChange={(args) => config({ args })} /></Field>
-        </>}
-        <div className="grid gap-3 sm:grid-cols-2"><Field label="Timeout · seconds"><Seconds value={draft.config.timeoutMs} onChange={(timeoutMs) => config({ timeoutMs })} /></Field>
-          <Field label="Retries"><Input type="number" min={0} max={5} value={draft.config.retries ?? 0} onChange={(e) => config({ retries: Number(e.target.value) })} /></Field></div>
-        </div>
-      </CollapsibleContent></Collapsible>}
+      {runsProcess && <ExecutionTabs draft={draft} config={config} provider={provider} permissionOptions={permissionOptions} />}
       {draft.type !== 'end' && check('error-exit', !!draft.config.errorExit, (checked) => config({ errorExit: checked || undefined }), ' On failure, take the error exit instead of stopping the run', 'The node shows as failed, and the run continues through its error exit (bottom handle). {{input}} downstream holds the error.')}
     </>}
     </section>

@@ -115,7 +115,7 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
   };
   try {
     await wait(`document.querySelector('.wf-title') && document.querySelector('.wf-title').textContent.trim()`, 'workspace initial load');
-    await check(`(await window.orc.getBuiltinCatalog()).nodes.length===${BUILTIN_LIBRARY.length} && (await window.orc.getBuiltinCatalog()).skills.length===25 && (await window.orc.getBuiltinCatalog()).workflows.length===10`, 'built-in JSON catalogs and Markdown skill instructions load through the main process');
+    await check(`(await window.orc.getBuiltinCatalog()).nodes.length===${BUILTIN_LIBRARY.length} && (await window.orc.getBuiltinCatalog()).skills.length===26 && (await window.orc.getBuiltinCatalog()).workflows.length===10`, 'built-in JSON catalogs and Markdown skill instructions load through the main process');
     await snap('');
     await check(`document.querySelector('.running-workflows-trigger').textContent.includes('0 running workflows') && !document.querySelector('.local-indicator') && !document.querySelector('.titlebar [aria-label="Manage providers"]')`, 'header shows the global running-workflows button');
     await click('.running-workflows-trigger');
@@ -180,8 +180,26 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await check(`document.querySelector('.library-heading h2').textContent === 'Nodes' && !document.querySelector('.library-mode')`, 'Nodes has its own sidebar destination');
     await textClick('.lib-item', 'Reviewer');
     await wait(`document.querySelector('.node-editor[data-state="open"]')`, 'library node modal');
-    await check(`(() => { const d = document.querySelector('.node-editor'); const body = d.querySelector('.modal-body'); const footer = d.querySelector('.modal-footer'); return body.scrollHeight > body.clientHeight && footer.getBoundingClientRect().bottom <= d.getBoundingClientRect().bottom + 1 && footer.getBoundingClientRect().bottom <= innerHeight; })()`, 'tall modal content scrolls and keeps the footer on screen');
+    await check(`[...document.querySelectorAll('.node-editor [data-node-tab]')].map(el=>el.textContent).join(',')==='Config,Appearance'`, 'node modal keeps Config and Appearance tabs');
     await fill('.node-editor .field input', 'Cancelled reviewer');
+    await check(`document.querySelector('.node-editor [aria-label="Prompt sections"] [data-state="active"]')?.textContent==='Prompt' && document.querySelector('.node-editor textarea.prompt')`, 'prompt group sits in Config and defaults to the prompt section');
+    await pressText('.node-editor [aria-label="Prompt sections"] button', 'Prefix & Suffix');
+    await check(`[...document.querySelectorAll('.node-editor .field label')].some(l=>l.textContent==='Prefix prompt')`, 'prompt sections switch to prefix & suffix');
+    await check(`document.querySelector('.node-editor [aria-label="Execution sections"] [data-state="active"]')?.textContent==='Execution settings'`, 'execution group sits in Config and defaults to execution settings');
+    await pressText('.node-editor [aria-label="Execution sections"] button', 'Session reuse');
+    await check(`document.querySelector('.node-editor label[for="reuse-session"]')`, 'execution sections switch to session reuse');
+    await focusWidget('.node-editor .modal-footer button[aria-label="More node actions"]');
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
+    await wait(`document.querySelector('[data-slot="dropdown-menu-content"]')`, 'node modal footer menu opens');
+    await check(`(() => { const content = document.querySelector('[data-slot="dropdown-menu-content"]'); return !!content && ['Export', 'Duplicate', 'Reset defaults'].every(item => content.textContent.includes(item)); })()`, 'node modal footer menu groups export, duplicate and reset defaults');
+    await check(`(() => { const item = document.activeElement; const content = document.querySelector('[data-slot="dropdown-menu-content"]'); return item?.getAttribute('role')==='menuitem' && !!item.closest('[data-slot="dropdown-menu-content"]') && getComputedStyle(item).backgroundColor !== getComputedStyle(content).backgroundColor; })()`, 'menu items highlight on hover and focus');
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+    await wait(`!document.querySelector('[data-slot="dropdown-menu-content"]')`, 'Escape closes the node modal footer menu');
+    // Shrink the window so the prompt tab overflows the modal body; the footer must stay pinned.
+    win.setSize(1440, 520);
+    await wait(`(() => { const d = document.querySelector('.node-editor'); const body = d.querySelector('.modal-body'); const footer = d.querySelector('.modal-footer'); return body.scrollHeight > body.clientHeight && footer.getBoundingClientRect().bottom <= d.getBoundingClientRect().bottom + 1 && footer.getBoundingClientRect().bottom <= innerHeight; })()`, 'tall modal content scrolls and keeps the footer on screen');
+    win.setSize(1440, 900);
+    await wait(`innerHeight >= 890`, 'window height restored');
     await textClick('.node-editor .modal-footer button', 'Cancel');
     await acceptConfirm();
     await check(`!(await window.orc.getLibrary()).some(n=>n.name==='Cancelled reviewer')`, 'cancelled node draft is discarded');
@@ -218,7 +236,7 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await check(`(await window.orc.getLibrary()).length === ${BUILTIN_LIBRARY.length} && !!(await window.orc.getLibrary()).find(entry=>entry.id==='tests')`, 'dropping never mutates the library');
     await click('[aria-label="Close node inspector"]');
     await click('.nav-rail [aria-label="Skills library"]');
-    await check(`document.querySelectorAll('.library-skill').length === 25`, '25 independent skills render in their own library');
+    await check(`document.querySelectorAll('.library-skill').length === 26`, '26 independent skills render in their own library');
     await textClick('.lib-item', 'Frontend UI engineering');
     await wait(`document.querySelector('.skill-editor[data-state="open"]')`, 'skill editor');
     await snap('-skill-editor');
@@ -288,6 +306,11 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await wait(`document.querySelector('.run-dialog[data-state="open"]')`, 'background run setup');
     await click('.run-dialog .modal-footer .primary');
     await wait(`(await window.orc.listRuns()).some(r=>r.status==='running')`, 'background agent running');
+    // The single-node inspector shows how long the running node has been going.
+    await click('.react-flow__node[data-id="wait"]');
+    await press('.node-inspector [data-node-tab="output"]');
+    await wait(`(() => { const label=document.querySelector('.node-inspector .status-label'); const text=label && label.textContent.trim(); return text.startsWith('running ') && /\\d+(h \\d+m|m \\d+s|s)$/.test(text); })()`, 'running node shows the time since it started');
+    await click('[aria-label="Close node inspector"]');
     await click('.nav-rail [aria-label="Projects"]');
     await wait(`document.querySelector('.library-heading h2')?.textContent === 'Projects'`, 'projects sidebar');
     await check(`document.querySelectorAll('.project-card').length === 2`, 'projects list shows named projects with their workflows');
@@ -392,6 +415,17 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
     await wait(`!document.querySelector('[data-slot="popover-content"]')`, 'Escape closes the prompt help');
     await check(`!!document.querySelector('.node-inspector') && !!document.querySelector('.node-inspector textarea.prompt')`, 'Escape closes the help without closing the node inspector');
+    // The node settings header copies a node straight onto the canvas.
+    const canvasNodes = await js<number>(`return document.querySelectorAll('.react-flow__node').length`);
+    await focusWidget('.node-inspector button[aria-label="More node actions"]');
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
+    await wait(`document.querySelector('[data-slot="dropdown-menu-content"]')`, 'node settings header menu opens in the inspector');
+    await check(`(() => { const content = document.querySelector('[data-slot="dropdown-menu-content"]'); return !!content && ['Export', 'Duplicate'].every(item => content.textContent.includes(item)) && !content.textContent.includes('Reset defaults'); })()`, 'inspector header menu holds export and duplicate');
+    await textClick('[data-slot="dropdown-menu-content"] [role="menuitem"]', 'Duplicate');
+    await wait(`document.querySelectorAll('.react-flow__node').length === ${canvasNodes + 1} && document.querySelectorAll('.react-flow__node.selected').length === 1`, 'duplicate adds the same node to the canvas');
+    await check(`[...document.querySelectorAll('.react-flow__node')].some(node => node.textContent.includes('(copy)')) && document.querySelector('.react-flow__node[data-id="start"]')`, 'duplicate keeps the original node and names the copy');
+    await click('[aria-label="Delete selected node"]');
+    await wait(`document.querySelectorAll('.react-flow__node').length === ${canvasNodes}`, 'duplicate copy removed for the rest of the sweep');
     await click('.react-flow__node[data-id="start"]');
     await wait(`document.querySelector('.node-inspector [aria-label="About Task prompt"]')`, 'start node offers its guidance as help');
     await check(`!document.querySelector('.node-inspector .notice.info')`, 'start node guidance no longer takes an inline alert block');

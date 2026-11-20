@@ -7,7 +7,7 @@ import {
   RefreshCw, Rocket, Route, Ruler, Save, ScanEye, Search, Settings, ShieldCheck, Sparkles, Square,
   Terminal, Trash2, Upload, Workflow, Wrench, X, Globe, FileCode, Split, Merge, Repeat, UserCheck, GitFork, Trophy, Bell, History, Type,
   Clock, Calendar, Mail, Link, Download, Eye, Star, Zap, Cpu, Database, Server, Code, Target, Filter, Shuffle, Scale, Puzzle,
-  Camera, Megaphone, ChartBar, CircleHelp, type LucideIcon,
+  Camera, Megaphone, ChartBar, CircleHelp, EllipsisVertical, type LucideIcon,
 } from 'lucide-react';
 
 const icons: Record<string, LucideIcon> = {
@@ -27,7 +27,7 @@ const icons: Record<string, LucideIcon> = {
   'file-code': FileCode, split: Split, merge: Merge, repeat: Repeat, 'user-check': UserCheck, 'git-fork': GitFork, trophy: Trophy, bell: Bell, history: History, type: Type,
   clock: Clock, calendar: Calendar, mail: Mail, link: Link, download: Download, eye: Eye, star: Star, zap: Zap, cpu: Cpu,
   database: Database, server: Server, code: Code, target: Target, filter: Filter, shuffle: Shuffle, scale: Scale, puzzle: Puzzle,
-  camera: Camera, megaphone: Megaphone, 'chart-bar': ChartBar, 'circle-help': CircleHelp,
+  camera: Camera, megaphone: Megaphone, 'chart-bar': ChartBar, 'circle-help': CircleHelp, 'more-vertical': EllipsisVertical,
 };
 const legacy: Record<string, string> = { '▶️': 'play', '▶': 'play', '🏁': 'flag', '■': 'flag', '🧭': 'compass', '🛠️': 'hammer', '⚖️': 'scan-eye', '⚖': 'scan-eye', '🔧': 'wrench', '❓': 'messages-square', '🧪': 'flask-conical', '🤖': 'bot', '✦': 'bot', '›_': 'terminal' };
 export function Icon({ name, size = 18, className = '' }: { name: string; size?: number; className?: string }) {

@@ -6,6 +6,7 @@ import { Icon } from './Icon.tsx';
 import { Modal } from './Modal.tsx';
 import { useConfirm } from './ConfirmProvider.tsx';
 import { Button } from '@/components/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 
 export const newNodeEntry = (): LibraryEntry => ({
   id: `node-${crypto.randomUUID().slice(0, 8)}`, name: 'Untitled agent', type: 'agent', icon: 'bot', color: 'teal',
@@ -34,9 +35,14 @@ export function NodeEditor({ entry, title, providers, defaultProvider = '', libr
   return <Modal title={title} description={library ? 'Reusable defaults. Workflow nodes keep their own copies.' : 'Configure this node for the current workflow.'}
     onClose={close} className="node-editor sm:max-w-185" footer={<>
       {onDelete && <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={onDelete}><Icon name="trash-2" size={14} /> Delete</Button>}
-      {onExport && <Button variant="outline" size="sm" onClick={() => onExport(draft)}><Icon name="upload" size={14} /> Export</Button>}
-      {onDuplicate && <Button variant="outline" size="sm" onClick={() => onDuplicate(draft)}><Icon name="copy" size={14} /> Duplicate</Button>}
-      {onReset && <Button variant="outline" size="sm" onClick={onReset}>Reset defaults</Button>}
+      {(onExport || onDuplicate || onReset) && <DropdownMenu>
+        <DropdownMenuTrigger asChild><Button variant="outline" size="sm" aria-label="More node actions" title="More node actions"><Icon name="more-vertical" size={16} /></Button></DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-40">
+          {onExport && <DropdownMenuItem onClick={() => onExport(draft)}><Icon name="upload" size={14} /> Export</DropdownMenuItem>}
+          {onDuplicate && <DropdownMenuItem onClick={() => onDuplicate(draft)}><Icon name="copy" size={14} /> Duplicate</DropdownMenuItem>}
+          {onReset && <DropdownMenuItem onClick={onReset}><Icon name="refresh-cw" size={14} /> Reset defaults</DropdownMenuItem>}
+        </DropdownMenuContent>
+      </DropdownMenu>}
       <span className="flex-1" /><Button variant="outline" size="sm" onClick={close}>Cancel</Button><Button size="sm" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save node'}</Button>
     </>}>
     {error && <p role="alert" className="mb-4 text-xs text-destructive">{error}</p>}
