@@ -22,6 +22,11 @@ import { cn } from '@/lib/utils';
 
 type SettingsTab = 'configure' | 'appearance' | 'input' | 'output';
 
+/** Small token buttons that append a reference to the adjacent text field. */
+const TokenInsert = ({ tokens, onInsert }: { tokens: string[]; onInsert: (token: string) => void }) => (
+  <div className="-mt-2 flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground"><span>Insert</span>{tokens.map((token) => <Button key={token} variant="outline" size="xs" onClick={() => onInsert(token)}>{token}</Button>)}</div>
+);
+
 export function NodeFields({ draft, update, providers, defaultProvider = 'claude', library = false, allowTypeChange = false, idField, compact = false, runPanels }: {
   draft: LibraryEntry; update: (patch: Partial<LibraryEntry>) => void; providers: ProviderDef[];
   defaultProvider?: string; library?: boolean; allowTypeChange?: boolean; idField?: ReactNode; compact?: boolean; runPanels?: { input: ReactNode; output: ReactNode };
@@ -36,8 +41,17 @@ export function NodeFields({ draft, update, providers, defaultProvider = 'claude
   const runsProcess = isAgent || draft.type === 'script' || draft.type === 'code';
   const [workflows, setWorkflows] = useState<WorkflowSummary[]>([]);
   useEffect(() => { if (draft.type === 'subworkflow') orc.listWorkflows().then(setWorkflows).catch(() => {}); }, [draft.type]);
-  const key = 'prompt';
   const provider = providers.find((p) => p.id === (draft.config.provider || defaultProvider));
+  // Provider selects share one shape: a placeholder, a stale/disabled selection, then the enabled providers.
+  const providerOptions = (placeholder: string) => {
+    const selected = providers.find((p) => p.id === draft.config.provider);
+    const stale = selected && selected.enabled === false ? 'disabled' : 'missing';
+    return [
+      { value: '', label: placeholder },
+      ...(draft.config.provider && !selected || selected?.enabled === false ? [{ value: draft.config.provider, label: `${selected?.name ?? draft.config.provider} (${stale})`, disabled: true }] : []),
+      ...providers.filter((p) => p.enabled !== false).map((p) => ({ value: p.id, label: p.name })),
+    ];
+  };
   let configurationError = '';
   if (isAgent) {
     try { resolveProvider({ ...draft.config, prompt: '', args: draft.config.args ?? [], retries: draft.config.retries ?? 0 }, providers, defaultProvider); }
@@ -83,23 +97,11 @@ export function NodeFields({ draft, update, providers, defaultProvider = 'claude
         <Field label="Task prompt" help={<>Start holds the task text and passes it on as <code>{'{{start}}'}</code> — no AI runs here. Use <code>{'{{ask:Question}}'}</code> to collect an answer when a run starts; <code>{'{{ask[askName]:Question}}'}</code> saves it for every node as <code>{'{{vars.askName}}'}</code>. Its provider is the default for agents on “Same as Start”.</>}>
           <Textarea className="prompt" rows={10} spellCheck={false} value={draft.config.text ?? ''} onChange={(e) => config({ text: e.target.value })} />
         </Field>
-        <div className="-mt-2 flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground"><span>Insert</span>{['{{ask:Task}}', '{{ask[task]:Task}}', '{{project.cwd}}'].map((token) => <Button key={token} variant="outline" size="xs" onClick={() => config({ text: (draft.config.text ?? '') + token })}>{token}</Button>)}</div>
-        <Field label="Provider · default for agents on “Same as Start”"><AppSelect ariaLabel="Provider" value={draft.config.provider ?? ''} onValueChange={(value) => config({ provider: value || undefined, permissionMode: undefined })} options={[
-          { value: '', label: 'Default (Claude Code)' },
-          ...(draft.config.provider && !providers.some((p) => p.id === draft.config.provider && p.enabled !== false)
-            ? [{ value: draft.config.provider, label: `${providers.find((p) => p.id === draft.config.provider)?.name ?? draft.config.provider} (${providers.some((p) => p.id === draft.config.provider) ? 'disabled' : 'missing'})`, disabled: true }]
-            : []),
-          ...providers.filter(p => p.enabled !== false).map((p) => ({ value: p.id, label: p.name })),
-        ]} /></Field>
+        <TokenInsert tokens={['{{ask:Task}}', '{{ask[task]:Task}}', '{{project.cwd}}']} onInsert={(token) => config({ text: (draft.config.text ?? '') + token })} />
+        <Field label="Provider · default for agents on “Same as Start”"><AppSelect ariaLabel="Provider" value={draft.config.provider ?? ''} onValueChange={(value) => config({ provider: value || undefined, permissionMode: undefined })} options={providerOptions('Default (Claude Code)')} /></Field>
       </>}
       {isAgent && <>
-        <div className="grid gap-3 sm:grid-cols-2"><Field label="Provider"><AppSelect ariaLabel="Provider" value={draft.config.provider ?? ''} onValueChange={(value) => config({ provider: value || undefined, model: undefined, permissionMode: undefined })} options={[
-          { value: '', label: 'Same as Start' },
-          ...(draft.config.provider && !providers.some((p) => p.id === draft.config.provider && p.enabled !== false)
-            ? [{ value: draft.config.provider, label: `${providers.find((p) => p.id === draft.config.provider)?.name ?? draft.config.provider} (${providers.some((p) => p.id === draft.config.provider) ? 'disabled' : 'missing'})`, disabled: true }]
-            : []),
-          ...providers.filter(p => p.enabled !== false).map((p) => ({ value: p.id, label: p.name })),
-        ]} /></Field>
+        <div className="grid gap-3 sm:grid-cols-2"><Field label="Provider"><AppSelect ariaLabel="Provider" value={draft.config.provider ?? ''} onValueChange={(value) => config({ provider: value || undefined, model: undefined, permissionMode: undefined })} options={providerOptions('Same as Start')} /></Field>
         <Field label="Model"><div className="model-field flex"><Input aria-label="Model" value={draft.config.model ?? ''} list={modelsId} placeholder={provider?.models[0] || 'Provider default'} onChange={(e) => config({ model: e.target.value || undefined })} /><datalist id={modelsId}>{provider?.models.map((m) => <option key={m}>{m}</option>)}</datalist></div></Field></div>
         <Field label="Thinking"><AppSelect ariaLabel="Thinking" value={draft.config.effort ?? ''} onValueChange={(value) => config({ effort: value || undefined })} options={[
           { value: '', label: 'Default' },
@@ -109,15 +111,15 @@ export function NodeFields({ draft, update, providers, defaultProvider = 'claude
         {configurationError && <Alert variant="destructive" className="notice error" role="alert"><AlertDescription>{configurationError}</AlertDescription></Alert>}
         {provider?.kind === 'codex' && <CodexSettingsRepair args={draft.config.args ?? []} permissionMode={draft.config.permissionMode} onRepair={config} />}
         <Field label="Prompt" help={<>Use <code>{'{{start}}'}</code> for the task, <code>{'{{input}}'}</code> for the previous step, <code>{'{{nodes.<id>.output}}'}</code> for any node (a node naming itself reads its previous loop pass; one that has not run yet reads as empty), <code>{'{{ask:Question}}'}</code> for a run input, or <code>{'{{vars.askName}}'}</code> for an answer saved by <code>{'{{ask[askName]:Question}}'}</code>.</>}>
-          <Textarea className="prompt" rows={14} spellCheck={false} value={draft.config[key] ?? ''} onChange={(e) => config({ [key]: e.target.value })} />
+          <Textarea className="prompt" rows={14} spellCheck={false} value={draft.config.prompt ?? ''} onChange={(e) => config({ prompt: e.target.value })} />
         </Field>
-        <div className="-mt-2 flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground"><span>Insert</span>{['{{start}}', '{{input}}', '{{ask:Task}}', '{{ask[task]:Task}}', '{{vars.name}}', '{{item}}', '{{project.cwd}}', '{{loop.feedback}}', '{{nodes.<id>.output}}'].map((token) => <Button key={token} variant="outline" size="xs" onClick={() => config({ [key]: (draft.config[key] ?? '') + token })}>{token}</Button>)}</div>
+        <TokenInsert tokens={['{{start}}', '{{input}}', '{{ask:Task}}', '{{ask[task]:Task}}', '{{vars.name}}', '{{item}}', '{{project.cwd}}', '{{loop.feedback}}', '{{nodes.<id>.output}}']} onInsert={(token) => config({ prompt: (draft.config.prompt ?? '') + token })} />
         <Collapsible><CollapsibleTrigger asChild><Button variant="outline" size="xs" className="group flex w-full items-center justify-between text-left">Output<Icon name="chevron-down" size={13} className="text-muted-foreground transition-transform group-data-[state=open]:rotate-180" /></Button></CollapsibleTrigger><CollapsibleContent>
           <div className="space-y-3 pt-2">
             <Field label="Output" help={<><code>{'{{output}}'}</code> is the agent's reply. Text around it (and any other reference) is added to what the next step receives. Empty passes the reply unchanged.</>}>
               <Textarea className="prompt" rows={6} spellCheck={false} value={draft.config.output ?? ''} placeholder="{{output}}" onChange={(e) => config({ output: e.target.value || undefined })} />
             </Field>
-            <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground"><span>Insert</span>{['{{output}}', '{{start}}', '{{input}}', '{{nodes.<id>.output}}'].map((token) => <Button key={token} variant="outline" size="xs" onClick={() => config({ output: (draft.config.output ?? '') + token })}>{token}</Button>)}</div>
+            <TokenInsert tokens={['{{output}}', '{{start}}', '{{input}}', '{{nodes.<id>.output}}']} onInsert={(token) => config({ output: (draft.config.output ?? '') + token })} />
           </div>
         </CollapsibleContent></Collapsible>
         {draft.type !== 'vote' && <Collapsible><CollapsibleTrigger asChild><Button variant="outline" size="xs" className="group flex w-full items-center justify-between text-left">Session reuse<Icon name="chevron-down" size={13} className="text-muted-foreground transition-transform group-data-[state=open]:rotate-180" /></Button></CollapsibleTrigger><CollapsibleContent>
@@ -127,7 +129,7 @@ export function NodeFields({ draft, update, providers, defaultProvider = 'claude
               <Field label="Continuation prompt" hint={<>Sent on later rounds instead of the prompt and skills. Usually <code>{'{{input}}'}</code> plus a short reminder.</>}>
                 <Textarea className="prompt" rows={6} spellCheck={false} value={draft.config.resumePrompt ?? ''} placeholder="Empty: send the full prompt again (the session still keeps the loaded project context)." onChange={(e) => config({ resumePrompt: e.target.value || undefined })} />
               </Field>
-              <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground"><span>Insert</span>{['{{input}}', '{{loop.feedback}}', '{{start}}', '{{item}}'].map((token) => <Button key={token} variant="outline" size="xs" onClick={() => config({ resumePrompt: (draft.config.resumePrompt ?? '') + token })}>{token}</Button>)}</div>
+              <TokenInsert tokens={['{{input}}', '{{loop.feedback}}', '{{start}}', '{{item}}']} onInsert={(token) => config({ resumePrompt: (draft.config.resumePrompt ?? '') + token })} />
               <Field label="Rounds per session" hint="After this many rounds the node starts a fresh session, so the conversation cannot grow without bound.">
                 <Input type="number" min={2} max={20} value={draft.config.maxSessionRounds ?? 5} onChange={(e) => config({ maxSessionRounds: Math.min(20, Math.max(2, Number(e.target.value) || 2)) })} />
               </Field>
@@ -185,7 +187,7 @@ export function NodeFields({ draft, update, providers, defaultProvider = 'claude
       {draft.type === 'text' && <>
         <Alert className="notice info"><AlertDescription>Builds text from <code>{'{{…}}'}</code> references without calling an agent, e.g. to combine earlier outputs into one input.</AlertDescription></Alert>
         <Field label="Template" hint="{{input}}, {{start}}, {{nodes.<id>.output}}, {{ask:Question}}, {{ask[name]:Question}}, {{vars.name}}…"><Textarea className="prompt" rows={10} spellCheck={false} value={draft.config.template ?? ''} onChange={(e) => config({ template: e.target.value })} /></Field>
-        <div className="-mt-2 flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground"><span>Insert</span>{['{{input}}', '{{start}}', '{{ask[name]:Question}}', '{{vars.name}}', '{{item}}', '{{project.cwd}}', '{{loop.feedback}}', '{{nodes.<id>.output}}'].map((token) => <Button key={token} variant="outline" size="xs" onClick={() => config({ template: (draft.config.template ?? '') + token })}>{token}</Button>)}</div>
+        <TokenInsert tokens={['{{input}}', '{{start}}', '{{ask[name]:Question}}', '{{vars.name}}', '{{item}}', '{{project.cwd}}', '{{loop.feedback}}', '{{nodes.<id>.output}}']} onInsert={(token) => config({ template: (draft.config.template ?? '') + token })} />
       </>}
       {draft.type === 'notify' && <>
         <Alert className="notice info"><AlertDescription>Sends a desktop notification and/or posts to a webhook, then passes its input on. Waiting approvals notify you automatically.</AlertDescription></Alert>
