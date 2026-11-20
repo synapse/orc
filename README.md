@@ -110,11 +110,11 @@ The main process loads catalogs on startup and supplies them to the UI. Restart 
 ## Data passing
 - `{{start}}` — the Start node’s task text, passed on unchanged (Start runs no AI itself).
 - `{{input}}` — the output of the node(s) connected into this one (several are joined under `## From <name>`).
-- Any earlier node: `{{nodes.<id>.output}}` (its output text), `{{nodes.<id>.input}}` (what fed it), or `{{nodes.<id>.outputs.<name>}}` for other output keys such as `note`.
+- Any node: `{{nodes.<id>.output}}` (its output text), `{{nodes.<id>.input}}` (what fed it), or `{{nodes.<id>.outputs.<name>}}` for other output keys such as `note`. A node that has not run yet reads as empty text, so later nodes and loop-backs are safe.
 - `{{ask:Title}}` — text the user supplies when a run starts. Each tag is its own input; repeated titles are numbered (Question, Question (2), …).
 - `{{ask[name]:Title}}` — the same, saved for the whole run as `{{vars.name}}`. Use the saved value in any node instead of asking again; each variable name may be declared once. Names may contain letters, digits, `_`, and `-`, and start with a letter or `_`.
 - Advanced: `{{project.cwd}}`, `{{loop.feedback}}`, `{{loop.iteration}}`.
-Nodes publish `outputs.text` (agent final answer / script stdout). Unresolved Orc references fail the node; GitHub Actions `${{ … }}` expressions in skill examples remain literal.
+Nodes publish `outputs.text` (agent final answer / script stdout). Unknown references and unknown node ids fail the node; references to a node that has not run yet read as empty text. GitHub Actions `${{ … }}` expressions in skill examples remain literal.
 
 ## Preferences
 Open the sidebar gear to access **Preferences**. **General** offers Light, Dark, and Auto appearance; changes apply immediately and persist on this device. Auto follows system appearance changes while the app is open. **Providers** retains the existing CLI configuration and management tools. Provider drafts stay intact when switching tabs; Save providers commits them and closes Preferences. Interface padding is slightly tighter while text sizes stay unchanged.

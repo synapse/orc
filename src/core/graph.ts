@@ -176,7 +176,7 @@ export function validate(input: unknown, providers: ProviderDef[] = BUILTIN_PROV
     for (const n of doc.nodes) if (!seen.has(n.id)) issues.push({ nodeId: n.id, message: `"${n.name || n.id}" is not reachable from Start` });
   }
 
-  // Static reference checks: {{nodes.X.output}}, {{nodes.X.input}}, or {{nodes.X.outputs.Y}} must name an upstream node.
+  // Static reference checks: {{nodes.X.output}}, {{nodes.X.input}}, or {{nodes.X.outputs.Y}} must name an existing node.
   const ancestors = (id: string) => {
     const seen = new Set<string>();
     const stack = [...(inc.get(id) ?? [])];
@@ -206,7 +206,8 @@ export function validate(input: unknown, providers: ProviderDef[] = BUILTIN_PROV
     for (const ref of refsOf(n)) {
       if (n.type === 'start' && (ref === 'start' || ref === 'input' || ref.startsWith('nodes.'))) { issues.push({ nodeId: n.id, message: `Start has no input, so it can't use {{${ref}}}` }); continue; }
       const [head, nodeId, kind, key] = ref.split('.');
-      if (head === 'nodes' && (nodeId !== n.id && !up.has(nodeId) || !(kind === 'outputs' && key || (kind === 'output' || kind === 'input') && !key))) issues.push({ nodeId: n.id, message: `{{${ref}}} must reference an upstream node (or the node itself) as nodes.<id>.output, nodes.<id>.input, or nodes.<id>.outputs.<name>` });
+      const validNodeRef = kind === 'outputs' ? !!key : (kind === 'output' || kind === 'input') && !key;
+      if (head === 'nodes' && (!byId.has(nodeId) || !validNodeRef)) issues.push({ nodeId: n.id, message: `{{${ref}}} must reference an existing node as nodes.<id>.output, nodes.<id>.input, or nodes.<id>.outputs.<name>` });
       else if ((ref === 'item' || ref === 'index') && ![...up].some((a) => byId.get(a)?.type === 'foreach')) issues.push({ nodeId: n.id, message: `{{${ref}}} needs a For each node upstream` });
       else if (head === 'vars' && doc.runVars && !Object.hasOwn(doc.runVars, ref.slice(5))) issues.push({ nodeId: n.id, message: `unknown variable {{${ref}}}; declare it with {{ask[${ref.slice(5)}]:Question}}` });
       else if (head !== 'nodes' && head !== 'inputs' && head !== 'vars' && ref !== 'project.cwd' && ref !== 'loop.feedback' && ref !== 'loop.iteration' && ref !== 'start' && ref !== 'input' && ref !== 'item' && ref !== 'index' && !((ref === 'prompt' || ref === 'model' || ref === 'effort' || ref === 'output') && isAgentType(n.type)))issues.push({ nodeId: n.id, message: `unknown reference {{${ref}}}` });
