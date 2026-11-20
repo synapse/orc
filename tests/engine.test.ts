@@ -32,10 +32,10 @@ test('validation catches structural problems with node ids', () => {
   const doc = chain([script('a', ['echo', 'x'])]);
   doc.nodes.push({ id: 'orphan', type: 'script', position: at, config: { command: 'x', args: [] } } as any);
   doc.edges.push({ id: 'e9', source: 'orphan', target: 'end' });
-  (doc.nodes[1] as any).config.args.push('{{nodes.end.outputs.text}}');
+  (doc.nodes[1] as any).config.args.push('{{nodes.missing.outputs.text}}');
   const ids = validate(doc).issues.map((i) => i.nodeId);
   assert.ok(ids.includes('orphan'), 'unreachable node flagged');
-  assert.ok(ids.includes('a'), 'downstream reference flagged');
+  assert.ok(ids.includes('a'), 'unknown node reference flagged');
 
   const cyc = chain([script('a', ['echo']), script('b', ['echo'])]);
   cyc.edges.push({ id: 'back', source: 'b', target: 'a' });
@@ -79,10 +79,26 @@ test('shorthand refs {{nodes.<id>.output}} and {{nodes.<id>.input}} resolve like
 test('validation accepts shorthand node refs', () => {
   const ok = chain([script('a', ['echo', 'x']), script('b', ['echo', '{{nodes.a.output}}|{{nodes.a.input}}'])]);
   assert.deepEqual(validate(ok).issues, []);
-  for (const ref of ['{{nodes.a.outputs}}', '{{nodes.a.output.text}}', '{{nodes.a.input.text}}']) {
+  for (const ref of ['{{nodes.a.outputs}}', '{{nodes.a.output.text}}', '{{nodes.a.input.text}}', '{{nodes.missing.output}}']) {
     const doc = chain([script('a', ['echo', 'x']), script('b', ['echo', ref])]);
-    assert.match(validate(doc).issues.map((i) => i.message).join(), /must reference an upstream node/, ref);
+    assert.match(validate(doc).issues.map((i) => i.message).join(), /must reference an existing node/, ref);
   }
+});
+
+test('validation accepts references to nodes that run later', () => {
+  const doc = chain([script('a', ['echo', '{{nodes.b.output}}|{{nodes.b.input}}|{{nodes.b.outputs.text}}']), script('b', ['echo', 'x'])]);
+  assert.deepEqual(validate(doc).issues, []);
+});
+
+test('references to nodes that have not run yet resolve to empty text', async () => {
+  const doc = chain([
+    script('early', ['echo', 'early sees [{{nodes.late.output}}|{{nodes.late.input}}|{{nodes.late.outputs.note}}]']),
+    script('late', ['echo', 'late sees [{{nodes.early.output}}]']),
+  ]);
+  const run = await runWorkflow(doc, { runId: 'down1' });
+  assert.equal(run.status, 'succeeded', run.error ?? '');
+  assert.equal(run.nodes.early.outputs!.text, 'early sees [||]');
+  assert.equal(run.nodes.late.outputs!.text, 'late sees [early sees [||]]');
 });
 
 test('validation accepts a node referencing itself for output refs', () => {
@@ -92,7 +108,7 @@ test('validation accepts a node referencing itself for output refs', () => {
   for (const ref of ['{{nodes.review.outputs}}', '{{nodes.review.output.text}}', '{{nodes.review.input.text}}']) {
     const bad = reviewFlow('x');
     (bad.nodes[1].config as any).prompt = ref;
-    assert.match(validate(bad).issues.map((i) => i.message).join(), /must reference an upstream node/, ref);
+    assert.match(validate(bad).issues.map((i) => i.message).join(), /must reference an existing node/, ref);
   }
 });
 

@@ -261,8 +261,8 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
     if (head === 'inputs') return startCfg.inputs[a] ?? (a === 'task' ? startOut() : undefined);
     if (head === 'vars') return snapshot.runVars?.[path.slice(5)];
     if (head === 'project' && a === 'cwd') return snapshot.cwd ?? process.cwd();
-    if (head === 'nodes' && b === 'outputs') return run.nodes[a]?.outputs?.[c];
-    if (head === 'nodes' && b === 'output' && !c) return run.nodes[a]?.outputs?.text; // {{nodes.<id>.output}} = outputs.text
+    if (head === 'nodes' && b === 'outputs') return run.nodes[a]?.outputs?.[c] ?? ''; // not run yet: empty text
+    if (head === 'nodes' && b === 'output' && !c) return run.nodes[a]?.outputs?.text ?? ''; // {{nodes.<id>.output}} = outputs.text
     if (head === 'nodes' && b === 'input' && !c) return inputOf(a); // {{nodes.<id>.input}} = what fed that node
     return undefined;
   };
