@@ -1,0 +1,59 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { assertReleaseAudit } from '../scripts/release-audit.ts';
+
+const advisory = {
+  name: 'picomatch', dependency: 'picomatch', severity: 'high', range: '<=4.0.7',
+  url: 'https://github.com/advisories/GHSA-fc5q-39xc-vjpf',
+};
+const now = new Date('2026-11-18T12:00:00Z');
+function fixture() {
+  return {
+    report: { auditReportVersion: 2, metadata: { vulnerabilities: { high: 2, critical: 0 } }, vulnerabilities: {
+      picomatch: { name: 'picomatch', severity: 'high', via: [advisory], nodes: ['node_modules/picomatch'] },
+      vite: { name: 'vite', severity: 'high', via: ['picomatch'], nodes: ['node_modules/vite'] },
+    } },
+    lock: { lockfileVersion: 3, packages: {
+      'node_modules/picomatch': { version: '4.0.7', dev: true },
+      'node_modules/vite': { version: '8.3.8', dev: true },
+    } },
+  };
+}
+test('audit gate blocks the known advisory unless explicitly accepted', () => {
+  const { report, lock } = fixture();
+  assert.throws(() => assertReleaseAudit(report, lock, { now }), /--allow-known-build-advisory/);
+  assert.equal(assertReleaseAudit(report, lock, { now, allowKnownBuildAdvisory: true }).length, 1);
+});
+test('exception requires the exact advisory, severity, version and development-only dependencies', () => {
+  for (const change of [
+    (s: ReturnType<typeof fixture>) => { s.report.vulnerabilities.picomatch.via = [{ ...advisory, url: 'https://github.com/advisories/GHSA-new' }]; },
+    (s: ReturnType<typeof fixture>) => { s.report.vulnerabilities.picomatch.via = [{ ...advisory, severity: 'critical' }]; },
+    (s: ReturnType<typeof fixture>) => { s.lock.packages['node_modules/picomatch'].version = '4.0.6'; },
+    (s: ReturnType<typeof fixture>) => { s.lock.packages['node_modules/picomatch'].dev = false; },
+    (s: ReturnType<typeof fixture>) => { s.lock.packages['node_modules/vite'].dev = false; },
+  ]) {
+    const s = fixture(); change(s);
+    assert.throws(() => assertReleaseAudit(s.report, s.lock, { now, allowKnownBuildAdvisory: true }));
+  }
+});
+test('new high advisories still block, including alongside the accepted advisory', () => {
+  const { report, lock } = fixture();
+  report.vulnerabilities.picomatch.via.push({ ...advisory, url: 'https://github.com/advisories/GHSA-other' });
+  assert.throws(() => assertReleaseAudit(report, lock, { now, allowKnownBuildAdvisory: true }), /GHSA-other/);
+});
+test('exception expires and malformed, incomplete or cyclic reports fail closed', () => {
+  const { report, lock } = fixture();
+  assert.throws(() => assertReleaseAudit(report, lock, { now: new Date('2026-12-19'), allowKnownBuildAdvisory: true }), /expired/);
+  for (const invalid of [{}, { error: { message: 'network failed' } }, { ...report, vulnerabilities: {} }]) {
+    assert.throws(() => assertReleaseAudit(invalid, lock, { now, allowKnownBuildAdvisory: true }));
+  }
+  report.vulnerabilities.vite.via = ['vite'];
+  assert.throws(() => assertReleaseAudit(report, lock, { now, allowKnownBuildAdvisory: true }));
+});
+test('moderate findings and clean reports preserve the existing high-severity threshold', () => {
+  const clean = { auditReportVersion: 2, metadata: { vulnerabilities: { high: 0, critical: 0 } }, vulnerabilities: {} };
+  assert.deepEqual(assertReleaseAudit(clean, fixture().lock), []);
+  assert.deepEqual(assertReleaseAudit({ ...clean, vulnerabilities: { minimatch: {
+    name: 'minimatch', severity: 'moderate', via: [{ ...advisory, name: 'minimatch', severity: 'moderate' }], nodes: ['node_modules/minimatch'],
+  } } }, fixture().lock), []);
+});

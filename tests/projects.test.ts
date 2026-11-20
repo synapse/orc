@@ -1,0 +1,172 @@
+import { WORKFLOW_TEMPLATES, BUILTIN_SKILLS } from '../src/core/catalogs.ts';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+import skillManifest from '../src/core/data/skill-manifest.json' with { type: 'json' };
+import { createStore } from '../src/core/store.ts';
+import { createProject, instantiateWorkflow } from '../src/core/projects.ts';
+import { BUILTIN_LIBRARY } from '../src/core/library.ts';
+import { validate, fullPrompt, render } from '../src/core/graph.ts';
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'orc-project-'));
+
+test('the same template can be added twice with independent documents and project folders', () => {
+  const project = createProject('/tmp/my-project');
+  const template = WORKFLOW_TEMPLATES[0];
+  const first = instantiateWorkflow(template, project);
+  project.workflows.push(first);
+  const second = instantiateWorkflow(template, project);
+  assert.notEqual(first.id, second.id);
+  assert.notEqual(first.id, template.id);
+  assert.equal(first.cwd, '/tmp/my-project');
+  assert.equal(second.cwd, '/tmp/my-project');
+  first.nodes[0].name = 'Changed';
+  assert.notEqual(first.nodes[0].name, second.nodes[0].name);
+  assert.notEqual(first.nodes[0].name, template.nodes[0].name);
+});
+
+test('projects and workflow edits survive restarting the store', () => {
+  const dir = tmp();
+  const project = createProject('/tmp/repo');
+  project.workflows.push(instantiateWorkflow(WORKFLOW_TEMPLATES[0], project));
+  createStore(dir).saveProject(project);
+  const reopened = createStore(dir);
+  assert.deepEqual(reopened.getProject(project.id), project);
+  assert.equal(reopened.listProjects()[0].workflowCount, 1);
+  assert.throws(() => reopened.getProject('../invalid'), /invalid id/);
+  assert.throws(() => reopened.saveProject({ ...project, cwd: '' }));
+  assert.throws(() => reopened.saveProject({ ...project, workflows: [project.workflows[0], project.workflows[0]] }));
+  assert.throws(() => reopened.saveProject({ ...project, workflows: [{ ...project.workflows[0], cwd: '/somewhere/else' }] }));
+});
+
+test('starter workflow recipes have connected graphs and resolvable templates', () => {
+  for (const template of WORKFLOW_TEMPLATES) assert.deepEqual(validate(template).issues, [], template.name);
+});
+
+test('bundled skills retain complete source instructions independently of task context', () => {
+  const source = process.env.AGENT_SKILLS_DIR;
+  assert.equal(BUILTIN_SKILLS.length, 25);
+  assert.ok(!BUILTIN_LIBRARY.some(node => node.id.startsWith('skill-')));
+  for (const skill of BUILTIN_SKILLS) {
+    const original = skillManifest.skills.find(entry => entry.id === skill.id)!;
+    assert.equal(createHash('sha256').update(skill.instructions).digest('hex'), original.sha256, skill.id);
+    assert.ok(skill.source?.includes(original.source), skill.id);
+    if (source) assert.equal(skill.instructions, fs.readFileSync(path.join(source, skill.id.slice(6), 'SKILL.md'), 'utf8'));
+  }
+});
+
+test('starter workflows gate planning and implementation with bounded review feedback', () => {
+  for (const template of WORKFLOW_TEMPLATES.filter((w) => w.id !== 'template-blank')) {
+    const reviews = template.nodes.filter((n) => n.type === 'review');
+    assert.ok(reviews.length || template.nodes.some((n) => n.type === 'code' && n.config.branch), template.name); // a Review or a tests gate
+    for (const review of reviews) {
+      const good = template.edges.find((e) => e.source === review.id && e.sourceHandle === 'good');
+      const bad = template.edges.find((e) => e.source === review.id && e.sourceHandle === 'bad');
+      assert.ok(good && !good.loop, review.name);
+      assert.ok(bad, review.name);
+      const back = bad.loop ? bad : template.edges.find(e => e.source === bad.target && e.target === review.id && e.loop);
+      assert.ok(back?.loop && back.loop.maxCycles <= (template.id === 'template-build' ? 20 : 3) && back.loop.onExhausted === 'fail', review.name);
+      assert.notEqual(template.nodes.find((n) => n.id === bad.target)?.type, 'start');
+    }
+  }
+  const feature = WORKFLOW_TEMPLATES.find((w) => w.id === 'template-feature')!;
+  const names = feature.nodes.map((n) => n.name);
+  assert.ok(names.indexOf('Specification review') < names.indexOf('Implement & test'));
+  assert.ok(names.indexOf('Implementation review') > names.indexOf('Implement & test'));
+  assert.ok(!names.includes('Test Driven Development'));
+});
+
+test('skill prompts containing GitHub Actions expressions remain literal and runnable', async () => {
+  const { render } = await import('../src/core/graph.ts');
+  const example = '${{ secrets.CI_DB_PASSWORD }} and ${{ inputs.version }} with {{start}}';
+  assert.equal(render(example, (key) => key === 'start' ? 'task' : undefined), '${{ secrets.CI_DB_PASSWORD }} and ${{ inputs.version }} with task');
+  for (const skill of BUILTIN_SKILLS) {
+    const recipe = structuredClone(WORKFLOW_TEMPLATES[0]);
+    recipe.nodes[1].skillIds = [skill.id];
+    recipe.skills = BUILTIN_SKILLS;
+    assert.deepEqual(validate(recipe).issues, [], skill.name);
+  }
+});
+
+test('instance names stay unique when earlier copies have been removed', () => {
+  const project = createProject('/tmp/project');
+  const template = WORKFLOW_TEMPLATES[0];
+  const first = instantiateWorkflow(template, project);
+  project.workflows.push(first);
+  const second = instantiateWorkflow(template, project);
+  project.workflows = [second];
+  const next = instantiateWorkflow(template, project);
+  assert.notEqual(next.name, second.name);
+});
+
+
+test('named projects each retain their own workflow instances', () => {
+  const dir = tmp();
+  const store = createStore(dir);
+  const one = createProject('/tmp/one', 'Website redesign');
+  const two = createProject('/tmp/two', 'API service');
+  one.workflows.push(instantiateWorkflow(WORKFLOW_TEMPLATES[0], one));
+  two.workflows.push(instantiateWorkflow(WORKFLOW_TEMPLATES[0], two));
+  store.saveProject(one); store.saveProject(two);
+  assert.equal(store.getProject(one.id).name, 'Website redesign');
+  assert.equal(store.getProject(two.id).name, 'API service');
+  assert.notEqual(one.workflows[0].id, two.workflows[0].id);
+  for (const project of store.listProjects()) {
+    assert.equal(project.workflows.length, 1);
+    assert.equal(project.workflows[0].name, WORKFLOW_TEMPLATES[0].name);
+  }
+});
+
+test('removing a project preserves its connected folder, files, and other projects', () => {
+  const dir = tmp();
+  const folder = tmp();
+  fs.writeFileSync(path.join(folder, 'keep.txt'), 'project files');
+  const store = createStore(dir);
+  const project = createProject(folder, 'Remove this record');
+  const other = createProject(folder, 'Keep this record');
+  store.saveProject(project); store.saveProject(other);
+  store.deleteProject(project.id);
+  assert.deepEqual(store.listProjects().map((p) => p.id), [other.id]);
+  assert.equal(fs.readFileSync(path.join(folder, 'keep.txt'), 'utf8'), 'project files');
+  assert.throws(() => store.deleteProject('../outside'), /invalid id/);
+});
+
+test('renaming a workflow node updates connections and prompt references only in that workflow', async () => {
+  const { renameWorkflowNode } = await import('../src/core/workflow-edits.ts');
+  const project = createProject('/tmp/repo');
+  const original = instantiateWorkflow(WORKFLOW_TEMPLATES[0], project);
+  const targetIndex = original.nodes.findIndex(node => node.id === 'step-2');
+  assert.equal(original.nodes[targetIndex].type, 'agent');
+  if (original.nodes[targetIndex].type !== 'agent') throw new Error('Expected agent');
+  original.nodes[targetIndex].config = { ...original.nodes[targetIndex].config, prompt: 'Read {{nodes.step-1.outputs.text}} and {{nodes.step-10.outputs.text}}; ${{nodes.step-1.outputs.text}}' };
+  const changed = renameWorkflowNode(original, 'step-1', 'planner');
+  assert.equal(changed.nodes[1].id, 'planner');
+  assert.equal(changed.edges[0].target, 'planner');
+  assert.equal(changed.edges[1].source, 'planner');
+  assert.ok(changed.nodes[targetIndex].type === 'agent');
+  assert.equal(changed.nodes[targetIndex].config.prompt, 'Read {{nodes.planner.outputs.text}} and {{nodes.step-10.outputs.text}}; ${{nodes.step-1.outputs.text}}');
+  assert.equal(original.nodes[1].id, 'step-1');
+  assert.throws(() => renameWorkflowNode(original, 'step-1', 'end'), /unique/);
+  assert.throws(() => renameWorkflowNode(original, 'step-1', 'bad.id'), /letters/);
+});
+
+test('workflow node information and model overrides persist independently of the library and other instances', () => {
+  const store = createStore(tmp());
+  const project = createProject('/tmp/repo');
+  const one = instantiateWorkflow(WORKFLOW_TEMPLATES[0], project);
+  const two = instantiateWorkflow(WORKFLOW_TEMPLATES[0], project);
+  assert.ok(one.nodes[1].type === 'agent');
+  one.nodes[1] = { ...one.nodes[1], name: 'Project planner', description: 'Workflow-specific context', config: { ...one.nodes[1].config, model: 'custom-model', effort: 'high', prompt: 'Only in this workflow' } };
+  project.workflows.push(one, two);
+  store.saveProject(project);
+  const saved = store.getProject(project.id);
+  assert.equal(saved.workflows[0].nodes[1].description, 'Workflow-specific context');
+  assert.ok(saved.workflows[0].nodes[1].type === 'agent');
+  assert.ok(saved.workflows[1].nodes[1].type === 'agent');
+  assert.equal(saved.workflows[0].nodes[1].config.model, 'custom-model');
+  assert.notEqual(saved.workflows[1].nodes[1].config.prompt, 'Only in this workflow');
+  assert.notEqual(store.getLibrary().find((n) => n.id === 'planner')?.config.prompt, 'Only in this workflow');
+});

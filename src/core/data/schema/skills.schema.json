@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^[\\w-]+$"
+      },
+      "name": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": {
+        "default": "",
+        "type": "string"
+      },
+      "icon": {
+        "default": "book-open",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 32
+      },
+      "color": {
+        "default": "teal",
+        "type": "string",
+        "enum": [
+          "slate",
+          "blue",
+          "indigo",
+          "purple",
+          "pink",
+          "red",
+          "orange",
+          "yellow",
+          "green",
+          "teal",
+          "cyan",
+          "lime",
+          "emerald",
+          "fuchsia",
+          "rose",
+          "amber"
+        ]
+      },
+      "builtin": {
+        "default": false,
+        "type": "boolean"
+      },
+      "source": {
+        "type": "string"
+      },
+      "instructionsFile": {
+        "type": "string",
+        "pattern": "^[a-z0-9-]+\\.md$"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "instructionsFile"
+    ]
+  },
+  "$id": "orc-skill-catalog",
+  "title": "Orc skill catalog (src/core/data/skills.json)",
+  "description": "Reusable instruction sets attachable to agent-like nodes via skillIds. \"instructionsFile\" names the Markdown file in src/core/data/skills/ (optional YAML frontmatter with name/description/icon/color; imported plain Markdown keeps its full literal text). The loaded runtime entry also carries \"instructions\" (the file contents) and builtin: true. IDs must be unique."
+}

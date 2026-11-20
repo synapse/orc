@@ -1,0 +1,5 @@
+/* Connection handles on a workflow node, colored by the exit's tone. */
+.react-flow__handle { width: 9px; height: 9px; background: var(--ring); border: 2px solid var(--card); transition: background .1s; }
+.react-flow__handle:hover { background: var(--foreground); }
+.react-flow__handle.h-good { background: var(--success); }.react-flow__handle.h-bad { background: var(--destructive); }.react-flow__handle.h-warn { background: var(--warning); }.react-flow__handle.h-route { background: var(--info); }
+/* Skill drops target the node card itself. */

@@ -1,0 +1,7 @@
+/* React Flow owns its own DOM: restyle its chrome with the app tokens. */
+.react-flow { --xy-background-color: var(--canvas); --xy-background-pattern-color: var(--canvas-dot); --xy-minimap-background-color: var(--card); --xy-minimap-mask-background-color: color-mix(in srgb, var(--foreground) 6%, transparent); --xy-controls-button-background-color: var(--card); --xy-controls-button-color: var(--muted-foreground); --xy-controls-button-background-color-hover: var(--muted); --xy-controls-button-color-hover: var(--foreground); --xy-edge-stroke: var(--edge); --xy-edge-stroke-width: 1.5; --xy-attribution-background-color: transparent; }
+.react-flow__controls, .react-flow__minimap { border: 1px solid var(--border); border-radius: calc(var(--radius) - 2px); overflow: hidden; box-shadow: 0 1px 3px color-mix(in srgb, var(--foreground) 8%, transparent); }
+.react-flow__controls { display: flex; flex-direction: row; left: 10px; bottom: 20px; }
+.react-flow__controls-button { width: 30px; height: 30px; border-bottom: none; border-right: 1px solid var(--border); min-height: 30px; border-radius: 0; padding: 7px; }
+.react-flow__minimap { width: 140px; height: 90px; bottom: 20px; right: 10px; opacity: .85; }
+.react-flow__minimap svg { width: 140px; height: 90px; }

@@ -1,0 +1,203 @@
+import { BUILTIN_PROVIDERS, type AdapterKind, type AgentNode, type ProviderDef, type TokenUsage } from './schema.ts';
+
+/** Node config merged with its provider's defaults: what an adapter actually runs. */
+export interface Resolved {
+  def: ProviderDef;
+  kind: AdapterKind;
+  command: string;
+  model?: string;
+  effort?: string;
+  permissionMode?: string;
+  args: string[];
+  env: Record<string, string>;
+  /** Set when this invocation runs in a provider conversation instead of a fresh one. */
+  session?: { id: string; resume: boolean };
+}
+type AgentConfig = Resolved;
+
+export interface Invocation {
+  cmd: string;
+  args: string[];
+  stdin?: string;
+}
+
+/** Parsed info from one stdout line. `text` streams to the UI, `final` is the agent's answer, `usage` is token accounting. */
+export interface Parsed {
+  text?: string;
+  final?: string;
+  usage?: TokenUsage;
+  sessionId?: string; // the provider conversation this process ran in, when the CLI names it
+}
+
+export interface Adapter {
+  defaultCommand: string;
+  build: (c: AgentConfig, prompt: string) => Invocation;
+  parseLine: (line: string) => Parsed;
+}
+
+const json = (line: string): any => {
+  if (!line.startsWith('{')) return undefined;
+  try { return JSON.parse(line); } catch { return undefined; }
+};
+
+const tokenCount = (value: unknown): number => typeof value === 'number' && Number.isFinite(value) ? value : 0;
+const costField = (value: unknown): Pick<TokenUsage, 'costUsd'> =>
+  typeof value === 'number' && Number.isFinite(value) ? { costUsd: value } : {};
+
+const textBlocks = (content: unknown): string =>
+  Array.isArray(content) ? content.filter((b) => b?.type === 'text').map((b) => b.text).join('') : '';
+
+const defaultsFor = (kind: AdapterKind) => BUILTIN_PROVIDERS.find(p => p.kind === kind);
+const templateFor = (c: AgentConfig) => c.def.invocation ?? defaultsFor(c.kind)?.invocation;
+
+/** Every template entry that can carry a placeholder, including custom CLI args. */
+function templateArgs(c: AgentConfig): string[] {
+  const template = templateFor(c);
+  return [...(template?.args ?? []).flatMap(part => typeof part === 'string' ? [part] : part.args), ...c.args];
+}
+
+/** True when the invocation template can carry a provider conversation (`{{sessionId}}`). */
+export const usesSessions = (c: AgentConfig): boolean => templateArgs(c).some(arg => arg.includes('{{sessionId}}'));
+
+/** Templates produce argv directly: substituted values never pass through a shell or another substitution. */
+function buildInvocation(c: AgentConfig, prompt: string): Invocation {
+  const template = templateFor(c);
+  if (!template) throw new Error(`Provider "${c.def.name}" needs an invocation template`);
+  const values = { prompt, model: c.model ?? '', effort: c.effort ?? '', permissionMode: c.permissionMode ?? '', sessionId: c.session?.id ?? '' };
+  const conditions = {
+    ...values,
+    hooksDisabled: !c.def.useHooks,
+    skillsDisabled: !c.def.useCliSkills,
+    session: !!c.session,
+    sessionStart: !!c.session && !c.session.resume,
+    sessionResume: !!c.session && c.session.resume,
+    sessionOff: !c.session,
+  };
+  let usesPrompt = false;
+  const substitute = (arg: string) => arg.replace(/\{\{(prompt|model|effort|permissionMode|sessionId)\}\}/g, (_, key: keyof typeof values) => {
+    if (key === 'prompt') usesPrompt = true;
+    return values[key];
+  });
+  const fragments = template.args.flatMap(part => typeof part === 'string' ? [part] : conditions[part.when] ? part.args : []);
+  // Custom CLI args are themselves a template; built-in extra args stay literal.
+  const entries = fragments.flatMap(arg => arg === '{{args}}'
+    ? c.args.map(value => ({ arg: value, template: c.kind === 'custom' }))
+    : [{ arg, template: true }]);
+  const args = entries.map((entry) => entry.template ? substitute(entry.arg) : entry.arg);
+  return { cmd: c.command, args, ...(usesPrompt ? {} : { stdin: prompt }) };
+}
+
+const CLAUDE_TOOL_FLAGS = ['--allowedTools', '--allowed-tools', '--disallowedTools', '--disallowed-tools'];
+export const CODEX_SANDBOXES = BUILTIN_PROVIDERS.find(p => p.id === 'codex')?.permissions ?? [];
+export type CodexSandbox = (typeof CODEX_SANDBOXES)[number];
+
+/** User-requested conversion: discard Claude tool lists and choose an explicit Codex sandbox. */
+export function repairCodexSettings<T extends { args: string[]; permissionMode?: string }>(config: T, sandbox: CodexSandbox): Omit<T, 'args' | 'permissionMode'> & { args: string[]; permissionMode: CodexSandbox } {
+  const args: string[] = [];
+  for (let i = 0; i < config.args.length; i++) {
+    const arg = config.args[i];
+    if (arg === '--') { args.push(...config.args.slice(i)); break; }
+    if (CLAUDE_TOOL_FLAGS.includes(arg.split('=')[0])) {
+      while (i + 1 < config.args.length && !config.args[i + 1].startsWith('-')) i++;
+    } else args.push(arg);
+  }
+  return { ...config, args, permissionMode: sandbox };
+}
+
+// Invocation flags and defaults live in data/providers.json; output parsing stays specific to each protocol.
+export const adapters: Record<AdapterKind, Adapter> = {
+  claude: {
+    defaultCommand: defaultsFor('claude')?.command ?? '',
+    build: buildInvocation,
+    parseLine: (line) => {
+      const e = json(line);
+      if (e?.type === 'system' && e.subtype === 'init' && typeof e.session_id === 'string') return { sessionId: e.session_id };
+      if (e?.type === 'assistant') return { text: textBlocks(e.message?.content) || undefined };
+      if (e?.type === 'result') return {
+        ...(typeof e.result === 'string' ? { final: e.result } : {}),
+        // The result event carries the run's running total; assistant events repeat per-turn counts.
+        ...(e.usage ? { usage: {
+          input: tokenCount(e.usage.input_tokens),
+          output: tokenCount(e.usage.output_tokens),
+          cacheRead: tokenCount(e.usage.cache_read_input_tokens),
+          cacheWrite: tokenCount(e.usage.cache_creation_input_tokens),
+          ...costField(e.total_cost_usd),
+        } } : {}),
+      };
+      return {};
+    },
+  },
+  codex: {
+    defaultCommand: defaultsFor('codex')?.command ?? '',
+    build: buildInvocation,
+    parseLine: (line) => {
+      const e = json(line);
+      if (e?.type === 'thread.started' && typeof e.thread_id === 'string') return { sessionId: e.thread_id };
+      if (e?.type === 'item.completed' && e.item?.type === 'agent_message') return { text: e.item.text, final: e.item.text };
+      // One event per turn; the engine sums turns into the node's total.
+      if (e?.type === 'turn.completed' && e.usage) return { usage: {
+        input: tokenCount(e.usage.input_tokens),
+        output: tokenCount(e.usage.output_tokens),
+        cacheRead: tokenCount(e.usage.cached_input_tokens),
+        cacheWrite: 0,
+      } };
+      return {};
+    },
+  },
+  pi: {
+    defaultCommand: defaultsFor('pi')?.command ?? '',
+    build: buildInvocation,
+    parseLine: (line) => {
+      const e = json(line);
+      if (e?.type === 'session' && typeof e.id === 'string') return { sessionId: e.id };
+      if (e?.type === 'message_end' && e.message) {
+        const text = e.message.role === 'assistant' ? textBlocks(e.message.content) : '';
+        const usage = e.message.usage ? {
+          input: tokenCount(e.message.usage.input),
+          output: tokenCount(e.message.usage.output),
+          cacheRead: tokenCount(e.message.usage.cacheRead),
+          cacheWrite: tokenCount(e.message.usage.cacheWrite),
+          ...costField(e.message.usage.cost?.total),
+        } : undefined;
+        if (text || usage) return { ...(text ? { text, final: text } : {}), ...(usage ? { usage } : {}) };
+      }
+      return {};
+    },
+  },
+  custom: {
+    defaultCommand: defaultsFor('custom')?.command ?? '',
+    build: buildInvocation,
+    parseLine: (line) => ({ text: line }), // final = whole stdout, see engine
+  },
+};
+
+/** Merge a node's agent config with its provider. Throws for unknown providers. */
+export function resolveProvider(c: AgentNode['config'], providers: ProviderDef[], fallback = 'claude'): Resolved {
+  const id = c.provider || fallback;
+  const def = providers.find((p) => p.id === id);
+  if (!def) throw new Error(`unknown provider "${id}" (add it under Providers)`);
+  if (def.enabled === false) throw new Error(`provider "${def.name}" is disabled (enable it in Preferences → Providers or choose another provider)`);
+  const resolved: Resolved = {
+    def,
+    kind: def.kind,
+    command: c.command || def.command || adapters[def.kind].defaultCommand,
+    model: c.model || def.models?.[0] || (def as { defaultModel?: string }).defaultModel,
+    effort: c.effort || undefined,
+    permissionMode: c.permissionMode || def.defaultPermissionMode,
+    args: def.kind === 'custom' ? (c.args.length ? c.args : def.args) : [...def.args, ...c.args],
+    env: def.env,
+  };
+  if (resolved.kind === 'codex') {
+    const issues: string[] = [];
+    for (const [source, args] of [['the node inspector', c.args], ['Preferences → Providers', def.args]] as const) {
+      const foreign = [...new Set(args.map((arg) => arg.split('=')[0]).filter((flag) => CLAUDE_TOOL_FLAGS.includes(flag)))];
+      if (foreign.length) issues.push(`${foreign.join(', ')} ${foreign.length === 1 ? 'is a Claude Code option' : 'are Claude Code options'}, unsupported by Codex. Use Repair for Codex in ${source}, or select Claude Code.`);
+    }
+    if (resolved.permissionMode && !CODEX_SANDBOXES.some((mode) => mode === resolved.permissionMode)) {
+      const source = c.permissionMode ? 'the node inspector' : 'Preferences → Providers';
+      issues.push(`Sandbox "${resolved.permissionMode}" is unsupported by Codex. Use Repair for Codex in ${source} to choose read-only, workspace-write, or danger-full-access.`);
+    }
+    if (issues.length) throw new Error(issues.join(' '));
+  }
+  return resolved;
+}

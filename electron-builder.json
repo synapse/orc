@@ -1,0 +1,42 @@
+{
+  "$schema": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/packages/app-builder-lib/scheme.json",
+  "appId": "dev.orc.app",
+  "productName": "Orc",
+  "directories": {
+    "app": "build/app",
+    "output": "release"
+  },
+  "files": [
+    "**/*",
+    "!**/*.map"
+  ],
+  "asar": true,
+  "npmRebuild": false,
+  "artifactName": "Orc-${version}-${os}-${arch}.${ext}",
+  "mac": {
+    "icon": "assets/icons/orc.icns",
+    "category": "public.app-category.developer-tools",
+    "target": [
+      "zip"
+    ],
+    "identity": "-",
+    "hardenedRuntime": false,
+    "notarize": false,
+    "artifactName": "Orc-${version}-mac-${arch}.${ext}"
+  },
+  "publish": null,
+  "win": {
+    "icon": "assets/icons/orc.ico",
+    "target": [
+      "nsis",
+      "zip"
+    ],
+    "artifactName": "Orc-${version}-win-${arch}.${ext}",
+    "signExecutable": false
+  },
+  "nsis": {
+    "oneClick": false,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": true
+  }
+}

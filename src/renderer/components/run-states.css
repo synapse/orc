@@ -1,0 +1,3 @@
+/* Run states: the one place a status turns into a color.
+   Used by the activity header, the run history, node details, and node output. */
+.st-running { color: var(--info); }.st-succeeded { color: var(--success); }.st-failed { color: var(--destructive); }.st-cancelled, .st-skipped, .st-pending { color: var(--muted-foreground); }

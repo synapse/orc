@@ -1,0 +1,734 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^[\\w-]+$"
+      },
+      "skillIds": {
+        "default": [],
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "^[\\w-]+$"
+        }
+      },
+      "name": {
+        "type": "string",
+        "minLength": 1
+      },
+      "type": {
+        "type": "string",
+        "enum": [
+          "start",
+          "end",
+          "agent",
+          "review",
+          "script",
+          "code",
+          "router",
+          "condition",
+          "foreach",
+          "parallel",
+          "merge",
+          "vote",
+          "approval",
+          "subworkflow",
+          "text",
+          "notify"
+        ]
+      },
+      "icon": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 16
+      },
+      "color": {
+        "type": "string",
+        "enum": [
+          "slate",
+          "blue",
+          "indigo",
+          "purple",
+          "pink",
+          "red",
+          "orange",
+          "yellow",
+          "green",
+          "teal",
+          "cyan",
+          "lime",
+          "emerald",
+          "fuchsia",
+          "rose",
+          "amber"
+        ]
+      },
+      "description": {
+        "default": "",
+        "type": "string"
+      },
+      "builtin": {
+        "default": false,
+        "type": "boolean"
+      },
+      "config": {
+        "anyOf": [
+          {
+            "title": "Start node config (type: \"start\")",
+            "default": {
+              "text": "",
+              "args": [],
+              "retries": 0,
+              "inputs": {}
+            },
+            "type": "object",
+            "properties": {
+              "text": {
+                "default": "",
+                "type": "string"
+              },
+              "promptPrefix": {
+                "type": "string"
+              },
+              "promptSuffix": {
+                "type": "string"
+              },
+              "provider": {
+                "type": "string",
+                "pattern": "^[\\w-]+$"
+              },
+              "model": {
+                "type": "string"
+              },
+              "effort": {
+                "type": "string"
+              },
+              "permissionMode": {
+                "type": "string"
+              },
+              "command": {
+                "type": "string"
+              },
+              "args": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "timeoutMs": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "retries": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 5
+              },
+              "inputs": {
+                "default": {},
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "errorExit": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "properties": {
+              "provider": {
+                "type": "string",
+                "pattern": "^[\\w-]+$"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "promptPrefix": {
+                "type": "string"
+              },
+              "promptSuffix": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              },
+              "effort": {
+                "type": "string"
+              },
+              "permissionMode": {
+                "type": "string"
+              },
+              "timeoutMs": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "retries": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 5
+              },
+              "command": {
+                "type": "string"
+              },
+              "args": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "routingPrompt": {
+                "type": "string"
+              },
+              "output": {
+                "type": "string"
+              },
+              "reuseSession": {
+                "type": "boolean"
+              },
+              "resumePrompt": {
+                "type": "string"
+              },
+              "maxSessionRounds": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 20
+              },
+              "errorExit": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "prompt"
+            ],
+            "title": "Agent node config (type: \"agent\")"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "provider": {
+                "type": "string",
+                "pattern": "^[\\w-]+$"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "promptPrefix": {
+                "type": "string"
+              },
+              "promptSuffix": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              },
+              "effort": {
+                "type": "string"
+              },
+              "permissionMode": {
+                "type": "string"
+              },
+              "timeoutMs": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "retries": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 5
+              },
+              "command": {
+                "type": "string"
+              },
+              "args": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "routingPrompt": {
+                "type": "string"
+              },
+              "output": {
+                "type": "string"
+              },
+              "reuseSession": {
+                "type": "boolean"
+              },
+              "resumePrompt": {
+                "type": "string"
+              },
+              "maxSessionRounds": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 20
+              },
+              "errorExit": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "prompt"
+            ],
+            "title": "Review node config (type: \"review\")"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "provider": {
+                "type": "string",
+                "pattern": "^[\\w-]+$"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "promptPrefix": {
+                "type": "string"
+              },
+              "promptSuffix": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              },
+              "effort": {
+                "type": "string"
+              },
+              "permissionMode": {
+                "type": "string"
+              },
+              "timeoutMs": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "retries": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 5
+              },
+              "command": {
+                "type": "string"
+              },
+              "args": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "routingPrompt": {
+                "type": "string"
+              },
+              "output": {
+                "type": "string"
+              },
+              "reuseSession": {
+                "type": "boolean"
+              },
+              "resumePrompt": {
+                "type": "string"
+              },
+              "maxSessionRounds": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 20
+              },
+              "errorExit": {
+                "type": "boolean"
+              },
+              "routes": {
+                "minItems": 2,
+                "maxItems": 8,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[\\w-]+$"
+                }
+              }
+            },
+            "required": [
+              "prompt",
+              "routes"
+            ],
+            "title": "Router node config (type: \"router\")"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "provider": {
+                "type": "string",
+                "pattern": "^[\\w-]+$"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "promptPrefix": {
+                "type": "string"
+              },
+              "promptSuffix": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              },
+              "effort": {
+                "type": "string"
+              },
+              "permissionMode": {
+                "type": "string"
+              },
+              "timeoutMs": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "retries": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 5
+              },
+              "command": {
+                "type": "string"
+              },
+              "args": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "routingPrompt": {
+                "type": "string"
+              },
+              "output": {
+                "type": "string"
+              },
+              "reuseSession": {
+                "type": "boolean"
+              },
+              "resumePrompt": {
+                "type": "string"
+              },
+              "maxSessionRounds": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 20
+              },
+              "errorExit": {
+                "type": "boolean"
+              },
+              "count": {
+                "default": 3,
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 5
+              }
+            },
+            "required": [
+              "prompt"
+            ],
+            "title": "Best-of-N node config (type: \"vote\")"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string"
+              },
+              "args": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "env": {
+                "default": {},
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "inheritEnv": {
+                "default": true,
+                "type": "boolean"
+              },
+              "branch": {
+                "default": false,
+                "type": "boolean"
+              },
+              "timeoutMs": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "retries": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 5
+              },
+              "errorExit": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "command"
+            ],
+            "title": "Script node config (type: \"script\")"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "language": {
+                "type": "string",
+                "enum": [
+                  "python",
+                  "bash",
+                  "node"
+                ]
+              },
+              "code": {
+                "type": "string"
+              },
+              "command": {
+                "type": "string"
+              },
+              "args": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "env": {
+                "default": {},
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "inheritEnv": {
+                "default": true,
+                "type": "boolean"
+              },
+              "branch": {
+                "default": false,
+                "type": "boolean"
+              },
+              "timeoutMs": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "retries": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 5
+              },
+              "errorExit": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "language",
+              "code"
+            ],
+            "title": "Code node config (type: \"code\")"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "value": {
+                "default": "{{input}}",
+                "type": "string"
+              },
+              "pattern": {
+                "type": "string"
+              },
+              "match": {
+                "default": "contains",
+                "type": "string",
+                "enum": [
+                  "contains",
+                  "equals",
+                  "regex"
+                ]
+              },
+              "ignoreCase": {
+                "default": true,
+                "type": "boolean"
+              },
+              "errorExit": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "pattern"
+            ],
+            "title": "Condition node config (type: \"condition\")"
+          },
+          {
+            "title": "For-each node config (type: \"foreach\")",
+            "default": {},
+            "type": "object",
+            "properties": {
+              "items": {
+                "default": "{{input}}",
+                "type": "string"
+              },
+              "separator": {
+                "type": "string"
+              },
+              "maxItems": {
+                "default": 20,
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "errorExit": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "default": {},
+            "title": "Parallel node config (type: \"parallel\")",
+            "type": "object",
+            "properties": {
+              "errorExit": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "default": {},
+            "title": "Merge node config (type: \"merge\")",
+            "type": "object",
+            "properties": {
+              "errorExit": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "title": "Approval node config (type: \"approval\")",
+            "default": {},
+            "type": "object",
+            "properties": {
+              "message": {
+                "default": "{{input}}",
+                "type": "string"
+              },
+              "errorExit": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "properties": {
+              "workflowId": {
+                "type": "string"
+              },
+              "input": {
+                "default": "{{input}}",
+                "type": "string"
+              },
+              "errorExit": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "workflowId"
+            ],
+            "title": "Sub-workflow node config (type: \"subworkflow\")"
+          },
+          {
+            "title": "Text node config (type: \"text\")",
+            "default": {},
+            "type": "object",
+            "properties": {
+              "template": {
+                "default": "{{input}}",
+                "type": "string"
+              },
+              "errorExit": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "title": "Notify node config (type: \"notify\")",
+            "default": {},
+            "type": "object",
+            "properties": {
+              "title": {
+                "default": "Orc",
+                "type": "string"
+              },
+              "message": {
+                "default": "{{input}}",
+                "type": "string"
+              },
+              "desktop": {
+                "default": true,
+                "type": "boolean"
+              },
+              "webhook": {
+                "type": "string"
+              },
+              "errorExit": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "default": {},
+            "title": "End node config (type: \"end\")",
+            "type": "object",
+            "properties": {}
+          }
+        ]
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "type",
+      "icon",
+      "color"
+    ]
+  },
+  "$id": "orc-node-catalog",
+  "title": "Orc node library catalog (src/core/data/nodes.json)",
+  "description": "Predefined nodes users drag onto workflows. Config must be valid for the entry’s \"type\" (see anyOf branches); unknown keys for that type are stripped on load, so extra properties are inert. Every entry carries \"output\": \"{{output}}\" with the default {{output}} syntax; agent-like types (agent, review, router, vote) read config.output at runtime to shape their reply — {{output}} is the agent’s raw reply, other {{…}} references resolve as usual ({{start}}, {{input}}, {{nodes.<id>.output}}, {{nodes.<id>.input}}, {{nodes.<id>.outputs.<name>}}, {{ask:Question}} — questions answered interactively at run time — {{ask[name]:Question}} with {{vars.name}}, {{project.cwd}}, {{loop.feedback}}, {{loop.iteration}}). Non-agent node types ignore config.output; shape their output with a Text node downstream."
+}

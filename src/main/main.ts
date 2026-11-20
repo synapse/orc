@@ -1,0 +1,306 @@
+import { BUILTIN_SKILLS, WORKFLOW_TEMPLATES } from '../core/catalogs.ts';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, shell, type IpcMainInvokeEvent } from 'electron';
+import { pathToFileURL } from 'node:url';
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { z } from 'zod';
+import { adapters } from '../core/adapters.ts';
+import { runWorkflow, type RunOptions } from '../core/engine.ts';
+import { retryNodeStates, prepareRetry } from '../core/retry.ts';
+import { validate } from '../core/graph.ts';
+import { importWiresFormat, isWiresFormat } from '../core/import.ts';
+import { BUILTIN_LIBRARY, LibraryEntry } from '../core/library.ts';
+import { exportNodeDocument, importNodeDocument, exportSkillMarkdown, importSkillMarkdown, skillFilename } from '../core/sharing.ts';
+import { bundleSkills, importSkills } from '../core/skills.ts';
+import { runProcess } from '../core/process.ts';
+import { ProviderDef, SkillDefinition, Workflow } from '../core/schema.ts';
+import { createStore } from '../core/store.ts';
+import { Project } from '../core/projects.ts';
+import { seedSmoke, runSmoke } from './smoke.ts';
+import { UpdateManager, trustedUpdateOrigin } from './update-manager.ts';
+import { checkLatest, downloadUpdate } from './updates.ts';
+import { desktopTarget } from './release-config.ts';
+
+// Apps launched from Finder/Dock get a minimal PATH; borrow the login shell's so `claude`, `codex`, `pi` resolve.
+// Use the account's login shell (passwd), not $SHELL, so we match what the user's terminal resolves.
+const loginShell = process.platform === 'win32' ? undefined : (os.userInfo().shell || process.env.SHELL);
+if (loginShell) {
+  try {
+    const shellPath = execFileSync(loginShell, ['-ilc', 'printenv PATH'], { encoding: 'utf8', timeout: 5000 }).trim().split('\n').pop();
+    if (shellPath) process.env.PATH = [...new Set([...shellPath.split(':'), ...(process.env.PATH ?? '').split(':')])].join(':');
+  } catch { /* keep the inherited PATH */ }
+}
+
+const root = path.join(import.meta.dirname, '../..');
+// Smoke mode never touches the user's real data.
+if (process.env.ORC_SMOKE) app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'orc-smoke-')));
+const store = createStore(path.join(app.getPath('userData'), 'data'));
+if (process.env.ORC_SMOKE) seedSmoke(store);
+store.recoverStaleRuns();
+
+const active = new Map<string, { ac: AbortController; done: Promise<unknown>; retryOf?: string }>();
+let win: BrowserWindow | undefined;
+const downloads = new AbortController();
+const updates = new UpdateManager({
+  current: app.getVersion(),
+  packaged: app.isPackaged && !process.env.ORC_SMOKE,
+  signal: downloads.signal,
+  check: () => checkLatest(app.getVersion(), desktopTarget(), undefined, downloads.signal),
+  download: update => downloadUpdate(update, path.join(app.getPath('userData'), 'updates'), undefined, downloads.signal),
+  reveal: file => shell.showItemInFolder(file),
+  publish: state => {
+    if (win && !win.isDestroyed()) win.webContents.send('updates:changed', state);
+    updateMenu();
+  },
+});
+
+function updateMenu() {
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { label: 'Orc', submenu: [
+      { role: 'about' },
+      { label: updates.state.status === 'ready' ? `Update ${updates.state.version} ready…` : 'Check for updates…',
+        enabled: !['checking', 'downloading'].includes(updates.state.status), click: () => void updates.check(true) },
+      { type: 'separator' },
+      ...(process.platform === 'darwin' ? [{ role: 'hide' as const }, { role: 'hideOthers' as const }, { role: 'unhide' as const }, { type: 'separator' as const }] : []),
+      { role: 'quit' },
+    ] },
+    { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' },
+  ]));
+}
+let dirty = false;
+ipcMain.on('dirty', (_e, v) => { dirty = v === true; });
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 960,
+    minHeight: 600,
+    title: 'Orc',
+    icon: path.join(root, 'assets/icons', process.platform === 'win32' ? 'orc.ico' : 'orc.png'),
+    // Native macOS chrome: inset traffic lights over our own toolbar, translucent sidebar.
+    ...(process.platform === 'darwin'
+      ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 14, y: 15 }, vibrancy: 'sidebar' as const, visualEffectState: 'followWindow' as const, backgroundColor: '#00000000' }
+      : {}),
+    webPreferences: {
+      preload: path.join(import.meta.dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      backgroundThrottling: !process.env.ORC_SMOKE, // smoke screenshots need fresh frames even when the window is behind others
+    },
+  });
+  // Block navigation / new windows: the renderer is our app only.
+  win.on('close', (e) => {
+    if (!dirty) return;
+    const choice = dialog.showMessageBoxSync(win!, { type: 'warning', buttons: ['Discard changes', 'Cancel'], defaultId: 1, message: 'This workflow has unsaved changes.' });
+    if (choice === 1) e.preventDefault();
+    else dirty = false;
+  });
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  if (process.env.ORC_SMOKE) {
+    win.webContents.once('did-finish-load', () => {
+      void runSmoke(win!, process.env.ORC_SMOKE!).then(() => { if (!process.env.ORC_SMOKE_HOLD) app.exit(0); }).catch((error) => { console.error('SMOKE FAILED:', error); app.exit(1); });
+    });
+  }
+  if (process.env.ORC_DEV_URL) win.loadURL(process.env.ORC_DEV_URL);
+  else win.loadFile(path.join(root, 'dist/index.html'));
+}
+
+/** Every IPC payload is parsed by a zod schema before use. */
+function handle<S extends z.ZodType>(channel: string, schema: S, fn: (arg: z.infer<S>, e: IpcMainInvokeEvent) => unknown) {
+  ipcMain.handle(channel, (e, arg) => fn(schema.parse(arg), e));
+}
+const Id = z.string().regex(/^[\w-]+$/);
+const None = z.undefined();
+
+function assertUpdateSender(event: IpcMainInvokeEvent) {
+  const application = process.env.ORC_DEV_URL ?? pathToFileURL(path.join(root, 'dist/index.html')).href;
+  if (!win || event.sender !== win.webContents || !event.senderFrame ||
+      event.senderFrame !== win.webContents.mainFrame || !trustedUpdateOrigin(event.senderFrame.url, application)) {
+    throw new Error('Update controls are restricted to the app window.');
+  }
+}
+handle('updates:state', None, (_arg, event) => {
+  assertUpdateSender(event);
+  return { ...updates.state };
+});
+handle('updates:action', z.enum(['check', 'show_download', 'dismiss']), async (action, event) => {
+  assertUpdateSender(event);
+  if (action === 'check') await updates.check(true);
+  else if (action === 'show_download') updates.showDownload();
+  else updates.dismiss();
+});
+
+handle('catalog:get', None, () => ({ nodes: BUILTIN_LIBRARY, skills: BUILTIN_SKILLS, workflows: WORKFLOW_TEMPLATES }));
+
+handle('project:list', None, () => store.listProjects());
+handle('project:get', Id, (id) => store.getProject(id));
+handle('project:delete', Id, (id) => {
+  const project = store.getProject(id);
+  if (store.listRuns().some((run) => run.status === 'running' && project.workflows.some((workflow) => workflow.id === run.workflowId))) {
+    throw new Error('Wait for this project’s runs to finish, or stop them before removing the project.');
+  }
+  store.deleteProject(id);
+});
+handle('project:save', z.unknown(), (doc) => {
+  const project = Project.parse(doc);
+  if (!fs.statSync(project.cwd).isDirectory()) throw new Error('Choose an existing project folder');
+  return store.saveProject(project);
+});
+
+handle('wf:list', None, () => store.listWorkflows());
+handle('wf:get', Id, (id) => store.getWorkflow(id));
+handle('wf:save', z.unknown(), (doc) => store.saveWorkflow(doc));
+handle('wf:delete', Id, (id) => store.deleteWorkflow(id));
+handle('wf:validate', z.unknown(), (doc) => validate(bundleSkills(doc, store.getSkills()), store.getProviders()).issues);
+
+handle('wf:export', z.unknown(), async (doc) => {
+  const w = bundleSkills(doc, store.getSkills());
+  const r = await dialog.showSaveDialog(win!, { defaultPath: `${w.name.replace(/[^\w-]+/g, '-')}.json`, filters: [{ name: 'Workflow', extensions: ['json'] }] });
+  if (r.canceled || !r.filePath) return false;
+  fs.writeFileSync(r.filePath, JSON.stringify(w, null, 2));
+  return true;
+});
+handle('wf:import', None, async () => {
+  const r = await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: 'Workflow', extensions: ['json'] }] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const raw = JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8'));
+  const imported = importSkills(isWiresFormat(raw) ? importWiresFormat(raw, `wf-${randomUUID().slice(0, 8)}`) : raw, store.getSkills());
+  store.saveSkills(imported.skills);
+  return imported.document;
+});
+handle('dialog:dir', None, async () => {
+  if (process.env.ORC_SMOKE) return os.tmpdir();
+  const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory', 'createDirectory'] });
+  return r.canceled ? null : r.filePaths[0];
+});
+
+const which = (cmd: string) => process.env.PATH!.split(path.delimiter).map((d) => path.join(d, cmd)).find((f) => fs.existsSync(f));
+
+/** Probe a provider's executable with --version. Custom CLIs may not support it; that's reported, not fatal. */
+async function detect(def: ProviderDef) {
+  if (def.enabled === false) return { id: def.id, available: false, version: 'Disabled' };
+  const cmd = def.command || adapters[def.kind].defaultCommand;
+  if (!cmd) return { id: def.id, available: false, version: 'executable set per node' }; // neutral: nothing to probe
+  const p = await runProcess({ cmd, args: ['--version'], timeoutMs: 10_000 });
+  const resolved = path.isAbsolute(cmd) ? (fs.existsSync(cmd) ? cmd : undefined) : which(cmd);
+  return { id: def.id, path: resolved, available: !p.error && p.exitCode === 0, version: (p.stdout || p.stderr).trim().split('\n')[0].slice(0, 120), error: p.error ?? (p.exitCode !== 0 ? `--version exited ${p.exitCode}` : undefined) };
+}
+// Single-node sharing: { format: 'orc-node', version: 1, node: <library entry> }.
+handle('node:export', LibraryEntry, async (entry) => {
+  const r = await dialog.showSaveDialog(win!, { defaultPath: `${entry.name.replace(/[^\w-]+/g, '-')}.orc-node.json`, filters: [{ name: 'Orc node', extensions: ['json'] }] });
+  if (r.canceled || !r.filePath) return false;
+  fs.writeFileSync(r.filePath, JSON.stringify(exportNodeDocument(entry, store.getSkills()), null, 2));
+  return true;
+});
+handle('node:import', None, async () => {
+  const r = await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: 'Orc node', extensions: ['json'] }] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const raw = JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8'));
+  const imported = importNodeDocument(raw, store.getSkills());
+  store.saveSkills(imported.skills);
+  return imported.node;
+});
+handle('skills:get', None, () => store.getSkills());
+handle('skills:save', z.array(SkillDefinition), list => store.saveSkills(list));
+handle('skill:export', SkillDefinition, async skill => {
+  const result = await dialog.showSaveDialog(win!, { defaultPath: skillFilename(skill.name), filters: [{ name: 'Markdown skill', extensions: ['md'] }] });
+  if (result.canceled || !result.filePath) return false;
+  fs.writeFileSync(result.filePath, exportSkillMarkdown(skill));
+  return true;
+});
+handle('skill:import', None, async () => {
+  const result = await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: 'Markdown skill', extensions: ['md'] }] });
+  if (result.canceled || !result.filePaths[0]) return null;
+  return importSkillMarkdown(fs.readFileSync(result.filePaths[0], 'utf8'), result.filePaths[0]);
+});
+handle('library:get', None, () => store.getLibrary());
+handle('library:save', z.array(z.unknown()), (list) => store.saveLibrary(list));
+handle('providers:list', None, () => store.getProviders());
+handle('providers:save', z.array(ProviderDef), (list) => { store.saveProviders(list); return store.getProviders(); });
+handle('providers:detect', None, () => Promise.all(store.getProviders().map(detect)));
+handle('providers:test', ProviderDef, (def) => detect(def));
+
+function startRun(doc: unknown, e: IpcMainInvokeEvent, retry?: RunOptions['retry']) {
+  const runId = randomUUID();
+  const ac = new AbortController();
+  const send = (ch: string, v: unknown) => { if (!e.sender.isDestroyed()) e.sender.send(ch, v); };
+  const done = runWorkflow(bundleSkills(doc, store.getSkills()), {
+    runId, retry,
+    signal: ac.signal,
+    providers: store.getProviders(),
+    onEvent: (ev) => { store.appendEvent(ev); send('run:event', ev); },
+    onUpdate: (r) => { store.saveRun(r); send('run:update', r); },
+    onApproval: ({ runId: id, nodeId }) => new Promise((resolve) => {
+      const key = `${id}/${nodeId}`;
+      approvals.set(key, resolve);
+      ac.signal.addEventListener('abort', () => approvals.delete(key), { once: true });
+    }),
+    loadWorkflow: (id) => bundleSkills(store.getWorkflow(id), store.getSkills()),
+    notify: ({ title, message }) => { if (Notification.isSupported()) new Notification({ title, body: message.slice(0, 300) }).show(); },
+  })
+    .catch((err) => send('run:event', { type: 'run', runId, seq: -1, ts: new Date().toISOString(), status: 'failed', error: String(err.message ?? err) }))
+    .finally(() => active.delete(runId));
+  active.set(runId, { ac, done, retryOf: retry?.run.id });
+  return runId;
+}
+handle('run:start', z.unknown(), (doc, e) => startRun(doc, e));
+handle('run:retry', z.object({ runId: z.string().uuid(), nodeId: Id, workflow: Workflow }), ({ runId, nodeId, workflow }, e) => {
+  if (active.has(runId) || [...active.values()].some((entry) => entry.retryOf === runId)) throw new Error('This run is already active or being retried.');
+  const source = store.getRun(runId);
+  const { snapshot, executionNodes } = prepareRetry(source, bundleSkills(workflow, store.getSkills()), nodeId);
+  const { issues, order } = validate(snapshot, store.getProviders(), executionNodes);
+  if (issues.length) throw new Error(issues.map((issue) => issue.message).join('; '));
+  retryNodeStates(source, order!, nodeId);
+  return startRun(workflow, e, { run: source, nodeId });
+});
+handle('run:cancel', z.string().uuid(), (id) => active.get(id)?.ac.abort());
+/** Approval nodes: the run waits until the person decides in the approval window. */
+const approvals = new Map<string, (d: { approved: boolean; note?: string; text?: string }) => void>();
+handle('run:approve', z.object({ runId: z.string().uuid(), nodeId: Id, approved: z.boolean(), note: z.string().max(20_000).optional(), text: z.string().optional() }), ({ runId, nodeId, approved, note, text }) => {
+  const key = `${runId}/${nodeId}`;
+  const resolve = approvals.get(key);
+  if (!resolve) throw new Error('This step is no longer waiting for approval.');
+  approvals.delete(key);
+  resolve({ approved, note, text });
+});
+handle('run:list', Id.optional(), (wfId) => store.listRuns(wfId));
+handle('run:get', z.string().uuid(), (id) => ({ run: store.getRun(id), events: store.getEvents(id) }));
+handle('run:export-logs', z.object({ name: z.string().max(200), text: z.string() }), async ({ name, text }) => {
+  const r = await dialog.showSaveDialog(win!, { defaultPath: `${name.replace(/[^\w-]+/g, '-') || 'run-output'}.log`, filters: [{ name: 'Log file', extensions: ['log', 'txt'] }] });
+  if (r.canceled || !r.filePath) return false;
+  fs.writeFileSync(r.filePath, text);
+  return true;
+});
+
+app.whenReady().then(() => {
+  app.dock?.setIcon(nativeImage.createFromPath(path.join(root, 'assets/icons/orc.png')));
+  createWindow();
+  updateMenu();
+  if (app.isPackaged && !process.env.ORC_SMOKE) {
+    const startup = setTimeout(() => void updates.check(), 10_000);
+    const periodic = setInterval(() => void updates.check(), 6 * 60 * 60_000);
+    startup.unref();
+    periodic.unref();
+    app.once('will-quit', () => { clearTimeout(startup); clearInterval(periodic); });
+  }
+});
+app.once('will-quit', () => downloads.abort());
+app.on('window-all-closed', () => app.quit());
+app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
+
+// Shutdown policy: cancel active runs (kills their process trees) and wait for them to record final state.
+let quitting = false;
+app.on('before-quit', (e) => {
+  if (quitting || !active.size) return;
+  e.preventDefault();
+  quitting = true;
+  const runs = [...active.values()];
+  for (const r of runs) r.ac.abort();
+  Promise.allSettled(runs.map((r) => r.done)).then(() => app.quit());
+});

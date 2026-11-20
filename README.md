@@ -1,0 +1,237 @@
+# Orc — visual orchestrator for CLI agents
+
+Draw a graph of agent (Claude Code, Codex, Pi, any CLI) and script nodes, run it locally, inspect every step.
+
+```sh
+npm install
+npm run dev            # Vite + Electron with HMR
+npm start              # production build + Electron
+npm run build:app      # standalone app for this computer’s OS and architecture
+npm run desktop:bundle # macOS arm64 and Windows x64 distribution bundles
+npm run release       # choose a version, build, and publish a GitHub release
+npm test               # engine tests (node:test, fake CLI)
+npm run typecheck      # Electron/Node (nodenext) and renderer (bundler) configs
+npm run check          # typecheck + tests + production renderer build
+npm run smoke          # launches the app, screenshots it, runs a workflow through IPC, exits
+node src/cli.ts examples/plan-implement.json   # headless run, no GUI (Ctrl+C cancels)
+```
+
+Requires Node ≥ 24 for development and packaging. Development runs TypeScript natively; standalone builds compile the main process and bundle the renderer.
+
+`npm run build:app` writes the standalone app to `release/Orc-<platform>-<arch>/`. On Apple Silicon macOS, open `release/Orc-darwin-arm64/Orc.app` (or move it to Applications). It includes Electron and its runtime dependencies, so end users do not need Node or this checkout. Agent CLIs such as Claude Code, Codex, and Pi must still be installed and authenticated. The first packaging run downloads the matching Electron runtime; subsequent builds use its cache. macOS builds are signed locally with an ad-hoc signature; distribution signing and notarization are separate release steps.
+
+## Layout
+
+See [Desktop releases and updates](docs/DESKTOP.md) for release previews,
+publishing requirements, installation, and automatic update downloads.
+
+- `src/core/` — engine, no UI deps: `schema.ts` (zod workflow format), `graph.ts` (validation, templates),
+  `engine.ts` (sequential scheduler + executors), `process.ts` (spawn / timeout / process-tree kill),
+  `adapters.ts` (per-CLI invocation + output parsing), `store.ts` (JSON-file persistence).
+- `src/main/` — Electron main (validated IPC) + sandboxed preload. `src/renderer/` — React Flow UI.
+- `src/cli.ts` — headless runner.
+
+The renderer uses React 19, React Flow, Tailwind CSS v4, and shadcn/ui (New York, Neutral base
+color). `src/renderer/styles.css` holds the design tokens plus the desktop layout and React Flow
+overrides; screens compose shadcn primitives from `src/renderer/components/ui/`. Add more with
+`npx shadcn@latest add <component>` (`components.json` maps `@/` to `src/renderer`). The renderer
+is typechecked with `tsconfig.renderer.json` (bundler resolution) while the main process keeps
+`nodenext`.
+
+## Project workspace
+Open **Projects** from the folder icon in the sidebar, choose **New project**, give it a name, and pick its working folder. Projects lists each project and its own workflows, including live running indicators. **Workflows**, **Nodes library**, and **Skills library** are separate sidebar destinations. Drag a node from the library onto the canvas to insert it immediately at the drop point (selected and unsaved); the `+` and **Create node** actions still open the editor first. Add workflows from the searchable workflow library; adding the same template again creates an independent instance with its own tab, configuration, and run history. Use the remove button on a project card to remove its saved Orc record and workflow instances; the connected folder and its files are kept. Projects with active runs must finish or stop those runs first. Project documents and workflow edits persist locally. Switching tabs or projects saves the current workflow first.
+
+The library, activity panel, and node inspector resize by dragging their dividers or by focusing a divider and using arrow keys. Double-click resets the size. Panel sizes persist under `orc-library-width`, `orc-activity-height`, and `orc-inspector-width`, and the activity panel can be collapsed. Selecting a node opens the inspector at full workspace height, next to the canvas instead of on top of it.
+
+**Run workflow** opens a dialog to choose one or more workflow instances and supply each workflow’s inputs. Selected workflows run concurrently in the project folder; each run retains an immutable snapshot. Runs are owned by the Electron main process, so switching projects or workflow tabs does not interrupt them. You can run workflows in several projects at once and return to an active workflow to restore its live monitor. The header’s **running workflows** button shows active runs across every project; its popover lists project names, workflow names, and start times. Select an item to open that workflow and its exact live run. Preferences remain available from the sidebar gear. You can launch the same instance again, monitor all project runs in Run history, and cancel active runs. Success, cancellation, and error notifications appear even when another workflow is open. Errors stay visible until dismissed.
+
+## Approval nodes
+An Approval node pauses the run and opens a window with its dialog text in full, so long instructions stay readable. The node card shows only **Waiting for your approval** with a **Review approval** button; **Decide later** closes the window and leaves the run waiting. Its single **Response** field is prefilled with the node's input and can be edited or restored. Approve passes the response on as the node's output; Reject saves it as the note, and a loop from the reject exit sends that note back as feedback, so earlier work learns why it was rejected. The response accepts template references such as `{{input}}`, `{{nodes.<id>.output}}`, and `{{nodes.<id>.input}}`. `{{nodes.<id>.outputs.note}}` exposes the note elsewhere. Approval runs no agent, so it has no skill or model settings.
+
+## Retrying a failed node
+Node outputs, resolved inputs, and stdout/stderr are saved with each run; logs are stored separately. Click a workflow node and choose **Output** in its right sidebar to read or copy its saved result, errors, and earlier loop rounds. It shows output from the run currently being viewed; select a different run in **Run history** to inspect that run. The activity panel’s **Node details** also keeps this information available. Agent nodes record token usage (input, output, cache read/write, and cost when the CLI reports it); custom CLIs and runs interrupted before the CLI’s usage event show an estimated count marked **≈**. The End node’s output totals those tokens for each provider used by the run, including earlier loop rounds and sub-workflows.
+
+Correct the failed node’s configuration in its inspector, then choose **Retry node** on the canvas or in Node details, or **Retry failed node** in the activity header. Retry saves your edits and starts a fresh process at that node. It reuses completed steps’ saved outputs (including the original task and run inputs) and continues downstream. Reused nodes are labelled **Saved output reused**. Each retry creates a separate run linked to its source, keeping the original failure, outputs, and logs intact. Cancelled nodes can also be retried.
+
+Retry uses current settings for the selected node, later steps, and any earlier steps that a loop can repeat. Completed steps reuse their original saved outputs, and the original task and run inputs stay intact. Execution settings on steps that cannot run again do not block retry. Current provider definitions are used. New runs save original `{{ask:Title}}` answers and their `{{vars.name}}` values for retry; questions without saved answers must be replaced with their values in the inspector or supplied in a fresh run. Changing node IDs/types, connections, loop limits, or the project folder requires a new full run. Missing saved outputs also prevent reuse. New runs save loop feedback and round counts for retry; older runs that already traversed a loop without that checkpoint require a fresh run. Retry restores workflow context, rather than the agent’s internal conversation or filesystem state.
+
+Connections use horizontal/vertical legs with rounded corners, directional arrowheads, and strokes that remain visible when zoomed out. Loop returns use an overhead lane; branches between rows use the gap between nodes. Verdict labels, loop budgets, selection, and deletion stay on the connections.
+
+## Workflow library
+Six starter templates cover Plan & build, Feature development, Code review, Debug & recover, Design & build UI, and Blank workflow. Existing saved workflows remain available as templates. Use Workflow settings to duplicate an instance, save it to the global library, export it, or remove it from the project. Import accepts Orc and Wires JSON files.
+
+Plan & build reviews and corrects the plan before initializing `tasks/workflow-tasks.md`. Task Implementer selects one pending task; Task Reviewer sends problems through Task Fixer and re-review. Only a GOOD review reaches Mark current task complete. All tasks done? ends on GOOD or loops back to the implementer on BAD. Planning and checklist initialization stay outside the task loop. The checklist records task IDs, dependencies, acceptance criteria, verification, and progress; each agent reads it instead of relying on a review summary as the plan. Use separate project folders or checklist paths for concurrent runs.
+
+Plan correction allows 3 loop rounds; task fixes and task advancement each allow 20 across the run, failing on exhaustion. Limits can be edited on loop connections. Existing workflow instances keep their copied graph: add the updated template or import `examples/Plan-build.json`, an updated copy of the supplied workflow with its provider settings retained. Start a fresh run after replacing the graph.
+
+## Nodes and skills
+The **Nodes** library contains nine agent, script, and control templates. A node owns its task instructions, provider, model, thinking level, execution settings, and workflow connections. Drag a node onto the canvas or use + to configure a new instance. Click a canvas node to edit that workflow’s settings in the inspector. Node defaults are copied into new instances; editing them never changes existing workflow nodes. Rename beside Node ID updates connections and prompt references.
+
+The separate **Skills** library contains all **25 Agent Skills** from plugin version **0.6.16**. Each original `SKILL.md` is preserved verbatim in an individual `src/core/data/skills/skill-name.md` file. `src/core/data/skills.json` holds metadata and an `instructionsFile` reference. Skills contain reusable instructions and appearance, with execution settings kept on nodes. Create, edit, duplicate, reset built-ins, and import/export custom skills from the library.
+
+Drag a skill onto **any node** to attach it. Each node can have zero or more skills; repeated drops of the same skill are ignored. Chips show attachments on the canvas; the inspector provides a keyboard-accessible picker, removal, and ordering. Skills never create workflow connections or extra execution steps. Start, Agent, and Review append all attached instructions in order to a single agent call as an `ADDITIONAL INSTRUCTIONS` block after the task, with one named `--- SKILL: name ---` / `--- END SKILL ---` section per skill. Script and End display attachments as **Reference only**. A Start with skills executes even if its task text is empty.
+
+Skill edits update all attachments for future runs. Each run captures its exact skill definitions and final prompt, so editing or deleting a skill cannot change an active or historical run. Retry refreshes skills for steps that execute again and retains the provenance of reused upstream results. Deleted skills remain visible as missing attachments; remove or replace them before running an affected agent. Script/End show a reference warning instead.
+
+Skill instructions are inserted literally: Orc placeholders in examples are not expanded. Continue to put `{{start}}`, `{{input}}`, and `{{ask:Question}}` in the node’s task prompt. Skills do not install dependencies, enable tools, or load files they reference; the selected agent must have those resources available.
+
+Individual skills import and export as **`skill-name.md`** files. Exports include a small YAML frontmatter field (`orc`) that preserves the name, description, appearance, and source, followed by the unchanged Markdown instructions. Plain Markdown files also import: the filename supplies the skill name and the entire text becomes its instructions. Imports create independent custom skills. Saved custom skills and built-in overrides store their instruction text in Markdown files under the app’s data directory (`skills/<id>/<skill-name>.md`), with metadata in `skills.json`. Run snapshots and portable node/workflow files still embed definitions so they remain self-contained.
+
+Node and workflow exports include referenced skill definitions for portable/headless execution. Importing a different definition under an existing skill ID creates an independent copy and remaps its attachments. Library and creation modals use explicit Save/Cancel; workflow inspector edits save with the project. Active runs retain their original snapshot.
+
+## Editing built-in catalogs
+Edit these catalog files before starting or building the app:
+
+| File | Contents |
+| --- | --- |
+| `src/core/data/providers.json` | Provider names, executable commands, models, thinking levels, permission choices, environment, and complete argument templates. |
+| `src/core/data/nodes.json` | Node names, descriptions, instructions, provider/execution defaults, appearance, and default `skillIds`. |
+| `src/core/data/skills.json` | Reusable skill names, descriptions, appearance, source attribution, and `instructionsFile` references. |
+| `src/core/data/skills/<skill-name>.md` | Literal Markdown skill instructions. |
+| `src/core/data/workflows.json` | Workflow names, node placements, connections, review loops, and per-step overrides. |
+
+Workflow nodes use `templateId` to reference an ID from `nodes.json`. They inherit that node’s defaults; optional `name`, `description`, `config`, `ui`, and `skillIds` override them for that workflow template. For example:
+
+```json
+{
+  "templateId": "agent",
+  "id": "implement",
+  "name": "Implement & test",
+  "position": { "x": 300, "y": 160 },
+  "config": { "prompt": "Implement this task: {{start}}\n\n{{input}}" },
+  "skillIds": ["skill-test-driven-development"]
+}
+```
+
+Keep IDs unique and update references when renaming them. The Blank workflow action finds `template-blank` by ID, so workflow entries can be reordered. Invalid catalog entries fail validation on startup instead of being silently skipped.
+
+The main process loads catalogs on startup and supplies them to the UI. Restart the app after editing; `npm run dev` and `npm start` use these files, and `npm run build:app` includes them in the standalone app. Rebuild a standalone app to include source catalog edits. Saved in-app overrides take precedence; use **Reset defaults** to apply the catalog definition to an overridden library item. Unchanged built-ins are not saved as overrides. Existing workflow instances keep their copied node instructions; skill attachments use the current library definitions for each new run.
+
+## Data passing
+- `{{start}}` — the Start node’s task text, passed on unchanged (Start runs no AI itself).
+- `{{input}}` — the output of the node(s) connected into this one (several are joined under `## From <name>`).
+- Any earlier node: `{{nodes.<id>.output}}` (its output text), `{{nodes.<id>.input}}` (what fed it), or `{{nodes.<id>.outputs.<name>}}` for other output keys such as `note`.
+- `{{ask:Title}}` — text the user supplies when a run starts. Each tag is its own input; repeated titles are numbered (Question, Question (2), …).
+- `{{ask[name]:Title}}` — the same, saved for the whole run as `{{vars.name}}`. Use the saved value in any node instead of asking again; each variable name may be declared once. Names may contain letters, digits, `_`, and `-`, and start with a letter or `_`.
+- Advanced: `{{project.cwd}}`, `{{loop.feedback}}`, `{{loop.iteration}}`.
+Nodes publish `outputs.text` (agent final answer / script stdout). Unresolved Orc references fail the node; GitHub Actions `${{ … }}` expressions in skill examples remain literal.
+
+## Preferences
+Open the sidebar gear to access **Preferences**. **General** offers Light, Dark, and Auto appearance; changes apply immediately and persist on this device. Auto follows system appearance changes while the app is open. **Providers** retains the existing CLI configuration and management tools. Provider drafts stay intact when switching tabs; Save providers commits them and closes Preferences. Interface padding is slightly tighter while text sizes stay unchanged.
+
+## Providers
+Built-in providers come from the JSON array in `src/core/data/providers.json`. Edit it before starting the source app, or rebuild with `npm run build:app` for the standalone app. Add an entry with a unique `id`; it appears in Preferences and node provider choices. Use `kind: "custom"` for a new CLI whose plain stdout is the answer. Choose `claude`, `codex`, or `pi` only for a CLI that speaks that adapter's output format.
+
+Each entry holds `command`, `models` (first = default), `enabled`, `efforts`, `permissions`, `args`, `env`, `useHooks`, `useCliSkills`, and an optional `defaultPermissionMode`. `invocation.args` defines the full ordered argument list, including all built-in flags. Each string is one argument, so spaces inside strings are preserved. For example, add this object to the array:
+
+```json
+{
+  "id": "my-agent",
+  "name": "My agent",
+  "kind": "custom",
+  "command": "my-agent",
+  "models": [],
+  "efforts": [],
+  "args": [],
+  "env": {},
+  "invocation": {
+    "args": [
+      "run",
+      { "when": "model", "args": ["--model", "{{model}}"] },
+      "{{args}}",
+      "--message",
+      "{{prompt}}"
+    ]
+  }
+}
+```
+
+`permissions` lists the CLI permission values offered in both provider defaults and node settings, just as `efforts` lists reasoning levels. `permissionLabel` names the dropdown (for example, `"Sandbox"`), and optional `permissionLabels` maps values to display text. Set `permissions: []` to hide the selector; omitted permissions on older definitions inherit the kind’s catalog choices. `defaultPermissionMode` selects a default; listing a value alone does not enable it. Custom CLI templates can use `{{permissionMode}}` in their permission flag group.
+
+Invocation placeholders are `{{prompt}}`, `{{model}}`, `{{effort}}`, `{{permissionMode}}`, and `{{sessionId}}`. A standalone `{{args}}` entry inserts the provider/node extra arguments at that position. Conditional groups accept `model`, `effort`, `permissionMode` (included when set), `hooksDisabled`, or `skillsDisabled` (included when the corresponding opt-in is off), plus the session groups: `sessionStart` (first round of a reused conversation), `sessionResume` (later rounds), `session` (either), and `sessionOff` (the node reuses no session). If the resulting template has no prompt placeholder, the prompt is sent through stdin. Substitutions are literal and never shell-interpreted. Custom CLI extra arguments also support prompt/model/effort/session placeholders as before. Omit `invocation` to inherit the default template for the chosen kind. The CLI version probe uses `--version` independently of the workflow invocation.
+
+Saved in-app overrides take precedence; **Reset to defaults** restores that provider's catalog definition. Saving unchanged built-ins leaves them free to pick up future catalog edits. Older saved provider settings inherit the new invocation template while retaining your existing settings. Output parsers remain in code: adding a different structured streaming format requires an adapter change.
+
+Workflow calls disable automatically discovered CLI skills by default: Claude uses `--disable-slash-commands`, Pi uses `--no-skills`, and Codex uses `-c skills.include_instructions=false -c skills.bundled.enabled=false`. Orc still delivers skills explicitly attached to nodes by appending their instructions to the prompt. In Preferences → Providers, enable **Load this CLI’s discovered skills** to opt back in per provider. This setting is independent of Claude hooks and leaves Custom CLI commands unchanged. These are invocation options; Orc does not edit personal CLI configuration files. Codex's overrides suppress automatic skill instructions/catalog context and bundled skills; they do not prevent the agent from reading a skill file explicitly requested by a prompt.
+
+Skill flags were verified using the installed Claude Code 2.1.96 and Pi 0.80.10 help. Codex CLI 0.137.0 accepts the overrides documented in its [official configuration schema](https://developers.openai.com/codex/config-schema.json); `codex debug prompt-input` confirmed that automatic skill instructions disappear while the supplied task prompt remains.
+
+Agent nodes pick a **provider**: a named CLI configuration (Preferences → Providers). Each has a type
+(Claude Code / Codex / Pi / Custom CLI — decides how it's invoked and parsed), executable, default model, default
+permission mode, extra args (custom: an argument template with `{{prompt}}` / `{{model}}` / `{{effort}}`) and non-secret env.
+CLI arguments are specific to the selected provider. When switching from Claude Code to Codex, review node Execution settings: Claude’s `--allowedTools` / `--disallowedTools` flags and permission modes such as `acceptEdits` are not supported by Codex. Codex uses `read-only`, `workspace-write`, or `danger-full-access` sandbox modes. Orc shows incompatible settings in the node editor and rejects them during workflow preflight; it does not silently drop tool approval or restriction lists.
+
+Node settings override provider defaults. Built-ins can be edited/reset, disabled, or removed; duplicate one to make variants
+(e.g. "Claude Opus, plan mode"). Stored in `<data>/providers.json`, never in workflows. Headless: `--providers file.json`.
+
+In **Preferences → Providers**, clear **Enable provider** to keep a configuration while taking it out of node choices and blocking new calls. Disabled providers are not automatically probed. **Remove provider** removes any provider, including built-ins; click **Save providers** to apply either action. Referencing workflows retain their provider IDs and report a validation error until you re-enable, restore, or choose another provider. Existing running workflows keep the provider definitions captured when they started. **Restore built-in providers** adds removed catalog entries back with their defaults. Removal markers in the saved provider index prevent built-ins from reappearing on restart. Older configurations without `enabled` remain enabled.
+
+## Review node
+An agent node with two exits, **good** and **bad**. The engine appends an instruction asking the reviewer to end
+with `VERDICT: GOOD` or `VERDICT: BAD` (last one wins), publishes it as `outputs.verdict`, and follows the matching
+exit. Nodes reachable only through the other exit are skipped; a node where branches join runs if any branch reached it.
+No verdict → the node fails (retries apply). Both exits must be connected.
+
+## Loop rounds and the exhausted exit
+A loop connection carries a budget of rounds (**max** on the connection). Limits above 20 are allowed, with a warning that long loops may be costly and slow. When a loop runs out, **When rounds run out** picks
+what happens: **Fail run** (default), **Continue** through the other exit, or **Take exhausted exit**. The last one leaves
+through the routing node's **exhausted** handle, so a reviewer that never passes can hand the run to a cleanup, report or
+End node. Review, Router, Condition, For each, and branching Script/Code nodes show that handle; Approval does not,
+because it only decides approve or reject, so its reject loop fails the run when the rounds run out (**Continue** still
+takes the approve exit). Workflows saved with a connection on an Approval's exhausted handle keep that handle visible so
+the connection can be removed; preflight reports it until then.
+An exhausted exit can't loop back, and a loop that hands over needs it connected; otherwise the run stops with an error.
+
+## Session reuse across loop rounds
+A node normally starts a new CLI process on every round, so the agent re-reads the project and receives its prompt and
+attached skills again. Turn on **Session reuse** in the node settings to keep one provider conversation for that node
+across loop rounds. The first round sends the prompt and skills as usual. Later rounds send only the **continuation
+prompt**, and the provider reloads the conversation from its own session store, so the agent keeps the files, tool
+results, and instructions it already loaded.
+
+- **Provider support**: Claude Code (`--session-id` on the first round, `--resume` after), Codex (`exec resume <id>`),
+  and Pi (`--session-id`, which creates or continues the conversation). A provider needs `{{sessionId}}` in its
+  invocation template; preflight rejects reuse otherwise. Best-of-N nodes never reuse a session.
+- **Continuation prompt**: what later rounds receive. Usually `{{input}}` plus a short reminder, for example
+  "Re-check the same task against its acceptance criteria" and the fixer report. Empty = the full prompt is sent again;
+  the session still keeps the loaded context, but the prompt and skill text are paid again.
+- **Rounds per session** (default 5): after that many rounds the node starts a fresh conversation. A resumed round that
+  the provider no longer knows (session cleaned up, project folder changed, newer CLI format) falls back to a fresh
+  session for that round. A failed round drops its conversation; **Retry node** reruns in a fresh session.
+- **Cost**: the provider re-sends the conversation on every later round, mostly as cached input. That is usually
+  cheaper than re-exploring the project, but a long conversation can cost more than a small fresh prompt, especially
+  when the provider's cache expires between rounds. Keep the loop budget and the session round cap modest and compare
+  the per-node token usage in the activity panel.
+- **Stored instructions**: the system prompt and skill text are part of the conversation. Editing them affects the next
+  session, not the current one. The provider keeps session files on disk (Claude: `~/.claude/projects`, Codex:
+  `~/.codex/sessions`, Pi: `~/.pi/agent/sessions`); Orc does not delete them. When reuse is off, Pi still runs
+  ephemeral (`--no-session`).
+
+## CLI contracts (verified on installed versions)
+
+For nodes or Codex provider defaults carrying Claude tool-list flags or permission modes, use **Repair for Codex** in the node inspector or Preferences → Providers. Choose a Codex sandbox, then apply the repair: it removes Claude tool-list arguments and their values while preserving other CLI arguments. Existing run snapshots stay unchanged; retry the failed node after repairing it.
+
+| Provider | Invocation | Final answer |
+|---|---|---|
+| Claude Code 2.1.96 | `claude -p <prompt> --output-format stream-json --verbose --disable-slash-commands [--model] [--permission-mode]` | `{"type":"result","result"}` |
+| Codex 0.137.0 | `codex exec --json --skip-git-repo-check -c skills.include_instructions=false -c skills.bundled.enabled=false [-m] [--sandbox] <prompt>` (stdin closed) | last `item.completed` / `agent_message` |
+| Pi 0.80.10 | `pi -p -a --mode json --no-session --no-skills [--model] <prompt>` | `message_end` with role assistant |
+| Custom | executable + arg template; `{{prompt}}` in an arg, else prompt on stdin | trimmed stdout |
+
+## Safety model
+Agents and scripts run with **your** user permissions — the orchestrator is not a sandbox. Choose permission
+modes per node; the run dialog shows execution details before launching. No shell is used: args are argv entries.
+Each node runs in its own process group; cancel/timeout sends SIGTERM to the group, SIGKILL after 3 s
+(Windows: `taskkill /T /F`). Quitting the app cancels active runs and waits for them to record final state;
+runs left `running` by a crash are marked failed on next start.
+
+Data lives in `~/Library/Application Support/orc/data` (`projects/<id>.json`, `workflows/*.json` for library templates, `runs/<id>.json`, `runs/<id>.events.jsonl`, `library.json`, and `skills.json`).
+
+## Deliberately not built yet
+SQLite (JSON files until history needs search), pause/resume,
+undo/redo, per-provider concurrency,
+Playwright e2e (the `smoke` script covers the launch + IPC path).
+
+### App icon
+
+The connected-node app mark has editable source in `src/renderer/public/orc.svg`. Electron uses `assets/icons/orc.png` (1024px) for its Dock/window icon; Windows ICO and macOS ICNS variants are also included. The same SVG appears in the titlebar and favicon. Run `npm run icons` to regenerate the native files with the existing Electron runtime; macOS ICNS generation uses the system `iconutil` command.

@@ -1,0 +1,36 @@
+import {
+  Sun, Moon, Monitor, Activity, ArrowDownToLine, ArrowLeft, ArrowRight, Blocks, BookOpen, Bot, Braces, Brain, Bug, Check,
+  ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleDashed, Clock3, Compass, Copy, FileSearch,
+  FileText, Flag, FlaskConical, Folder, FolderOpen, Gauge, GitBranch, GripVertical, Hammer, Info,
+  Layers, LayoutGrid, Lightbulb, ListChecks, ListFilter, LockKeyhole, Maximize2, MessagesSquare,
+  MoreHorizontal, Package, PanelBottom, PanelLeftClose, PanelLeftOpen, PanelsTopLeft, Play, Plus,
+  RefreshCw, Rocket, Route, Ruler, Save, ScanEye, Search, Settings, ShieldCheck, Sparkles, Square,
+  Terminal, Trash2, Upload, Workflow, Wrench, X, Globe, FileCode, Split, Merge, Repeat, UserCheck, GitFork, Trophy, Bell, History, Type,
+  Clock, Calendar, Mail, Link, Download, Eye, Star, Zap, Cpu, Database, Server, Code, Target, Filter, Shuffle, Scale, Puzzle,
+  Camera, Megaphone, ChartBar, CircleHelp, type LucideIcon,
+} from 'lucide-react';
+
+const icons: Record<string, LucideIcon> = {
+  sun: Sun, moon: Moon, monitor: Monitor, activity: Activity, 'arrow-down-to-line': ArrowDownToLine, 'arrow-left': ArrowLeft, 'arrow-right': ArrowRight,
+  blocks: Blocks, 'book-open': BookOpen, bot: Bot, braces: Braces, brain: Brain, bug: Bug, check: Check,
+  'chevron-down': ChevronDown, 'chevron-right': ChevronRight, 'circle-alert': CircleAlert, 'circle-check': CircleCheck,
+  'circle-dashed': CircleDashed, 'clock-3': Clock3, compass: Compass, copy: Copy, 'file-search': FileSearch,
+  'file-text': FileText, flag: Flag, 'flask-conical': FlaskConical, folder: Folder, 'folder-open': FolderOpen,
+  gauge: Gauge, 'git-branch': GitBranch, 'grip-vertical': GripVertical, hammer: Hammer, info: Info,
+  layers: Layers, 'layout-grid': LayoutGrid, lightbulb: Lightbulb, 'list-checks': ListChecks, 'list-filter': ListFilter,
+  'lock-keyhole': LockKeyhole, 'maximize-2': Maximize2, 'messages-square': MessagesSquare,
+  'more-horizontal': MoreHorizontal, package: Package, 'panel-bottom': PanelBottom,
+  'panel-left-close': PanelLeftClose, 'panel-left-open': PanelLeftOpen, 'panels-top-left': PanelsTopLeft,
+  play: Play, plus: Plus, 'refresh-cw': RefreshCw, rocket: Rocket, route: Route, ruler: Ruler, save: Save,
+  'scan-eye': ScanEye, search: Search, settings: Settings, 'shield-check': ShieldCheck, sparkles: Sparkles,
+  square: Square, terminal: Terminal, 'trash-2': Trash2, upload: Upload, workflow: Workflow, wrench: Wrench, x: X, globe: Globe,
+  'file-code': FileCode, split: Split, merge: Merge, repeat: Repeat, 'user-check': UserCheck, 'git-fork': GitFork, trophy: Trophy, bell: Bell, history: History, type: Type,
+  clock: Clock, calendar: Calendar, mail: Mail, link: Link, download: Download, eye: Eye, star: Star, zap: Zap, cpu: Cpu,
+  database: Database, server: Server, code: Code, target: Target, filter: Filter, shuffle: Shuffle, scale: Scale, puzzle: Puzzle,
+  camera: Camera, megaphone: Megaphone, 'chart-bar': ChartBar, 'circle-help': CircleHelp,
+};
+const legacy: Record<string, string> = { '▶️': 'play', '▶': 'play', '🏁': 'flag', '■': 'flag', '🧭': 'compass', '🛠️': 'hammer', '⚖️': 'scan-eye', '⚖': 'scan-eye', '🔧': 'wrench', '❓': 'messages-square', '🧪': 'flask-conical', '🤖': 'bot', '✦': 'bot', '›_': 'terminal' };
+export function Icon({ name, size = 18, className = '' }: { name: string; size?: number; className?: string }) {
+  const Svg = icons[legacy[name] ?? name] ?? Bot;
+  return <Svg size={size} strokeWidth={1.7} aria-hidden="true" className={`icon ${className}`} />;
+}

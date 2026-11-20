@@ -1,0 +1,91 @@
+import { useState } from 'react';
+import type { LibraryEntry } from '../../core/library.ts';
+import type { Workflow } from '../../core/schema.ts';
+import './library.css';
+import './node-colors.css';
+import { Icon } from './Icon.tsx';
+import { SearchInput } from './SearchInput.tsx';
+import { WorkflowLibrary } from './WorkflowLibrary.tsx';
+import { Button } from '@/components/ui/button';
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { cn } from '@/lib/utils';
+
+const FLOW = ['router', 'condition', 'foreach', 'parallel', 'merge', 'vote', 'approval', 'subworkflow', 'text', 'notify'];
+const category = (entry: LibraryEntry) => entry.type === 'script' || entry.type === 'code' ? 'Scripts' : !entry.builtin ? 'Custom' : FLOW.includes(entry.type) ? 'Flow' : 'Essentials';
+
+const nodeSummary = (entry: LibraryEntry) => entry.type === 'code' ? `Script · ${entry.config.language}`
+  : entry.type === 'script' ? (entry.config.branch ? 'Command · pass/fail' : 'Command')
+  : entry.type === 'review' ? 'Review · 2 exits'
+  : entry.type === 'agent' ? 'Agent'
+  : FLOW.includes(entry.type) ? 'Flow'
+  : 'Control';
+
+export function Library({ library, templates, mode, onEdit, onAddNode, onNewNode, onImportNode, onAddWorkflow, onNewWorkflow, onImportWorkflow, disabled }: {
+  library: LibraryEntry[]; templates: Workflow[]; mode: 'nodes' | 'workflows';
+  onEdit: (entry: LibraryEntry) => void; onAddNode: (entry: LibraryEntry) => void; onNewNode: () => void; onImportNode: () => void;
+  onAddWorkflow: (template: Workflow) => void; onNewWorkflow: () => void; onImportWorkflow: () => void; disabled: boolean;
+}) {
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState('All');
+  const entries = library.filter((entry) => (filter === 'All' || category(entry) === filter) && `${entry.name} ${entry.description} ${entry.type}`.toLowerCase().includes(query.toLowerCase()));
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="library-heading flex items-center justify-between px-4 pb-3.5 pt-5 text-muted-foreground">
+        <div>
+          <h2 className="text-base font-semibold tracking-tight text-foreground">{mode === 'nodes' ? 'Nodes' : 'Workflows'}</h2>
+          <p className="text-[11px]">{mode === 'nodes' ? 'Reusable agents and tools' : 'Ready to run, easy to make your own'}</p>
+        </div>
+        <Icon name={mode === 'nodes' ? 'blocks' : 'workflow'} size={18} />
+      </div>
+      {mode === 'nodes' && (
+        <div className="library-search px-3 pb-2">
+          <SearchInput value={query} onChange={setQuery} placeholder="Search nodes…" />
+          <Tabs value={filter} onValueChange={setFilter} className="mt-2.5">
+            <TabsList aria-label="Filter nodes" className="w-full gap-0.5">
+              {['All', 'Essentials', 'Flow', 'Scripts', 'Custom'].map((item) => <TabsTrigger key={item} value={item} className="flex-1 px-1 text-[10px]">{item}</TabsTrigger>)}
+            </TabsList>
+          </Tabs>
+        </div>
+      )}
+      <ScrollArea className="library-scroll min-h-0 flex-1">
+        <div className="px-3 pb-3.5">
+          {mode === 'workflows' ? (
+            <WorkflowLibrary templates={templates} onAdd={onAddWorkflow} onNew={onNewWorkflow} onImport={onImportWorkflow} disabled={disabled} />
+          ) : (
+            <>
+              <div className="library-section-title mb-2 mt-2 flex items-center justify-between px-1 text-[10px] font-semibold tracking-[0.09em] text-muted-foreground"><span>{filter === 'All' ? 'ALL NODES' : filter.toUpperCase()}</span><span className="tabular-nums">{entries.length}</span></div>
+              <ul className="library-nodes space-y-1" aria-label="Node library">
+                {entries.map((entry) => (
+                  <li key={entry.id} className="library-node group relative flex items-center rounded-lg transition-colors hover:bg-accent" draggable={!disabled} onDragStart={(event) => { event.dataTransfer.setData('application/orc-lib', entry.id); event.dataTransfer.effectAllowed = 'copy'; }}>
+                    <Button variant="ghost" className="lib-item h-auto min-w-0 flex-1 justify-start gap-2.5 rounded-lg px-2 py-2 text-left" onClick={() => onEdit(entry)} title={`${entry.description}\nClick to edit · drag to add`}>
+                      <span className={cn('node-icon size-7 rounded-md', `c-${entry.color}`)}><Icon name={entry.icon} size={14} /></span>
+                      <span className="min-w-0"><strong className="block truncate text-xs leading-snug font-medium">{entry.name}</strong><small className="block truncate text-[10px] text-muted-foreground">{nodeSummary(entry)}</small></span>
+                    </Button>
+                    <Button variant="ghost" size="icon-xs" className="icon-button add-node mr-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100" title={`Add ${entry.name} to workflow`} aria-label={`Add ${entry.name} to workflow`} onClick={() => onAddNode(entry)} disabled={disabled}><Icon name="plus" size={14} /></Button>
+                  </li>
+                ))}
+              </ul>
+              {!entries.length && (
+                <Empty className="py-6">
+                  <EmptyHeader><EmptyMedia><Icon name="search" /></EmptyMedia><EmptyTitle>No matching nodes</EmptyTitle><EmptyDescription>Try another search or create a node.</EmptyDescription></EmptyHeader>
+                </Empty>
+              )}
+            </>
+          )}
+        </div>
+      </ScrollArea>
+      {mode === 'nodes' && (
+        <div className="library-footer border-t px-3.5 pb-3.5 pt-2.5">
+          <p className="mb-3 flex items-center gap-1.5 text-[10px] text-muted-foreground"><Icon name="info" size={13} className="shrink-0" /><span className="min-w-0">Drag onto canvas or use + to add</span></p>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" className="flex-1 text-xs" onClick={onNewNode}><Icon name="plus" size={14} /> Create node</Button>
+            <Button variant="outline" size="icon-sm" className="icon-button" title="Import node" aria-label="Import node" onClick={onImportNode}><Icon name="arrow-down-to-line" size={15} /></Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

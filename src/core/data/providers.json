@@ -1,0 +1,251 @@
+[
+  {
+    "id": "claude",
+    "name": "Claude Code",
+    "kind": "claude",
+    "command": "claude",
+    "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "permissions": [
+      "plan",
+      "acceptEdits",
+      "auto",
+      "bypassPermissions"
+    ],
+    "permissionLabel": "Permission mode",
+    "permissionLabels": {
+      "plan": "plan (read-only)",
+      "bypassPermissions": "bypassPermissions ⚠"
+    },
+    "invocation": {
+      "args": [
+        "-p",
+        "{{prompt}}",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        {
+          "when": "sessionStart",
+          "args": [
+            "--session-id",
+            "{{sessionId}}"
+          ]
+        },
+        {
+          "when": "sessionResume",
+          "args": [
+            "--resume",
+            "{{sessionId}}"
+          ]
+        },
+        {
+          "when": "hooksDisabled",
+          "args": [
+            "--settings",
+            "{\"disableAllHooks\":true}"
+          ]
+        },
+        {
+          "when": "skillsDisabled",
+          "args": [
+            "--disable-slash-commands"
+          ]
+        },
+        {
+          "when": "model",
+          "args": [
+            "--model",
+            "{{model}}"
+          ]
+        },
+        {
+          "when": "effort",
+          "args": [
+            "--effort",
+            "{{effort}}"
+          ]
+        },
+        {
+          "when": "permissionMode",
+          "args": [
+            "--permission-mode",
+            "{{permissionMode}}"
+          ]
+        },
+        "{{args}}"
+      ]
+    },
+    "models": [],
+    "args": [],
+    "env": {},
+    "useHooks": false,
+    "useCliSkills": false,
+    "enabled": true
+  },
+  {
+    "id": "codex",
+    "name": "Codex",
+    "kind": "codex",
+    "command": "codex",
+    "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+      "ultra"
+    ],
+    "permissions": [
+      "read-only",
+      "workspace-write",
+      "danger-full-access"
+    ],
+    "permissionLabel": "Sandbox",
+    "permissionLabels": {
+      "danger-full-access": "danger-full-access ⚠"
+    },
+    "invocation": {
+      "args": [
+        "exec",
+        "--json",
+        "--skip-git-repo-check",
+        {
+          "when": "skillsDisabled",
+          "args": [
+            "-c",
+            "skills.include_instructions=false",
+            "-c",
+            "skills.bundled.enabled=false"
+          ]
+        },
+        {
+          "when": "model",
+          "args": [
+            "-m",
+            "{{model}}"
+          ]
+        },
+        {
+          "when": "effort",
+          "args": [
+            "-c",
+            "model_reasoning_effort=\"{{effort}}\""
+          ]
+        },
+        {
+          "when": "permissionMode",
+          "args": [
+            "--sandbox",
+            "{{permissionMode}}"
+          ]
+        },
+        "{{args}}",
+        {
+          "when": "sessionResume",
+          "args": [
+            "resume",
+            "{{sessionId}}"
+          ]
+        },
+        "{{prompt}}"
+      ]
+    },
+    "models": [],
+    "args": [],
+    "env": {},
+    "useHooks": false,
+    "useCliSkills": false,
+    "enabled": true
+  },
+  {
+    "id": "pi",
+    "name": "Pi",
+    "kind": "pi",
+    "command": "pi",
+    "efforts": [
+      "off",
+      "minimal",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "permissions": [],
+    "permissionLabel": "Permission mode",
+    "invocation": {
+      "args": [
+        "-p",
+        "-a",
+        "--mode",
+        "json",
+        {
+          "when": "sessionOff",
+          "args": [
+            "--no-session"
+          ]
+        },
+        {
+          "when": "session",
+          "args": [
+            "--session-id",
+            "{{sessionId}}"
+          ]
+        },
+        {
+          "when": "skillsDisabled",
+          "args": [
+            "--no-skills"
+          ]
+        },
+        {
+          "when": "model",
+          "args": [
+            "--model",
+            "{{model}}"
+          ]
+        },
+        {
+          "when": "effort",
+          "args": [
+            "--thinking",
+            "{{effort}}"
+          ]
+        },
+        "{{args}}",
+        "{{prompt}}"
+      ]
+    },
+    "models": [],
+    "args": [],
+    "env": {},
+    "useHooks": false,
+    "useCliSkills": false,
+    "enabled": true
+  },
+  {
+    "id": "custom",
+    "name": "Custom CLI (set per node)",
+    "kind": "custom",
+    "command": "",
+    "efforts": [],
+    "permissions": [],
+    "permissionLabel": "Permission mode",
+    "invocation": {
+      "args": [
+        "{{args}}"
+      ]
+    },
+    "models": [],
+    "args": [],
+    "env": {},
+    "useHooks": false,
+    "useCliSkills": false,
+    "enabled": true
+  }
+]

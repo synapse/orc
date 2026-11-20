@@ -1,0 +1,22 @@
+/* Node color tags come from workflow data (schema NodeColor); they render
+   wherever a node, skill, or workflow recipe shows its chosen color.
+   Shared by the node card, the node/skill/workflow libraries, the inspector
+   header, and the canvas selection bar. */
+.c-slate { --nc: #697d72; }.c-blue { --nc: #3c7baf; }.c-indigo { --nc: #5c6aa0; }.c-purple { --nc: #8b67a9; }.c-pink { --nc: #ac6183; }.c-red { --nc: #b9504c; }.c-orange { --nc: #b77a3e; }.c-yellow { --nc: #9a802d; }.c-green { --nc: #4b8b5b; }.c-teal { --nc: #278b7b; }.c-cyan { --nc: #2b7f92; }.c-lime { --nc: #6b8a2f; }.c-emerald { --nc: #2b7d5c; }.c-fuchsia { --nc: #9a4b9e; }.c-rose { --nc: #ab4a63; }.c-amber { --nc: #a1712a; }
+.dark .c-slate { --nc: #a3baac; }
+.dark .c-blue { --nc: #85bce9; }
+.dark .c-indigo { --nc: #a5afe9; }
+.dark .c-purple { --nc: #c6a3e9; }
+.dark .c-pink { --nc: #e9a0c1; }
+.dark .c-red { --nc: #ed9692; }
+.dark .c-orange { --nc: #e5b080; }
+.dark .c-yellow { --nc: #d8c376; }
+.dark .c-green { --nc: #95ce9e; }
+.dark .c-teal { --nc: #7cd0bc; }
+.dark .c-cyan { --nc: #7fd3e0; }
+.dark .c-lime { --nc: #c3d97a; }
+.dark .c-emerald { --nc: #7ad3ad; }
+.dark .c-fuchsia { --nc: #dfa2e3; }
+.dark .c-rose { --nc: #eda3b5; }
+.dark .c-amber { --nc: #e8c07d; }
+.node-icon { display: inline-flex; align-items: center; justify-content: center; border-radius: calc(var(--radius) - 2px); background: color-mix(in srgb, var(--nc, #728278) 10%, var(--card)); color: var(--nc, #728278); flex-shrink: 0; border: 1px solid color-mix(in srgb, var(--nc, #728278) 15%, var(--card)); }

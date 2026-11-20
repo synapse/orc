@@ -1,0 +1,4 @@
+/* Electron shell pieces that cannot be CSS-free. */
+.titlebar { -webkit-app-region: drag; user-select: none; }
+html.mac .titlebar { padding-left: 88px; }
+.titlebar button, .titlebar [data-slot], .titlebar .running-workflows { -webkit-app-region: no-drag; }

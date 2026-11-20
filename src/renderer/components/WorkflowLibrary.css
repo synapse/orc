@@ -1,0 +1,9 @@
+/* Recipe dots in workflow template cards render node colors from workflow data. */
+.recipe-dots i { display: grid; place-items: center; width: 23px; height: 23px; border: 1px solid color-mix(in srgb, var(--nc) 25%, var(--card)); background: color-mix(in srgb, var(--nc) 8%, var(--card)); color: var(--nc); border-radius: 5px; }
+/* The sidebar hosts the same template cards at panel widths the fixed 6-dot row
+   (≈238px) cannot fill; scale the row down below 320px-width library panes. The
+   workflow picker modal renders outside @container/library, so it keeps full dots. */
+@container library (max-width: 319.9px) {
+  .recipe-dots i { width: 17px; height: 17px; border-radius: 4px; }
+  .recipe-dots b { width: 6px; margin: 0 2.5px; }
+}

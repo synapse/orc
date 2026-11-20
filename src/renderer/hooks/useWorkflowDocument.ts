@@ -1,0 +1,233 @@
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { addEdge, useEdgesState, useNodesState, useReactFlow, type Connection, type Edge, type EdgeChangeset, type NodeChangeset, type Viewport } from '@xyflow/react';
+import type { LibraryEntry } from '../../core/library.ts';
+import type { Project } from '../../core/projects.ts';
+import type { Issue } from '../../core/graph.ts';
+import { renameWorkflowNode } from '../../core/workflow-edits.ts';
+import type { Workflow } from '../../core/schema.ts';
+import { orc } from '../api.ts';
+import { errorMessage } from '../utils/errors.ts';
+import type { Notify } from '../components/Notifications.tsx';
+import { flowEdge, newId, toDoc, toFlow, type FNode, type Loop, type Meta } from '../components/workflow-model.ts';
+
+const LOOP_COST_WARNING_AT = 20;
+
+/** The workflow on the canvas: its nodes, edges, selection, validation, and save state. */
+export function useWorkflowDocument({ project, saveProject, notify, onOpened, onLatestRun }: {
+  project: Project | null;
+  saveProject: (project: Project) => Promise<Project>;
+  notify: Notify;
+  /** Called when another workflow is loaded, so the run monitor can drop the previous one's run. */
+  onOpened: () => void;
+  /** Opens the newest run of a workflow that was just loaded. */
+  onLatestRun: (runId: string) => Promise<void>;
+}) {
+  const rf = useReactFlow();
+  const [meta, setMeta] = useState<Meta | null>(null);
+  const [nodes, setNodes, changeNodes] = useNodesState<FNode>([]);
+  const [edges, setEdges, changeEdges] = useEdgesState<Edge>([]);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [dirty, setDirtyState] = useState(false);
+  const [issues, setIssues] = useState<Issue[]>([]);
+  const projectRef = useRef(project);
+  projectRef.current = project;
+  const revision = useRef(0);
+  const dirtyRef = useRef(false);
+  const viewports = useRef(new Map<string, Viewport>());
+  const edgesRef = useRef(edges);
+  edgesRef.current = edges;
+  const currentId = useRef<string | undefined>(undefined);
+  currentId.current = meta?.id;
+  // Keep the initial viewport stable during a visit, including the first automatic fit.
+  const initialViewport = useMemo(() => meta ? viewports.current.get(meta.id) : undefined, [meta?.id]);
+
+  const markDirty = useCallback((value = true) => {
+    if (value) revision.current++;
+    dirtyRef.current = value;
+    setDirtyState(value);
+    orc.setDirty(value);
+  }, []);
+
+  const document = () => meta ? toDoc(meta, nodes, edges) as Workflow : null;
+
+  const currentProject = (): Project | null => {
+    const doc = document();
+    const current = projectRef.current;
+    return current && { ...current, workflows: current.workflows.map((workflow) => doc && workflow.id === doc.id ? doc : workflow) };
+  };
+
+  /** Write the canvas back to the project, keeping the save state of edits made while it was saving. */
+  const persist = async () => {
+    if (!dirtyRef.current) return projectRef.current;
+    const next = currentProject();
+    if (!next) return null;
+    const version = revision.current;
+    const saved = await saveProject(next);
+    if (version === revision.current) markDirty(false);
+    return saved;
+  };
+
+  /** Show a workflow on the canvas, remembering the viewport of the one being left behind. */
+  const open = (workflow: Workflow | null, attachLatest = true) => {
+    if (currentId.current) viewports.current.set(currentId.current, rf.getViewport());
+    currentId.current = workflow?.id;
+    if (workflow) {
+      const [flowNodes, flowEdges] = toFlow(workflow);
+      const { nodes: _nodes, edges: _edges, ...workflowMeta } = workflow;
+      setMeta(workflowMeta);
+      setNodes(flowNodes);
+      setEdges(flowEdges);
+    } else {
+      setMeta(null);
+      setNodes([]);
+      setEdges([]);
+    }
+    setSelected(null);
+    setIssues([]);
+    onOpened();
+    markDirty(false);
+    if (workflow && attachLatest) {
+      void orc.listRuns(workflow.id)
+        .then((items) => { if (currentId.current === workflow.id && items[0]) return onLatestRun(items[0].id); })
+        .catch((error) => notify('Something went wrong', 'error', errorMessage(error)));
+    }
+  };
+
+  const validate = async () => {
+    const doc = document();
+    if (!doc) return [];
+    const found = await orc.validate(doc);
+    setIssues(found);
+    return found;
+  };
+
+  const updateNode = (patch: Partial<LibraryEntry>) => {
+    setNodes((items) => items.map((node) => node.id === selected ? {
+      ...node,
+      data: {
+        ...node.data,
+        ...(patch.name !== undefined ? { name: patch.name } : {}),
+        ...(patch.description !== undefined ? { description: patch.description } : {}),
+        ...(patch.skillIds !== undefined ? { skillIds: patch.skillIds } : {}),
+        ...(patch.config !== undefined ? { config: patch.config } : {}),
+        ui: { ...node.data.ui, ...(patch.icon !== undefined ? { icon: patch.icon } : {}), ...(patch.color !== undefined ? { color: patch.color } : {}) },
+      },
+    } : node));
+    markDirty();
+  };
+
+  const renameSelected = (nextId: string) => {
+    const doc = document();
+    if (!doc || !selected) return;
+    const changed = renameWorkflowNode(doc, selected, nextId);
+    if (changed === doc) return;
+    const [nextNodes, nextEdges] = toFlow(changed);
+    setNodes(nextNodes.map((node) => ({ ...node, selected: node.id === nextId })));
+    setEdges(nextEdges);
+    setSelected(nextId);
+    markDirty();
+  };
+
+  /** Add a skill to a node, unless it is already attached. */
+  const addSkill = (nodeId: string, skillId: string) => {
+    setNodes((items) => items.map((item) => item.id === nodeId && !item.data.skillIds?.includes(skillId) ? { ...item, data: { ...item.data, skillIds: [...(item.data.skillIds ?? []), skillId] } } : item));
+    markDirty();
+  };
+
+  /** A node type that may appear only once per workflow. */
+  const isDuplicateSingleton = (type: string) => ['start', 'end'].includes(type) && nodes.some((node) => node.type === type);
+
+  /** Insert a workflow node from a library entry at a canvas position. */
+  const insertNode = (entry: LibraryEntry, position: { x: number; y: number }) => {
+    if (!meta) return notify('Add a workflow first', 'info');
+    if (isDuplicateSingleton(entry.type)) return notify(`This workflow already has a ${entry.type} node`, 'info');
+    const data = { skillIds: entry.skillIds ?? [], name: entry.name, description: entry.description, config: entry.config, ui: { icon: entry.icon, color: entry.color } };
+    setNodes((items) => [...items.map((node) => ({ ...node, selected: false })), { id: entry.id, type: entry.type, data, position, selected: true }]);
+    setSelected(entry.id);
+    markDirty();
+  };
+
+  /** Replace the data of an existing node, keeping its position and id. */
+  const replaceNode = (nodeId: string, entry: LibraryEntry) => {
+    const data = { skillIds: entry.skillIds ?? [], name: entry.name, description: entry.description, config: entry.config, ui: { icon: entry.icon, color: entry.color } };
+    setNodes((items) => items.map((node) => node.id === nodeId ? { ...node, data } : node));
+    markDirty();
+  };
+
+  /** Whether this workflow is still the one on the canvas (an async result may belong to another). */
+  const isCurrent = (workflowId: string) => currentId.current === workflowId;
+
+  /** Remember where this workflow was scrolled to, so returning to it keeps its view. */
+  const rememberViewport = (viewport: Viewport) => { if (currentId.current) viewports.current.set(currentId.current, viewport); };
+
+  /** A viewport point on the canvas, or the middle of the canvas when no point is given. */
+  const canvasPosition = (point?: { x: number; y: number }) => {
+    if (point) return rf.screenToFlowPosition(point);
+    const bounds = window.document.querySelector('.canvas')!.getBoundingClientRect();
+    return rf.screenToFlowPosition({ x: bounds.x + bounds.width / 2 - 110, y: bounds.y + bounds.height / 2 - 50 });
+  };
+
+  const removeNode = (nodeId: string) => void rf.deleteElements({ nodes: [{ id: nodeId }] });
+  const removeEdge = (edgeId: string) => void rf.deleteElements({ edges: [{ id: edgeId }] });
+
+  const onNodesChange = useCallback((changes: NodeChangeset<FNode>) => {
+    if (changes.toArray().every((change) => change.type === 'dimensions')) {
+      // Measurement callbacks run during layout; defer state writes to avoid another resize delivery in the same frame.
+      const workflowId = currentId.current;
+      requestAnimationFrame(() => { if (currentId.current === workflowId) changeNodes(changes); });
+    } else changeNodes(changes);
+    for (const change of changes.toArray()) {
+      if (change.type === 'select') setSelected((id) => change.selected ? change.id : id === change.id ? null : id);
+      if (change.type === 'remove') setSelected((id) => id === change.id ? null : id);
+      if (change.type === 'remove' || change.type === 'add' || change.type === 'position' && change.dragging === false) markDirty();
+    }
+  }, [changeNodes, markDirty]);
+
+  const onEdgesChange = useCallback((changes: EdgeChangeset<Edge>) => {
+    changeEdges(changes);
+    if (changes.toArray().some((change) => change.type === 'add' || change.type === 'remove')) markDirty();
+  }, [changeEdges, markDirty]);
+
+  /** Connect two nodes, detecting a loop when the target already reaches the source. */
+  const onConnect = (connection: Connection) => {
+    const seen = new Set([connection.target]);
+    const stack = [connection.target];
+    while (stack.length) {
+      const current = stack.pop()!;
+      for (const edge of edges.filter((item) => !item.data?.loop)) {
+        if (edge.source === current && !seen.has(edge.target)) {
+          seen.add(edge.target);
+          stack.push(edge.target);
+        }
+      }
+    }
+    const loop = seen.has(connection.source) ? { maxCycles: 3, onExhausted: 'fail' as const } : undefined;
+    setEdges((items) => addEdge(flowEdge({ ...connection, id: `edge-${newId()}`, loop }), items));
+    markDirty();
+    if (loop) notify('Loop created', 'info', 'Set its maximum rounds on the connection.');
+  };
+
+  // Stable: RunCtx hands this to every node and edge, so a new identity re-renders the whole canvas.
+  const setLoopMax = useCallback((id: string, maxCycles: number) => {
+    const previous = (edgesRef.current.find((edge) => edge.id === id)?.data as { loop?: Loop } | undefined)?.loop?.maxCycles;
+    if (previous !== undefined && previous <= LOOP_COST_WARNING_AT && maxCycles > LOOP_COST_WARNING_AT)
+      notify('High loop limit', 'warning', `Loops above ${LOOP_COST_WARNING_AT} rounds may be costly and take a long time.`);
+    setEdges((items) => items.map((edge) => edge.id === id ? { ...edge, data: { ...edge.data, loop: { ...(edge.data?.loop as Loop), maxCycles } } } : edge));
+    markDirty();
+  }, [notify, markDirty]);
+
+  const setLoopExhausted = useCallback((edgeId: string, onExhausted: Loop['onExhausted']) => {
+    setEdges((items) => items.map((edge) => edge.id === edgeId ? { ...edge, data: { ...edge.data, loop: { ...(edge.data?.loop as Loop), onExhausted } } } : edge));
+    markDirty();
+  }, [markDirty]);
+
+  return {
+    meta, setMeta, nodes, edges, selected, setSelected, dirty, markDirty, issues, setIssues,
+    initialViewport, document, currentProject, persist, open, validate, isCurrent, rememberViewport, canvasPosition,
+    updateNode, renameSelected, addSkill, isDuplicateSingleton, insertNode, replaceNode, removeNode, removeEdge,
+    onNodesChange, onEdgesChange, onConnect, setLoopMax, setLoopExhausted,
+    selectedNode: nodes.find((node) => node.id === selected),
+    selectedEdge: edges.find((edge) => edge.selected),
+    defaultProvider: nodes.find((node) => node.type === 'start')?.data.config.provider || 'claude',
+  };
+}

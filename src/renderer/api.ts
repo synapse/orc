@@ -1,0 +1,54 @@
+import type { Project, ProjectSummary } from '../core/projects.ts';
+import type { Issue } from '../core/graph.ts';
+import type { WorkflowSummary } from '../core/store.ts';
+import type { LibraryEntry } from '../core/library.ts';
+import type { DesktopUpdateAction, DesktopUpdateState } from '../core/updates.ts';
+export type { WorkflowSummary };
+import type { SkillDefinition, ProviderDef, RunEvent, RunRecord, RunStatus, Workflow } from '../core/schema.ts';
+
+export interface RunSummary { id: string; workflowId: string; status: RunStatus; startedAt: string; finishedAt?: string; error?: string }
+export interface ProviderInfo { id: string; available: boolean; version: string; path?: string; error?: string }
+
+/** Typed view of the bridge exposed by src/main/preload.cjs. */
+export interface OrcApi {
+  getUpdateState(): Promise<DesktopUpdateState>;
+  updateAction(action: DesktopUpdateAction): Promise<void>;
+  onUpdateState(cb: (state: DesktopUpdateState) => void): () => void;
+  getBuiltinCatalog(): Promise<{ nodes: LibraryEntry[]; skills: SkillDefinition[]; workflows: Workflow[] }>;
+  listProjects(): Promise<ProjectSummary[]>;
+  getProject(id: string): Promise<Project>;
+  saveProject(doc: unknown): Promise<Project>;
+  deleteProject(id: string): Promise<void>;
+  listWorkflows(): Promise<WorkflowSummary[]>;
+  getWorkflow(id: string): Promise<Workflow>;
+  saveWorkflow(doc: unknown): Promise<Workflow>;
+  deleteWorkflow(id: string): Promise<void>;
+  validate(doc: unknown): Promise<Issue[]>;
+  exportWorkflow(doc: unknown): Promise<boolean>;
+  importWorkflow(): Promise<Workflow | null>;
+  pickDirectory(): Promise<string | null>;
+  exportNode(entry: LibraryEntry): Promise<boolean>;
+  importNode(): Promise<LibraryEntry | null>;
+  getSkills(): Promise<SkillDefinition[]>;
+  saveSkills(list: SkillDefinition[]): Promise<SkillDefinition[]>;
+  importSkill(): Promise<SkillDefinition | null>;
+  exportSkill(skill: SkillDefinition): Promise<boolean>;
+  getLibrary(): Promise<LibraryEntry[]>;
+  saveLibrary(list: LibraryEntry[]): Promise<LibraryEntry[]>;
+  listProviders(): Promise<ProviderDef[]>;
+  saveProviders(list: ProviderDef[]): Promise<ProviderDef[]>;
+  detectProviders(): Promise<ProviderInfo[]>;
+  testProvider(def: ProviderDef): Promise<ProviderInfo>;
+  startRun(doc: unknown): Promise<string>;
+  retryRun(request: { runId: string; nodeId: string; workflow: Workflow }): Promise<string>;
+  cancelRun(id: string): Promise<void>;
+  approveRun(decision: { runId: string; nodeId: string; approved: boolean; note?: string; text?: string }): Promise<void>;
+  listRuns(workflowId?: string): Promise<RunSummary[]>;
+  getRun(id: string): Promise<{ run: RunRecord; events: RunEvent[] }>;
+  exportLogs(request: { name: string; text: string }): Promise<boolean>;
+  onRunEvent(cb: (e: RunEvent) => void): () => void;
+  onRunUpdate(cb: (r: RunRecord) => void): () => void;
+  setDirty(v: boolean): void;
+}
+
+export const orc = (window as unknown as { orc: OrcApi }).orc;

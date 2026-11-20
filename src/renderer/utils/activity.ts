@@ -1,0 +1,19 @@
+import type { RunEvent } from '../../core/schema.ts';
+
+export function eventText(event: RunEvent) {
+  if (event.type === 'run') return `Workflow ${event.status}${event.error ? `: ${event.error}` : ''}`;
+  if (event.type === 'node') return `${event.nodeId} · ${event.status}${event.error ? `: ${event.error}` : ''}`;
+  if (event.type === 'loop') return `${event.nodeId} → ${event.target} · round ${event.cycle}/${event.maxCycles}${event.exhausted ? ' · exhausted' : ''}`;
+  return `${event.nodeId} · ${event.text}`;
+}
+
+export const statusIcon = (status?: string) => status === 'succeeded' ? 'circle-check'
+  : status === 'failed' ? 'circle-alert'
+  : status === 'running' ? 'refresh-cw'
+  : status === 'cancelled' ? 'square'
+  : 'circle-dashed';
+
+/** Run and event timestamps, shown in the activity panel. */
+export const formatTime = (value: string | number | Date) => new Date(value).toLocaleTimeString();
+
+export const formatDateTime = (value: string | number | Date) => new Date(value).toLocaleString();

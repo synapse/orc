@@ -1,0 +1,456 @@
+[
+  {
+    "id": "start",
+    "name": "Start",
+    "type": "start",
+    "icon": "play",
+    "color": "slate",
+    "description": "Runs first; its task text is {{start}} for every node. No AI runs here.",
+    "config": {
+      "text": "{{ask:Task}}",
+      "provider": "claude",
+      "args": [],
+      "retries": 0,
+      "inputs": {},
+      "output": "{{output}}"
+    }
+  },
+  {
+    "id": "clarifier",
+    "name": "Clarifier",
+    "type": "agent",
+    "icon": "messages-square",
+    "color": "teal",
+    "description": "Lists ambiguities and resolves them.",
+    "config": {
+      "permissionMode": "plan",
+      "prompt": "Read the project as needed and list the ambiguities, missing requirements and risky assumptions in this task. For each, give the most reasonable answer. Do not modify files.\n\nTask:\n{{start}}",
+      "args": [],
+      "retries": 0,
+      "output": "{{output}}",
+      "promptSuffix": "\n\nOutput rules: you are one step in an automated workflow, and the next step receives ONLY your final reply text. Do not create or edit any file, including plan files, and do not call ExitPlanMode. Put your complete result (the full plan, review or answer, plus any required final VERDICT/ROUTE/BEST line) directly in your final reply."
+    }
+  },
+  {
+    "id": "planner",
+    "name": "Planner",
+    "type": "agent",
+    "icon": "compass",
+    "color": "blue",
+    "description": "Writes an implementation plan (read-only).",
+    "config": {
+      "permissionMode": "plan",
+      "prompt": "Inspect the given task and write a concise, step-by-step implementation plan: files to change, approach, how to verify and split them into meaningful phases and todos. Do not modify files.\n\nTask:\n{{start}}\n\n{{input}}",
+      "args": [],
+      "retries": 0,
+      "output": "{{output}}",
+      "promptSuffix": "\n\nOutput rules: you are one step in an automated workflow, and the next step receives ONLY your final reply text. Do not create or edit any file, including plan files, and do not call ExitPlanMode. Put your complete result (the full plan, review or answer, plus any required final VERDICT/ROUTE/BEST line) directly in your final reply."
+    }
+  },
+  {
+    "id": "implementer",
+    "name": "Implementer",
+    "type": "agent",
+    "icon": "hammer",
+    "color": "green",
+    "description": "Applies the plan to the project.",
+    "config": {
+      "permissionMode": "acceptEdits",
+      "prompt": "Implement this plan in the project. Keep changes minimal and focused, then summarise what you changed and how you verified it.\n\nTask:\n{{start}}\n\nPlan:\n{{input}}",
+      "args": [],
+      "retries": 0,
+      "output": "{{output}}"
+    }
+  },
+  {
+    "id": "task-implementer",
+    "name": "Task Implementer",
+    "type": "agent",
+    "icon": "hammer",
+    "color": "green",
+    "description": "Completes one task at a time from the given plan.",
+    "config": {
+      "permissionMode": "acceptEdits",
+      "prompt": "Implement the next task in the plan for the current project. Keep changes minimal and focused, once the task is complete mark it as complete, then summarise what you changed and how you verified it.\n\nTask:\n{{start}}\n\nPlan:\n{{input}}",
+      "args": [],
+      "retries": 0,
+      "output": "{{output}}"
+    }
+  },
+  {
+    "id": "reviewer",
+    "name": "Reviewer",
+    "type": "review",
+    "icon": "scan-eye",
+    "color": "purple",
+    "description": "Reviews the work; exits good or bad.",
+    "config": {
+      "permissionMode": "plan",
+      "prompt": "Review the changes just made for this task: correctness, missing pieces, tests, regressions. Do not modify files. List concrete problems if any.\n\nTask:\n{{start}}\n\nWhat was done:\n{{input}}",
+      "args": [],
+      "retries": 0,
+      "routingPrompt": "When you are done, end your reply with exactly one final line: \"VERDICT: GOOD\" if the work is acceptable, or \"VERDICT: BAD\" if it needs changes.",
+      "output": "{{output}}",
+      "promptSuffix": "\n\nOutput rules: you are one step in an automated workflow, and the next step receives ONLY your final reply text. Do not create or edit any file, including plan files, and do not call ExitPlanMode. Put your complete result (the full plan, review or answer, plus any required final VERDICT/ROUTE/BEST line) directly in your final reply."
+    }
+  },
+  {
+    "id": "plan-reviewer",
+    "name": "Plan Reviewer",
+    "type": "review",
+    "icon": "scan-eye",
+    "color": "purple",
+    "description": "Reviews the plan; exits good or bad.",
+    "config": {
+      "permissionMode": "plan",
+      "prompt": "Review the plan for this task: correctness, missing pieces or features, tests, regressions, split up correctly. Do not modify files. List concrete problems if any.\n\nTask:\n{{start}}\n\nCurrent plan:\n{{input}}",
+      "args": [],
+      "retries": 0,
+      "routingPrompt": "When you are done, end your reply with exactly one final line: \"VERDICT: GOOD\" if the work is acceptable, or \"VERDICT: BAD\" if it needs changes.",
+      "output": "{{output}}",
+      "promptSuffix": "\n\nOutput rules: you are one step in an automated workflow, and the next step receives ONLY your final reply text. Do not create or edit any file, including plan files, and do not call ExitPlanMode. Put your complete result (the full plan, review or answer, plus any required final VERDICT/ROUTE/BEST line) directly in your final reply."
+    }
+  },
+  {
+    "id": "fixer",
+    "name": "Fixer",
+    "type": "agent",
+    "icon": "wrench",
+    "color": "orange",
+    "description": "Fixes what the review found.",
+    "config": {
+      "permissionMode": "acceptEdits",
+      "prompt": "Fix every problem listed in this review, then summarise what you changed.\n\nTask:\n{{start}}\n\nReview:\n{{input}}",
+      "args": [],
+      "retries": 0,
+      "output": "{{output}}"
+    }
+  },
+  {
+    "id": "plan-fixer",
+    "name": "Plan Fixer",
+    "type": "agent",
+    "icon": "wrench",
+    "color": "orange",
+    "description": "Fixes what the plan review found.",
+    "config": {
+      "permissionMode": "plan",
+      "prompt": "Fix every problem listed in this plan review, then summarise what you changed.\n\nTask:\n{{start}}\n\nPlan Review:\n{{input}}",
+      "args": [],
+      "retries": 0,
+      "output": "{{output}}",
+      "promptSuffix": "\n\nOutput rules: you are one step in an automated workflow, and the next step receives ONLY your final reply text. Do not create or edit any file, including plan files, and do not call ExitPlanMode. Put your complete result (the full plan, review or answer, plus any required final VERDICT/ROUTE/BEST line) directly in your final reply."
+    }
+  },
+  {
+    "id": "tests",
+    "name": "Run tests",
+    "type": "script",
+    "icon": "flask-conical",
+    "color": "yellow",
+    "description": "Runs the project’s test command.",
+    "config": {
+      "command": "npm",
+      "args": [
+        "test"
+      ],
+      "env": {},
+      "inheritEnv": true,
+      "retries": 0,
+      "output": "{{output}}"
+    }
+  },
+  {
+    "id": "end",
+    "name": "End",
+    "type": "end",
+    "icon": "flag",
+    "color": "slate",
+    "description": "Marks a finished path.",
+    "config": {
+      "output": "{{output}}"
+    }
+  },
+  {
+    "id": "agent",
+    "name": "Agent",
+    "type": "agent",
+    "icon": "bot",
+    "color": "teal",
+    "description": "Your instructions, with optional reusable skills.",
+    "config": {
+      "prompt": "Complete this task.\n\nTask:\n{{start}}\n\nPrevious step:\n{{input}}",
+      "args": [],
+      "retries": 0,
+      "output": "{{output}}"
+    }
+  },
+  {
+    "id": "router",
+    "name": "Router",
+    "type": "router",
+    "icon": "split",
+    "color": "indigo",
+    "description": "An agent picks one of several named exits.",
+    "config": {
+      "permissionMode": "plan",
+      "prompt": "Decide what kind of work this task needs. Bug: something is broken. Feature: new behaviour. Docs: only documentation changes.\n\nTask:\n{{start}}\n\n{{input}}",
+      "args": [],
+      "retries": 0,
+      "routes": [
+        "bug",
+        "feature",
+        "docs"
+      ],
+      "routingPrompt": "When you are done, end your reply with exactly one final line \"ROUTE: <name>\", where <name> is one of: {{routes}}.",
+      "output": "{{output}}",
+      "promptSuffix": "\n\nOutput rules: you are one step in an automated workflow, and the next step receives ONLY your final reply text. Do not create or edit any file, including plan files, and do not call ExitPlanMode. Put your complete result (the full plan, review or answer, plus any required final VERDICT/ROUTE/BEST line) directly in your final reply."
+    }
+  },
+  {
+    "id": "condition",
+    "name": "Condition",
+    "type": "condition",
+    "icon": "git-branch",
+    "color": "slate",
+    "description": "Exits true or false when the input matches; no agent.",
+    "config": {
+      "value": "{{input}}",
+      "pattern": "TODO",
+      "match": "contains",
+      "ignoreCase": true,
+      "output": "{{output}}"
+    }
+  },
+  {
+    "id": "foreach",
+    "name": "For each",
+    "type": "foreach",
+    "icon": "repeat",
+    "color": "blue",
+    "description": "Runs its each branch once per item; loop the branch back here.",
+    "config": {
+      "items": "{{input}}",
+      "maxItems": 20,
+      "output": "{{output}}"
+    }
+  },
+  {
+    "id": "parallel",
+    "name": "Parallel",
+    "type": "parallel",
+    "icon": "git-fork",
+    "color": "yellow",
+    "description": "The nodes connected to it run at the same time.",
+    "config": {
+      "output": "{{output}}"
+    }
+  },
+  {
+    "id": "merge",
+    "name": "Merge",
+    "type": "merge",
+    "icon": "merge",
+    "color": "yellow",
+    "description": "Waits for every branch and joins their outputs.",
+    "config": {
+      "output": "{{output}}"
+    }
+  },
+  {
+    "id": "best-of-n",
+    "name": "Best of N",
+    "type": "vote",
+    "icon": "trophy",
+    "color": "purple",
+    "description": "Answers N times at once; a judge keeps the best.",
+    "config": {
+      "permissionMode": "plan",
+      "prompt": "Answer this task.\n\nTask:\n{{start}}\n\n{{input}}",
+      "args": [],
+      "retries": 0,
+      "count": 3,
+      "routingPrompt": "Several answers were written independently for the request below. Pick the single best one: correct, complete, and following the request.\n\nRequest:\n{{request}}\n\n{{answers}}\n\nExplain your choice briefly, then end with exactly one final line \"BEST: <number>\" (1-{{count}}).",
+      "output": "{{output}}",
+      "promptSuffix": "\n\nOutput rules: you are one step in an automated workflow, and the next step receives ONLY your final reply text. Do not create or edit any file, including plan files, and do not call ExitPlanMode. Put your complete result (the full plan, review or answer, plus any required final VERDICT/ROUTE/BEST line) directly in your final reply."
+    }
+  },
+  {
+    "id": "approval",
+    "name": "Approval",
+    "type": "approval",
+    "icon": "user-check",
+    "color": "orange",
+    "description": "Pauses until you approve or reject.",
+    "config": {
+      "message": "{{input}}",
+      "output": "{{output}}"
+    }
+  },
+  {
+    "id": "subworkflow",
+    "name": "Sub-workflow",
+    "type": "subworkflow",
+    "icon": "workflow",
+    "color": "teal",
+    "description": "Runs another saved workflow as one step.",
+    "config": {
+      "workflowId": "",
+      "input": "{{input}}",
+      "output": "{{output}}"
+    }
+  },
+  {
+    "id": "text",
+    "name": "Text",
+    "type": "text",
+    "icon": "type",
+    "color": "slate",
+    "description": "Builds text from earlier outputs; no agent.",
+    "config": {
+      "template": "{{input}}",
+      "output": "{{output}}"
+    }
+  },
+  {
+    "id": "notify",
+    "name": "Notify",
+    "type": "notify",
+    "icon": "bell",
+    "color": "orange",
+    "description": "Desktop notification and/or webhook post.",
+    "config": {
+      "title": "Orc",
+      "message": "{{input}}",
+      "desktop": true,
+      "output": "{{output}}"
+    }
+  },
+  {
+    "id": "tests-gate",
+    "name": "Tests gate",
+    "type": "script",
+    "icon": "flask-conical",
+    "color": "yellow",
+    "description": "Runs the tests; exits pass or fail.",
+    "config": {
+      "command": "npm",
+      "args": [
+        "test"
+      ],
+      "env": {},
+      "inheritEnv": true,
+      "branch": true,
+      "retries": 0,
+      "output": "{{output}}"
+    }
+  },
+  {
+    "id": "project-tests",
+    "name": "Project tests gate",
+    "type": "code",
+    "icon": "flask-conical",
+    "color": "yellow",
+    "description": "Finds and runs the project's tests (npm, cargo, go, pytest, make); exits pass or fail.",
+    "config": {
+      "language": "bash",
+      "code": "set -uo pipefail\n# Picks the project's test command. Replace this block with your own command if it guesses wrong.\nif [ -f package.json ] && grep -q '\"test\"[[:space:]]*:' package.json; then cmd=\"npm test\"\nelif [ -f Cargo.toml ]; then cmd=\"cargo test\"\nelif [ -f go.mod ]; then cmd=\"go test ./...\"\nelif { [ -f pyproject.toml ] || [ -f pytest.ini ] || [ -f setup.py ]; } && command -v pytest >/dev/null; then cmd=\"pytest -q\"\nelif [ -f Makefile ] && grep -q '^test:' Makefile; then cmd=\"make test\"\nelse echo \"No test command found; nothing to check.\"; exit 0\nfi\necho \"\\$ $cmd\"\n$cmd 2>&1\n",
+      "args": [],
+      "env": {},
+      "inheritEnv": true,
+      "branch": true,
+      "retries": 0,
+      "output": "{{output}}"
+    }
+  },
+  {
+    "id": "git-checkpoint",
+    "name": "Git checkpoint",
+    "type": "code",
+    "icon": "git-branch",
+    "color": "slate",
+    "description": "Remembers the project state for a later Git rollback.",
+    "config": {
+      "language": "bash",
+      "code": "set -euo pipefail\n# Records the project's current state so \"Git rollback\" can return to it.\n# Your files and branch are left exactly as they are.\ngit rev-parse --is-inside-work-tree >/dev/null\ndir=$(git rev-parse --git-dir)\ngit update-ref refs/orc/checkpoint-head HEAD\nstash=$(git stash create \"orc checkpoint\")   # uncommitted changes to tracked files; empty when clean\nif [ -n \"$stash\" ]; then git update-ref refs/orc/checkpoint-stash \"$stash\"; else git update-ref -d refs/orc/checkpoint-stash 2>/dev/null || true; fi\ngit ls-files --others --exclude-standard > \"$dir/orc-checkpoint-untracked\"\necho \"Checkpoint at $(git rev-parse --short HEAD)${stash:+ with uncommitted changes}\"\n",
+      "args": [],
+      "env": {},
+      "inheritEnv": true,
+      "branch": false,
+      "retries": 0,
+      "output": "{{output}}"
+    }
+  },
+  {
+    "id": "git-rollback",
+    "name": "Git rollback",
+    "type": "code",
+    "icon": "history",
+    "color": "red",
+    "description": "Undoes every change since the last Git checkpoint.",
+    "config": {
+      "language": "bash",
+      "code": "set -euo pipefail\n# Returns the project to the last \"Git checkpoint\": undoes commits and edits made since,\n# and deletes files created since. Untracked files that existed at the checkpoint are kept as they are now.\ngit rev-parse --is-inside-work-tree >/dev/null\ndir=$(git rev-parse --git-dir)\ngit rev-parse -q --verify refs/orc/checkpoint-head >/dev/null || { echo \"No checkpoint found: add a Git checkpoint node earlier in the workflow.\" >&2; exit 1; }\ngit reset -q --hard refs/orc/checkpoint-head\ngit ls-files --others --exclude-standard | { grep -vxF -f \"$dir/orc-checkpoint-untracked\" || true; } | while IFS= read -r f; do rm -f -- \"$f\"; done\nif git rev-parse -q --verify refs/orc/checkpoint-stash >/dev/null; then git stash apply -q --index refs/orc/checkpoint-stash; fi\necho \"Rolled back to $(git rev-parse --short HEAD)\"\n",
+      "args": [],
+      "env": {},
+      "inheritEnv": true,
+      "branch": false,
+      "retries": 0,
+      "output": "{{output}}"
+    }
+  },
+  {
+    "id": "python-script",
+    "name": "Python script",
+    "type": "code",
+    "icon": "file-code",
+    "color": "blue",
+    "description": "Your Python code; the previous step arrives on stdin.",
+    "config": {
+      "language": "python",
+      "code": "import os, sys\n\n# The previous step's output (also in os.environ['ORC_INPUT']).\ndata = sys.stdin.read()\n\n# Whatever you print becomes this node's output.\nprint(data)\n",
+      "args": [],
+      "env": {},
+      "inheritEnv": true,
+      "branch": false,
+      "retries": 0,
+      "output": "{{output}}"
+    }
+  },
+  {
+    "id": "bash-script",
+    "name": "Bash script",
+    "type": "code",
+    "icon": "terminal",
+    "color": "green",
+    "description": "Your shell script; the previous step is in $ORC_INPUT.",
+    "config": {
+      "language": "bash",
+      "code": "set -euo pipefail\n\n# The previous step's output is in $ORC_INPUT (and on stdin).\n# Whatever you print becomes this node's output.\necho \"$ORC_INPUT\"\n",
+      "args": [],
+      "env": {},
+      "inheritEnv": true,
+      "branch": false,
+      "retries": 0,
+      "output": "{{output}}"
+    }
+  },
+  {
+    "id": "node-script",
+    "name": "Node script",
+    "type": "code",
+    "icon": "braces",
+    "color": "teal",
+    "description": "Your JavaScript; the previous step is in process.env.ORC_INPUT.",
+    "config": {
+      "language": "node",
+      "code": "// The previous step's output (also on stdin).\nconst input = process.env.ORC_INPUT ?? '';\n\n// Whatever you print becomes this node's output.\nconsole.log(input);\n",
+      "args": [],
+      "env": {},
+      "inheritEnv": true,
+      "branch": false,
+      "retries": 0,
+      "output": "{{output}}"
+    }
+  }
+]
