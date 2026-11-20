@@ -65,6 +65,15 @@ test('catalog invocations preserve complete CLI argument order and optional sett
   assert.deepEqual(adapters.custom.build(custom, 'Task'), { cmd: '', args: [], stdin: 'Task' });
 });
 
+test('OMP session template starts unnamed and resumes by id, and parses the Pi JSON events', () => {
+  const omp = resolveProvider({ ...config, provider: 'omp' }, BUILTIN_PROVIDERS);
+  assert.deepEqual(adapters.omp.build(omp, 'Go').args, ['-p', '--auto-approve', '--mode', 'json', '--no-session', '--no-skills', 'Go'], 'reuse off stays ephemeral');
+  assert.deepEqual(adapters.omp.build({ ...omp, session: { id: 'session-a', resume: false } }, 'Go').args, ['-p', '--auto-approve', '--mode', 'json', '--no-skills', 'Go'], 'a fresh OMP round names no conversation');
+  assert.deepEqual(adapters.omp.build({ ...omp, session: { id: 'session-a', resume: true } }, 'Go').args, ['-p', '--auto-approve', '--mode', 'json', '--resume', 'session-a', '--no-skills', 'Go'], 'a resumed OMP round passes the conversation id');
+  assert.deepEqual(adapters.omp.parseLine('{"type":"session","version":3,"id":"session-a"}'), { sessionId: 'session-a' });
+  assert.deepEqual(adapters.omp.parseLine('{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"hi"}],"usage":{"input":5,"output":6,"cacheRead":1,"cacheWrite":0,"totalTokens":12,"cost":{"total":0.02}}}}'), { text: 'hi', final: 'hi', usage: { input: 5, output: 6, cacheRead: 1, cacheWrite: 0, costUsd: 0.02 } });
+});
+
 test('permission choices and labels load from JSON and saved legacy providers inherit them', () => {
   const source = read();
   const claude = source.find((p: { id: string }) => p.id === 'claude');
