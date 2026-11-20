@@ -339,7 +339,7 @@ export function App() {
     await catalogs.refreshSkills();
     if (imported) setEditing({ kind: 'new-library', entry: { ...imported, id: `node-${newId()}`, builtin: false } });
   };
-  const save = async () => { if (await doc.persist()) notify('Project saved', 'success'); };
+  const save = async () => { if (doc.dirty && (await doc.persist())) notify('Project saved', 'success'); };
   const copy = (text: string) => perform(async () => {
     await navigator.clipboard.writeText(text);
     notify('Copied to clipboard', 'success');

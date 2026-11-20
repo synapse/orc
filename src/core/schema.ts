@@ -140,7 +140,6 @@ export const AgentNode = z.object({ ...base, type: z.literal('agent'), config: a
 
 /** An agent whose answer ends in VERDICT: GOOD|BAD; exits through the matching "good" / "bad" handle. */
 export const ReviewNode = z.object({ ...base, type: z.literal('review'), config: agentConfig });
-export const Verdicts = ['good', 'bad'] as const;
 
 const execConfig = {
   args: z.array(z.string()).default([]),
