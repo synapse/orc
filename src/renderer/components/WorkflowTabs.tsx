@@ -23,8 +23,8 @@ export function WorkflowTabs({ workflows, currentId, currentName, dirty, busy, r
             <TabsTrigger key={workflow.id} value={workflow.id} disabled={busy} className="workflow-tab flex-none max-[960px]:px-2.5">
               <Icon name="workflow" size={14} className="text-muted-foreground" />
               <span className="max-w-40 truncate">{workflow.id === currentId ? currentName || 'Untitled workflow' : workflow.name}</span>
-              {runs.some((run) => run.workflowId === workflow.id && run.status === 'running') && <span className="size-1.5 shrink-0 rounded-full bg-info" aria-label="Running" />}
-              {workflow.id === currentId && dirty && <i className="size-1 shrink-0 rounded-full bg-warning" aria-label="Unsaved changes" />}
+              {runs.some((run) => run.workflowId === workflow.id && run.status === 'running') && <span role="img" aria-label="Running" className="size-1.5 shrink-0 rounded-full bg-info" />}
+              {workflow.id === currentId && dirty && <i role="img" aria-label="Unsaved changes" className="size-1 shrink-0 rounded-full bg-warning" />}
             </TabsTrigger>
           ))}
         </TabsList>

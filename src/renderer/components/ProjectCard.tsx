@@ -38,7 +38,7 @@ export function ProjectCard({ project, activeRuns, currentProject, currentWorkfl
                 <Button variant="ghost" disabled={disabled} className={cn('h-auto w-full justify-start gap-2 rounded-md px-2 py-1.5 text-left text-[11px]', currentWorkflow === workflow.id ? 'bg-accent text-accent-foreground' : 'text-muted-foreground')} onClick={() => onSelect(project.id, workflow.id)}>
                   <Icon name="workflow" size={13} />
                   <span className="min-w-0 flex-1 truncate">{workflow.name}</span>
-                  {running && <span className="size-1.5 rounded-full bg-info" aria-label="Running" />}
+                  {running && <span role="img" aria-label="Running" className="size-1.5 rounded-full bg-info" />}
                 </Button>
               </li>
             );

@@ -1,5 +1,5 @@
 import { WORKFLOW_TEMPLATES } from '../core/catalogs.ts';
-import { BUILTIN_LIBRARY } from '../core/library.ts';
+import { BUILTIN_LIBRARY, NODE_ICONS } from '../core/library.ts';
 import fs from 'node:fs';
 import os from 'node:os';
 import { app, dialog, nativeTheme, type BrowserWindow } from 'electron';
@@ -382,8 +382,7 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await press('.node-inspector [data-node-tab="configure"]');
     await wait(`document.querySelector('.node-inspector textarea.prompt')`, 'keyboard returns to node configuration');
     await press('.node-inspector [data-node-tab="appearance"]');
-    await check(`document.querySelectorAll('.node-inspector [aria-label^="Icon "]').length === 68 && document.querySelectorAll('.node-inspector .swatch').length === 16 && [...document.querySelectorAll('.node-inspector .swatch')].every((el) => (el.getAttribute('class') || '').includes('rounded-full'))`, 'appearance tab lays out every icon and circular colour on the grid');
-    await snap('-node-appearance');
+    await check(`document.querySelectorAll('.node-inspector [aria-label^="Icon "]').length === ${NODE_ICONS.length} && document.querySelectorAll('.node-inspector .swatch').length === 16 && [...document.querySelectorAll('.node-inspector .swatch')].every((el) => (el.getAttribute('class') || '').includes('rounded-full'))`, 'appearance tab lays out every icon and circular colour on the grid');    await snap('-node-appearance');
     await press('.node-inspector [data-node-tab="configure"]');
     await wait(`document.querySelector('.node-inspector textarea.prompt')`, 'configuration returns after the appearance tab');
     await js(`const help=[...document.querySelectorAll('.node-inspector .field')].find(el=>el.querySelector('label')?.textContent==='Prompt')?.querySelector('[aria-label="About Prompt"]'); if (!help) throw new Error('Missing prompt help'); help.click();`);
