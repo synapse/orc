@@ -46,8 +46,8 @@ export const startProvider = (doc: Workflow) => (doc.nodes.find((n) => n.type ==
 /**
  * Validate structure + config. Returns the execution order (topological, start first) when valid.
  * Forward edges form a DAG; back-edges are loop edges from a branching exit, which are checked separately.
+ * Retries may scope execution checks; schema, connections, and references are always checked.
  */
-/** Retries may scope execution checks; schema, connections, and references are always checked. */
 export function validate(input: unknown, providers: ProviderDef[] = BUILTIN_PROVIDERS, executionNodes?: ReadonlySet<string>): { issues: Issue[]; order?: string[]; doc?: Workflow } {
   const parsed = Workflow.safeParse(input);
   if (!parsed.success) {

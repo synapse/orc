@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { app, dialog, nativeTheme, type BrowserWindow } from 'electron';
 import { createProject, instantiateWorkflow } from '../core/projects.ts';
-import { Workflow } from '../core/schema.ts';
+import { NODE_COLORS, Workflow } from '../core/schema.ts';
 import type { Store } from '../core/store.ts';
 
 const APPROVAL_TEXT = Array.from({ length: 40 }, (_, index) => `Line ${index + 1}: release note detail`).join('\n');
@@ -382,7 +382,8 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await press('.node-inspector [data-node-tab="configure"]');
     await wait(`document.querySelector('.node-inspector textarea.prompt')`, 'keyboard returns to node configuration');
     await press('.node-inspector [data-node-tab="appearance"]');
-    await check(`document.querySelectorAll('.node-inspector [aria-label^="Icon "]').length === ${NODE_ICONS.length} && document.querySelectorAll('.node-inspector .swatch').length === 16 && [...document.querySelectorAll('.node-inspector .swatch')].every((el) => (el.getAttribute('class') || '').includes('rounded-full'))`, 'appearance tab lays out every icon and circular colour on the grid');    await snap('-node-appearance');
+    await check(`document.querySelectorAll('.node-inspector [aria-label^="Icon "]').length === ${NODE_ICONS.length} && document.querySelectorAll('.node-inspector .swatch').length === ${NODE_COLORS.length} && [...document.querySelectorAll('.node-inspector .swatch')].every((el) => (el.getAttribute('class') || '').includes('rounded-full'))`, 'appearance tab lays out every icon and circular colour on the grid');
+    await snap('-node-appearance');
     await press('.node-inspector [data-node-tab="configure"]');
     await wait(`document.querySelector('.node-inspector textarea.prompt')`, 'configuration returns after the appearance tab');
     await js(`const help=[...document.querySelectorAll('.node-inspector .field')].find(el=>el.querySelector('label')?.textContent==='Prompt')?.querySelector('[aria-label="About Prompt"]'); if (!help) throw new Error('Missing prompt help'); help.click();`);

@@ -22,9 +22,9 @@ import { cn } from '@/lib/utils';
 
 type SettingsTab = 'configure' | 'appearance' | 'input' | 'output';
 
-/** Small token buttons that append a reference to the adjacent text field. */
-const TokenInsert = ({ tokens, onInsert }: { tokens: string[]; onInsert: (token: string) => void }) => (
-  <div className="-mt-2 flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground"><span>Insert</span>{tokens.map((token) => <Button key={token} variant="outline" size="xs" onClick={() => onInsert(token)}>{token}</Button>)}</div>
+/** Small token buttons that append a reference to the adjacent text field. `tucked` pulls the row up under a textarea it follows directly. */
+const TokenInsert = ({ tokens, onInsert, tucked = true }: { tokens: string[]; onInsert: (token: string) => void; tucked?: boolean }) => (
+  <div className={cn('flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground', tucked && '-mt-2')}><span>Insert</span>{tokens.map((token) => <Button key={token} variant="outline" size="xs" onClick={() => onInsert(token)}>{token}</Button>)}</div>
 );
 
 export function NodeFields({ draft, update, providers, defaultProvider = 'claude', library = false, allowTypeChange = false, idField, compact = false, runPanels }: {
@@ -119,7 +119,7 @@ export function NodeFields({ draft, update, providers, defaultProvider = 'claude
             <Field label="Output" help={<><code>{'{{output}}'}</code> is the agent's reply. Text around it (and any other reference) is added to what the next step receives. Empty passes the reply unchanged.</>}>
               <Textarea className="prompt" rows={6} spellCheck={false} value={draft.config.output ?? ''} placeholder="{{output}}" onChange={(e) => config({ output: e.target.value || undefined })} />
             </Field>
-            <TokenInsert tokens={['{{output}}', '{{start}}', '{{input}}', '{{nodes.<id>.output}}']} onInsert={(token) => config({ output: (draft.config.output ?? '') + token })} />
+            <TokenInsert tucked={false} tokens={['{{output}}', '{{start}}', '{{input}}', '{{nodes.<id>.output}}']} onInsert={(token) => config({ output: (draft.config.output ?? '') + token })} />
           </div>
         </CollapsibleContent></Collapsible>
         {draft.type !== 'vote' && <Collapsible><CollapsibleTrigger asChild><Button variant="outline" size="xs" className="group flex w-full items-center justify-between text-left">Session reuse<Icon name="chevron-down" size={13} className="text-muted-foreground transition-transform group-data-[state=open]:rotate-180" /></Button></CollapsibleTrigger><CollapsibleContent>
@@ -129,7 +129,7 @@ export function NodeFields({ draft, update, providers, defaultProvider = 'claude
               <Field label="Continuation prompt" hint={<>Sent on later rounds instead of the prompt and skills. Usually <code>{'{{input}}'}</code> plus a short reminder.</>}>
                 <Textarea className="prompt" rows={6} spellCheck={false} value={draft.config.resumePrompt ?? ''} placeholder="Empty: send the full prompt again (the session still keeps the loaded project context)." onChange={(e) => config({ resumePrompt: e.target.value || undefined })} />
               </Field>
-              <TokenInsert tokens={['{{input}}', '{{loop.feedback}}', '{{start}}', '{{item}}']} onInsert={(token) => config({ resumePrompt: (draft.config.resumePrompt ?? '') + token })} />
+              <TokenInsert tucked={false} tokens={['{{input}}', '{{loop.feedback}}', '{{start}}', '{{item}}']} onInsert={(token) => config({ resumePrompt: (draft.config.resumePrompt ?? '') + token })} />
               <Field label="Rounds per session" hint="After this many rounds the node starts a fresh session, so the conversation cannot grow without bound.">
                 <Input type="number" min={2} max={20} value={draft.config.maxSessionRounds ?? 5} onChange={(e) => config({ maxSessionRounds: Math.min(20, Math.max(2, Number(e.target.value) || 2)) })} />
               </Field>
