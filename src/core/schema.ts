@@ -11,7 +11,7 @@ const retries = z.number().int().min(0).max(5).default(0);
 const errorExit = z.boolean().optional();
 
 /** Adapter types the engine knows how to drive. A provider is a named, configured instance of one. */
-export const AdapterKinds = ['claude', 'codex', 'pi', 'custom'] as const;
+export const AdapterKinds = ['claude', 'codex', 'pi', 'omp', 'custom'] as const;
 export type AdapterKind = (typeof AdapterKinds)[number];
 
 /**

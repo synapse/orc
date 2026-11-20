@@ -18,6 +18,7 @@
           "claude",
           "codex",
           "pi",
+          "omp",
           "custom"
         ]
       },

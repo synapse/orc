@@ -35,7 +35,7 @@ const SECOND_TEXT = `--- SKILL: ${SECOND.name} ---\n${SECOND.instructions}\n--- 
 /** What every provider receives: task plus both skills in attachment order. */
 const PROMPT = `${TASK}\n\nADDITIONAL INSTRUCTIONS:\n\n${SKILL_TEXT}\n\n${SECOND_TEXT}`;
 
-type ProviderId = 'claude' | 'codex' | 'pi' | 'custom';
+type ProviderId = 'claude' | 'codex' | 'pi' | 'omp' | 'custom';
 const builtin = (id: ProviderId) => BUILTIN_PROVIDERS.find((p) => p.id === id)!;
 const provider = (id: ProviderId, patch: Partial<ProviderDef> = {}) => ProviderDef.parse({ ...builtin(id), ...patch });
 
@@ -79,6 +79,10 @@ test('default argv for every provider carries both skills in the prompt', posixO
   const pi = await capture('pi-default', provider('pi'));
   assert.deepEqual(pi.argv, ['-p', '-a', '--mode', 'json', '--no-session', '--no-skills', PROMPT], 'pi: skills stay in the prompt');
   assert.equal(pi.run.nodes.agent.inputs?.prompt, PROMPT);
+
+  const omp = await capture('omp-default', provider('omp'));
+  assert.deepEqual(omp.argv, ['-p', '--auto-approve', '--mode', 'json', '--no-session', '--no-skills', PROMPT], 'omp: skills stay in the prompt');
+  assert.equal(omp.argv.filter((arg) => arg === PROMPT).length, 1, 'omp: the whole prompt is one argument');
 });
 
 test('configured argv keeps model, effort, permissions and extra args around the prompt', posixOnly, async () => {
@@ -90,6 +94,9 @@ test('configured argv keeps model, effort, permissions and extra args around the
 
   const pi = await capture('pi-configured', provider('pi', { useHooks: true, useCliSkills: true }), { model: 'test-model', effort: 'high', permissionMode: '', args: ['--extra', 'value'] });
   assert.deepEqual(pi.argv, ['-p', '-a', '--mode', 'json', '--no-session', '--model', 'test-model', '--thinking', 'high', '--extra', 'value', PROMPT]);
+
+  const omp = await capture('omp-configured', provider('omp', { useHooks: true, useCliSkills: true }), { model: 'test-model', effort: 'high', permissionMode: '', args: ['--extra', 'value'] });
+  assert.deepEqual(omp.argv, ['-p', '--auto-approve', '--mode', 'json', '--no-session', '--model', 'test-model', '--thinking', 'high', '--extra', 'value', PROMPT]);
 });
 
 test('custom CLI argv can inline the prompt or stream it over stdin', posixOnly, async () => {

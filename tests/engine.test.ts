@@ -301,7 +301,7 @@ test('session reuse needs a provider whose invocation carries {{sessionId}}', ()
 });
 
 test('every built-in agent provider can carry a session id', () => {
-  for (const kind of ['claude', 'codex', 'pi'] as const) {
+  for (const kind of ['claude', 'codex', 'pi', 'omp'] as const) {
     const def = BUILTIN_PROVIDERS.find((provider) => provider.kind === kind)!;
     assert.ok(usesSessions({ def, kind, command: def.command ?? '', args: def.args, env: {} }), `${kind} declares {{sessionId}}`);
   }
@@ -469,13 +469,13 @@ test('unknown provider is a validation error on the node', () => {
 
 test('provider store saves built-in edits and custom providers', () => {
   const s = createStore(tmp());
-  assert.deepEqual(s.getProviders().map((p) => p.id), ['claude', 'codex', 'pi', 'custom']);
+  assert.deepEqual(s.getProviders().map((p) => p.id), ['claude', 'codex', 'pi', 'omp', 'custom']);
   s.saveProviders([...s.getProviders().filter(p => p.id !== 'claude'), { id: 'claude', name: 'Claude', kind: 'codex', command: '/opt/claude', args: [], env: {} }, { id: 'aider', name: 'Aider', kind: 'custom', command: 'aider', args: ['--message', '{{prompt}}'], env: {} }]);
   const ps = s.getProviders();
-  assert.deepEqual(ps.map((p) => p.id), ['claude', 'codex', 'pi', 'custom', 'aider']);
+  assert.deepEqual(ps.map((p) => p.id), ['claude', 'codex', 'pi', 'omp', 'custom', 'aider']);
   assert.equal(ps[0].kind, 'claude', 'built-in kind cannot be changed');
   assert.equal(ps[0].command, '/opt/claude');
-  assert.equal(ps[4].builtin, false);
+  assert.equal(ps[5].builtin, false);
   assert.throws(() => s.saveProviders([{ id: 'x', name: 'a', kind: 'pi' }, { id: 'x', name: 'b', kind: 'pi' }]), /unique/);
 });
 
@@ -730,6 +730,7 @@ test('providers: models list (first = default), reasoning levels per CLI, legacy
   assert.deepEqual(adapters.claude.build(r('claude', { effort: 'high' }), 'P').args.slice(-2), ['--effort', 'high']);
   assert.ok(adapters.codex.build(r('codex', { effort: 'xhigh' }), 'P').args.includes('model_reasoning_effort="xhigh"'));
   assert.deepEqual(adapters.pi.build(r('pi', { effort: 'low' }), 'P').args.slice(-3), ['--thinking', 'low', 'P']);
+  assert.deepEqual(adapters.omp.build(r('omp', { effort: 'low' }), 'P').args.slice(-3), ['--thinking', 'low', 'P']);
   assert.deepEqual(adapters.custom.build(r('custom', { effort: 'max' }, ['m1']), 'P').args, ['--m', 'm1', '--e', 'max', 'P']);
   assert.ok(!adapters.claude.build(r('claude', {}), 'P').args.includes('--effort'), 'no effort = CLI default');
 });
