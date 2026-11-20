@@ -9,7 +9,7 @@ import skillManifest from '../src/core/data/skill-manifest.json' with { type: 'j
 import { createStore } from '../src/core/store.ts';
 import { createProject, instantiateWorkflow } from '../src/core/projects.ts';
 import { BUILTIN_LIBRARY } from '../src/core/library.ts';
-import { validate, fullPrompt, render } from '../src/core/graph.ts';
+import { validate } from '../src/core/graph.ts';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'orc-project-'));
 

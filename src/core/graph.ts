@@ -36,10 +36,6 @@ export function render(text: string, lookup: (path: string) => string | undefine
   });
 }
 
-/**
- * Validate structure + config. Returns the execution order (topological, start first) when valid.
- * ponytail: sequential DAG only (Review branches, no parallel/loops), so every node must lie on a start→end path.
- */
 /** Prefix + prompt + suffix, blank-line separated (empty parts dropped). */
 export const fullPrompt = (c: { prompt: string; promptPrefix?: string; promptSuffix?: string }) =>
   [c.promptPrefix, c.prompt, c.promptSuffix].filter((p) => p && p.trim()).join('\n\n');
@@ -47,6 +43,10 @@ export const fullPrompt = (c: { prompt: string; promptPrefix?: string; promptSuf
 /** The workflow-wide default provider, set on the Start node. */
 export const startProvider = (doc: Workflow) => (doc.nodes.find((n) => n.type === 'start')?.config as { provider?: string } | undefined)?.provider || 'claude';
 
+/**
+ * Validate structure + config. Returns the execution order (topological, start first) when valid.
+ * Forward edges form a DAG; back-edges are loop edges from a branching exit, which are checked separately.
+ */
 /** Retries may scope execution checks; schema, connections, and references are always checked. */
 export function validate(input: unknown, providers: ProviderDef[] = BUILTIN_PROVIDERS, executionNodes?: ReadonlySet<string>): { issues: Issue[]; order?: string[]; doc?: Workflow } {
   const parsed = Workflow.safeParse(input);
