@@ -27,7 +27,7 @@ const TokenInsert = ({ tokens, onInsert, tucked = true }: { tokens: string[]; on
   <div className={cn('flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground', tucked && '-mt-2')}><span>Insert</span>{tokens.map((token) => <Button key={token} variant="outline" size="xs" onClick={() => onInsert(token)}>{token}</Button>)}</div>
 );
 
-export function NodeFields({ draft, update, providers, defaultProvider = 'claude', library = false, allowTypeChange = false, idField, compact = false, runPanels }: {
+export function NodeFields({ draft, update, providers, defaultProvider = '', library = false, allowTypeChange = false, idField, compact = false, runPanels }: {
   draft: LibraryEntry; update: (patch: Partial<LibraryEntry>) => void; providers: ProviderDef[];
   defaultProvider?: string; library?: boolean; allowTypeChange?: boolean; idField?: ReactNode; compact?: boolean; runPanels?: { input: ReactNode; output: ReactNode };
 }) {
@@ -98,7 +98,7 @@ export function NodeFields({ draft, update, providers, defaultProvider = 'claude
           <Textarea className="prompt" rows={10} spellCheck={false} value={draft.config.text ?? ''} onChange={(e) => config({ text: e.target.value })} />
         </Field>
         <TokenInsert tokens={['{{ask:Task}}', '{{ask[task]:Task}}', '{{project.cwd}}']} onInsert={(token) => config({ text: (draft.config.text ?? '') + token })} />
-        <Field label="Provider · default for agents on “Same as Start”"><AppSelect ariaLabel="Provider" value={draft.config.provider ?? ''} onValueChange={(value) => config({ provider: value || undefined, permissionMode: undefined })} options={providerOptions('Default (Claude Code)')} /></Field>
+        <Field label="Provider · default for agents on “Same as Start”"><AppSelect ariaLabel="Provider" value={draft.config.provider ?? ''} onValueChange={(value) => config({ provider: value || undefined, permissionMode: undefined })} options={providerOptions(defaultProvider ? `Default (${providers.find((p) => p.id === defaultProvider)?.name ?? defaultProvider})` : 'Default (none enabled)')} /></Field>
       </>}
       {isAgent && <>
         <div className="grid gap-3 sm:grid-cols-2"><Field label="Provider"><AppSelect ariaLabel="Provider" value={draft.config.provider ?? ''} onValueChange={(value) => config({ provider: value || undefined, model: undefined, permissionMode: undefined })} options={providerOptions('Same as Start')} /></Field>

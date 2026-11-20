@@ -40,8 +40,8 @@ export function render(text: string, lookup: (path: string) => string | undefine
 export const fullPrompt = (c: { prompt: string; promptPrefix?: string; promptSuffix?: string }) =>
   [c.promptPrefix, c.prompt, c.promptSuffix].filter((p) => p && p.trim()).join('\n\n');
 
-/** The workflow-wide default provider, set on the Start node. */
-export const startProvider = (doc: Workflow) => (doc.nodes.find((n) => n.type === 'start')?.config as { provider?: string } | undefined)?.provider || 'claude';
+/** The provider the Start node names, if any. Agents without their own provider inherit it. */
+export const startProvider = (doc: Workflow) => (doc.nodes.find((n) => n.type === 'start')?.config as { provider?: string } | undefined)?.provider;
 
 /**
  * Validate structure + config. Returns the execution order (topological, start first) when valid.
@@ -113,7 +113,7 @@ export function validate(input: unknown, providers: ProviderDef[] = BUILTIN_PROV
   const sp = startProvider(doc);
   const executes = (node: WorkflowNode) => !executionNodes || executionNodes.has(node.id);
   const inherits = doc.nodes.some((n) => executes(n) && isAgentType(n.type) && !(n.config as { provider?: string }).provider);
-  if (inherits && !providers.some((p) => p.id === sp)) issues.push({ nodeId: doc.nodes.find((n) => n.type === 'start')?.id, message: `Start: unknown provider "${sp}" (add it under Providers)` });
+  if (sp && inherits && !providers.some((p) => p.id === sp)) issues.push({ nodeId: doc.nodes.find((n) => n.type === 'start')?.id, message: `Start: unknown provider "${sp}" (add it under Providers)` });
   for (const n of doc.nodes) {
     const label = n.name || n.id;
     if (executes(n) && runsAgent(n)) for (const id of n.skillIds) {

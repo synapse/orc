@@ -8,7 +8,6 @@
     "description": "Runs first; its task text is {{start}} for every node. No AI runs here.",
     "config": {
       "text": "{{ask:Task}}",
-      "provider": "claude",
       "args": [],
       "retries": 0,
       "inputs": {},

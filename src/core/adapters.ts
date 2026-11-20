@@ -171,9 +171,14 @@ export const adapters: Record<AdapterKind, Adapter> = {
   },
 };
 
-/** Merge a node's agent config with its provider. Throws for unknown providers. */
-export function resolveProvider(c: AgentNode['config'], providers: ProviderDef[], fallback = 'claude'): Resolved {
-  const id = c.provider || fallback;
+/** The default agents inherit when neither they nor Start name one: the first enabled provider, in catalog order.
+ * None when every provider is disabled — an explicit choice that was later disabled still reports itself as disabled. */
+export const firstEnabledProvider = (providers: ProviderDef[]) => providers.find((p) => p.enabled !== false)?.id;
+
+/** Merge a node's agent config with its provider. Throws for unknown or missing providers. */
+export function resolveProvider(c: AgentNode['config'], providers: ProviderDef[], startChoice?: string): Resolved {
+  const id = c.provider || startChoice || firstEnabledProvider(providers);
+  if (!id) throw new Error('no provider available (add or enable one in Preferences → Providers)');
   const def = providers.find((p) => p.id === id);
   if (!def) throw new Error(`unknown provider "${id}" (add it under Providers)`);
   if (def.enabled === false) throw new Error(`provider "${def.name}" is disabled (enable it in Preferences → Providers or choose another provider)`);

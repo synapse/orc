@@ -16,5 +16,5 @@ export const RunCtx = createContext<{
   issues: new Set(),
   edgeCounts: {},
   setLoopMax: () => {},
-  defaultProvider: 'claude',
+  defaultProvider: '',
 });

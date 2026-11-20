@@ -4,7 +4,8 @@ import type { LibraryEntry } from '../../core/library.ts';
 import type { Project } from '../../core/projects.ts';
 import type { Issue } from '../../core/graph.ts';
 import { renameWorkflowNode } from '../../core/workflow-edits.ts';
-import type { Workflow } from '../../core/schema.ts';
+import { firstEnabledProvider } from '../../core/adapters.ts';
+import type { Workflow, ProviderDef } from '../../core/schema.ts';
 import { orc } from '../api.ts';
 import { errorMessage } from '../utils/errors.ts';
 import type { Notify } from '../components/Notifications.tsx';
@@ -13,10 +14,12 @@ import { flowEdge, newId, toDoc, toFlow, type FNode, type Loop, type Meta } from
 const LOOP_COST_WARNING_AT = 20;
 
 /** The workflow on the canvas: its nodes, edges, selection, validation, and save state. */
-export function useWorkflowDocument({ project, saveProject, notify, onOpened, onLatestRun }: {
+export function useWorkflowDocument({ project, saveProject, notify, providers, onOpened, onLatestRun }: {
   project: Project | null;
   saveProject: (project: Project) => Promise<Project>;
   notify: Notify;
+  /** Providers, so the canvas shows the provider agents actually inherit (the first enabled one by default). */
+  providers: ProviderDef[];
   /** Called when another workflow is loaded, so the run monitor can drop the previous one's run. */
   onOpened: () => void;
   /** Opens the newest run of a workflow that was just loaded. */
@@ -228,6 +231,6 @@ export function useWorkflowDocument({ project, saveProject, notify, onOpened, on
     onNodesChange, onEdgesChange, onConnect, setLoopMax, setLoopExhausted,
     selectedNode: nodes.find((node) => node.id === selected),
     selectedEdge: edges.find((edge) => edge.selected),
-    defaultProvider: nodes.find((node) => node.type === 'start')?.data.config.provider || 'claude',
+    defaultProvider: nodes.find((node) => node.type === 'start')?.data.config.provider || firstEnabledProvider(providers) || '',
   };
 }
