@@ -236,6 +236,17 @@
     }
   },
   {
+    "id": "loop",
+    "name": "Loop",
+    "type": "loop",
+    "icon": "refresh-cw",
+    "color": "blue",
+    "description": "Runs its body branch a set number of times; loop the branch back here.",
+    "config": {
+      "maxCycles": 3
+    }
+  },
+  {
     "id": "parallel",
     "name": "Parallel",
     "type": "parallel",

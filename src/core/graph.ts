@@ -86,6 +86,7 @@ export function validate(input: unknown, providers: ProviderDef[] = BUILTIN_PROV
     const isExhausted = e.sourceHandle === EXHAUSTED_EXIT;
     if (isExhausted && !canTakeExhaustedExit(src)) issues.push({ edgeId: e.id, nodeId: e.source, message: src.type === 'approval'
       ? `"${srcLabel}" has no exhausted exit (an Approval only ends in approve or reject)`
+      : src.type === 'loop' ? `"${srcLabel}" has no exhausted exit (it reaches "done" after its own rounds)`
       : `"${srcLabel}" has no exhausted exit (only Review, Router and other routing nodes take one)` });
     if (isExhausted && e.loop) issues.push({ edgeId: e.id, nodeId: e.source, message: 'the exhausted exit can\'t loop back; connect it to the work that runs when the loop gives up' });
     if (exits && !e.sourceHandle) issues.push({ edgeId: e.id, nodeId: e.source, message: `edges leaving "${srcLabel}" must use one of its exits (${exits.join(', ')})` });
@@ -203,6 +204,10 @@ export function validate(input: unknown, providers: ProviderDef[] = BUILTIN_PROV
 
   for (const n of doc.nodes) {
     const up = ancestors(n.id);
+    // A head that repeats its body only repeats if something loops back into it, or into an ancestor that re-runs it.
+    const branch = exitsOf(n)?.[0];
+    if ((n.type === 'foreach' || n.type === 'loop') && !doc.edges.some((e) => e.loop && (e.target === n.id || up.has(e.target))))
+      issues.push({ nodeId: n.id, message: `"${n.name || n.id}" never repeats: connect the last step of its ${branch} branch back to it` });
     for (const ref of refsOf(n)) {
       if (n.type === 'start' && (ref === 'start' || ref === 'input' || ref.startsWith('nodes.'))) { issues.push({ nodeId: n.id, message: `Start has no input, so it can't use {{${ref}}}` }); continue; }
       const [head, nodeId, kind, key] = ref.split('.');

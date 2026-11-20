@@ -10,7 +10,7 @@ export const LibraryEntryBase = z.object({
   id: z.string().regex(/^[\w-]+$/),
   skillIds: SkillIds,
   name: z.string().min(1),
-  type: z.enum(['start', 'end', 'agent', 'review', 'script', 'code', 'router', 'condition', 'foreach', 'parallel', 'merge', 'vote', 'approval', 'subworkflow', 'text', 'notify']),
+  type: z.enum(['start', 'end', 'agent', 'review', 'script', 'code', 'router', 'condition', 'foreach', 'loop', 'parallel', 'merge', 'vote', 'approval', 'subworkflow', 'text', 'notify']),
   icon: z.string().min(1).max(16),
   color: z.enum(NODE_COLORS),
   description: z.string().default(''),
@@ -25,7 +25,7 @@ export const LibraryEntry = LibraryEntryBase.superRefine((e, ctx) => {
 export type LibraryEntry = Omit<z.infer<typeof LibraryEntry>, 'skillIds'> & { config: any; skillIds?: string[] };
 
 /** Lucide SVG icon names shared by the library and the renderer. */
-export const NODE_ICONS = ['play', 'flag', 'compass', 'hammer', 'scan-eye', 'wrench', 'messages-square', 'flask-conical', 'file-text', 'search', 'brain', 'rocket', 'package', 'bug', 'lightbulb', 'list-checks', 'shield-check', 'lock-keyhole', 'activity', 'globe', 'folder', 'settings', 'sparkles', 'bot', 'braces', 'workflow', 'layers', 'gauge', 'route', 'blocks', 'book-open', 'ruler', 'git-branch', 'panels-top-left', 'list-filter', 'file-search', 'file-code', 'terminal', 'split', 'merge', 'repeat', 'user-check', 'git-fork', 'trophy', 'bell', 'history', 'type',
+export const NODE_ICONS = ['play', 'flag', 'compass', 'hammer', 'scan-eye', 'wrench', 'messages-square', 'flask-conical', 'file-text', 'search', 'brain', 'rocket', 'package', 'bug', 'lightbulb', 'list-checks', 'shield-check', 'lock-keyhole', 'activity', 'globe', 'folder', 'settings', 'sparkles', 'bot', 'braces', 'workflow', 'layers', 'gauge', 'route', 'blocks', 'book-open', 'ruler', 'git-branch', 'panels-top-left', 'list-filter', 'file-search', 'file-code', 'terminal', 'split', 'merge', 'repeat', 'refresh-cw', 'user-check', 'git-fork', 'trophy', 'bell', 'history', 'type',
   'clock', 'calendar', 'mail', 'link', 'download', 'eye', 'star', 'zap', 'cpu', 'database', 'server', 'code', 'target', 'filter', 'shuffle', 'scale', 'puzzle', 'camera', 'megaphone', 'chart-bar', 'circle-help'];
 
 /** Editable source defaults; saved user overrides are applied separately. */

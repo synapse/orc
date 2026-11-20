@@ -26,6 +26,7 @@ function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
     : type === 'script' ? data.config.command.split('/').pop()
     : type === 'code' ? data.config.language
     : type === 'vote' ? `×${data.config.count}`
+    : type === 'loop' ? `×${data.config.maxCycles}`
     : '';
   const exits = exitsOf({ type, config: data.config });
   // Only nodes that can hand a loop over offer the exhausted exit. An Approval edge saved before this rule keeps its

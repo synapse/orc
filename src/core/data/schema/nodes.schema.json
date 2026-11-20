@@ -32,6 +32,7 @@
           "router",
           "condition",
           "foreach",
+          "loop",
           "parallel",
           "merge",
           "vote",
@@ -613,6 +614,22 @@
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 100
+              },
+              "errorExit": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "title": "Loop node config (type: \"loop\")",
+            "default": {},
+            "type": "object",
+            "properties": {
+              "maxCycles": {
+                "default": 3,
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 50
               },
               "errorExit": {
                 "type": "boolean"
