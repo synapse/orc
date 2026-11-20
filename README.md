@@ -172,14 +172,22 @@ with `VERDICT: GOOD` or `VERDICT: BAD` (last one wins), publishes it as `outputs
 exit. Nodes reachable only through the other exit are skipped; a node where branches join runs if any branch reached it.
 No verdict → the node fails (retries apply). Both exits must be connected.
 
+## Loop node
+Runs the same set of steps a fixed number of times: the **body** exit leads into the steps to repeat, and the last of
+them connects back to the Loop node. Round 1 passes the node's input on; every later round passes the previous round's
+result, so each pass improves on the last. After the last round the **done** exit carries that result on. The round count
+is on the node, so the connection back into it shows no **max**.
+
 ## Loop rounds and the exhausted exit
 A loop connection carries a budget of rounds (**max** on the connection). Limits above 20 are allowed, with a warning that long loops may be costly and slow. When a loop runs out, **When rounds run out** picks
 what happens: **Fail run** (default), **Continue** through the other exit, or **Take exhausted exit**. The last one leaves
 through the routing node's **exhausted** handle, so a reviewer that never passes can hand the run to a cleanup, report or
-End node. Review, Router, Condition, For each, and branching Script/Code nodes show that handle; Approval does not,
-because it only decides approve or reject, so its reject loop fails the run when the rounds run out (**Continue** still
-takes the approve exit). Workflows saved with a connection on an Approval's exhausted handle keep that handle visible so
-the connection can be removed; preflight reports it until then.
+End node. Review, Router, Condition, For each, and branching Script/Code nodes show that handle; Approval and Loop do
+not, because an Approval only decides approve or reject, so its reject loop fails the run when the rounds run out
+(**Continue** still takes the approve exit), and a Loop node counts its own rounds and leaves through **done**. Workflows
+saved with a connection on an Approval's exhausted handle keep that handle visible so the connection can be removed;
+preflight reports it until then. For each and Loop bounds their loops themselves (items, rounds), so a connection back
+into one needs no budget of its own.
 An exhausted exit can't loop back, and a loop that hands over needs it connected; otherwise the run stops with an error.
 
 ## Session reuse across loop rounds

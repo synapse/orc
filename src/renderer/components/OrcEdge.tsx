@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
 /** Edge with its verdict label; the × to remove it appears while the edge is selected. */
-function OrcEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, label, selected, markerEnd, style, data }: EdgeProps) {
+function OrcEdge({ id, sourceX, sourceY, targetX, targetY, target, sourcePosition, targetPosition, label, selected, markerEnd, style, data }: EdgeProps) {
   const { deleteElements } = useReactFlow();
   const loop = (data as { loop?: Loop } | undefined)?.loop;
   const top = useNodesStore((state) => {
@@ -22,6 +22,8 @@ function OrcEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targe
     return y;
   });
   const [path, x, y] = getConnectionPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, loop: !!loop, top });
+  // A For each and a Loop node hold their own round budget, so the connection's max would be a second, ignored number.
+  const selfBounded = useNodesStore((state) => state.nodeLookup.get(target)?.type === 'foreach' || state.nodeLookup.get(target)?.type === 'loop');
   const { edgeCounts, setLoopMax } = useContext(RunCtx);
   const count = edgeCounts[id];
   const tone = exitTone(label as string);
@@ -36,7 +38,7 @@ function OrcEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targe
               {loop ? '↺ ' : ''}{label}
             </Badge>
           )}
-          {loop ? (
+          {loop && !selfBounded ? (
             <label className="flex items-center gap-1 rounded-md border bg-card px-1.5 py-0.5 text-[10px] text-muted-foreground shadow-xs" title="Maximum rounds this loop may run">
               {count !== undefined && <span title={`Work passed along this line ${count} time(s) in the shown run`}>{count}/</span>}
               <span>max</span>

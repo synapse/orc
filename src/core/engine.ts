@@ -253,7 +253,7 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
       && forward.every((e) => e.target !== t || run.nodes[e.source].status !== 'pending'));
   };
   const batched = new Set<string>(); // already executed together with an earlier Parallel sibling
-  const kept = new Set<string>(); // a finished For each body: keeps its last results while the scheduler passes it again
+  const kept = new Set<string>(); // a body past its last round (For each items, Loop rounds): keeps its results while the scheduler passes it again
 
   const lookup = (path: string): string | undefined => {
     const [head, a, b, c] = path.split('.');
@@ -319,10 +319,14 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
       let rewound = false;
       if (guard?.loop) {
         const done = cycles[guard.id] ?? 0;
-        const { maxCycles, onExhausted } = guard.loop;
-        // A For each that still has items bounds its own loop.
-        const iterating = byId.get(guard.target)!.type === 'foreach' && foreachState[guard.target] && !foreachState[guard.target].finished;
-        if (!iterating && done >= maxCycles) {
+        // A For each that still has items bounds its own loop, and so does a Loop node's round count.
+        const head = byId.get(guard.target)!;
+        const iterating = head.type === 'foreach' && !!foreachState[head.id] && !foreachState[head.id].finished;
+        const bounded = iterating || head.type === 'loop';
+        // The rounds on show: a Loop node sets its own, every other loop carries its budget on the connection.
+        const maxCycles = head.type === 'loop' ? head.config.maxCycles : guard.loop.maxCycles;
+        const { onExhausted } = guard.loop;
+        if (!bounded && done >= maxCycles) {
           emit({ type: 'loop', nodeId: guard.source, target: guard.target, cycle: done, maxCycles, exhausted: true });
           const reason = `loop back to "${guard.target}" exhausted after ${maxCycles} round(s)`;
           // A routing node can hand the run to its "exhausted" exit instead of failing or pretending another verdict.
@@ -341,21 +345,26 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
           edgeCounts[direct.id] = (edgeCounts[direct.id] ?? 0) + 1;
           // A rejected approval loops back with the reviewer's note, not just the text it passed on.
           const note = byId.get(id)!.type === 'approval' && nr.exit === 'reject' ? nr.outputs?.note?.trim() : '';
-          feedback[direct.target] = { from: node.name || id, text: note || nr.outputs!.text, cycle: done + 1 };
-          emit({ type: 'loop', nodeId: id, target: direct.target, cycle: done + 1, maxCycles });
+          // Rounds count per loop target, not per connection: a body leaving through two exits (good and bad) still
+          // advances one round per pass, so the head's own round budget stays right.
+          const round = (feedback[direct.target]?.cycle ?? 0) + 1;
+          feedback[direct.target] = { from: node.name || id, text: note || nr.outputs!.text, cycle: round };
+          emit({ type: 'loop', nodeId: id, target: direct.target, cycle: round, maxCycles });
           const reset = downstream(direct.target);
           kept.clear();
+          // The last round: only the head node and its other branch run again, so the body keeps its final results.
+          const lastRound = () => {
+            const up = new Set([...ancestorsOf(direct.source), direct.source]);
+            for (const b of reset) if (b !== direct.target && up.has(b)) { reset.delete(b); kept.add(b); }
+          };
+          const headNode = byId.get(direct.target)!;
           if (iterating) {
             const st = foreachState[direct.target];
             st.results.push(nr.outputs!.text);
-            if (st.index >= st.items.length) {
-              // Last item done: only the For each and its done branch run again; the body keeps its final results.
-              const up = new Set([...ancestorsOf(direct.source), direct.source]);
-              for (const b of reset) if (b !== direct.target && up.has(b)) { reset.delete(b); kept.add(b); }
-            }
+            if (st.index >= st.items.length) lastRound();
             // Each item gets fresh budgets for the loops inside the body.
             for (const e of snapshot.edges) if (e.loop && e !== direct && reset.has(e.source) && e.target !== direct.target) delete cycles[e.id];
-          }
+          } else if (headNode.type === 'loop' && round >= headNode.config.maxCycles) lastRound();
           batched.clear();
           for (const d of reset) {
             if (d !== direct.target) { delete feedback[d]; delete foreachState[d]; }
@@ -488,6 +497,18 @@ const executors: { [T in WorkflowNode['type']]: Executor<Extract<WorkflowNode, {
     st.finished = true;
     const text = st.results.map((r, k) => `## Item ${k + 1}: ${firstLine(st.items[k])}\n\n${r}`).join('\n\n');
     return { inputs, outputs: { text, results: JSON.stringify(st.results), total: String(st.items.length) }, exitCode: null, exit: 'done' };
+  },
+
+  // Repeats its body: round 1 hands the input in, later rounds hand back the previous round's result (the feedback the
+  // engine saved when the body looped back), and the round after the last leaves through "done" with that result.
+  loop: async (n, ctx) => {
+    const round = (ctx.feedback?.cycle ?? 0) + 1;
+    const inputs = { round: String(round), total: String(n.config.maxCycles) };
+    ctx.setInputs(inputs);
+    // No feedback yet means this is the first pass; from then on the carried value is the previous round's result,
+    // even when that result is empty.
+    const text = ctx.feedback ? ctx.feedback.text : ctx.lookup('input') ?? '';
+    return { inputs, outputs: { text, ...inputs }, exitCode: null, exit: round <= n.config.maxCycles ? 'body' : 'done' };
   },
 
   text: async (n, ctx) => ({ inputs: {}, outputs: { text: render(n.config.template, ctx.lookup) }, exitCode: null }),

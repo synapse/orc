@@ -24,8 +24,8 @@ test('catalog JSON schemas document every option of the four catalogs', () => {
     assert.equal(schema.type, 'array', `${file}: catalogs are arrays`);
   }
   const nodes = JSON.parse(JSON.stringify(built['nodes.schema.json'])) as { items: { properties: { type: { enum: string[] }; config: { anyOf: { title: string }[] } } } };
-  assert.equal(nodes.items.properties.type.enum.length, 16, 'all node types');
-  assert.equal(nodes.items.properties.config.anyOf.length, 16, 'config branch per node type');
+  assert.equal(nodes.items.properties.type.enum.length, 17, 'all node types');
+  assert.equal(nodes.items.properties.config.anyOf.length, 17, 'config branch per node type');
   const providers = JSON.parse(JSON.stringify(built['providers.schema.json'])) as { items: { required: string[]; properties: Record<string, unknown> } };
   for (const field of ['id', 'name', 'kind', 'models', 'args', 'builtin']) assert.ok(field in providers.items.properties, `providers documents ${field}`);
   const skills = JSON.parse(JSON.stringify(built['skills.schema.json'])) as { items: { properties: Record<string, { pattern?: string }> } };

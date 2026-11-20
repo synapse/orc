@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { parseItems, parseRoute, runWorkflow } from '../src/core/engine.ts';
@@ -52,6 +54,54 @@ test('router follows the named route; condition branches without an agent', asyn
   assert.equal(parseRoute('ROUTE: nope\n**ROUTE:** Feature', ['bug', 'feature']), 'feature');
   const missing = flow([agent('router', 'r', 'x', { routes: ['a', 'b'] })], ['start>r', 'r.a>end']);
   assert.match(validate(missing).issues.map((i) => i.message).join(), /no b exit connected/);
+});
+
+test('a loop node runs its body the set number of times, handing each round the last result', async () => {
+  const doc = flow([
+    echo('seed', 'draft'),
+    { id: 'again', type: 'loop', position: at, config: { maxCycles: 3 } },
+    { id: 'work', type: 'script', position: at, config: { command: process.execPath, args: [FAKE, 'echo', 'better {{input}}'] } },
+    echo('after', 'shipped'),
+  ], ['start>seed', 'seed>again', 'again.body>work', 'work~again', 'again.done>after', 'after>end']);
+  assert.deepEqual(validate(doc).issues, []);
+  const run = await runWorkflow(doc, { runId: 'l1' });
+  assert.equal(run.status, 'succeeded');
+  assert.equal(run.nodes.work.history!.length, 2);
+  assert.equal(run.nodes.work.outputs!.text, 'better better better draft');
+  assert.deepEqual([run.nodes.again.exit, run.nodes.again.outputs!.text], ['done', 'better better better draft']);
+  assert.deepEqual([run.nodes.again.outputs!.round, run.nodes.again.outputs!.total], ['4', '3']);
+  assert.equal(run.nodes.after.outputs!.text, 'shipped');
+
+  // Round 2 carries round 1's result even when the body produced nothing: an empty pass stays empty.
+  const blank = flow([echo('seed', 'draft'), { id: 'again', type: 'loop', position: at, config: { maxCycles: 2 } }, echo('work', '')],
+    ['start>seed', 'seed>again', 'again.body>work', 'work~again', 'again.done>end']);
+  const empty = await runWorkflow(blank, { runId: 'l2b' });
+  assert.deepEqual([...(empty.nodes.again.history ?? []), empty.nodes.again].map((r) => r.outputs!.text), ['draft', '', '']);
+
+  // Without something looping the body back the head never repeats, so the workflow is reported instead of silently
+  // running the body once.
+  const open = flow([{ id: 'again', type: 'loop', position: at, config: { maxCycles: 3 } }, echo('work', 'once')],
+    ['start>again', 'again.body>work', 'again.done>work', 'work>end']);
+  assert.deepEqual(validate(open).issues.map((i) => i.message), ['"again" never repeats: connect the last step of its body branch back to it']);
+});
+
+test('a loop node runs the body until its round budget, whatever the reviewer decides', async () => {
+  // Both review exits loop back to the head: the verdict is information, the round budget decides when to stop.
+  const counter = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'orc-test-')), 'c');
+  const doc = flow([
+    { id: 'round', type: 'loop', position: at, config: { maxCycles: 3 } },
+    agent('agent', 'work', 'done {{nodes.round.outputs.round}}'),
+    agent('review', 'check', '', { args: [FAKE, 'seq', counter, 'n1\nVERDICT: GOOD', 'n2\nVERDICT: BAD', 'n3\nVERDICT: GOOD'] }),
+  ], ['start>round', 'round.body>work', 'work>check', 'check.good~round', 'check.bad~round', 'round.done>end']);
+  assert.deepEqual(validate(doc).issues, []);
+  const run = await runWorkflow(doc, { runId: 'l2' });
+  assert.equal(run.status, 'succeeded', run.error ?? '');
+  assert.equal(run.nodes.work.history!.length, 2, 'three rounds of work, the last one kept');
+  assert.equal(run.nodes.check.history!.length, 2, 'the good verdict did not end the run early');
+  assert.deepEqual([run.nodes.work.outputs!.text, run.nodes.check.outputs!.verdict], ['done 3', 'good']);
+  // The head is not the work node, so no reviewer notes are appended to the work prompt on any round.
+  const rounds = [...(run.nodes.work.history ?? []), run.nodes.work];
+  assert.equal(rounds.filter((r) => String(r.inputs!.prompt).includes('Feedback from')).length, 0);
 });
 
 test('for each runs the body once per item with {{item}}, then done gets every result', async () => {
@@ -178,7 +228,7 @@ test('sub-workflow answers its asks with the input and returns its last output',
 });
 
 test('every built-in node in the library is valid', () => {
-  assert.ok(['code', 'router', 'condition', 'foreach', 'parallel', 'merge', 'vote', 'approval', 'subworkflow', 'text', 'notify'].every((t) => BUILTIN_LIBRARY.some((e) => e.type === t)));
+  assert.ok(['loop', 'code', 'router', 'condition', 'foreach', 'parallel', 'merge', 'vote', 'approval', 'subworkflow', 'text', 'notify'].every((t) => BUILTIN_LIBRARY.some((e) => e.type === t)));
 });
 
 test('routing prompts come from the node, else from nodes.json', async () => {

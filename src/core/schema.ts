@@ -196,6 +196,19 @@ export const ForEachNode = z.object({
   }).prefault({}),
 });
 
+/**
+ * Repeats its body branch up to maxCycles rounds; the body's last step connects back here. Round 1 passes its input
+ * on, later rounds pass the previous round's result, and "done" carries the last result out. No agent runs here.
+ */
+export const LoopNode = z.object({
+  ...base,
+  type: z.literal('loop'),
+  config: z.object({
+    maxCycles: z.number().int().min(1).max(50).default(3),
+    errorExit,
+  }).prefault({}),
+});
+
 /** Passes its input on; the nodes it connects to directly run at the same time. */
 export const ParallelNode = z.object({ ...base, type: z.literal('parallel'), config: z.object({ errorExit }).default({}) });
 /** Waits for every incoming branch and joins their outputs. */
@@ -226,7 +239,7 @@ export const NotifyNode = z.object({
   }).prefault({}),
 });
 
-export const WorkflowNode = z.discriminatedUnion('type', [StartNode, EndNode, AgentNode, ReviewNode, ScriptNode, CodeNode, RouterNode, ConditionNode, ForEachNode, ParallelNode, MergeNode, VoteNode, ApprovalNode, SubworkflowNode, TextNode, NotifyNode]);
+export const WorkflowNode = z.discriminatedUnion('type', [StartNode, EndNode, AgentNode, ReviewNode, ScriptNode, CodeNode, RouterNode, ConditionNode, ForEachNode, LoopNode, ParallelNode, MergeNode, VoteNode, ApprovalNode, SubworkflowNode, TextNode, NotifyNode]);
 
 /** Node types that run an agent prompt (provider, model, skills…). */
 /** Node types that run an AI agent. Start only holds the task text — no AI, so skills and model settings don't apply to it. */
@@ -246,6 +259,7 @@ export function exitsOf(node: { type: string; config?: any }): string[] | undefi
     case 'router': return node.config?.routes ?? [];
     case 'condition': return ['true', 'false'];
     case 'foreach': return ['each', 'done'];
+    case 'loop': return ['body', 'done'];
     case 'approval': return ['approve', 'reject'];
     case 'script': case 'code': return node.config?.branch ? ['pass', 'fail'] : undefined;
     default: return undefined;
@@ -254,14 +268,16 @@ export function exitsOf(node: { type: string; config?: any }): string[] | undefi
 
 /**
  * Routing nodes that can hand a run over when a loop's rounds run out. Approval only decides approve/reject, so it
- * has no exhausted exit (a reject loop that runs out fails the run instead of pretending a verdict).
+ * has no exhausted exit (a reject loop that runs out fails the run instead of pretending a verdict). A Loop node
+ * bounds its own rounds and leaves through "done", so it never exhausts a connection budget.
  */
-export const canTakeExhaustedExit = (node: { type: string; config?: any }) => node.type !== 'approval' && !!exitsOf(node);
+export const canTakeExhaustedExit = (node: { type: string; config?: any }) => node.type !== 'approval' && node.type !== 'loop' && !!exitsOf(node);
 
 /**
  * A loop edge goes back to an earlier node (or the same node) from a branching exit. Taking it re-runs the target and
  * everything after it, at most maxCycles times; then onExhausted decides: fail the run, continue via the other exit, or
- * leave through the decision node's "exhausted" exit. Loops back into a For each are bounded by its items instead.
+ * leave through the decision node's "exhausted" exit. Loops back into a For each are bounded by its items instead,
+ * and into a Loop node by that node's own rounds.
  */
 export const LoopConfig = z.object({
   maxCycles: z.number().int().min(1),
