@@ -46,7 +46,7 @@ import { WorkflowLibrary } from './components/WorkflowLibrary.tsx';
 import { WorkflowTabs } from './components/WorkflowTabs.tsx';
 import { WorkflowToolbar } from './components/WorkflowToolbar.tsx';
 import { RunCtx } from './components/RunContext.tsx';
-import { approvalWaiting, newId, nodeEntry } from './components/workflow-model.ts';
+import { approvalWaiting, newId, nodeEntry, type FNode } from './components/workflow-model.ts';
 
 type Editing = { entry: LibraryEntry; kind: 'library' | 'new-library' | 'canvas' | 'new-canvas'; nodeId?: string; position?: { x: number; y: number } };
 
@@ -276,6 +276,11 @@ export function App() {
     if (doc.isDuplicateSingleton(entry.type)) return notify(`This workflow already has a ${entry.type} node`, 'info');
     setEditing({ kind: 'new-canvas', entry: { ...structuredClone(entry), id: `node-${newId()}`, builtin: false }, position });
   };
+  /** Copy a node onto the canvas next to itself, keeping its configuration. */
+  const duplicateNode = (node: FNode) => {
+    if (!doc.meta) return notify('Add a workflow first', 'info');
+    doc.insertNode({ ...nodeEntry(node), id: `node-${newId()}`, name: `${node.data.name || node.id} (copy)`, builtin: false }, { x: node.position.x + 40, y: node.position.y + 120 });
+  };
   const saveNode = async (entry: LibraryEntry) => {
     if (!editing) return;
     if (editing.kind === 'library' || editing.kind === 'new-library') await catalogs.saveLibraryEntry(entry, editing.kind === 'new-library');
@@ -490,7 +495,7 @@ export function App() {
           onConnect={doc.onConnect}
           onSelectNode={doc.setSelected}
           onViewportChange={doc.rememberViewport}
-          onDuplicateNode={(node) => addNode(nodeEntry(node), { x: node.position.x + 40, y: node.position.y + 120 })}
+          onDuplicateNode={duplicateNode}
           onDeleteNode={doc.removeNode}
           onDeleteEdge={doc.removeEdge}
           onLoopExhaustedChange={doc.setLoopExhausted}
@@ -551,10 +556,11 @@ export function App() {
     </div>
   );
 
-  const inspector = doc.selectedNode ? (
+  const selectedNode = doc.selectedNode;
+  const inspector = selectedNode ? (
     <NodeInspector
-      key={`${doc.meta?.id}-${doc.selectedNode.id}`}
-      entry={nodeEntry(doc.selectedNode)}
+      key={`${doc.meta?.id}-${selectedNode.id}`}
+      entry={nodeEntry(selectedNode)}
       providers={providerDefs}
       defaultProvider={doc.defaultProvider}
       run={runOnScreen}
@@ -562,6 +568,8 @@ export function App() {
       onChange={doc.updateNode}
       onRename={doc.renameSelected}
       onClose={() => doc.setSelected(null)}
+      onExport={() => perform(() => catalogs.exportLibraryEntry(nodeEntry(selectedNode)))}
+      onDuplicate={['start', 'end'].includes(selectedNode.type!) ? undefined : () => duplicateNode(selectedNode)}
     />
   ) : null;
 

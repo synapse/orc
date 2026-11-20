@@ -48,10 +48,18 @@ test('starter workflow recipes have connected graphs and resolvable templates', 
 
 test('bundled skills retain complete source instructions independently of task context', () => {
   const source = process.env.AGENT_SKILLS_DIR;
-  assert.equal(BUILTIN_SKILLS.length, 25);
+  assert.equal(BUILTIN_SKILLS.length, 26);
   assert.ok(!BUILTIN_LIBRARY.some(node => node.id.startsWith('skill-')));
+  const pluginSkills = BUILTIN_SKILLS.filter(skill => skillManifest.skills.some(entry => entry.id === skill.id));
+  assert.equal(pluginSkills.length, skillManifest.skills.length, 'every plugin skill is bundled');
   for (const skill of BUILTIN_SKILLS) {
-    const original = skillManifest.skills.find(entry => entry.id === skill.id)!;
+    const original = skillManifest.skills.find(entry => entry.id === skill.id);
+    // Locally authored built-ins have no upstream plugin copy to compare against.
+    if (!original) {
+      assert.ok(skill.source?.startsWith('local/'), skill.id);
+      assert.ok(skill.instructions.trim().length > 0, skill.id);
+      continue;
+    }
     assert.equal(createHash('sha256').update(skill.instructions).digest('hex'), original.sha256, skill.id);
     assert.ok(skill.source?.includes(original.source), skill.id);
     if (source) assert.equal(skill.instructions, fs.readFileSync(path.join(source, skill.id.slice(6), 'SKILL.md'), 'utf8'));
