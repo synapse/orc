@@ -190,6 +190,16 @@
     "instructionsFile": "planning-and-task-breakdown.md"
   },
   {
+    "id": "skill-react-code-style",
+    "name": "React code style",
+    "description": "Writes and refactors React code the way a careful human maintainer would. Use when creating or editing React components, hooks, views, widgets, or store slices; when a component file is growing or mixing responsibilities; when placing shared logic in utils/hooks; when adding SCSS files next to components; or when the output risks looking machine-generated.",
+    "icon": "code",
+    "color": "cyan",
+    "builtin": true,
+    "source": "local/react-code-style/SKILL.md",
+    "instructionsFile": "react-code-style.md"
+  },
+  {
     "id": "skill-security-and-hardening",
     "name": "Security and hardening",
     "description": "Hardens code against vulnerabilities. Use when auditing an input handler for vulnerabilities, when handling user input, authentication, data storage, or external integrations, or when checking a login flow is safe against the OWASP Top Ten. Use when building any feature that accepts untrusted data, manages user sessions or session cookies, or interacts with third-party services. Use when auditing dependencies for known vulnerabilities, triaging package-manager audit findings, or assessing supply-chain risk in a new package. Use when personal data or privacy compliance (GDPR, CCPA) is involved.",
