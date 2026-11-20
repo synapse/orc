@@ -8,6 +8,7 @@ import { BUILTIN_PROVIDERS, ProviderDef, Workflow } from '../src/core/schema.ts'
 import { resolveProvider } from '../src/core/adapters.ts';
 import { validate } from '../src/core/graph.ts';
 import { runWorkflow } from '../src/core/engine.ts';
+import { WORKFLOW_TEMPLATES } from '../src/core/catalogs.ts';
 
 const config = { provider: 'claude', prompt: 'Task', args: [], retries: 0 };
 const workflow = Workflow.parse({ schemaVersion: 1, id: 'disabled-provider', name: 'Disabled provider', nodes: [
@@ -22,6 +23,32 @@ test('disabled providers are rejected by resolution and inherited workflow prefl
   assert.ok(validate(workflow, providers).issues.some(issue => issue.nodeId === 'agent' && /disabled/i.test(issue.message)));
   await assert.rejects(runWorkflow(workflow, { runId: 'disabled', providers }), /disabled/i);
   assert.ok(resolveProvider(config, providers.map(p => ({ ...p, enabled: true }))));
+});
+
+const inherited = Workflow.parse({ schemaVersion: 1, id: 'inherited-provider', name: 'Inherited provider', nodes: [
+  { id: 'start', type: 'start', position: { x: 0, y: 0 } },
+  { id: 'agent', type: 'agent', position: { x: 300, y: 0 }, config: { prompt: 'Task' } },
+  { id: 'end', type: 'end', position: { x: 600, y: 0 } },
+], edges: [{ id: 'a', source: 'start', target: 'agent' }, { id: 'b', source: 'agent', target: 'end' }] });
+
+test('without a Start provider, the first enabled provider is the default', () => {
+  const withDisabled = (...ids: string[]) => BUILTIN_PROVIDERS.map(p => ids.includes(p.id) ? ProviderDef.parse({ ...p, enabled: false }) : p);
+  const nodeConfig = { prompt: 'Task', args: [], retries: 0 };
+  assert.equal(resolveProvider(nodeConfig, withDisabled()).def.id, 'claude', 'first entry when all are enabled');
+  assert.equal(resolveProvider(nodeConfig, withDisabled('claude')).def.id, 'codex', 'skips the disabled entry');
+  assert.equal(resolveProvider(nodeConfig, withDisabled('claude', 'codex')).def.id, 'pi');
+  assert.deepEqual(validate(inherited, withDisabled('claude')).issues.filter(issue => /disabled|unknown provider|no provider/i.test(issue.message)), []);
+  for (const none of [withDisabled('claude', 'codex', 'pi', 'custom'), []]) {
+    assert.throws(() => resolveProvider(nodeConfig, none), /no provider available/i);
+  }
+});
+
+test('built-in workflows inherit the enabled provider when Claude Code is disabled', () => {
+  const providers = BUILTIN_PROVIDERS.map(p => p.id === 'claude' ? ProviderDef.parse({ ...p, enabled: false }) : p);
+  for (const template of WORKFLOW_TEMPLATES) {
+    const issues = validate(template, providers).issues.filter(issue => /disabled|unknown provider/i.test(issue.message));
+    assert.deepEqual(issues, [], `${template.id} should not name a disabled provider`);
+  }
 });
 
 test('disable, remove, empty list and restoring built-ins persist across store restarts', () => {

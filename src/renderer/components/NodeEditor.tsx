@@ -11,7 +11,7 @@ export const newNodeEntry = (): LibraryEntry => ({
   id: `node-${crypto.randomUUID().slice(0, 8)}`, name: 'Untitled agent', type: 'agent', icon: 'bot', color: 'teal',
   description: '', config: { prompt: '{{start}}\n\n{{input}}', args: [], retries: 0 }, builtin: false,
 });
-export function NodeEditor({ entry, title, providers, defaultProvider = 'claude', library = false, allowTypeChange = false, onSave, onClose, onDelete, onExport, onReset, onDuplicate }: {
+export function NodeEditor({ entry, title, providers, defaultProvider = '', library = false, allowTypeChange = false, onSave, onClose, onDelete, onExport, onReset, onDuplicate }: {
   entry: LibraryEntry; title: string; providers: ProviderDef[]; defaultProvider?: string; library?: boolean; allowTypeChange?: boolean;
   onSave: (entry: LibraryEntry) => Promise<void>; onClose: () => void; onDelete?: () => void; onExport?: (entry: LibraryEntry) => void; onReset?: () => void; onDuplicate?: (entry: LibraryEntry) => void;
 }) {

@@ -127,6 +127,7 @@ export function App() {
     project,
     saveProject,
     notify,
+    providers: providerDefs,
     onOpened: () => resetRunRef.current(),
     onLatestRun: (id) => openRunRef.current(id),
   });

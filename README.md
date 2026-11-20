@@ -163,6 +163,7 @@ CLI arguments are specific to the selected provider. When switching from Claude 
 
 Node settings override provider defaults. Built-ins can be edited/reset, disabled, or removed; duplicate one to make variants
 (e.g. "Claude Opus, plan mode"). Stored in `<data>/providers.json`, never in workflows. Headless: `--providers file.json`.
+A node without its own provider uses the Start node's; when Start names none either, it uses the first enabled provider.
 
 In **Preferences → Providers**, clear **Enable provider** to keep a configuration while taking it out of node choices and blocking new calls. Disabled providers are not automatically probed. **Remove provider** removes any provider, including built-ins; click **Save providers** to apply either action. Referencing workflows retain their provider IDs and report a validation error until you re-enable, restore, or choose another provider. Existing running workflows keep the provider definitions captured when they started. **Restore built-in providers** adds removed catalog entries back with their defaults. Removal markers in the saved provider index prevent built-ins from reappearing on restart. Older configurations without `enabled` remain enabled.
 
