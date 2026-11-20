@@ -1,0 +1,186 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "properties": {
+      "schemaVersion": {
+        "type": "number",
+        "const": 1
+      },
+      "id": {
+        "type": "string",
+        "pattern": "^[\\w-]+$"
+      },
+      "name": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": {
+        "type": "string"
+      },
+      "cwd": {
+        "type": "string"
+      },
+      "runInputs": {
+        "type": "object",
+        "propertyNames": {
+          "type": "string"
+        },
+        "additionalProperties": {
+          "type": "string"
+        }
+      },
+      "runVars": {
+        "type": "object",
+        "propertyNames": {
+          "type": "string"
+        },
+        "additionalProperties": {
+          "type": "string"
+        }
+      },
+      "edges": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[\\w-]+$"
+            },
+            "source": {
+              "type": "string",
+              "pattern": "^[\\w-]+$"
+            },
+            "target": {
+              "type": "string",
+              "pattern": "^[\\w-]+$"
+            },
+            "sourceHandle": {
+              "type": "string",
+              "pattern": "^[\\w-]+$"
+            },
+            "loop": {
+              "type": "object",
+              "properties": {
+                "maxCycles": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "onExhausted": {
+                  "default": "fail",
+                  "type": "string",
+                  "enum": [
+                    "fail",
+                    "continue",
+                    "exit"
+                  ]
+                }
+              },
+              "required": [
+                "maxCycles"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "source",
+            "target"
+          ]
+        }
+      },
+      "settings": {
+        "default": {
+          "defaultTimeoutMs": 1800000
+        },
+        "type": "object",
+        "properties": {
+          "defaultTimeoutMs": {
+            "default": 1800000,
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        }
+      },
+      "nodes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "templateId": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "position": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ]
+            },
+            "name": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "skillIds": {
+              "default": [],
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[\\w-]+$"
+              }
+            },
+            "config": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {}
+            },
+            "ui": {
+              "type": "object",
+              "properties": {
+                "icon": {
+                  "type": "string"
+                },
+                "color": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "required": [
+            "templateId",
+            "id",
+            "position"
+          ]
+        }
+      }
+    },
+    "required": [
+      "schemaVersion",
+      "id",
+      "name",
+      "edges",
+      "nodes"
+    ]
+  },
+  "$id": "orc-workflow-catalog",
+  "title": "Orc workflow catalog (src/core/data/workflows.json)",
+  "description": "Predefined workflows: a document shape with template nodes (templateId into the node library + optional name, description, skillIds, config, ui overrides). Unknown config keys are stripped on load. Fields \"skills\", \"runInputs\", and \"runVars\" only appear in resolved run snapshots. Templates reference skills by id (node.skillIds); agents render prompts with {{…}} references: {{start}} (Start task text), {{input}} (upstream output text), {{nodes.<id>.output / .input / .outputs.<name>}}, {{ask:Question}} (run input), {{ask[name]:Question}} with {{vars.name}}, {{item}}, {{index}}, {{project.cwd}}, {{loop.feedback}}, {{loop.iteration}}."
+}

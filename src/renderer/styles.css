@@ -1,0 +1,146 @@
+@import "tailwindcss";
+@custom-variant dark (&:is(.dark *));
+
+/* shadcn/ui New York style on the Neutral base color.
+   The single app-level theme preference (Light / Dark / Auto) still toggles
+   both `data-theme` and the `.dark` class that these variables key off of. */
+:root {
+  --radius: 0.625rem;
+  --background: #ffffff;
+  --foreground: #0a0a0a;
+  --card: #ffffff;
+  --card-foreground: #0a0a0a;
+  --popover: #ffffff;
+  --popover-foreground: #0a0a0a;
+  --primary: #171717;
+  --primary-foreground: #fafafa;
+  --secondary: #f5f5f5;
+  --secondary-foreground: #171717;
+  --muted: #f5f5f5;
+  --muted-foreground: #737373;
+  --accent: #f5f5f5;
+  --accent-foreground: #171717;
+  --destructive: #e7000b;
+  --destructive-foreground: #ffffff;
+  --border: #e5e5e5;
+  --input: #e5e5e5;
+  --ring: #a3a3a3;
+  --success: #16a34a;
+  --warning: #ca8a04;
+  --info: #2563eb;
+  --sidebar: #fafafa;
+  --chart-1: #4f7d5f;
+  --chart-2: #3c74ae;
+  --chart-3: #8b67a9;
+  --chart-4: #b77a3e;
+  --chart-5: #b9504c;
+  --canvas: #f5f5f5;
+  --canvas-dot: #d4d4d4;
+  --edge: #a3a3a3;
+  --minimap-node: #d4d4d4;
+  /* Selected node outline on the workflow canvas: a deliberate mid gray in light
+     theme (not near-black), lightened in dark theme so it stays visible on #111. */
+  --node-selection: #737373;
+  color-scheme: light;
+}
+.dark {
+  --background: #0a0a0a;
+  --foreground: #fafafa;
+  --card: #111111;
+  --card-foreground: #fafafa;
+  --popover: #181818;
+  --popover-foreground: #fafafa;
+  --primary: #fafafa;
+  --primary-foreground: #171717;
+  --secondary: #262626;
+  --secondary-foreground: #fafafa;
+  --muted: #262626;
+  --muted-foreground: #a1a1a1;
+  --accent: #262626;
+  --accent-foreground: #fafafa;
+  --destructive: #ff6369;
+  --destructive-foreground: #ffffff;
+  --border: #262626;
+  --input: #262626;
+  --ring: #525252;
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --info: #60a5fa;
+  --sidebar: #111111;
+  --chart-1: #85c999;
+  --chart-2: #85bce9;
+  --chart-3: #c6a3e9;
+  --chart-4: #e5b080;
+  --chart-5: #ff9690;
+  --canvas: #141414;
+  --canvas-dot: #2e2e2e;
+  --edge: #525252;
+  --minimap-node: #3f3f3f;
+  --node-selection: #a1a1a1;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-canvas: var(--canvas);
+  --color-canvas-dot: var(--canvas-dot);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Everything below is app-wide. Styles that belong to one component live beside it
+   (AppHeader.css, CanvasFlow.css, OrcEdge.css, OrcNode.css, WorkflowLibrary.css) and
+   styles shared by a few components live with them (node-colors.css, run-states.css,
+   library.css). Each of those is imported by the components that use it. */
+
+/* Inline code and pre blocks (typography only; layout stays in the components). */
+code { font-family: var(--font-mono); font-size: 0.8em; padding: 1px 5px; border-radius: 4px; background: var(--secondary); }
+pre { font-family: var(--font-mono); font-size: 11px; line-height: 1.6; background: var(--secondary); padding: 10px; border-radius: calc(var(--radius) - 2px); white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; }
+
+/* Tailwind v4 defaults borders to `currentColor`; shadcn expects every border to
+   use the border token. Utilities (border-destructive, border-ring…) still win. */
+@layer base {
+  *, ::before, ::after {
+    border-color: var(--color-border);
+    outline-color: color-mix(in oklab, var(--color-ring) 50%, transparent);
+  }
+}
+
+/* Page-level surfaces: the shell and app divs carry their own tokens. */
+body { background: var(--background); color: var(--foreground); }
+
+/* Thin scrollbars for the few panes that scroll without a ScrollArea. */
+.scrollbar-thin { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }

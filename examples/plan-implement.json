@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "example-plan-implement",
+  "name": "Example: plan → implement",
+  "description": "Planner (read-only) writes a plan; implementer receives only that plan and applies it.",
+  "nodes": [
+    { "id": "start", "type": "start", "name": "Start", "position": { "x": 0, "y": 160 },
+      "config": { "inputs": { "task": "Create hello.py that prints 'hello from orc'. Nothing else." } } },
+    { "id": "planner", "type": "agent", "name": "Planner", "position": { "x": 240, "y": 160 },
+      "config": { "provider": "claude", "model": "haiku", "permissionMode": "plan", "timeoutMs": 300000,
+        "prompt": "Write a 3-step implementation plan (no code changes) for: {{inputs.task}}" } },
+    { "id": "implementer", "type": "agent", "name": "Implementer", "position": { "x": 520, "y": 160 },
+      "config": { "provider": "claude", "model": "haiku", "permissionMode": "acceptEdits", "timeoutMs": 300000,
+        "prompt": "Implement this plan in the current directory, then reply with the file names you changed:\n\n{{nodes.planner.output}}" } },
+    { "id": "check", "type": "script", "name": "Run it", "position": { "x": 800, "y": 160 },
+      "config": { "command": "python3", "args": ["hello.py"] } },
+    { "id": "end", "type": "end", "name": "End", "position": { "x": 1060, "y": 160 } }
+  ],
+  "edges": [
+    { "id": "e1", "source": "start", "target": "planner" },
+    { "id": "e2", "source": "planner", "target": "implementer" },
+    { "id": "e3", "source": "implementer", "target": "check" },
+    { "id": "e4", "source": "check", "target": "end" }
+  ]
+}

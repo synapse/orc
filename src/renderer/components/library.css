@@ -1,0 +1,4 @@
+/* Radix ScrollArea lays its content out as a table so scroll size is observable;
+   that propagates min-content widths and makes sidebar cards overflow their panel.
+   The library lists are plain vertical content — layout them as blocks instead. */
+.library-scroll [data-slot="scroll-area-viewport"] > div { display: block !important; min-width: 0 !important; }

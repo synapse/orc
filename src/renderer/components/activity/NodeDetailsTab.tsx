@@ -1,0 +1,69 @@
+import type { NodeRun, RunRecord } from '../../../core/schema.ts';
+import { formatUsage } from '../../../core/usage.ts';
+import '../run-states.css';
+import { Icon } from '../Icon.tsx';
+import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { cn } from '@/lib/utils';
+
+export function NodeDetailsTab({ run, selectedNode, node, failedNode, retryDisabled, onRetry, onCopy }: {
+  run: RunRecord | null;
+  selectedNode: string | null;
+  node: NodeRun | undefined;
+  failedNode?: string;
+  retryDisabled: boolean;
+  onRetry: (nodeId: string) => void;
+  onCopy: (text: string) => void;
+}) {
+  return (
+    <ScrollArea className="min-h-0 flex-1">
+      <div className="node-run-details px-4 pt-3 pb-4 text-xs">
+        {!node ? (
+          <Empty className="py-6">
+            <EmptyHeader><EmptyMedia><Icon name="bot" /></EmptyMedia><EmptyTitle>Select a node from a run</EmptyTitle><EmptyDescription>Inspect its resolved inputs, output, and earlier review rounds.</EmptyDescription></EmptyHeader>
+          </Empty>
+        ) : (
+          <>
+            <strong className="font-medium">
+              {run?.snapshot.nodes.find((snapshotNode) => snapshotNode.id === selectedNode)?.name || selectedNode} · <span className={cn(`st-${node.status}`)}>{node.status}</span> · attempt {node.attempt}
+            </strong>
+            {node.usage && <p className="node-usage mt-1 text-[11px] text-muted-foreground">{formatUsage(node.usage)}</p>}
+            {node.sessionId && <p className="mt-1 text-[11px] text-muted-foreground">Provider session {node.sessionId.slice(0, 8)}{node.inputs?.sessionResumed ? ' · continued' : ''}</p>}
+            {node.reusedFromRunId && <p className="mt-1 text-[11px] text-muted-foreground">Output reused from the previous run.</p>}
+            {node.error && <p className="mt-1 text-[11px] text-destructive">{node.error}</p>}
+            {failedNode === selectedNode && (
+              <div className="retry-node-details mt-2">
+                <Button variant="outline" size="sm" disabled={retryDisabled} onClick={() => onRetry(failedNode)}><Icon name="refresh-cw" size={13} /> Retry node</Button>
+                <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">Reuses the saved outputs of completed steps. This node and any later steps use their current settings; steps repeated by a loop do too. Creates a new run and preserves this history.</p>
+              </div>
+            )}
+            {node.outputs && (
+              <>
+                <h3 className="mt-3 text-xs font-semibold">Output</h3>
+                <pre className="mt-1.5">{node.outputs.text || '(empty)'}</pre>
+                <Button variant="outline" size="sm" className="mt-1.5" onClick={() => onCopy(node.outputs!.text ?? '')}><Icon name="copy" size={13} /> Copy output</Button>
+              </>
+            )}
+            <Collapsible className="mt-2">
+              <CollapsibleTrigger className="advanced-summary text-left text-[11px] font-medium text-foreground hover:underline">Resolved inputs{node.history?.length ? ' · this round' : ''}</CollapsibleTrigger>
+              <CollapsibleContent><pre className="mt-1">{JSON.stringify(node.inputs ?? {}, null, 2)}</pre></CollapsibleContent>
+            </Collapsible>
+            {node.history?.map((round, index) => (
+              <Collapsible key={index} className="mt-2">
+                <CollapsibleTrigger className="advanced-summary text-left text-[11px] font-medium text-foreground hover:underline">
+                  Round {index + 1} · {round.status}{round.usage ? ` · ${formatUsage(round.usage)}` : ''}{round.inputs?.sessionResumed ? ' · resumed session' : ''}
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                  {!!Object.keys(round.inputs ?? {}).length && <><p className="mt-1 text-[10px] font-medium text-muted-foreground">Inputs</p><pre className="mt-1">{JSON.stringify(round.inputs, null, 2)}</pre></>}
+                  <p className="mt-1 text-[10px] font-medium text-muted-foreground">Output</p><pre className="mt-1">{round.outputs?.text || round.error || '(empty)'}</pre>
+                </CollapsibleContent>
+              </Collapsible>
+            ))}
+          </>
+        )}
+      </div>
+    </ScrollArea>
+  );
+}

@@ -1,0 +1,6 @@
+// Editors only read a config named tsconfig.json, so this file points the one
+// found next to the renderer sources at the shared renderer project. Keep the
+// settings in ../../tsconfig.renderer.json; `npm run typecheck` reads that file.
+{
+  "extends": "../../tsconfig.renderer.json"
+}

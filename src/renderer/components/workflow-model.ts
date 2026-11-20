@@ -1,0 +1,133 @@
+import { MarkerType, type Edge, type Node } from '@xyflow/react';
+import type { LibraryEntry } from '../../core/library.ts';
+import { EXHAUSTED_EXIT, type NodeColor, type NodeRun, type NodeStatus, type NodeType, type Workflow } from '../../core/schema.ts';
+
+export type Data = { skillIds?: string[]; name: string; description?: string; config: any; ui?: { icon?: string; color?: NodeColor } };
+export type FNode = Node<Data, NodeType>;
+export type Meta = Omit<Workflow, 'nodes' | 'edges'>;
+export type Loop = { maxCycles: number; onExhausted: 'fail' | 'continue' | 'exit' };
+
+export const STATUS: Record<NodeStatus, { icon: string; label: string }> = {
+  pending: { icon: '○', label: 'Pending' },
+  running: { icon: '◐', label: 'Running' },
+  succeeded: { icon: '✓', label: 'Succeeded' },
+  failed: { icon: '✕', label: 'Failed' },
+  skipped: { icon: '↷', label: 'Skipped' },
+  cancelled: { icon: '⊘', label: 'Cancelled' },
+};
+
+export const TYPE_LABEL: Record<NodeType, string> = {
+  start: 'Start',
+  end: 'End',
+  agent: 'Agent',
+  review: 'Review',
+  script: 'Script',
+  code: 'Code',
+  router: 'Router',
+  condition: 'Condition',
+  foreach: 'For each',
+  parallel: 'Parallel',
+  merge: 'Merge',
+  vote: 'Best of N',
+  approval: 'Approval',
+  subworkflow: 'Sub-workflow',
+  text: 'Text',
+  notify: 'Notify',
+};
+
+export const KIND: Record<NodeType, string> = {
+  start: '▶',
+  end: '■',
+  agent: '✦',
+  review: '⚖',
+  script: '›_',
+  code: 'file-code',
+  router: 'split',
+  condition: 'git-branch',
+  foreach: 'repeat',
+  parallel: 'git-fork',
+  merge: 'merge',
+  vote: 'trophy',
+  approval: 'user-check',
+  subworkflow: 'workflow',
+  text: 'type',
+  notify: 'bell',
+};
+
+/** Short id for a new node, edge, or workflow. */
+export const newId = () => crypto.randomUUID().slice(0, 8);
+
+// ---------- document <-> canvas ----------
+
+export const toFlow = (workflow: Workflow): [FNode[], Edge[]] => [
+  workflow.nodes.map((node) => ({ id: node.id, type: node.type, position: node.position, data: { skillIds: node.skillIds, name: node.name, description: node.description, config: node.config, ui: node.ui } })),
+  workflow.edges.map(flowEdge),
+];
+
+/** Exits show their name on the edge; positive/negative ones are coloured like a Review's good/bad. */
+export const exitTone = (handle?: string | null) => !handle ? undefined
+  : ['good', 'pass', 'true', 'approve', 'done'].includes(handle) ? 'good'
+  : ['bad', 'fail', 'false', 'reject', 'error'].includes(handle) ? 'bad'
+  : handle === EXHAUSTED_EXIT ? 'warn'
+  : 'route';
+
+export const flowEdge = (edge: { id: string; source: string; target: string; sourceHandle?: string | null; loop?: Loop }): Edge => {
+  const tone = exitTone(edge.sourceHandle);
+  return {
+    id: edge.id,
+    type: 'orc',
+    source: edge.source,
+    target: edge.target,
+    sourceHandle: edge.sourceHandle ?? undefined,
+    data: edge.loop ? { loop: edge.loop } : {},
+    markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16, color: tone === 'good' ? 'var(--success)' : tone === 'bad' ? 'var(--destructive)' : tone === 'warn' ? 'var(--warning)' : 'var(--edge)' },
+    ...(edge.sourceHandle ? { label: edge.sourceHandle } : {}),
+    ...(tone || edge.loop ? { className: [tone && `edge-${tone}`, edge.loop && 'edge-loop'].filter(Boolean).join(' ') } : {}),
+  };
+};
+
+const clean = (config: any) => ({
+  ...config,
+  ...(Array.isArray(config?.args) ? { args: config.args.filter((arg: string) => arg !== '') } : {}),
+  ...(Array.isArray(config?.routes) ? { routes: config.routes.map((route: string) => route.trim()).filter(Boolean) } : {}),
+});
+
+export const toDoc = (meta: Meta, nodes: FNode[], edges: Edge[]) => ({
+  ...meta,
+  nodes: nodes.map((node) => ({
+    id: node.id,
+    type: node.type,
+    skillIds: node.data.skillIds ?? [],
+    name: node.data.name,
+    description: node.data.description,
+    position: node.position,
+    config: clean(node.data.config),
+    ...(node.data.ui ? { ui: node.data.ui } : {}),
+  })),
+  edges: edges.map((edge) => ({
+    id: edge.id,
+    source: edge.source,
+    target: edge.target,
+    sourceHandle: edge.sourceHandle ?? undefined,
+    loop: (edge.data as { loop?: Loop } | undefined)?.loop,
+  })),
+});
+
+/** Runs saved before the approval payload existed stored only the message. */
+export const approvalWaiting = (nodeRun: NodeRun): { message: string; text: string } | undefined => {
+  const waiting = nodeRun.waiting as { message: string; text: string } | string | undefined;
+  return typeof waiting === 'string' ? { message: waiting, text: waiting } : waiting;
+};
+
+/** A canvas node as the node editor and inspector expect it. */
+export const nodeEntry = (node: FNode): LibraryEntry => ({
+  id: node.id,
+  name: node.data.name || node.id,
+  type: node.type!,
+  icon: node.data.ui?.icon || 'bot',
+  color: node.data.ui?.color || 'slate',
+  description: node.data.description ?? '',
+  skillIds: node.data.skillIds ?? [],
+  config: node.data.config,
+  builtin: false,
+});

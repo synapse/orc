@@ -1,0 +1,36 @@
+import { useState } from 'react';
+import { findAskDefinitions, fillAsks } from '../../core/asks.ts';
+import type { Workflow } from '../../core/schema.ts';
+import { Field } from '../form.tsx';
+import { Icon } from './Icon.tsx';
+import { Modal } from './Modal.tsx';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Textarea } from '@/components/ui/textarea';
+
+/** Run the open workflow: shows its {{ask}} questions, then starts the run. */
+export function RunDialog({ workflow, onClose, onRun }: {
+  workflow: Workflow; onClose: () => void; onRun: (workflow: Workflow) => Promise<void>;
+}) {
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const asks = findAskDefinitions(workflow);
+  const missingAnswers = asks.some((ask) => !answers[ask.key]?.trim());
+  const launch = async () => {
+    setBusy(true); setError('');
+    try { await onRun(fillAsks(workflow, answers)); }
+    catch (e) { setError((e as Error).message); }
+    finally { setBusy(false); }
+  };
+  return <Modal title="Run workflow" description="Provide the run inputs." onClose={() => { if (!busy) onClose(); }} className="run-dialog"
+    footer={<><span className="flex-1" /><Button variant="outline" size="sm" disabled={busy} onClick={onClose}>Cancel</Button><Button size="sm" className="primary" disabled={busy || missingAnswers} onClick={launch}><Icon name="play" size={14} />{busy ? 'Starting…' : 'Run workflow'}</Button></>}>
+    {error && <p role="alert" className="mb-3 text-xs text-destructive">{error}</p>}
+    <section className="run-inputs flex flex-col gap-4">{asks.length > 0 && asks.map((ask, index) => <Field label={ask.title} key={ask.key} hint={ask.varName ? <>Saved for this run as <code>{`{{vars.${ask.varName}}}`}</code>.</> : undefined}><Textarea autoFocus={index === 0} rows={4} value={answers[ask.key] ?? ''} placeholder="Describe what you want the agents to do…" disabled={busy} onChange={(e) => setAnswers((a) => ({ ...a, [ask.key]: e.target.value }))} /></Field>)}
+      {!asks.length && <p className="mt-1 text-xs text-muted-foreground">This workflow asks no run inputs.</p>}
+      <Collapsible className="mt-2"><CollapsibleTrigger className="advanced-summary text-left text-xs text-muted-foreground hover:text-foreground hover:underline">Execution details</CollapsibleTrigger><CollapsibleContent><p className="mt-1 font-mono text-[11px] break-all">{workflow.cwd}</p><ul className="mt-1 space-y-0.5 text-[11px] text-muted-foreground">{workflow.nodes.filter((n) => n.type !== 'end').map((n) => <li key={n.id}>{n.name || n.id} · {n.type === 'script' ? [n.config.command, ...n.config.args].join(' ') : n.type === 'code' ? n.config.language : n.type === 'start' ? n.config.provider || 'Default (Claude Code)' : 'provider' in n.config ? n.config.provider || 'Same as Start' : n.type}</li>)}</ul></CollapsibleContent></Collapsible>
+    </section>
+    <Alert className="mt-5"><Icon name="info" size={16} /><AlertDescription>Runs execute locally with your user permissions in the project folder.</AlertDescription></Alert>
+  </Modal>;
+}

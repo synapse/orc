@@ -1,0 +1,49 @@
+import { z } from 'zod';
+import { type LibraryEntry } from './library.ts';
+import { bundleSkills } from './skills.ts';
+import { SkillIds, Workflow, type SkillDefinition } from './schema.ts';
+
+export const Project = z.object({
+  id: z.string().regex(/^[\w-]+$/),
+  name: z.string().trim().min(1),
+  cwd: z.string().min(1),
+  workflows: z.array(Workflow).default([]),
+}).superRefine((project, ctx) => {
+  const ids = project.workflows.map((w) => w.id);
+  if (new Set(ids).size !== ids.length) ctx.addIssue({ code: 'custom', message: 'Workflow instances must have unique IDs' });
+  if (project.workflows.some((w) => w.cwd !== project.cwd)) ctx.addIssue({ code: 'custom', message: 'Every workflow must run in the project folder' });
+});
+export type Project = z.infer<typeof Project>;
+export interface ProjectSummary { id: string; name: string; cwd: string; workflowCount: number; workflows: { id: string; name: string }[]; updatedAt: string }
+
+export function createProject(cwd: string, name?: string): Project {
+  return Project.parse({ id: `project-${crypto.randomUUID()}`, name: name ?? (cwd.split(/[\\/]/).filter(Boolean).pop() || 'Project'), cwd, workflows: [] });
+}
+
+export function instantiateWorkflow(template: Workflow, project: Project): Workflow {
+  let name = template.name;
+  let copy = 2;
+  while (project.workflows.some((w) => w.name === name)) name = `${template.name} (${copy++})`;
+  return { ...structuredClone(template), id: `wf-${crypto.randomUUID()}`, name, cwd: project.cwd };
+}
+
+const TemplateNode = z.object({
+  templateId: z.string(), id: z.string(),
+  position: z.object({ x: z.number(), y: z.number() }),
+  name: z.string().optional(), description: z.string().optional(), skillIds: SkillIds.optional(),
+  config: z.record(z.string(), z.unknown()).optional(),
+  ui: z.object({ icon: z.string().optional(), color: z.string().optional() }).optional(),
+});
+export const WorkflowTemplate = Workflow.omit({ nodes: true, skills: true }).extend({ nodes: z.array(TemplateNode) });
+
+/** JSON owns each graph; node references inherit editable library defaults unless overridden. */
+export function loadBuiltinWorkflows(input: unknown, library: LibraryEntry[], skills: SkillDefinition[]): Workflow[] {
+  const templates = z.array(WorkflowTemplate).parse(input);
+  if (new Set(templates.map(template => template.id)).size !== templates.length) throw new Error('Built-in workflow IDs must be unique');
+  return templates.map(template => bundleSkills({ ...template, nodes: template.nodes.map(({ templateId, config, ui, ...node }) => {
+    const entry = library.find(entry => entry.id === templateId);
+    if (!entry) throw new Error(`Workflow "${template.name}" references unknown node template "${templateId}"`);
+    return { type: entry.type, name: entry.name, description: entry.description, skillIds: [...(entry.skillIds ?? [])],
+      ...node, config: { ...structuredClone(entry.config), ...structuredClone(config ?? {}) }, ui: { icon: entry.icon, color: entry.color, ...ui } };
+  }) }, skills));
+}

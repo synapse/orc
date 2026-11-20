@@ -1,0 +1,131 @@
+{
+  "plugin": "agent-skills",
+  "version": "0.6.16",
+  "skills": [
+    {
+      "id": "skill-api-and-interface-design",
+      "source": "skills/api-and-interface-design/SKILL.md",
+      "sha256": "cc5e2166c484b2c297e8253f56e7525e5031f81d66101ca4e760ef378ea6bad0"
+    },
+    {
+      "id": "skill-browser-testing-with-devtools",
+      "source": "skills/browser-testing-with-devtools/SKILL.md",
+      "sha256": "e28dd45416e6df93f0db6fffeb3aa2477a0e48a22f8e05fd5bb1892484115bb6"
+    },
+    {
+      "id": "skill-ci-cd-and-automation",
+      "source": "skills/ci-cd-and-automation/SKILL.md",
+      "sha256": "5e0e55c059670a7838dc9d58dc20a3a645c0d43c974416490112af7de522df95"
+    },
+    {
+      "id": "skill-code-review-and-quality",
+      "source": "skills/code-review-and-quality/SKILL.md",
+      "sha256": "5dc8f98d9d23e74676091a945b2649bb52456e34f293238ee2511281104a94c0"
+    },
+    {
+      "id": "skill-code-simplification",
+      "source": "skills/code-simplification/SKILL.md",
+      "sha256": "e13b433345e6bf425c3625442ac1b3507b371c18d7ea3e3db822da7a7f742a29"
+    },
+    {
+      "id": "skill-constraint-driven-development",
+      "source": "skills/constraint-driven-development/SKILL.md",
+      "sha256": "4b8934e4026745ae663dbe80150230f2bbcdbb3dec49a6fbcaef23e07f34b22a"
+    },
+    {
+      "id": "skill-context-engineering",
+      "source": "skills/context-engineering/SKILL.md",
+      "sha256": "5ee2929d3aded01587aa24fc9907693c8820f87f807ea0c52a263af718b62d0b"
+    },
+    {
+      "id": "skill-debugging-and-error-recovery",
+      "source": "skills/debugging-and-error-recovery/SKILL.md",
+      "sha256": "95e393819043b50b3ba6f4d89f0fea620d03e560eb52b592b3eb7a41836aaea1"
+    },
+    {
+      "id": "skill-deprecation-and-migration",
+      "source": "skills/deprecation-and-migration/SKILL.md",
+      "sha256": "1896d7db836fc067e2856739664db9ff5bb642526fdff2126d08ec0d588da4b7"
+    },
+    {
+      "id": "skill-documentation-and-adrs",
+      "source": "skills/documentation-and-adrs/SKILL.md",
+      "sha256": "a55e540b4544237c2d76873965869e2e6add1e7eee935324f194411eee11e096"
+    },
+    {
+      "id": "skill-doubt-driven-development",
+      "source": "skills/doubt-driven-development/SKILL.md",
+      "sha256": "7a7d53d9d2b93ca7af8d882718753dc7887716f143e7937ecbc381f26416bda7"
+    },
+    {
+      "id": "skill-frontend-ui-engineering",
+      "source": "skills/frontend-ui-engineering/SKILL.md",
+      "sha256": "5c322ec445ed5a2094617c8c01b4b5b138aaf73fccf5c89ec95081fe4e50923a"
+    },
+    {
+      "id": "skill-git-workflow-and-versioning",
+      "source": "skills/git-workflow-and-versioning/SKILL.md",
+      "sha256": "d77c955f57cfafde73efb7641ed9a478ffaa0f61c0f31bd9fe87317702f1b60d"
+    },
+    {
+      "id": "skill-idea-refine",
+      "source": "skills/idea-refine/SKILL.md",
+      "sha256": "c226c1cd369bef2671073f5fd1f4108731691f725ef28f8c8c01d247c214d0c3"
+    },
+    {
+      "id": "skill-incremental-implementation",
+      "source": "skills/incremental-implementation/SKILL.md",
+      "sha256": "df66536610071727feae1ca95f3c391c248ad828041750ccd3699cce763aa00b"
+    },
+    {
+      "id": "skill-interview-me",
+      "source": "skills/interview-me/SKILL.md",
+      "sha256": "ace4b675999bb504593d572e0f73f3d7e803ad6fddf318445598c82c11939db2"
+    },
+    {
+      "id": "skill-observability-and-instrumentation",
+      "source": "skills/observability-and-instrumentation/SKILL.md",
+      "sha256": "e7fcb0820306d46268de9594d676ad98e35040858926c412b7000faa52a61f87"
+    },
+    {
+      "id": "skill-performance-optimization",
+      "source": "skills/performance-optimization/SKILL.md",
+      "sha256": "82af71540457cf853893685211f64509cd1e781c0de09d0186f16960f2d6eeba"
+    },
+    {
+      "id": "skill-planning-and-task-breakdown",
+      "source": "skills/planning-and-task-breakdown/SKILL.md",
+      "sha256": "b38e35d4f6030a11423082679b1c4d0988c91a3569a3434ff0f8b9799657d630"
+    },
+    {
+      "id": "skill-security-and-hardening",
+      "source": "skills/security-and-hardening/SKILL.md",
+      "sha256": "f78655c64329b53ee216c9bc1b8c01f6cd40d2e9caad35944f4b0dbed8fd16b7"
+    },
+    {
+      "id": "skill-shipping-and-launch",
+      "source": "skills/shipping-and-launch/SKILL.md",
+      "sha256": "92fec446ec4e947a7b8aac88b851aa5743ff8cb39d5987fb53df08ba8a160d64"
+    },
+    {
+      "id": "skill-source-driven-development",
+      "source": "skills/source-driven-development/SKILL.md",
+      "sha256": "df38a852658679a67c7a9e4840160570c95094a13a63307e834045ddbf8aa287"
+    },
+    {
+      "id": "skill-spec-driven-development",
+      "source": "skills/spec-driven-development/SKILL.md",
+      "sha256": "58dd9f5f2e53830c0c0dd9651998bd6ee4e2a1cc520c9dcf855dfb2fbb3f5059"
+    },
+    {
+      "id": "skill-test-driven-development",
+      "source": "skills/test-driven-development/SKILL.md",
+      "sha256": "24ff76db6227bd74075381f16a5830add333439968f23c3f73987fac2290fe2a"
+    },
+    {
+      "id": "skill-using-agent-skills",
+      "source": "skills/using-agent-skills/SKILL.md",
+      "sha256": "30787ef2c77bf1a4729fffed0f6523ba6fcbe81bdc436b36371b78c21394d3c3"
+    }
+  ]
+}

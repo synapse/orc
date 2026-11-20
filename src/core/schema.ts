@@ -1,0 +1,354 @@
+import { z } from 'zod';
+import providerDefinitions from './data/providers.json' with { type: 'json' };
+
+// Workflow documents are untrusted input (imported files, IPC payloads): everything goes through these schemas.
+
+const id = z.string().regex(/^[\w-]+$/, 'ids may only contain letters, digits, _ and -');
+const position = z.object({ x: z.number(), y: z.number() });
+const timeoutMs = z.number().int().positive().optional();
+const retries = z.number().int().min(0).max(5).default(0);
+/** On failure, leave through the "error" exit instead of stopping the run. */
+const errorExit = z.boolean().optional();
+
+/** Adapter types the engine knows how to drive. A provider is a named, configured instance of one. */
+export const AdapterKinds = ['claude', 'codex', 'pi', 'custom'] as const;
+export type AdapterKind = (typeof AdapterKinds)[number];
+
+/**
+ * Provider settings live outside workflow documents (app data / --providers file).
+ * Node values override provider defaults; `args` are prepended to node args (custom: used when the node has none).
+ */
+/** Reasoning/thinking levels each CLI accepts (checked against claude --help, codex debug models, pi --help). */
+export const DEFAULT_EFFORTS = Object.fromEntries(AdapterKinds.map(kind => [kind, providerDefinitions.find(p => p.kind === kind)?.efforts ?? []])) as Record<AdapterKind, string[]>;
+
+/** Ordered argv fragments. Conditional groups are omitted when their setting is empty/disabled. */
+const ProviderInvocation = z.object({
+  args: z.array(z.union([z.string(), z.object({
+    when: z.enum(['model', 'effort', 'permissionMode', 'hooksDisabled', 'skillsDisabled', 'session', 'sessionStart', 'sessionResume', 'sessionOff']),
+    args: z.array(z.string()),
+  }).strict()])),
+}).strict();
+
+export const ProviderDef = z.object({
+  id,
+  name: z.string().min(1),
+  kind: z.enum(AdapterKinds),
+  command: z.string().optional(), // executable path; default = kind's CLI name on PATH
+  models: z.array(z.string()).default([]), // the first is the default; empty = the CLI's own default
+  efforts: z.array(z.string()).optional(), // reasoning levels offered on nodes; default per kind
+  permissions: z.array(z.string().trim().min(1)).optional(), // offered modes; omitted = kind's catalog defaults
+  permissionLabel: z.string().trim().min(1).optional(),
+  permissionLabels: z.record(z.string(), z.string()).optional(), // optional display labels keyed by mode
+  defaultModel: z.string().optional(), // legacy: migrated into models[0]
+  defaultPermissionMode: z.string().optional(),
+  args: z.array(z.string()).default([]), // built-ins: extra args; custom: the CLI argument template ({{prompt}}, {{model}}, {{effort}})
+  invocation: ProviderInvocation.optional(), // omitted = inherit the adapter kind's catalog template
+  env: z.record(z.string(), z.string()).default({}), // non-secret config; keys belong in your shell environment
+  enabled: z.boolean().optional(), // absent on legacy providers = enabled
+  builtin: z.boolean().default(false),
+  // Claude Code: run the user's own hooks/plugins (SessionStart etc.) inside workflow agents. Off by default:
+  // personal hooks inject instructions into every node and a broken one can block startup.
+  useHooks: z.boolean().optional(),
+  useCliSkills: z.boolean().optional(), // opt in to skills automatically discovered by the CLI
+}).transform(({ defaultModel, ...p }) => ({
+  ...p,
+  models: (p.models.length ? p.models : defaultModel ? [defaultModel] : []).map((m) => m.trim()).filter(Boolean),
+  efforts: (p.efforts ?? DEFAULT_EFFORTS[p.kind]).map((e) => e.trim()).filter(Boolean),
+}));
+export type ProviderDef = z.output<typeof ProviderDef>;
+
+/** Editable source defaults; bad entries fail startup rather than disappearing. */
+export function loadBuiltinProviders(input: unknown): ProviderDef[] {
+  return z.array(ProviderDef).refine(list => new Set(list.map(p => p.id)).size === list.length, 'Provider IDs must be unique')
+    .parse(input).map(p => ({ ...p, builtin: true }));
+}
+export const BUILTIN_PROVIDERS = loadBuiltinProviders(providerDefinitions);
+
+/** Provider-specific choices, with catalog fallback for older saved and headless definitions. */
+export function providerPermissions(provider: ProviderDef): { label: string; options: [string, string][] } {
+  const defaults = BUILTIN_PROVIDERS.find(p => p.id === provider.kind && p.kind === provider.kind);
+  const labels = provider.permissionLabels ?? defaults?.permissionLabels ?? {};
+  return {
+    label: provider.permissionLabel ?? defaults?.permissionLabel ?? 'Permission mode',
+    options: (provider.permissions ?? defaults?.permissions ?? []).map(mode => [mode, labels[mode] ?? mode]),
+  };
+}
+
+
+/** Fixed colour palette (keys, so light/dark themes can map them). */
+export const NODE_COLORS = ['slate', 'blue', 'indigo', 'purple', 'pink', 'red', 'orange', 'yellow', 'green', 'teal', 'cyan', 'lime', 'emerald', 'fuchsia', 'rose', 'amber'] as const;
+export type NodeColor = (typeof NODE_COLORS)[number];
+const ui = z.object({ icon: z.string().max(16).optional(), color: z.enum(NODE_COLORS).optional() }).optional();
+
+export const SkillDefinition = z.object({
+  id, name: z.string().trim().min(1), description: z.string().default(''),
+  instructions: z.string().refine(value => !!value.trim(), 'Skill instructions are required'),
+  icon: z.string().min(1).max(32).default('book-open'), color: z.enum(NODE_COLORS).default('teal'),
+  builtin: z.boolean().default(false), source: z.string().optional(),
+});
+export type SkillDefinition = z.infer<typeof SkillDefinition>;
+export const SkillIds = z.array(id).refine(ids => new Set(ids).size === ids.length, 'Duplicate skill attachment').default([]);
+
+const base = { skillIds: SkillIds, resolvedSkills: z.array(SkillDefinition).optional(), id, name: z.string().default(''), description: z.string().optional(), position, ui };
+
+export const StartNode = z.object({
+  ...base,
+  type: z.literal('start'),
+  // `text` is the task, referenced as {{start}} and passed on to the next node as plain text — Start runs no AI.
+  // `provider` is the workflow's default; agent/review nodes without their own use it. Model/permission settings
+  // are legacy leftovers from when Start ran an agent; they are inert. `{{ask:Question}}` in the text is answered
+  // when a run starts. `inputs` is the legacy multi-input form ({{inputs.X}}), kept for old files.
+  config: z.object({
+    text: z.string().default(''), promptPrefix: z.string().optional(), promptSuffix: z.string().optional(),
+    provider: id.optional(), model: z.string().optional(), effort: z.string().optional(), permissionMode: z.string().optional(),
+    command: z.string().optional(), args: z.array(z.string()).default([]), timeoutMs, retries,
+    inputs: z.record(z.string(), z.string()).default({}),
+    errorExit,
+  })
+    .default({ text: '', args: [], retries: 0, inputs: {} })
+    .transform((c) => ({ ...c, text: c.text || c.inputs.task || '' })),
+});
+
+export const EndNode = z.object({ ...base, type: z.literal('end'), config: z.object({}).default({}) });
+
+const agentConfig = z.object({
+  provider: id.optional(), // ProviderDef id; empty = the Start node's provider
+  prompt: z.string(),
+  promptPrefix: z.string().optional(), // wraps the main prompt: sent before it
+  promptSuffix: z.string().optional(), // …and after it
+  model: z.string().optional(),
+  effort: z.string().optional(), // reasoning/thinking level; empty = CLI default
+  permissionMode: z.string().optional(),
+  timeoutMs,
+  retries,
+  command: z.string().optional(), // executable; required for custom, overrides PATH lookup for others
+  args: z.array(z.string()).default([]), // custom: arg template ({{prompt}}); others: extra args
+  // Review / Router / Best of N: the instruction that makes the reply parseable. Defaults live in data/nodes.json.
+  routingPrompt: z.string().optional(),
+  output: z.string().optional(), // Output template: {{output}} is the agent's reply; empty = pass the reply unchanged
+  // Loop rounds of this node continue one provider conversation instead of starting a fresh CLI session.
+  reuseSession: z.boolean().optional(),
+  // Sent instead of the prompt + attached skills on resumed rounds. Empty = send the full prompt again (the session
+  // still keeps the project context the agent loaded).
+  resumePrompt: z.string().optional(),
+  // Rounds in one provider session before the node starts a fresh one. Bounds transcript growth. Default 5.
+  maxSessionRounds: z.number().int().min(2).max(20).optional(),
+  errorExit,
+});
+
+export const AgentNode = z.object({ ...base, type: z.literal('agent'), config: agentConfig });
+
+/** An agent whose answer ends in VERDICT: GOOD|BAD; exits through the matching "good" / "bad" handle. */
+export const ReviewNode = z.object({ ...base, type: z.literal('review'), config: agentConfig });
+export const Verdicts = ['good', 'bad'] as const;
+
+const execConfig = {
+  args: z.array(z.string()).default([]),
+  env: z.record(z.string(), z.string()).default({}),
+  inheritEnv: z.boolean().default(true),
+  // true: a non-zero exit takes the "fail" exit instead of failing the run (timeouts and spawn errors still fail).
+  branch: z.boolean().default(false),
+  timeoutMs,
+  retries,
+  errorExit,
+};
+
+export const ScriptNode = z.object({ ...base, type: z.literal('script'), config: z.object({ command: z.string(), ...execConfig }) });
+
+/** Inline code, written to a temp file and run by the language's interpreter. Not templated: inputs arrive as ORC_* env vars and stdin. */
+export const CodeLanguages = ['python', 'bash', 'node'] as const;
+export const CodeNode = z.object({
+  ...base,
+  type: z.literal('code'),
+  config: z.object({ language: z.enum(CodeLanguages), code: z.string(), command: z.string().optional(), ...execConfig }),
+});
+
+/** An agent that picks one of its named routes ("ROUTE: <name>") and exits through it. */
+const routeName = z.string().regex(/^[\w-]+$/, 'route names may only contain letters, digits, _ and -');
+export const RouterNode = z.object({
+  ...base,
+  type: z.literal('router'),
+  config: agentConfig.extend({ routes: z.array(routeName).min(2).max(8).refine((r) => new Set(r).size === r.length, 'Route names must be unique').refine((r) => !r.includes('error'), '"error" is reserved for the error exit') }),
+});
+
+/** No agent: tests a rendered value against a pattern and exits "true" or "false". */
+export const ConditionNode = z.object({
+  ...base,
+  type: z.literal('condition'),
+  config: z.object({
+    value: z.string().default('{{input}}'),
+    pattern: z.string(),
+    match: z.enum(['contains', 'equals', 'regex']).default('contains'),
+    ignoreCase: z.boolean().default(true),
+    errorExit,
+  }),
+});
+
+/** Splits its input into items; exits "each" once per item ({{item}}), then "done". The body loops back to it. */
+export const ForEachNode = z.object({
+  ...base,
+  type: z.literal('foreach'),
+  config: z.object({
+    items: z.string().default('{{input}}'), // JSON array, or one item per non-empty line
+    separator: z.string().optional(), // split on this instead (e.g. "---")
+    maxItems: z.number().int().min(1).max(100).default(20),
+    errorExit,
+  }).prefault({}),
+});
+
+/** Passes its input on; the nodes it connects to directly run at the same time. */
+export const ParallelNode = z.object({ ...base, type: z.literal('parallel'), config: z.object({ errorExit }).default({}) });
+/** Waits for every incoming branch and joins their outputs. */
+export const MergeNode = z.object({ ...base, type: z.literal('merge'), config: z.object({ errorExit }).default({}) });
+
+/** Runs the same prompt N times at once; a judge call picks the best answer. Meant for read-only work. */
+export const VoteNode = z.object({ ...base, type: z.literal('vote'), config: agentConfig.extend({ count: z.number().int().min(2).max(5).default(3) }) });
+
+/** Pauses the run until a person approves or rejects; exits "approve" / "reject". */
+export const ApprovalNode = z.object({ ...base, type: z.literal('approval'), config: z.object({ message: z.string().default('{{input}}'), errorExit }).prefault({}) });
+
+/** Runs another saved workflow; every {{ask}} in it is answered with `input`. */
+export const SubworkflowNode = z.object({ ...base, type: z.literal('subworkflow'), config: z.object({ workflowId: z.string(), input: z.string().default('{{input}}'), errorExit }) });
+
+/** No agent: renders a {{…}} template; the result is its output. */
+export const TextNode = z.object({ ...base, type: z.literal('text'), config: z.object({ template: z.string().default('{{input}}'), errorExit }).prefault({}) });
+
+/** Desktop notification and/or a webhook POST ({"text": …}, Slack-compatible). Passes its input on. */
+export const NotifyNode = z.object({
+  ...base,
+  type: z.literal('notify'),
+  config: z.object({
+    title: z.string().default('Orc'),
+    message: z.string().default('{{input}}'),
+    desktop: z.boolean().default(true),
+    webhook: z.string().optional(), // https URL, or $ENV_VAR holding it (keeps secrets out of workflow files)
+    errorExit,
+  }).prefault({}),
+});
+
+export const WorkflowNode = z.discriminatedUnion('type', [StartNode, EndNode, AgentNode, ReviewNode, ScriptNode, CodeNode, RouterNode, ConditionNode, ForEachNode, ParallelNode, MergeNode, VoteNode, ApprovalNode, SubworkflowNode, TextNode, NotifyNode]);
+
+/** Node types that run an agent prompt (provider, model, skills…). */
+/** Node types that run an AI agent. Start only holds the task text — no AI, so skills and model settings don't apply to it. */
+export const AGENT_TYPES = ['agent', 'review', 'router', 'vote'] as const;
+export const isAgentType = (type: string) => (AGENT_TYPES as readonly string[]).includes(type);
+
+/** The exit a node with errorExit takes when it fails. */
+export const ERROR_EXIT = 'error';
+
+/** The exit a routing node takes when its loop runs out of rounds and the loop edge says onExhausted: 'exit'. */
+export const EXHAUSTED_EXIT = 'exhausted';
+
+/** Named exits of a branching node; undefined = one plain output. (The error exit is separate: see ERROR_EXIT.) */
+export function exitsOf(node: { type: string; config?: any }): string[] | undefined {
+  switch (node.type) {
+    case 'review': return ['good', 'bad'];
+    case 'router': return node.config?.routes ?? [];
+    case 'condition': return ['true', 'false'];
+    case 'foreach': return ['each', 'done'];
+    case 'approval': return ['approve', 'reject'];
+    case 'script': case 'code': return node.config?.branch ? ['pass', 'fail'] : undefined;
+    default: return undefined;
+  }
+}
+
+/**
+ * Routing nodes that can hand a run over when a loop's rounds run out. Approval only decides approve/reject, so it
+ * has no exhausted exit (a reject loop that runs out fails the run instead of pretending a verdict).
+ */
+export const canTakeExhaustedExit = (node: { type: string; config?: any }) => node.type !== 'approval' && !!exitsOf(node);
+
+/**
+ * A loop edge goes back to an earlier node (or the same node) from a branching exit. Taking it re-runs the target and
+ * everything after it, at most maxCycles times; then onExhausted decides: fail the run, continue via the other exit, or
+ * leave through the decision node's "exhausted" exit. Loops back into a For each are bounded by its items instead.
+ */
+export const LoopConfig = z.object({
+  maxCycles: z.number().int().min(1),
+  onExhausted: z.enum(['fail', 'continue', 'exit']).default('fail'),
+});
+export const WorkflowEdge = z.object({ id, source: id, target: id, sourceHandle: z.string().regex(/^[\w-]+$/).optional(), loop: LoopConfig.optional() });
+
+export const Workflow = z.object({
+  schemaVersion: z.literal(1), // ponytail: add a migrate(doc) step when v2 exists
+  id,
+  name: z.string().min(1),
+  description: z.string().optional(),
+  cwd: z.string().optional(), // project folder: every node runs here
+  runInputs: z.record(z.string(), z.string()).optional(), // original ask answers in resolved run snapshots
+  runVars: z.record(z.string(), z.string()).optional(), // named ask answers, referenced as {{vars.name}}
+  skills: z.array(SkillDefinition).refine(skills => new Set(skills.map(s => s.id)).size === skills.length, "Skill IDs must be unique").default([]),
+  nodes: z.array(WorkflowNode),
+  edges: z.array(WorkflowEdge),
+  settings: z.object({ defaultTimeoutMs: z.number().int().positive().default(30 * 60_000) }).default({ defaultTimeoutMs: 30 * 60_000 }),
+});
+
+export type Workflow = z.infer<typeof Workflow>;
+export type WorkflowNode = z.infer<typeof WorkflowNode>;
+export type AgentNode = z.infer<typeof AgentNode>;
+export type ReviewNode = z.infer<typeof ReviewNode>;
+export type ScriptNode = z.infer<typeof ScriptNode>;
+export type CodeNode = z.infer<typeof CodeNode>;
+export type RouterNode = z.infer<typeof RouterNode>;
+export type VoteNode = z.infer<typeof VoteNode>;
+export type NodeType = WorkflowNode['type'];
+
+export type RunStatus = 'running' | 'succeeded' | 'failed' | 'cancelled';
+export type NodeStatus = 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped' | 'cancelled';
+
+/** Token accounting reported by an agent CLI, or estimated when it reports none. */
+export interface TokenUsage {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+  costUsd?: number; // provider estimate, when the CLI reports one
+  estimated?: boolean; // chars/4 fallback because no usage event arrived
+}
+
+export interface NodeRun {
+  status: NodeStatus;
+  attempt: number;
+  inputs?: Record<string, unknown>; // resolved snapshot (prompt / command line)
+  outputs?: Record<string, string>;
+  exitCode?: number | null;
+  usage?: TokenUsage; // tokens for this node run, summed across retries; absent for nodes that run no model
+  providerUsage?: Record<string, TokenUsage>; // the same tokens attributed to each provider id, for the End summary
+  pid?: number;
+  sessionId?: string; // provider conversation this round ran in (agent nodes with session reuse)
+  reusedFromRunId?: string;
+  error?: string;
+  startedAt?: string;
+  finishedAt?: string;
+  exit?: string; // branching nodes: exit actually taken (differs from verdict when an exhausted loop continues)
+  waiting?: { message: string; text: string }; // Approval: dialog text and the payload sent on when it decides
+  history?: Omit<NodeRun, 'history'>[]; // earlier loop iterations, oldest first
+}
+
+export interface RunRecord {
+  id: string;
+  workflowId: string;
+  status: RunStatus;
+  startedAt: string;
+  finishedAt?: string;
+  error?: string;
+  snapshot: Workflow;
+  nodes: Record<string, NodeRun>;
+  edgeCounts?: Record<string, number>; // times work passed along each connection
+  retryOf?: { runId: string; nodeId: string };
+  loopState?: {
+    feedback: Record<string, { from: string; text: string; cycle: number }>;
+    cycles: Record<string, number>;
+    foreach?: Record<string, { items: string[]; index: number; results: string[]; finished?: boolean }>;
+    // Provider conversations kept across loop rounds; `rounds` counts the rounds already run in one session.
+    sessions?: Record<string, { id: string; rounds: number }>;
+  };
+}
+
+export type EventBody =
+  | { type: 'run'; status: RunStatus; error?: string }
+  | { type: 'node'; nodeId: string; status: NodeStatus; attempt: number; error?: string }
+  | { type: 'stdout' | 'stderr' | 'text'; nodeId: string; text: string }
+  | { type: 'loop'; nodeId: string; target: string; cycle: number; maxCycles: number; exhausted?: boolean };
+
+export type RunEvent = { runId: string; seq: number; ts: string } & EventBody;

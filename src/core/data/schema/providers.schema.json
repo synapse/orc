@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^[\\w-]+$"
+      },
+      "name": {
+        "type": "string",
+        "minLength": 1
+      },
+      "kind": {
+        "type": "string",
+        "enum": [
+          "claude",
+          "codex",
+          "pi",
+          "custom"
+        ]
+      },
+      "command": {
+        "type": "string"
+      },
+      "models": {
+        "default": [],
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "efforts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "permissions": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "permissionLabel": {
+        "type": "string",
+        "minLength": 1
+      },
+      "permissionLabels": {
+        "type": "object",
+        "propertyNames": {
+          "type": "string"
+        },
+        "additionalProperties": {
+          "type": "string"
+        }
+      },
+      "defaultModel": {
+        "type": "string"
+      },
+      "defaultPermissionMode": {
+        "type": "string"
+      },
+      "args": {
+        "default": [],
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "invocation": {
+        "type": "object",
+        "properties": {
+          "args": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "when": {
+                      "type": "string",
+                      "enum": [
+                        "model",
+                        "effort",
+                        "permissionMode",
+                        "hooksDisabled",
+                        "skillsDisabled",
+                        "session",
+                        "sessionStart",
+                        "sessionResume",
+                        "sessionOff"
+                      ]
+                    },
+                    "args": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "when",
+                    "args"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "args"
+        ],
+        "additionalProperties": false
+      },
+      "env": {
+        "default": {},
+        "type": "object",
+        "propertyNames": {
+          "type": "string"
+        },
+        "additionalProperties": {
+          "type": "string"
+        }
+      },
+      "enabled": {
+        "type": "boolean"
+      },
+      "builtin": {
+        "default": false,
+        "type": "boolean"
+      },
+      "useHooks": {
+        "type": "boolean"
+      },
+      "useCliSkills": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "kind"
+    ]
+  },
+  "$id": "orc-provider-catalog",
+  "title": "Orc provider catalog (src/core/data/providers.json)",
+  "description": "Configured agent CLI providers. kind selects the output-parsing adapter (claude, codex, pi, custom); custom CLIs answer with plain stdout. \"models\": the first entry is the default. \"args\" is the argv template — custom providers must contain {{prompt}}; built-ins prepend {{model}}, {{effort}}, {{project.cwd}}… fragments. \"invocation\" overrides the argv assembly per adapter; conditional groups carry {when: model|effort|permissionMode|hooksDisabled|skillsDisabled|session|sessionStart|sessionResume|sessionOff}. {{sessionId}} carries the provider conversation id: sessionStart is the first round of a reused session, sessionResume continues it, session is either, and sessionOff means the node reuses no session. defaultModel/defaultPermissionMode are legacy (migrated on load). Provider IDs must be unique."
+}

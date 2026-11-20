@@ -1,0 +1,11 @@
+{
+  // Catalog JSON files validate against the generated schemas in src/core/data/schema/
+  // (regenerate with: node scripts/generate-catalog-schemas.ts). VS Code shows squiggles and
+  // offers completions while editing; unknown keys for a node type are stripped at load, not errors.
+  "json.schemas": [
+    { "fileMatch": ["src/core/data/nodes.json"], "url": "./src/core/data/schema/nodes.schema.json" },
+    { "fileMatch": ["src/core/data/workflows.json"], "url": "./src/core/data/schema/workflows.schema.json" },
+    { "fileMatch": ["src/core/data/providers.json"], "url": "./src/core/data/schema/providers.schema.json" },
+    { "fileMatch": ["src/core/data/skills.json"], "url": "./src/core/data/schema/skills.schema.json" }
+  ]
+}

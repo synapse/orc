@@ -1,0 +1,716 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { nodeSkills, skillPrompt } from './skills.ts';
+import { fillAsks, findAsks } from './asks.ts';
+import { adapters, resolveProvider, usesSessions } from './adapters.ts';
+import { fullPrompt, render, startProvider, validate } from './graph.ts';
+import { runProcess, type ProcResult } from './process.ts';
+import type { EventBody, NodeRun, RunEvent, NodeStatus, RunRecord, RunStatus, WorkflowNode, Workflow, AgentNode, ReviewNode, RouterNode, VoteNode, ScriptNode, CodeNode, ProviderDef, TokenUsage } from './schema.ts';
+import { BUILTIN_PROVIDERS, ERROR_EXIT, EXHAUSTED_EXIT, canTakeExhaustedExit, exitsOf } from './schema.ts';
+import { addUsage, addUsageByProvider, estimateUsage, formatUsage } from './usage.ts';
+import { BUILTIN_LIBRARY } from './library.ts';
+import { retryNodeStates, prepareRetry } from './retry.ts';
+
+export interface RunOptions {
+  runId: string;
+  retry?: { run: RunRecord; nodeId: string };
+  signal?: AbortSignal;
+  onEvent?: (e: RunEvent) => void;
+  onUpdate?: (r: RunRecord) => void; // called on every state transition, for persistence
+  killGraceMs?: number;
+  providers?: ProviderDef[]; // default: built-ins only
+  /** Approval nodes wait on this; without it they fail (headless runs that can't ask anyone). */
+  onApproval?: (req: { runId: string; nodeId: string; message: string; text: string }) => Promise<{ approved: boolean; note?: string; text?: string }>;
+  /** Sub-workflow nodes load saved workflows through this. */
+  loadWorkflow?: (id: string) => unknown;
+  parents?: string[]; // workflow ids of the enclosing sub-workflow runs (recursion guard)
+  /** Notify nodes (desktop) and waiting approvals call this; headless runs may print instead. */
+  notify?: (n: { title: string; message: string }) => void;
+}
+
+type ForEachState = NonNullable<NonNullable<RunRecord['loopState']>['foreach']>[string];
+
+interface NodeResult {
+  outputs: Record<string, string>;
+  exitCode: number | null;
+  inputs: Record<string, unknown>;
+  exit?: string; // branching nodes: the exit to follow
+  usage?: TokenUsage; // agent nodes: provider tokens, or an estimate when the CLI reported none
+  providerUsage?: Record<string, TokenUsage>; // the same tokens keyed by the provider id that spent them
+  sessionId?: string; // agent nodes: the provider conversation this round ran in
+}
+
+interface Feedback { from: string; text: string; cycle: number }
+
+interface Ctx {
+  doc: Workflow;
+  feedback?: Feedback; // set when this node is re-run by a loop
+  lookup: (path: string) => string | undefined;
+  signal?: AbortSignal;
+  killGraceMs?: number;
+  providers: ProviderDef[];
+  emit: (e: EventBody) => void;
+  setPid: (pid: number) => void;
+  /** Record the resolved input as soon as it is known, so the run shows it while the node is still working. */
+  setInputs: (inputs: Record<string, unknown>) => void;
+  forEach: () => ForEachState | undefined; // this For each node's saved state
+  setForEach: (s: ForEachState) => void;
+  /** The provider conversation this node continues on later loop rounds, when session reuse is on. */
+  session?: { id: string; rounds: number };
+  /** Tokens spent so far, grouped by provider id (including earlier loop rounds). */
+  usageByProvider: () => Record<string, TokenUsage>;
+  parents: string[];
+  loadWorkflow?: (id: string) => unknown;
+  approve: (message: string, text: string) => Promise<{ approved: boolean; note?: string; text?: string }>;
+  runChild: (doc: unknown) => Promise<RunRecord>;
+  notify?: RunOptions['notify'];
+}
+
+/**
+ * Deterministic sequential scheduler: runs nodes in topological order (loop edges excluded), fail-fast.
+ * A taken loop edge rewinds to its target and re-runs it and everything downstream, bounded by maxCycles.
+ * The nodes a Parallel node connects to directly run at the same time; everything else runs one at a time.
+ * ponytail: only a Parallel node's direct targets overlap; longer branches after them run sequentially.
+ */
+export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRecord> {
+  if (o.retry?.run.id === o.runId) throw new Error('Retry must create a new run ID to preserve the previous run.');
+  const providers = o.providers ?? BUILTIN_PROVIDERS;
+  const retry = o.retry ? prepareRetry(o.retry.run, input, o.retry.nodeId) : undefined;
+  const { issues, order, doc } = validate(retry?.snapshot ?? input, providers, retry?.executionNodes);
+  if (!doc || !order) throw new Error(`invalid workflow: ${issues.map((i) => i.message).join('; ')}`);
+  const snapshot: Workflow = structuredClone(doc); // run is tied to this immutable copy
+  for (const node of snapshot.nodes) node.resolvedSkills = structuredClone(nodeSkills(node, snapshot));
+  const first = o.retry ? order.indexOf(o.retry.nodeId) : 0;
+  const states: Record<string, NodeRun> = o.retry
+    ? retryNodeStates(o.retry.run, order, o.retry.nodeId)
+    : Object.fromEntries(order.map((id) => [id, { status: 'pending', attempt: 0 }]));
+
+  let seq = 0;
+  const run: RunRecord = {
+    id: o.runId,
+    workflowId: snapshot.id,
+    status: 'running',
+    startedAt: new Date().toISOString(),
+    snapshot,
+    nodes: states,
+    ...(o.retry ? { retryOf: { runId: o.retry.run.id, nodeId: o.retry.nodeId } } : {}),
+    loopState: structuredClone(o.retry?.run.loopState ?? { feedback: {}, cycles: {} }),
+  };
+  const emit = (e: EventBody) => o.onEvent?.({ ...e, runId: run.id, seq: seq++, ts: new Date().toISOString() });
+  const save = () => o.onUpdate?.(run);
+  const byId = new Map(snapshot.nodes.map((n) => [n.id, n]));
+  const usageByProvider = () => {
+    const rounds = Object.values(run.nodes).flatMap((nr) => [...(nr.history ?? []), nr]);
+    return rounds.reduce<Record<string, TokenUsage>>(
+      (total, nr) => addUsageByProvider(total, nr.providerUsage) ?? total,
+      {},
+    );
+  };
+  const sessions = (run.loopState!.sessions ??= {});
+  // A retry reruns these nodes; their earlier conversations belong to the failed attempt.
+  if (retry) for (const nodeId of retry.executionNodes) delete sessions[nodeId];
+  const startNode = snapshot.nodes.find((n) => n.type === 'start')!;
+  const startCfg = startNode.config as { inputs: Record<string, string> };
+  const startOut = () => run.nodes[startNode.id].outputs?.text ?? ''; // Start's task text, always available as {{start}}
+
+  const forward = snapshot.edges.filter((e) => !e.loop);
+  const downstream = (from: string) => {
+    const seen = new Set<string>([from]);
+    const stack = [from];
+    while (stack.length) {
+      const cur = stack.pop()!;
+      for (const e of forward) if (e.source === cur && !seen.has(e.target)) { seen.add(e.target); stack.push(e.target); }
+    }
+    return seen;
+  };
+  const ancestorsOf = (to: string) => {
+    const seen = new Set<string>();
+    const stack = [to];
+    while (stack.length) {
+      const cur = stack.pop()!;
+      for (const e of forward) if (e.target === cur && !seen.has(e.source)) { seen.add(e.source); stack.push(e.source); }
+    }
+    return seen;
+  };
+  const edgeCounts: Record<string, number> = (run.edgeCounts = structuredClone(o.retry?.run.edgeCounts ?? {}));
+  /** {{input}}: the output of the node(s) that fed this one — live incoming edges only; several are labelled. */
+  const inputOf = (to: string) => {
+    const from = forward.filter((e) => e.target === to && isLive(e)).map((e) => e.source).filter((v, k, a) => a.indexOf(v) === k);
+    const text = (src: string) => {
+      const r = run.nodes[src];
+      return r.exit === ERROR_EXIT ? [`${byId.get(src)!.name || src} failed: ${r.error}`, r.outputs?.text].filter(Boolean).join('\n\n') : r.outputs?.text ?? '';
+    };
+    return from.length === 1 ? text(from[0]) : from.map((src) => `## From ${byId.get(src)!.name || src}\n\n${text(src)}`).join('\n\n');
+  };
+  const feedback: Record<string, Feedback> = run.loopState!.feedback;
+  const cycles = run.loopState!.cycles;
+  const exitOf = (r: NodeRun) => r.exit ?? r.outputs?.verdict;
+  const foreachState: Record<string, ForEachState> = (run.loopState!.foreach ??= {});
+  /** {{item}} / {{index}}: the nearest For each upstream. */
+  const loopItem = (id: string, key: 'item' | 'index') => {
+    const f = [...ancestorsOf(id)].filter((a) => byId.get(a)!.type === 'foreach').sort((a, b) => order.indexOf(b) - order.indexOf(a))[0];
+    return f ? run.nodes[f].outputs?.[key] : undefined;
+  };
+  const isLive = (e: (typeof forward)[number]) => {
+    const r = run.nodes[e.source];
+    if (e.sourceHandle === ERROR_EXIT) return r.status === 'failed' && r.exit === ERROR_EXIT;
+    return r.status === 'succeeded' && (!e.sourceHandle || exitOf(r) === e.sourceHandle);
+  };
+  /** {{nodes.<self>.output}}: the node's own latest completed output — the pass it committed, else its last loop round, else ''. */
+  const selfRef = (id: string, key: string | undefined) => {
+    const nr = run.nodes[id];
+    return (nr.outputs ?? nr.history?.at(-1)?.outputs)?.[key ?? 'text'] ?? '';
+  };
+  const nodeLookup = (id: string) => (p: string) => {
+    const [head, a, kind, key] = p.split('.');
+    if (head === 'nodes' && a === id && (kind === 'output' && !key || kind === 'outputs' && key)) return selfRef(id, kind === 'output' ? undefined : key);
+    return p === 'input' ? inputOf(id) : p === 'loop.feedback' ? feedback[id]?.text ?? '' : p === 'loop.iteration' ? String(feedback[id]?.cycle ?? 0)
+    : p === 'item' || p === 'index' ? loopItem(id, p) : lookup(p);
+  };
+
+  /** Run one node (with its retries) and record the result on its NodeRun. */
+  const execute = async (id: string) => {
+    const node = byId.get(id)!;
+    const nr = run.nodes[id];
+    const reuse = 'reuseSession' in node.config && node.config.reuseSession;
+    const maxAttempts = 1 + ('retries' in node.config ? node.config.retries : 0);
+    while (true) {
+      nr.attempt++;
+      nr.status = 'running';
+      nr.startedAt = new Date().toISOString();
+      delete nr.error; delete nr.finishedAt; delete nr.exitCode; delete nr.exit; delete nr.inputs; delete nr.sessionId;
+      emit({ type: 'node', nodeId: id, status: 'running', attempt: nr.attempt });
+      save();
+      try {
+        const r = await executors[node.type](node as never, {
+          doc: snapshot, signal: o.signal, killGraceMs: o.killGraceMs, providers, feedback: feedback[id],
+          lookup: nodeLookup(id),
+          emit, setPid: (pid) => { nr.pid = pid; save(); },
+          setInputs: (inputs) => { nr.inputs = inputs; save(); },
+          notify: o.notify,
+          session: reuse ? sessions[id] : undefined,
+          usageByProvider,
+          forEach: () => foreachState[id], parents: o.parents ?? [], loadWorkflow: o.loadWorkflow,
+          setForEach: (st) => { foreachState[id] = st; },
+          approve: async (message, text) => {
+            if (!o.onApproval) throw new Error('this step waits for a person to approve it; run the workflow from the app');
+            nr.waiting = { message, text }; save();
+            o.notify?.({ title: `Approval needed: ${node.name || id}`, message });
+            try { return await untilAborted(o.onApproval({ runId: run.id, nodeId: id, message, text }), o.signal); }
+            finally { delete nr.waiting; save(); }
+          },
+          runChild: (doc) => runWorkflow(doc, {
+            runId: `${run.id}-${id}`, signal: o.signal, killGraceMs: o.killGraceMs, providers, loadWorkflow: o.loadWorkflow, notify: o.notify,
+            // Approvals inside the child surface on this node, so the person sees them on the canvas they're watching.
+            onApproval: o.onApproval && (async (req) => {
+              nr.waiting = { message: req.message, text: req.text }; save();
+              try { return await o.onApproval!({ ...req, runId: run.id, nodeId: id }); } finally { delete nr.waiting; save(); }
+            }),
+            parents: [...(o.parents ?? []), snapshot.id],
+            onEvent: (e) => {
+              if (e.type === 'text' || e.type === 'stdout' || e.type === 'stderr') emit({ ...e, nodeId: id });
+              else if (e.type === 'node' && e.status !== 'pending') emit({ type: 'stdout', nodeId: id, text: `[${e.nodeId}] ${e.status}${e.error ? `: ${e.error}` : ''}` });
+            },
+          }),
+        });
+        const { usage: attemptUsage, providerUsage: attemptProviderUsage, sessionId, ...result } = r;
+        Object.assign(nr, result);
+        if (attemptUsage) nr.usage = addUsage(nr.usage, attemptUsage);
+        if (attemptProviderUsage) nr.providerUsage = addUsageByProvider(nr.providerUsage, attemptProviderUsage);
+        if (sessionId) {
+          nr.sessionId = sessionId;
+          // Count rounds in one conversation. A fresh round restarts the count, including the fallback after a
+          // conversation the provider had already dropped.
+          const prior = sessions[id];
+          const rounds = r.inputs.sessionResumed === true && prior ? prior.rounds + 1 : 1;
+          const maxRounds = ('maxSessionRounds' in node.config ? node.config.maxSessionRounds : undefined) ?? 5;
+          if (rounds >= maxRounds) delete sessions[id];
+          else sessions[id] = { id: sessionId, rounds };
+        } else if (reuse) delete sessions[id]; // a reusable node that named no conversation cannot continue one
+        nr.status = 'succeeded' as NodeStatus;
+      } catch (e) {
+        const err = e as Error & { result?: Partial<NodeResult>; cancelled?: boolean };
+        const { usage: attemptUsage, providerUsage: attemptProviderUsage, ...result } = err.result ?? {};
+        Object.assign(nr, { error: err.message, ...result });
+        if (attemptUsage) nr.usage = addUsage(nr.usage, attemptUsage); // failed attempts still spend tokens
+        if (attemptProviderUsage) nr.providerUsage = addUsageByProvider(nr.providerUsage, attemptProviderUsage);
+        delete sessions[id]; // never continue a conversation whose round failed
+        nr.status = err.cancelled ? 'cancelled' : 'failed';
+      }
+      nr.finishedAt = new Date().toISOString();
+      emit({ type: 'node', nodeId: id, status: nr.status, attempt: nr.attempt, error: nr.error });
+      save();
+      if (nr.status !== 'failed' || nr.attempt >= maxAttempts || o.signal?.aborted) break;
+    }
+  };
+  /** Nodes later in the order that share a succeeded Parallel parent with `id` and are ready now. */
+  const parallelSiblings = (id: string, from: number) => {
+    const parents = forward.filter((e) => e.target === id && byId.get(e.source)!.type === 'parallel' && run.nodes[e.source].status === 'succeeded').map((e) => e.source);
+    if (!parents.length) return [];
+    return order.slice(from).filter((t) => run.nodes[t].status === 'pending'
+      && forward.some((e) => e.target === t && parents.includes(e.source))
+      && forward.every((e) => e.target !== t || run.nodes[e.source].status !== 'pending'));
+  };
+  const batched = new Set<string>(); // already executed together with an earlier Parallel sibling
+  const kept = new Set<string>(); // a finished For each body: keeps its last results while the scheduler passes it again
+
+  const lookup = (path: string): string | undefined => {
+    const [head, a, b, c] = path.split('.');
+    if (head === 'start' && !a) return startOut();
+    if (head === 'inputs') return startCfg.inputs[a] ?? (a === 'task' ? startOut() : undefined);
+    if (head === 'vars') return snapshot.runVars?.[path.slice(5)];
+    if (head === 'project' && a === 'cwd') return snapshot.cwd ?? process.cwd();
+    if (head === 'nodes' && b === 'outputs') return run.nodes[a]?.outputs?.[c];
+    if (head === 'nodes' && b === 'output' && !c) return run.nodes[a]?.outputs?.text; // {{nodes.<id>.output}} = outputs.text
+    if (head === 'nodes' && b === 'input' && !c) return inputOf(a); // {{nodes.<id>.input}} = what fed that node
+    return undefined;
+  };
+
+  emit({ type: 'run', status: 'running' });
+  save();
+
+  for (let i = first; i < order.length; ) {
+    const id = order[i++];
+    const node = byId.get(id)!;
+    const nr = run.nodes[id];
+    if (kept.has(id)) continue;
+    const pre = batched.delete(id);
+    if (pre && (run.status as RunStatus) !== 'running') continue; // ran alongside a sibling that ended the run
+    if (!pre && (o.signal?.aborted || (run.status as RunStatus) !== 'running')) {
+      nr.status = o.signal?.aborted ? 'cancelled' : 'skipped';
+      emit({ type: 'node', nodeId: id, status: nr.status, attempt: nr.attempt });
+      continue;
+    }
+    // Branching: run when at least one incoming edge is live (source succeeded, and for exits the taken one matches).
+    // Nodes only reachable through untaken exits are skipped; joins run if any branch reached them.
+    const incoming = forward.filter((e) => e.target === id);
+    if (!pre && incoming.length && !incoming.some(isLive)) {
+      nr.status = 'skipped';
+      emit({ type: 'node', nodeId: id, status: 'skipped', attempt: 0 });
+      continue;
+    }
+    if (!pre) {
+      const siblings = parallelSiblings(id, i).filter((t) => forward.some((e) => e.target === t && isLive(e)));
+      await Promise.all([id, ...siblings].map(execute));
+      for (const t of siblings) batched.add(t);
+    }
+    if (nr.status === 'succeeded') {
+      const exits = exitsOf(node);
+      const takes = (e: (typeof snapshot.edges)[number]) => !e.sourceHandle || e.sourceHandle === nr.exit;
+      // The loop this decision leads into: one leaving this node directly, or — for a branching node — one reached
+      // through the chosen exit that comes back here (review.bad → fixer → back to review). The budget is
+      // checked HERE, so an exhausted loop never runs its body one extra time.
+      const direct = snapshot.edges.find((e) => e.loop && e.source === id && takes(e));
+      let guard = direct;
+      if (!guard && exits) {
+        const entered = new Set<string>();
+        const pending = forward.filter(e => e.source === id && takes(e)).map(e => e.target);
+        while (pending.length) {
+          const next = pending.pop()!;
+          // A later branching node owns its decision and budget; stop before crossing that gate.
+          if (entered.has(next) || exitsOf(byId.get(next)!)) continue;
+          entered.add(next);
+          for (const e of forward) if (e.source === next) pending.push(e.target);
+        }
+        const back = new Set([id, ...ancestorsOf(id)]);
+        guard = snapshot.edges.find((e) => e.loop && entered.has(e.source) && back.has(e.target));
+      }
+      let rewound = false;
+      if (guard?.loop) {
+        const done = cycles[guard.id] ?? 0;
+        const { maxCycles, onExhausted } = guard.loop;
+        // A For each that still has items bounds its own loop.
+        const iterating = byId.get(guard.target)!.type === 'foreach' && foreachState[guard.target] && !foreachState[guard.target].finished;
+        if (!iterating && done >= maxCycles) {
+          emit({ type: 'loop', nodeId: guard.source, target: guard.target, cycle: done, maxCycles, exhausted: true });
+          const reason = `loop back to "${guard.target}" exhausted after ${maxCycles} round(s)`;
+          // A routing node can hand the run to its "exhausted" exit instead of failing or pretending another verdict.
+          const canExit = canTakeExhaustedExit(node) && forward.some((e) => e.source === id && e.sourceHandle === EXHAUSTED_EXIT);
+          if (onExhausted === 'continue') {
+            if (exits) nr.exit = exits.find((x) => x !== nr.exit);
+          } else if (onExhausted === 'exit' && canExit) nr.exit = EXHAUSTED_EXIT;
+          else {
+            nr.status = 'failed';
+            nr.error = onExhausted === 'exit' && canTakeExhaustedExit(node)
+              ? `${reason}; connect the "${EXHAUSTED_EXIT}" exit of "${node.name || id}"`
+              : reason;
+          }
+        } else if (direct) {
+          cycles[direct.id] = done + 1;
+          edgeCounts[direct.id] = (edgeCounts[direct.id] ?? 0) + 1;
+          // A rejected approval loops back with the reviewer's note, not just the text it passed on.
+          const note = byId.get(id)!.type === 'approval' && nr.exit === 'reject' ? nr.outputs?.note?.trim() : '';
+          feedback[direct.target] = { from: node.name || id, text: note || nr.outputs!.text, cycle: done + 1 };
+          emit({ type: 'loop', nodeId: id, target: direct.target, cycle: done + 1, maxCycles });
+          const reset = downstream(direct.target);
+          kept.clear();
+          if (iterating) {
+            const st = foreachState[direct.target];
+            st.results.push(nr.outputs!.text);
+            if (st.index >= st.items.length) {
+              // Last item done: only the For each and its done branch run again; the body keeps its final results.
+              const up = new Set([...ancestorsOf(direct.source), direct.source]);
+              for (const b of reset) if (b !== direct.target && up.has(b)) { reset.delete(b); kept.add(b); }
+            }
+            // Each item gets fresh budgets for the loops inside the body.
+            for (const e of snapshot.edges) if (e.loop && e !== direct && reset.has(e.source) && e.target !== direct.target) delete cycles[e.id];
+          }
+          batched.clear();
+          for (const d of reset) {
+            if (d !== direct.target) { delete feedback[d]; delete foreachState[d]; }
+            const { history = [], ...prev } = run.nodes[d];
+            if (prev.status !== 'pending') run.nodes[d] = { status: 'pending', attempt: 0, history: [...history, prev] };
+          }
+          i = order.indexOf(direct.target);
+          rewound = true;
+        }
+      }
+      if (nr.status === 'succeeded' && !rewound) for (const e of forward) if (e.source === id && (!e.sourceHandle || e.sourceHandle === nr.exit)) edgeCounts[e.id] = (edgeCounts[e.id] ?? 0) + 1;
+      save();
+      if (rewound) continue;
+    }
+    if (nr.status === 'cancelled' || o.signal?.aborted) run.status = 'cancelled';
+    else if (nr.status === 'failed' && (node.config as { errorExit?: boolean }).errorExit) {
+      // Handled failure: the node stays failed, the run continues through its error exit.
+      nr.exit = ERROR_EXIT;
+      for (const e of forward) if (e.source === id && e.sourceHandle === ERROR_EXIT) edgeCounts[e.id] = (edgeCounts[e.id] ?? 0) + 1;
+      emit({ type: 'stdout', nodeId: id, text: `failed; continuing through the error exit` });
+      save();
+    }
+    else if (nr.status === 'failed') { run.status = 'failed'; run.error = `${node.name || id}: ${nr.error}`; }
+  }
+
+  if ((run.status as RunStatus) === 'running') run.status = 'succeeded';
+  run.finishedAt = new Date().toISOString();
+  emit({ type: 'run', status: run.status, error: run.error });
+  save();
+  return run;
+}
+
+function fail(message: string, result: Partial<NodeResult>, cancelled = false): never {
+  throw Object.assign(new Error(message), { result, cancelled });
+}
+
+function checkProc(p: ProcResult, inputs: Record<string, unknown>, outputs: Record<string, string>, timeoutMs: number, usage?: TokenUsage, providerUsage?: Record<string, TokenUsage>) {
+  const result = { inputs, outputs, exitCode: p.exitCode, ...(usage ? { usage } : {}), ...(providerUsage ? { providerUsage } : {}) };
+  if (p.cancelled) fail('cancelled', result, true);
+  if (p.timedOut) fail(`timed out after ${timeoutMs} ms`, result);
+  if (p.error) fail(p.error, result);
+  if (p.exitCode !== 0) fail(`exited with code ${p.exitCode}${p.stderr ? `: ${p.stderr.trim().slice(-500)}` : ''}`, result);
+}
+
+// Every node runs in the workflow's project folder (headless runs without one use the current directory).
+const resolveCwd = (ctx: Ctx) => ctx.doc.cwd || process.cwd();
+
+type Executor<N extends WorkflowNode> = (node: N, ctx: Ctx) => Promise<NodeResult>;
+
+const executors: { [T in WorkflowNode['type']]: Executor<Extract<WorkflowNode, { type: T }>> } = {
+  // Start runs no AI: its task text ({{ask:Question}} answers were filled in before the run) is the {{start}} value
+  // that every node can reference. An empty task simply becomes ''.
+  start: async (n, ctx) => ({
+    inputs: {},
+    outputs: { ...n.config.inputs, text: render(fullPrompt({ ...n.config, prompt: n.config.text }), ctx.lookup) },
+    exitCode: null,
+  }),
+  end: async (_n, ctx) => {
+    const byProvider = ctx.usageByProvider();
+    const entries = Object.entries(byProvider);
+    const outputs: Record<string, string> = {};
+    if (entries.length) {
+      const providerName = (id: string) => ctx.providers.find((p) => p.id === id)?.name ?? id;
+      const lines = entries.map(([id, usage]) => `${providerName(id)} (${id}): ${formatUsage(usage)}`);
+      const total = entries.reduce<TokenUsage | undefined>((sum, [, usage]) => addUsage(sum, usage), undefined)!;
+      lines.push(`Total: ${formatUsage(total)}`);
+      outputs.text = `Token usage by provider:\n${lines.join('\n')}`;
+      outputs.providerUsage = JSON.stringify(byProvider);
+    }
+    return { inputs: {}, outputs, exitCode: null };
+  },
+
+  agent: (n, ctx) => runAgent(n, ctx),
+
+  review: async (n, ctx) => {
+    const r = await runAgent(n, ctx, { suffix: `\n\n${routingPrompt(n)}` });
+    const verdict = parseVerdict(r.outputs.text);
+    if (!verdict) fail('reviewer did not end with "VERDICT: GOOD" or "VERDICT: BAD"', r);
+    return { ...r, outputs: { ...r.outputs, verdict }, exit: verdict };
+  },
+
+  script: (n, ctx) => runCommand(n, ctx, render(n.config.command, ctx.lookup)),
+
+  code: async (n, ctx) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orc-code-'));
+    const file = path.join(dir, `script.${CODE_EXT[n.config.language]}`);
+    fs.writeFileSync(file, n.config.code);
+    try {
+      const v = (p: string) => ctx.lookup(p) ?? '';
+      // ponytail: inputs ride in env vars (and stdin); move to files if outputs outgrow the OS env limit (~1 MB).
+      const env = { ORC_INPUT: v('input'), ORC_START: v('start'), ORC_ITEM: v('item'), ORC_INDEX: v('index'), ORC_FEEDBACK: v('loop.feedback'), ORC_PROJECT: v('project.cwd') };
+      return await runCommand(n, ctx, n.config.command?.trim() || interpreter(n.config.language), [file], env, v('input'));
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  },
+
+  router: async (n, ctx) => {
+    const { routes } = n.config;
+    const r = await runAgent(n, ctx, { suffix: `\n\n${routingPrompt(n).replaceAll('{{routes}}', routes.join(', '))}` });
+    const route = parseRoute(r.outputs.text, routes);
+    if (!route) fail(`router did not end with "ROUTE: <name>" naming one of ${routes.join(', ')}`, r);
+    return { ...r, outputs: { ...r.outputs, route }, exit: route };
+  },
+
+  condition: async (n, ctx) => {
+    const c = n.config;
+    const value = render(c.value, ctx.lookup);
+    const inputs = { value, pattern: c.pattern, match: c.match };
+    ctx.setInputs(inputs);
+    const norm = (t: string) => (c.ignoreCase ? t.toLowerCase() : t);
+    const hit = c.match === 'regex' ? new RegExp(c.pattern, c.ignoreCase ? 'i' : '').test(value)
+      : c.match === 'equals' ? norm(value.trim()) === norm(c.pattern.trim()) : norm(value).includes(norm(c.pattern));
+    return { inputs, outputs: { text: ctx.lookup('input') ?? '', value }, exitCode: null, exit: hit ? 'true' : 'false' };
+  },
+
+  foreach: async (n, ctx) => {
+    let st = ctx.forEach();
+    if (!st || st.finished) {
+      const items = parseItems(render(n.config.items, ctx.lookup), n.config.separator);
+      if (items.length > n.config.maxItems) fail(`${items.length} items is more than this For each allows (${n.config.maxItems})`, { inputs: { items } });
+      st = { items, index: 0, results: [] };
+      ctx.setForEach(st);
+    }
+    const inputs = { items: st.items };
+    ctx.setInputs(inputs);
+    if (st.index < st.items.length) {
+      const item = st.items[st.index++];
+      const outputs: Record<string, string> = { text: item, item, index: String(st.index), total: String(st.items.length) };
+      return { inputs, outputs, exitCode: null, exit: 'each' };
+    }
+    st.finished = true;
+    const text = st.results.map((r, k) => `## Item ${k + 1}: ${firstLine(st.items[k])}\n\n${r}`).join('\n\n');
+    return { inputs, outputs: { text, results: JSON.stringify(st.results), total: String(st.items.length) }, exitCode: null, exit: 'done' };
+  },
+
+  text: async (n, ctx) => ({ inputs: {}, outputs: { text: render(n.config.template, ctx.lookup) }, exitCode: null }),
+
+  notify: async (n, ctx) => {
+    const title = render(n.config.title, ctx.lookup);
+    const message = render(n.config.message, ctx.lookup);
+    const sent: string[] = [];
+    ctx.setInputs({ title, message, sent });
+    if (n.config.desktop && ctx.notify) { ctx.notify({ title, message }); sent.push('desktop'); }
+    const hook = n.config.webhook?.trim();
+    if (hook) {
+      const url = hook.startsWith('$') ? process.env[hook.slice(1)] : hook;
+      const result = { inputs: { title, message, sent }, outputs: { text: ctx.lookup('input') ?? '' } };
+      if (!url) fail(`${hook} is not set in the app's environment`, result);
+      try {
+        const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: `*${title}*\n${message}` }), signal: AbortSignal.any([AbortSignal.timeout(15_000), ...(ctx.signal ? [ctx.signal] : [])]) });
+        if (!res.ok) fail(`webhook answered ${res.status} ${res.statusText}`, result);
+      } catch (e) {
+        if ((e as { result?: unknown }).result) throw e;
+        fail(ctx.signal?.aborted ? 'cancelled' : `webhook failed: ${(e as Error).message}`, result, !!ctx.signal?.aborted);
+      }
+      sent.push('webhook'); // the URL itself is never recorded: it is often a secret
+    }
+    return { inputs: { title, message, sent }, outputs: { text: ctx.lookup('input') ?? '' }, exitCode: null };
+  },
+
+  parallel: async (_n, ctx) => ({ inputs: {}, outputs: { text: ctx.lookup('input') ?? '' }, exitCode: null }),
+  merge: async (_n, ctx) => ({ inputs: {}, outputs: { text: ctx.lookup('input') ?? '' }, exitCode: null }),
+
+  vote: async (n, ctx) => {
+    const runs = await Promise.all(Array.from({ length: n.config.count }, () => runAgent(n, ctx, { session: false })));
+    const candidates = runs.map((r, k) => `## Answer ${k + 1}\n\n${r.outputs.text}`).join('\n\n');
+    // Filled by plain replacement, never template-rendered: the answers are agent text.
+    const judgePrompt = routingPrompt(n).replaceAll('{{request}}', render(n.config.prompt, ctx.lookup)).replaceAll('{{count}}', String(runs.length)).replaceAll('{{answers}}', candidates);
+    const judge = await runAgent({ ...n, skillIds: [] }, { ...ctx, feedback: undefined }, { rendered: judgePrompt, session: false });
+    const k = Number([...judge.outputs.text.matchAll(/BEST:?\**\s*\**\s*(\d+)/gi)].pop()?.[1]);
+    if (!(k >= 1 && k <= runs.length)) fail(`judge did not end with "BEST: <1-${runs.length}>"`, judge);
+    const usage = runs.reduce<TokenUsage | undefined>((total, r) => addUsage(total, r.usage), judge.usage);
+    const providerUsage = [...runs, judge].reduce<Record<string, TokenUsage> | undefined>((total, r) => addUsageByProvider(total, r.providerUsage), undefined);
+    return { inputs: { ...runs[0].inputs, answers: runs.length }, outputs: { text: runs[k - 1].outputs.text, choice: String(k), answers: candidates, judge: judge.outputs.text }, exitCode: 0, usage, providerUsage };
+  },
+
+  approval: async (n, ctx) => {
+    const message = render(n.config.message, ctx.lookup);
+    const input = ctx.lookup('input') ?? '';
+    ctx.setInputs({ message });
+    const d = await ctx.approve(message, input);
+    // The dialog's response is a template too, so a person can use {{input}} or {{nodes.<id>.output}}.
+    const text = d.text === undefined ? input : render(d.text, ctx.lookup);
+    const note = d.note === undefined ? '' : render(d.note, ctx.lookup).trim();
+    return { inputs: { message }, outputs: { text, note, decision: d.approved ? 'approved' : 'rejected' }, exitCode: null, exit: d.approved ? 'approve' : 'reject' };
+  },
+
+  subworkflow: async (n, ctx) => {
+    const none = { inputs: {}, outputs: {} };
+    const { workflowId } = n.config;
+    if (ctx.parents.includes(workflowId) || workflowId === ctx.doc.id) fail(`sub-workflow "${workflowId}" would run itself`, none);
+    if (!ctx.loadWorkflow) fail('sub-workflows need the app (no workflow store here)', none);
+    const input = render(n.config.input, ctx.lookup);
+    ctx.setInputs({ workflow: workflowId, input });
+    const saved = ctx.loadWorkflow(workflowId) as Workflow;
+    const child = fillAsks(saved, Object.fromEntries(findAsks(saved).map((t) => [t, input])));
+    child.cwd = ctx.doc.cwd ?? child.cwd; // runs in this project
+    const r = await ctx.runChild(child);
+    const rounds = Object.values(r.nodes).flatMap((nr) => [...(nr.history ?? []), nr]);
+    const usage = rounds.reduce<TokenUsage | undefined>((total, nr) => addUsage(total, nr.usage), undefined);
+    const providerUsage = rounds.reduce<Record<string, TokenUsage> | undefined>((total, nr) => addUsageByProvider(total, nr.providerUsage), undefined);
+    const last = Object.entries(r.nodes).filter(([cid, nr]) => nr.status === 'succeeded' && r.snapshot.nodes.find((c) => c.id === cid)?.type !== 'end').pop();
+    const outputs = { text: last?.[1].outputs?.text ?? '', status: r.status };
+    const inputs = { workflow: workflowId, input, runId: r.id };
+    if (r.status === 'cancelled') fail('cancelled', { inputs, outputs, usage, providerUsage }, true);
+    if (r.status !== 'succeeded') fail(`sub-workflow ${r.status}${r.error ? `: ${r.error}` : ''}`, { inputs, outputs, usage, providerUsage });
+    return { inputs, outputs, exitCode: null, usage, providerUsage };
+  },
+};
+
+const CODE_EXT = { python: 'py', bash: 'sh', node: 'mjs' } as const;
+const interpreter = (lang: CodeNode['config']['language']) => lang === 'python' ? (process.platform === 'win32' ? 'python' : 'python3') : lang;
+const firstLine = (t: string) => t.split('\n')[0].slice(0, 80);
+
+/** Script and Code nodes: argv only (no shell), so rendered outputs can't inject commands. */
+async function runCommand(n: ScriptNode | CodeNode, ctx: Ctx, cmd: string, pre: string[] = [], extraEnv: Record<string, string> = {}, stdin?: string): Promise<NodeResult> {
+  const c = n.config;
+  const args = [...pre, ...c.args.map((a) => render(a, ctx.lookup))];
+  const env = Object.fromEntries(Object.entries(c.env).map(([k, v]) => [k, render(v, ctx.lookup)]));
+  const cwd = resolveCwd(ctx);
+  const timeoutMs = c.timeoutMs ?? ctx.doc.settings.defaultTimeoutMs;
+  const inputs = { command: [cmd, ...args], cwd, env: Object.keys(env), inheritEnv: c.inheritEnv };
+  ctx.setInputs(inputs);
+  const p = await runProcess({
+    cmd, args, cwd, timeoutMs, signal: ctx.signal, killGraceMs: ctx.killGraceMs, stdin,
+    env: { ...(c.inheritEnv ? process.env : { PATH: process.env.PATH }), ...extraEnv, ...env },
+    onSpawn: ctx.setPid,
+    onStdoutLine: (line) => ctx.emit({ type: 'stdout', nodeId: n.id, text: line }),
+    onStderr: (text) => ctx.emit({ type: 'stderr', nodeId: n.id, text }),
+  });
+  const outputs = { text: p.stdout.trim(), stdout: p.stdout, stderr: p.stderr };
+  // Gate mode: a clean non-zero exit is a decision, not a failure.
+  if (c.branch && !p.cancelled && !p.timedOut && !p.error && p.exitCode !== null) return { inputs, outputs, exitCode: p.exitCode, exit: p.exitCode === 0 ? 'pass' : 'fail' };
+  checkProc(p, inputs, outputs, timeoutMs);
+  return { inputs, outputs, exitCode: p.exitCode };
+}
+
+/** For each input: a JSON array (optionally in a ``` fence), else one item per non-empty line (list markers stripped). */
+export function parseItems(text: string, separator?: string): string[] {
+  if (separator) return text.split(separator).map((t) => t.trim()).filter(Boolean);
+  for (const candidate of [text, text.match(/```(?:json)?\s*([\s\S]*?)```/)?.[1]]) {
+    try {
+      const j = JSON.parse(candidate?.trim() ?? '');
+      if (Array.isArray(j)) return j.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).filter((x) => x.trim());
+    } catch { /* not JSON */ }
+  }
+  return text.split('\n').map((l) => l.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '').trim()).filter(Boolean);
+}
+
+/** Last ROUTE line naming a known route wins; case-insensitive, tolerates markdown bold. */
+export function parseRoute(text: string, routes: string[]): string | undefined {
+  const m = [...text.matchAll(/ROUTE:?\**\s*\**\s*([\w-]+)/gi)].reverse().find((x) => routes.some((r) => r.toLowerCase() === x[1].toLowerCase()));
+  return m && routes.find((r) => r.toLowerCase() === m[1].toLowerCase());
+}
+
+/** Resolve with the promise, or fail as cancelled when the run is aborted first. */
+function untilAborted<T>(p: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return p;
+  return new Promise<T>((resolve, reject) => {
+    const abort = () => reject(Object.assign(new Error('cancelled'), { cancelled: true }));
+    if (signal.aborted) return abort();
+    signal.addEventListener('abort', abort, { once: true });
+    p.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
+  });
+}
+
+/** The node's own routing prompt, else the built-in library default for its type (data/nodes.json). */
+function routingPrompt(n: ReviewNode | RouterNode | VoteNode): string {
+  const p = n.config.routingPrompt ?? BUILTIN_LIBRARY.find((e) => e.type === n.type)?.config.routingPrompt;
+  if (!p?.trim()) fail(`no routing prompt for ${n.type} nodes (add "routingPrompt" in data/nodes.json)`, { inputs: {}, outputs: {} });
+  return p;
+}
+
+/** Last VERDICT line wins (the reviewer may quote the instruction earlier). Tolerates markdown bold. */
+export function parseVerdict(text: string): 'good' | 'bad' | undefined {
+  const m = [...text.matchAll(/VERDICT:?\**\s*\**\s*(GOOD|BAD)\b/gi)].pop();
+  return m ? (m[1].toLowerCase() as 'good' | 'bad') : undefined;
+}
+
+interface AgentCall {
+  /** Routing instructions appended last (Review verdict, Router route). */
+  suffix?: string;
+  /** Ready-made prompt: no {{…}} rendering, no skills, no feedback (Best of N judge). */
+  rendered?: string;
+  /** false: never continue a provider conversation (Best of N candidates and judge). */
+  session?: boolean;
+}
+
+/** The CLI forgot this conversation: cleaned up, a different folder, or a newer session format. */
+const sessionGone = (stderr: string) =>
+  /no conversation|conversation .*not found|session .*not found|unknown session|cannot resume|failed to resume|thread .*not found|no such session/i.test(stderr);
+
+async function runAgent(n: AgentNode | ReviewNode | RouterNode | VoteNode, ctx: Ctx, call: AgentCall = {}): Promise<NodeResult> {
+  const c = n.config;
+  const resolved = resolveProvider(c, ctx.providers, startProvider(ctx.doc));
+  const adapter = adapters[resolved.kind];
+  const reuse = call.session !== false && c.reuseSession && usesSessions(resolved);
+  const prior = reuse ? ctx.session : undefined;
+  const resume = !!prior;
+  const sessionId = reuse ? prior?.id ?? crypto.randomUUID() : undefined;
+  const full = fullPrompt(c);
+  const resumeText = resume && c.resumePrompt?.trim() ? c.resumePrompt : '';
+  const promptFor = (resumeMode: boolean) => {
+    const chosen = resumeMode && resumeText ? resumeText : full;
+    const body = call.rendered ?? render(chosen, ctx.lookup);
+    const skills = resumeMode && resumeText ? '' : skillPrompt(n, ctx.doc);
+    // Loop re-runs get the feedback that sent them back, unless the prompt already places it via {{loop.feedback}}.
+    const feedback = call.rendered === undefined && ctx.feedback && !chosen.includes('loop.feedback')
+      ? `\n\n## Feedback from ${ctx.feedback.from} (round ${ctx.feedback.cycle})\n${ctx.feedback.text}` : '';
+    return [body, skills].filter(Boolean).join('\n\n') + feedback + (call.suffix ?? '');
+  };
+  const keep = (p: string) => (p === 'prompt' || p === 'model' || p === 'effort' || p === 'sessionId' ? `{{${p}}}` : ctx.lookup(p));
+  const cwd = resolveCwd(ctx);
+  const timeoutMs = c.timeoutMs ?? ctx.doc.settings.defaultTimeoutMs;
+
+  const invoke = async (prompt: string, session: { id: string; resume: boolean } | undefined) => {
+    const inv = adapter.build({ ...resolved, session, args: resolved.args.map((a) => render(a, keep)) }, prompt);
+    const inputs = {
+      prompt, cwd, command: [inv.cmd, ...inv.args], provider: `${resolved.def.name} (${resolved.kind})`, model: resolved.model, effort: resolved.effort,
+      permissionMode: resolved.permissionMode, providerEnv: Object.keys(resolved.env),
+      ...(session ? { sessionId: session.id, ...(session.resume ? { sessionResumed: true } : {}) } : {}),
+    };
+    ctx.setInputs(inputs);
+    let final: string | undefined;
+    let streamed = '';
+    let usage: TokenUsage | undefined;
+    let reported: string | undefined;
+    const p = await runProcess({
+      ...inv, cwd, timeoutMs, signal: ctx.signal, killGraceMs: ctx.killGraceMs, env: { ...process.env, ...resolved.env },
+      onSpawn: ctx.setPid,
+      onStdoutLine: (line) => {
+        ctx.emit({ type: 'stdout', nodeId: n.id, text: line });
+        const parsed = adapter.parseLine(line);
+        if (parsed.text) { streamed += parsed.text; ctx.emit({ type: 'text', nodeId: n.id, text: parsed.text }); }
+        if (parsed.final !== undefined) final = parsed.final;
+        if (parsed.usage) usage = addUsage(usage, parsed.usage);
+        if (parsed.sessionId) reported = parsed.sessionId;
+      },
+      onStderr: (text) => ctx.emit({ type: 'stderr', nodeId: n.id, text }),
+    });
+    const text = (resolved.kind === 'custom' ? p.stdout : final ?? streamed).trim();
+    return { p, inputs, outputs: { text, stdout: p.stdout, stderr: p.stderr }, usage, sessionId: reported ?? (session?.resume ? session.id : undefined) };
+  };
+
+  let attempt = await invoke(promptFor(resume), sessionId ? { id: sessionId, resume } : undefined);
+  if (resume && attempt.p.exitCode !== 0 && !attempt.p.cancelled && !attempt.p.timedOut && !attempt.p.error && sessionGone(attempt.p.stderr)) {
+    // The conversation is gone. Run this round in a fresh one rather than failing the node.
+    const retried = await invoke(promptFor(false), { id: crypto.randomUUID(), resume: false });
+    attempt = { ...retried, usage: addUsage(attempt.usage, retried.usage) };
+  }
+  const { p, inputs, outputs, usage: spent, sessionId: ranIn } = attempt;
+  // Custom CLIs have no usage protocol, and a crash can arrive before the final usage event: estimate from what we have.
+  const usage = spent ?? estimateUsage(String(inputs.prompt ?? ''), outputs.text);
+  const providerUsage = { [resolved.def.id]: usage };
+  checkProc(p, inputs, outputs, timeoutMs, usage, providerUsage);
+  // The Output template shapes what the next step receives: {{output}} is the raw reply, other refs resolve as usual.
+  const shaped = c.output?.trim() ? render(c.output, (ref) => ref === 'output' ? outputs.text : ctx.lookup(ref)) : outputs.text;
+  return { inputs, outputs: { ...outputs, text: shaped }, exitCode: p.exitCode, usage, providerUsage, ...(ranIn ? { sessionId: ranIn } : {}) };
+}

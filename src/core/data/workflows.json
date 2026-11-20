@@ -1,0 +1,1714 @@
+[
+  {
+    "schemaVersion": 1,
+    "id": "template-build",
+    "name": "Plan & build",
+    "description": "Review a plan, then implement and review one checklist task at a time until every task is accepted.",
+    "nodes": [
+      {
+        "templateId": "start",
+        "id": "start",
+        "name": "Start",
+        "position": {
+          "x": 0,
+          "y": 160
+        }
+      },
+      {
+        "templateId": "planner",
+        "id": "step-1",
+        "name": "Planner",
+        "position": {
+          "x": 300,
+          "y": 160
+        },
+        "config": {
+          "prompt": "Inspect the project and write a complete ordered implementation plan with stable task IDs, dependencies, files to change, acceptance criteria, and verification commands. Each task must be small enough to implement and review independently. Return the full plan. Do not modify files.\n\nOriginal task:\n{{start}}\n\nPrevious input:\n{{input}}",
+          "permissionMode": "plan"
+        }
+      },
+      {
+        "templateId": "plan-reviewer",
+        "id": "review-1",
+        "name": "Plan Reviewer",
+        "position": {
+          "x": 600,
+          "y": 160
+        },
+        "config": {
+          "prompt": "Review the current plan against the original task. Check correctness, missing requirements, dependencies, task boundaries, and verification. Do not modify files.\n\nA problem is BLOCKING only if implementing the plan as written would fail an acceptance criterion of the original task, break existing behaviour, or leave a task impossible to carry out. Release logistics, version numbers, wording, style, and alternative designs are not blocking.\n\nRules for re-reviews (when \"Your previous review\" below is not empty):\n- Check that each previously reported blocking problem is resolved, or that the plan's \"Review decisions\" section rejects it with a reason grounded in the original task. Accept a reasoned rejection.\n- Report a new problem only if the latest changes introduced it.\n- Do not reopen or contradict an entry in \"Review decisions\".\nOn the first review, report every blocking problem you can find now, because later rounds only verify fixes.\n\nReturn exactly these sections:\n<plan>\nthe FULL current plan, including its Review decisions section\n</plan>\n<blocking-problems>\nblocking problems, or NONE\n</blocking-problems>\nGOOD means no blocking problems remain; BAD only when at least one remains.\n\nOriginal task:\n{{start}}\n\nCurrent plan (planner output on the first pass, the fixer's corrected plan after that):\n{{input}}\n\nYour previous review (empty on the first pass):\n{{nodes.review-1.output}}",
+          "permissionMode": "plan"
+        },
+        "skillIds": [
+          "skill-code-review-and-quality"
+        ]
+      },
+      {
+        "templateId": "plan-fixer",
+        "id": "plan-fixer",
+        "name": "Plan Fixer",
+        "position": {
+          "x": 600,
+          "y": 440
+        },
+        "config": {
+          "prompt": "Resolve every blocking problem in this plan review. Return the FULL corrected plan, retaining stable task IDs, dependencies, acceptance criteria, and verification. Do not implement tasks or modify project files.\n\nThe plan must end with a \"## Review decisions\" section. Copy every earlier entry unchanged and add one entry per problem in this review: the problem, then either what you changed, or why you rejected it. Reject a demand only when it conflicts with the original task or with an earlier decision, and give that reason. Never undo an earlier decision without saying so.\n\nReturn only the plan. Do not add a VERDICT line.\n\nOriginal task:\n{{start}}\n\nPlan and review:\n{{input}}",
+          "permissionMode": "plan"
+        }
+      },
+      {
+        "templateId": "agent",
+        "id": "initialize-tasks",
+        "name": "Initialize task checklist",
+        "position": {
+          "x": 900,
+          "y": 160
+        },
+        "config": {
+          "prompt": "Initialize tasks/workflow-tasks.md from the FULL approved plan below, using only the content inside its <plan> section; ignore the blocking-problems section and the verdict. Create its parent directory if needed. Write the original task, the full approved plan, and a task checklist with stable task IDs, dependencies, acceptance criteria, verification, and statuses pending/in-progress/complete. Set every task to pending and current task to none. This file is the authoritative progress record for this run. Preserve unrelated project files. Do not implement tasks. Return the checklist path and summary.\n\nOriginal task:\n{{start}}\n\nApproved plan:\n{{input}}",
+          "permissionMode": "acceptEdits"
+        }
+      },
+      {
+        "templateId": "task-implementer",
+        "id": "step-2",
+        "name": "Task Implementer",
+        "position": {
+          "x": 1200,
+          "y": 160
+        },
+        "config": {
+          "prompt": "Read tasks/workflow-tasks.md. Select exactly ONE pending task whose dependencies are complete, record its ID as the current task and set it in-progress, then implement and verify only that task. If a current task is already in-progress, continue that same task. Do not start another task or mark any task complete; completion requires reviewer approval. Keep changes focused. Return the current task ID, acceptance criteria, changed files, verification results, and remaining concerns.\n\nOriginal task:\n{{start}}\n\nPrevious step:\n{{input}}",
+          "permissionMode": "acceptEdits"
+        },
+        "description": "Implements exactly one pending task; acceptance advances the checklist."
+      },
+      {
+        "templateId": "reviewer",
+        "id": "review-2",
+        "name": "Task Reviewer",
+        "position": {
+          "x": 1500,
+          "y": 160
+        },
+        "config": {
+          "prompt": "Read tasks/workflow-tasks.md to identify the current in-progress task and its acceptance criteria. Review only that task against the actual project changes and tests; previously accepted tasks provide context. Check correctness, regressions, and verification. Do not modify files or advance the checklist. Return the current task ID, findings, and verification evidence. GOOD means this current task meets every acceptance criterion; BAD means it needs fixes.\n\nOriginal task:\n{{start}}\n\nImplementation report:\n{{input}}",
+          "permissionMode": "plan"
+        },
+        "skillIds": [
+          "skill-code-review-and-quality"
+        ]
+      },
+      {
+        "templateId": "fixer",
+        "id": "task-fixer",
+        "name": "Task Fixer",
+        "position": {
+          "x": 1500,
+          "y": 440
+        },
+        "config": {
+          "prompt": "Read tasks/workflow-tasks.md and fix the review findings for the current in-progress task only. Keep its task ID and status unchanged. Do not select another task or mark tasks complete. Verify the fixes, then report the task ID, changes, and verification results for re-review.\n\nOriginal task:\n{{start}}\n\nReview findings:\n{{input}}",
+          "permissionMode": "acceptEdits"
+        }
+      },
+      {
+        "templateId": "agent",
+        "id": "accept-task",
+        "name": "Mark current task complete",
+        "position": {
+          "x": 1800,
+          "y": 160
+        },
+        "config": {
+          "prompt": "Read tasks/workflow-tasks.md and the GOOD task review below. Confirm the approved task ID matches the current in-progress task. Mark ONLY that task complete, record the review and verification evidence, and clear the current-task marker. Preserve the plan and every other task status. Do not implement or select the next task. If the approval or task ID is missing or inconsistent, report the problem without marking anything complete. Return the accepted task ID and remaining pending task IDs.\n\nOriginal task:\n{{start}}\n\nTask approval:\n{{input}}",
+          "permissionMode": "acceptEdits"
+        }
+      },
+      {
+        "templateId": "reviewer",
+        "id": "tasks-done",
+        "name": "All tasks done?",
+        "position": {
+          "x": 2100,
+          "y": 160
+        },
+        "config": {
+          "prompt": "Read tasks/workflow-tasks.md. Return GOOD only if the approved plan has at least one task, EVERY task is marked complete with recorded reviewer acceptance, and no current task remains in-progress. Otherwise return BAD, identifying the next pending task whose dependencies are complete, or explaining any inconsistent/missing state. Do not modify files. Your BAD exit repeats task implementation; your GOOD exit finishes the workflow.\n\nOriginal task:\n{{start}}\n\nLast acceptance update:\n{{input}}",
+          "permissionMode": "plan"
+        }
+      },
+      {
+        "templateId": "end",
+        "id": "end",
+        "name": "End",
+        "position": {
+          "x": 2400,
+          "y": 160
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "next-0",
+        "source": "start",
+        "target": "step-1"
+      },
+      {
+        "id": "review-plan",
+        "source": "step-1",
+        "target": "review-1"
+      },
+      {
+        "id": "plan-needs-fixes",
+        "source": "review-1",
+        "target": "plan-fixer",
+        "sourceHandle": "bad"
+      },
+      {
+        "id": "retry-plan",
+        "source": "plan-fixer",
+        "target": "review-1",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "plan-approved",
+        "source": "review-1",
+        "target": "initialize-tasks",
+        "sourceHandle": "good"
+      },
+      {
+        "id": "begin-tasks",
+        "source": "initialize-tasks",
+        "target": "step-2"
+      },
+      {
+        "id": "review-task",
+        "source": "step-2",
+        "target": "review-2"
+      },
+      {
+        "id": "task-needs-fixes",
+        "source": "review-2",
+        "target": "task-fixer",
+        "sourceHandle": "bad"
+      },
+      {
+        "id": "retry-task",
+        "source": "task-fixer",
+        "target": "review-2",
+        "loop": {
+          "maxCycles": 20,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "task-approved",
+        "source": "review-2",
+        "target": "accept-task",
+        "sourceHandle": "good"
+      },
+      {
+        "id": "check-completion",
+        "source": "accept-task",
+        "target": "tasks-done"
+      },
+      {
+        "id": "next-task",
+        "source": "tasks-done",
+        "target": "step-2",
+        "sourceHandle": "bad",
+        "loop": {
+          "maxCycles": 20,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "finish",
+        "source": "tasks-done",
+        "target": "end",
+        "sourceHandle": "good"
+      }
+    ],
+    "settings": {
+      "defaultTimeoutMs": 1800000
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "id": "template-feature",
+    "name": "Feature development",
+    "description": "Specify the change, build it in small steps, then a real test run and a review must both pass.",
+    "nodes": [
+      {
+        "templateId": "start",
+        "id": "start",
+        "position": {
+          "x": 0,
+          "y": 160
+        }
+      },
+      {
+        "templateId": "planner",
+        "id": "step-1",
+        "position": {
+          "x": 300,
+          "y": 160
+        },
+        "name": "Specification",
+        "skillIds": [
+          "skill-spec-driven-development"
+        ],
+        "config": {
+          "prompt": "Inspect the given task and write a concise, step-by-step implementation plan: files to change, approach, how to verify and split them into meaningful phases and todos. Do not modify files.\n\nTask:\n{{start}}\n\nReview feedback to address (empty on the first pass):\n{{loop.feedback}}"
+        }
+      },
+      {
+        "templateId": "plan-reviewer",
+        "id": "review-1",
+        "position": {
+          "x": 600,
+          "y": 160
+        },
+        "name": "Specification review",
+        "skillIds": [
+          "skill-code-review-and-quality"
+        ]
+      },
+      {
+        "templateId": "implementer",
+        "id": "step-2",
+        "position": {
+          "x": 900,
+          "y": 160
+        },
+        "name": "Implement & test",
+        "skillIds": [
+          "skill-incremental-implementation",
+          "skill-test-driven-development"
+        ],
+        "config": {
+          "prompt": "Implement this spec in the project. Keep changes minimal and focused, then summarise what you changed and how you verified it.\n\nTask:\n{{start}}\n\nSpec:\n{{nodes.step-1.output}}\n\nReview feedback to address (empty on the first pass):\n{{loop.feedback}}"
+        }
+      },
+      {
+        "templateId": "project-tests",
+        "id": "tests",
+        "position": {
+          "x": 1200,
+          "y": 160
+        },
+        "name": "Run tests"
+      },
+      {
+        "templateId": "fixer",
+        "id": "test-fixer",
+        "position": {
+          "x": 1200,
+          "y": 380
+        },
+        "name": "Fix failing tests",
+        "config": {
+          "prompt": "The project's tests are failing. Find the cause and fix the code; change a test only if the test itself is wrong. Then summarise what you changed.\n\nTask:\n{{start}}\n\nTest output:\n{{input}}"
+        }
+      },
+      {
+        "templateId": "reviewer",
+        "id": "review-2",
+        "position": {
+          "x": 1500,
+          "y": 160
+        },
+        "name": "Implementation review",
+        "skillIds": [
+          "skill-code-review-and-quality"
+        ],
+        "config": {
+          "prompt": "Review the changes just made for this task (use git diff): correctness, missing pieces, tests, regressions. Do not modify files. List concrete problems if any.\n\nTask:\n{{start}}\n\nSpec:\n{{nodes.step-1.output}}\n\nImplementation report:\n{{nodes.step-2.output}}\n\nTest output:\n{{input}}"
+        }
+      },
+      {
+        "templateId": "end",
+        "id": "end",
+        "position": {
+          "x": 1800,
+          "y": 160
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "source": "start",
+        "target": "step-1"
+      },
+      {
+        "id": "e1",
+        "source": "step-1",
+        "target": "review-1"
+      },
+      {
+        "id": "e2",
+        "source": "review-1",
+        "target": "step-1",
+        "sourceHandle": "bad",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e3",
+        "source": "review-1",
+        "target": "step-2",
+        "sourceHandle": "good"
+      },
+      {
+        "id": "e4",
+        "source": "step-2",
+        "target": "tests"
+      },
+      {
+        "id": "e5",
+        "source": "tests",
+        "target": "test-fixer",
+        "sourceHandle": "fail"
+      },
+      {
+        "id": "e6",
+        "source": "test-fixer",
+        "target": "tests",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e7",
+        "source": "tests",
+        "target": "review-2",
+        "sourceHandle": "pass"
+      },
+      {
+        "id": "e8",
+        "source": "review-2",
+        "target": "step-2",
+        "sourceHandle": "bad",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e9",
+        "source": "review-2",
+        "target": "end",
+        "sourceHandle": "good"
+      }
+    ],
+    "settings": {
+      "defaultTimeoutMs": 1800000
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "id": "template-review",
+    "name": "Parallel code review",
+    "description": "Three reviewers check correctness, security and simplicity at the same time; blocking findings get fixed and re-checked.",
+    "nodes": [
+      {
+        "templateId": "start",
+        "id": "start",
+        "position": {
+          "x": 0,
+          "y": 160
+        }
+      },
+      {
+        "templateId": "parallel",
+        "id": "fan-out",
+        "position": {
+          "x": 300,
+          "y": 160
+        },
+        "name": "Review in parallel"
+      },
+      {
+        "templateId": "agent",
+        "id": "correctness",
+        "position": {
+          "x": 600,
+          "y": -60
+        },
+        "name": "Correctness",
+        "skillIds": [
+          "skill-code-review-and-quality"
+        ],
+        "config": {
+          "permissionMode": "plan",
+          "prompt": "Review the current changes in this project (use git diff / git status) for correctness, edge cases, regressions and missing tests only. List concrete findings with file:line, why it matters, and severity: BLOCKING (real bug, security hole, data loss) or MINOR. Do not modify files.\n\nWhat to review:\n{{start}}",
+          "promptSuffix": "\n\nOutput rules: you are one step in an automated workflow, and the next step receives ONLY your final reply text. Do not create or edit any file, including plan files, and do not call ExitPlanMode. Put your complete result (the full plan, review or answer, plus any required final VERDICT/ROUTE/BEST line) directly in your final reply."
+        }
+      },
+      {
+        "templateId": "agent",
+        "id": "security",
+        "position": {
+          "x": 600,
+          "y": 160
+        },
+        "name": "Security",
+        "skillIds": [
+          "skill-security-and-hardening"
+        ],
+        "config": {
+          "permissionMode": "plan",
+          "prompt": "Review the current changes in this project (use git diff / git status) for security: injection, secrets, authz, unsafe input handling only. List concrete findings with file:line, why it matters, and severity: BLOCKING (real bug, security hole, data loss) or MINOR. Do not modify files.\n\nWhat to review:\n{{start}}",
+          "promptSuffix": "\n\nOutput rules: you are one step in an automated workflow, and the next step receives ONLY your final reply text. Do not create or edit any file, including plan files, and do not call ExitPlanMode. Put your complete result (the full plan, review or answer, plus any required final VERDICT/ROUTE/BEST line) directly in your final reply."
+        }
+      },
+      {
+        "templateId": "agent",
+        "id": "simplicity",
+        "position": {
+          "x": 600,
+          "y": 380
+        },
+        "name": "Simplicity",
+        "skillIds": [
+          "skill-code-simplification"
+        ],
+        "config": {
+          "permissionMode": "plan",
+          "prompt": "Review the current changes in this project (use git diff / git status) for needless complexity, duplication and dead code only. List concrete findings with file:line, why it matters, and severity: BLOCKING (real bug, security hole, data loss) or MINOR. Do not modify files.\n\nWhat to review:\n{{start}}",
+          "promptSuffix": "\n\nOutput rules: you are one step in an automated workflow, and the next step receives ONLY your final reply text. Do not create or edit any file, including plan files, and do not call ExitPlanMode. Put your complete result (the full plan, review or answer, plus any required final VERDICT/ROUTE/BEST line) directly in your final reply."
+        }
+      },
+      {
+        "templateId": "merge",
+        "id": "findings",
+        "position": {
+          "x": 900,
+          "y": 160
+        },
+        "name": "All findings"
+      },
+      {
+        "templateId": "reviewer",
+        "id": "blocking",
+        "position": {
+          "x": 1200,
+          "y": 160
+        },
+        "name": "Blocking issues?",
+        "skillIds": [
+          "skill-code-review-and-quality"
+        ],
+        "config": {
+          "prompt": "Three reviewers reported the findings below. Check each BLOCKING finding against the actual code and drop any that are wrong or already fixed. Reply GOOD only if no real blocking issue remains; otherwise list the confirmed blocking issues. Do not modify files.\n\nTask:\n{{start}}\n\nFindings:\n{{nodes.findings.output}}\n\nFixes applied since (empty on the first pass):\n{{loop.feedback}}"
+        }
+      },
+      {
+        "templateId": "fixer",
+        "id": "fix",
+        "position": {
+          "x": 1200,
+          "y": 380
+        },
+        "name": "Fix blocking issues"
+      },
+      {
+        "templateId": "text",
+        "id": "summary",
+        "position": {
+          "x": 1500,
+          "y": 160
+        },
+        "name": "Review summary",
+        "config": {
+          "template": "## Verdict\n\n{{input}}\n\n## All findings\n\n{{nodes.findings.output}}"
+        }
+      },
+      {
+        "templateId": "end",
+        "id": "end",
+        "position": {
+          "x": 1800,
+          "y": 160
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "source": "start",
+        "target": "fan-out"
+      },
+      {
+        "id": "e1",
+        "source": "fan-out",
+        "target": "correctness"
+      },
+      {
+        "id": "e2",
+        "source": "fan-out",
+        "target": "security"
+      },
+      {
+        "id": "e3",
+        "source": "fan-out",
+        "target": "simplicity"
+      },
+      {
+        "id": "e4",
+        "source": "correctness",
+        "target": "findings"
+      },
+      {
+        "id": "e5",
+        "source": "security",
+        "target": "findings"
+      },
+      {
+        "id": "e6",
+        "source": "simplicity",
+        "target": "findings"
+      },
+      {
+        "id": "e7",
+        "source": "findings",
+        "target": "blocking"
+      },
+      {
+        "id": "e8",
+        "source": "blocking",
+        "target": "summary",
+        "sourceHandle": "good"
+      },
+      {
+        "id": "e9",
+        "source": "blocking",
+        "target": "fix",
+        "sourceHandle": "bad"
+      },
+      {
+        "id": "e10",
+        "source": "fix",
+        "target": "blocking",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e-summary",
+        "source": "summary",
+        "target": "end"
+      }
+    ],
+    "settings": {
+      "defaultTimeoutMs": 1800000
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "id": "template-debug",
+    "name": "Debug & recover",
+    "description": "Find the cause, fix it with a regression test, and prove it with a real test run.",
+    "nodes": [
+      {
+        "templateId": "start",
+        "id": "start",
+        "position": {
+          "x": 0,
+          "y": 160
+        }
+      },
+      {
+        "templateId": "planner",
+        "id": "step-1",
+        "position": {
+          "x": 300,
+          "y": 160
+        },
+        "name": "Diagnose the problem",
+        "skillIds": [
+          "skill-debugging-and-error-recovery"
+        ],
+        "config": {
+          "prompt": "Reproduce or inspect the reported failure and produce a concrete diagnosis: observed behaviour, expected behaviour, root cause with supporting evidence, affected files, the minimal fix, regression-test coverage, and verification commands. Do not modify files.\n\nTask:\n{{start}}\n\nDiagnosis review feedback to address (empty on the first pass):\n{{loop.feedback}}"
+        }
+      },
+      {
+        "templateId": "plan-reviewer",
+        "id": "review-1",
+        "position": {
+          "x": 600,
+          "y": 160
+        },
+        "name": "Diagnosis review",
+        "skillIds": [
+          "skill-code-review-and-quality"
+        ]
+      },
+      {
+        "templateId": "implementer",
+        "id": "step-2",
+        "position": {
+          "x": 900,
+          "y": 160
+        },
+        "name": "Fix & test",
+        "skillIds": [
+          "skill-test-driven-development"
+        ],
+        "config": {
+          "prompt": "Implement this diagnosis in the project. Keep changes minimal and focused, then summarise what you changed and how you verified it.\n\nTask:\n{{start}}\n\nDiagnosis:\n{{nodes.step-1.output}}\n\nReview feedback to address (empty on the first pass):\n{{loop.feedback}}"
+        }
+      },
+      {
+        "templateId": "project-tests",
+        "id": "tests",
+        "position": {
+          "x": 1200,
+          "y": 160
+        },
+        "name": "Run tests"
+      },
+      {
+        "templateId": "fixer",
+        "id": "test-fixer",
+        "position": {
+          "x": 1200,
+          "y": 380
+        },
+        "name": "Fix failing tests",
+        "config": {
+          "prompt": "The project's tests are failing. Find the cause and fix the code; change a test only if the test itself is wrong. Then summarise what you changed.\n\nTask:\n{{start}}\n\nTest output:\n{{input}}"
+        }
+      },
+      {
+        "templateId": "reviewer",
+        "id": "review-2",
+        "position": {
+          "x": 1500,
+          "y": 160
+        },
+        "name": "Fix review",
+        "skillIds": [
+          "skill-code-review-and-quality"
+        ],
+        "config": {
+          "prompt": "Review the changes just made for this task (use git diff): correctness, missing pieces, tests, regressions. Do not modify files. List concrete problems if any.\n\nTask:\n{{start}}\n\nDiagnosis:\n{{nodes.step-1.output}}\n\nImplementation report:\n{{nodes.step-2.output}}\n\nTest output:\n{{input}}"
+        }
+      },
+      {
+        "templateId": "end",
+        "id": "end",
+        "position": {
+          "x": 1800,
+          "y": 160
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "source": "start",
+        "target": "step-1"
+      },
+      {
+        "id": "e1",
+        "source": "step-1",
+        "target": "review-1"
+      },
+      {
+        "id": "e2",
+        "source": "review-1",
+        "target": "step-1",
+        "sourceHandle": "bad",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e3",
+        "source": "review-1",
+        "target": "step-2",
+        "sourceHandle": "good"
+      },
+      {
+        "id": "e4",
+        "source": "step-2",
+        "target": "tests"
+      },
+      {
+        "id": "e5",
+        "source": "tests",
+        "target": "test-fixer",
+        "sourceHandle": "fail"
+      },
+      {
+        "id": "e6",
+        "source": "test-fixer",
+        "target": "tests",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e7",
+        "source": "tests",
+        "target": "review-2",
+        "sourceHandle": "pass"
+      },
+      {
+        "id": "e8",
+        "source": "review-2",
+        "target": "step-2",
+        "sourceHandle": "bad",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e9",
+        "source": "review-2",
+        "target": "end",
+        "sourceHandle": "good"
+      }
+    ],
+    "settings": {
+      "defaultTimeoutMs": 1800000
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "id": "template-each",
+    "name": "Plan, approve & build each task",
+    "description": "Plans a task list, waits for your approval, then builds and tests the tasks one by one.",
+    "nodes": [
+      {
+        "templateId": "start",
+        "id": "start",
+        "position": {
+          "x": 0,
+          "y": 160
+        }
+      },
+      {
+        "templateId": "planner",
+        "id": "plan",
+        "position": {
+          "x": 300,
+          "y": 160
+        },
+        "name": "Plan tasks",
+        "skillIds": [
+          "skill-planning-and-task-breakdown"
+        ],
+        "config": {
+          "prompt": "Inspect the project and split this task into at most 20 small, independent implementation tasks, in order. Each task must be implementable and testable on its own. Reply with a short rationale, then the tasks as a JSON array of strings in a ```json block (each string: the task and its acceptance criteria). Do not modify files.\n\nTask:\n{{start}}\n\nFeedback that sent it back (empty on the first pass):\n{{loop.feedback}}"
+        }
+      },
+      {
+        "templateId": "plan-reviewer",
+        "id": "plan-review",
+        "position": {
+          "x": 600,
+          "y": 160
+        },
+        "name": "Plan review",
+        "config": {
+          "prompt": "Review this task list against the original task: missing work, wrong order, tasks too big to test alone. It must end with a ```json array of task strings. Do not modify files.\n\nTask:\n{{start}}\n\nPlan:\n{{input}}"
+        }
+      },
+      {
+        "templateId": "approval",
+        "id": "approve",
+        "position": {
+          "x": 900,
+          "y": 160
+        },
+        "name": "Approve plan",
+        "config": {
+          "message": "{{nodes.plan.output}}"
+        }
+      },
+      {
+        "templateId": "foreach",
+        "id": "tasks",
+        "position": {
+          "x": 1200,
+          "y": 160
+        },
+        "name": "Each task",
+        "config": {
+          "items": "{{nodes.plan.output}}",
+          "maxItems": 20
+        }
+      },
+      {
+        "templateId": "agent",
+        "id": "build",
+        "position": {
+          "x": 1500,
+          "y": 160
+        },
+        "name": "Build task",
+        "skillIds": [
+          "skill-incremental-implementation"
+        ],
+        "config": {
+          "permissionMode": "acceptEdits",
+          "prompt": "Implement ONLY this task, with tests, keeping changes minimal. Earlier tasks are already done. Then summarise what you changed and how you verified it.\n\nTask {{index}}:\n{{item}}\n\nOverall goal:\n{{start}}"
+        }
+      },
+      {
+        "templateId": "project-tests",
+        "id": "tests",
+        "position": {
+          "x": 1800,
+          "y": 160
+        },
+        "name": "Run tests"
+      },
+      {
+        "templateId": "fixer",
+        "id": "test-fixer",
+        "position": {
+          "x": 1800,
+          "y": 380
+        },
+        "name": "Fix failing tests",
+        "config": {
+          "prompt": "The project's tests are failing. Find the cause and fix the code; change a test only if the test itself is wrong. Then summarise what you changed.\n\nTask:\n{{start}}\n\nTest output:\n{{input}}"
+        }
+      },
+      {
+        "templateId": "reviewer",
+        "id": "final-review",
+        "position": {
+          "x": 1500,
+          "y": -60
+        },
+        "name": "Final review",
+        "skillIds": [
+          "skill-code-review-and-quality"
+        ],
+        "config": {
+          "prompt": "All planned tasks are built. Review the combined changes (use git diff) against the original task and plan: correctness, gaps, regressions. Do not modify files.\n\nTask:\n{{start}}\n\nPlan:\n{{nodes.plan.output}}\n\nLast step output:\n{{input}}"
+        }
+      },
+      {
+        "templateId": "fixer",
+        "id": "final-fix",
+        "position": {
+          "x": 1800,
+          "y": -60
+        },
+        "name": "Fix review findings"
+      },
+      {
+        "templateId": "notify",
+        "id": "done",
+        "position": {
+          "x": 2100,
+          "y": -60
+        },
+        "name": "Notify: all built",
+        "config": {
+          "title": "All tasks built",
+          "message": "{{start}}"
+        }
+      },
+      {
+        "templateId": "end",
+        "id": "end",
+        "position": {
+          "x": 2400,
+          "y": -60
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "source": "start",
+        "target": "plan"
+      },
+      {
+        "id": "e1",
+        "source": "plan",
+        "target": "plan-review"
+      },
+      {
+        "id": "e2",
+        "source": "plan-review",
+        "target": "plan",
+        "sourceHandle": "bad",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e3",
+        "source": "plan-review",
+        "target": "approve",
+        "sourceHandle": "good"
+      },
+      {
+        "id": "e4",
+        "source": "approve",
+        "target": "plan",
+        "sourceHandle": "reject",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e5",
+        "source": "approve",
+        "target": "tasks",
+        "sourceHandle": "approve"
+      },
+      {
+        "id": "e6",
+        "source": "tasks",
+        "target": "build",
+        "sourceHandle": "each"
+      },
+      {
+        "id": "e7",
+        "source": "build",
+        "target": "tests"
+      },
+      {
+        "id": "e8",
+        "source": "tests",
+        "target": "test-fixer",
+        "sourceHandle": "fail"
+      },
+      {
+        "id": "e9",
+        "source": "test-fixer",
+        "target": "tests",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e10",
+        "source": "tests",
+        "target": "tasks",
+        "sourceHandle": "pass",
+        "loop": {
+          "maxCycles": 20,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e11",
+        "source": "tasks",
+        "target": "final-review",
+        "sourceHandle": "done"
+      },
+      {
+        "id": "e12",
+        "source": "final-review",
+        "target": "final-fix",
+        "sourceHandle": "bad"
+      },
+      {
+        "id": "e13",
+        "source": "final-fix",
+        "target": "final-review",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e14",
+        "source": "final-review",
+        "target": "done",
+        "sourceHandle": "good"
+      },
+      {
+        "id": "e-done",
+        "source": "done",
+        "target": "end"
+      }
+    ],
+    "settings": {
+      "defaultTimeoutMs": 1800000
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "id": "template-triage",
+    "name": "Triage & route",
+    "description": "A router decides whether the task is a bug, a feature or docs, and sends it down the matching path.",
+    "nodes": [
+      {
+        "templateId": "start",
+        "id": "start",
+        "position": {
+          "x": 0,
+          "y": 160
+        }
+      },
+      {
+        "templateId": "router",
+        "id": "triage",
+        "position": {
+          "x": 300,
+          "y": 160
+        },
+        "name": "Triage"
+      },
+      {
+        "templateId": "implementer",
+        "id": "bug",
+        "position": {
+          "x": 600,
+          "y": -60
+        },
+        "name": "Diagnose & fix bug",
+        "skillIds": [
+          "skill-debugging-and-error-recovery",
+          "skill-test-driven-development"
+        ],
+        "config": {
+          "prompt": "Reproduce this bug, find the root cause, fix it, and add a regression test. Summarise the cause, the fix and the verification.\n\nTask:\n{{start}}\n\nTriage:\n{{input}}"
+        }
+      },
+      {
+        "templateId": "implementer",
+        "id": "feature",
+        "position": {
+          "x": 600,
+          "y": 160
+        },
+        "name": "Build feature",
+        "skillIds": [
+          "skill-incremental-implementation"
+        ],
+        "config": {
+          "prompt": "Implement this feature in small verified steps, with tests. Summarise what you changed and how you verified it.\n\nTask:\n{{start}}\n\nTriage:\n{{input}}"
+        }
+      },
+      {
+        "templateId": "implementer",
+        "id": "docs",
+        "position": {
+          "x": 600,
+          "y": 380
+        },
+        "name": "Write docs",
+        "skillIds": [
+          "skill-documentation-and-adrs"
+        ],
+        "config": {
+          "prompt": "Make this documentation change. Keep it accurate to the code. Summarise what you changed.\n\nTask:\n{{start}}\n\nTriage:\n{{input}}"
+        }
+      },
+      {
+        "templateId": "reviewer",
+        "id": "review",
+        "position": {
+          "x": 900,
+          "y": 160
+        },
+        "name": "Review",
+        "skillIds": [
+          "skill-code-review-and-quality"
+        ]
+      },
+      {
+        "templateId": "fixer",
+        "id": "fix",
+        "position": {
+          "x": 900,
+          "y": 380
+        },
+        "name": "Fix review findings"
+      },
+      {
+        "templateId": "end",
+        "id": "end",
+        "position": {
+          "x": 1200,
+          "y": 160
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "source": "start",
+        "target": "triage"
+      },
+      {
+        "id": "e1",
+        "source": "triage",
+        "target": "bug",
+        "sourceHandle": "bug"
+      },
+      {
+        "id": "e2",
+        "source": "triage",
+        "target": "feature",
+        "sourceHandle": "feature"
+      },
+      {
+        "id": "e3",
+        "source": "triage",
+        "target": "docs",
+        "sourceHandle": "docs"
+      },
+      {
+        "id": "e4",
+        "source": "bug",
+        "target": "review"
+      },
+      {
+        "id": "e5",
+        "source": "feature",
+        "target": "review"
+      },
+      {
+        "id": "e6",
+        "source": "docs",
+        "target": "review"
+      },
+      {
+        "id": "e7",
+        "source": "review",
+        "target": "end",
+        "sourceHandle": "good"
+      },
+      {
+        "id": "e8",
+        "source": "review",
+        "target": "fix",
+        "sourceHandle": "bad"
+      },
+      {
+        "id": "e9",
+        "source": "fix",
+        "target": "review",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      }
+    ],
+    "settings": {
+      "defaultTimeoutMs": 1800000
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "id": "template-explore",
+    "name": "Explore options",
+    "description": "Three independent proposals, a judge picks the best, you approve it, then it is built and reviewed. If the review keeps failing, every change is rolled back.",
+    "nodes": [
+      {
+        "templateId": "start",
+        "id": "start",
+        "position": {
+          "x": 0,
+          "y": 160
+        }
+      },
+      {
+        "templateId": "best-of-n",
+        "id": "propose",
+        "position": {
+          "x": 300,
+          "y": 160
+        },
+        "name": "Propose approaches",
+        "config": {
+          "prompt": "Inspect the project and propose how to implement this task: approach, files to change, risks, and how to verify. Be concrete. Do not modify files.\n\nTask:\n{{start}}\n\nWhy the previous proposal was rejected (empty on the first pass):\n{{loop.feedback}}"
+        }
+      },
+      {
+        "templateId": "approval",
+        "id": "approve",
+        "position": {
+          "x": 600,
+          "y": 160
+        },
+        "name": "Approve approach"
+      },
+      {
+        "templateId": "git-checkpoint",
+        "id": "checkpoint",
+        "position": {
+          "x": 900,
+          "y": 160
+        }
+      },
+      {
+        "templateId": "implementer",
+        "id": "build",
+        "position": {
+          "x": 1200,
+          "y": 160
+        },
+        "name": "Implement",
+        "config": {
+          "prompt": "Implement this approved approach in the project. Keep changes minimal and focused, then summarise what you changed and how you verified it.\n\nTask:\n{{start}}\n\nApproach:\n{{nodes.propose.output}}\n\nReview feedback to address (empty on the first pass):\n{{loop.feedback}}"
+        }
+      },
+      {
+        "templateId": "reviewer",
+        "id": "review",
+        "position": {
+          "x": 1500,
+          "y": 160
+        },
+        "name": "Implementation review",
+        "skillIds": [
+          "skill-code-review-and-quality"
+        ],
+        "config": {
+          "errorExit": true
+        }
+      },
+      {
+        "templateId": "notify",
+        "id": "done",
+        "position": {
+          "x": 1800,
+          "y": 160
+        },
+        "name": "Notify: built",
+        "config": {
+          "title": "Explore options: done",
+          "message": "{{start}}"
+        }
+      },
+      {
+        "templateId": "git-rollback",
+        "id": "rollback",
+        "position": {
+          "x": 1500,
+          "y": 380
+        }
+      },
+      {
+        "templateId": "notify",
+        "id": "gave-up",
+        "position": {
+          "x": 1800,
+          "y": 380
+        },
+        "name": "Notify: rolled back",
+        "config": {
+          "title": "Explore options: rolled back",
+          "message": "The review never passed, so every change was undone.\n\nLast review:\n{{nodes.review.output}}"
+        }
+      },
+      {
+        "templateId": "end",
+        "id": "end",
+        "position": {
+          "x": 2100,
+          "y": 160
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "source": "start",
+        "target": "propose"
+      },
+      {
+        "id": "e1",
+        "source": "propose",
+        "target": "approve"
+      },
+      {
+        "id": "e2",
+        "source": "approve",
+        "target": "propose",
+        "sourceHandle": "reject",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e3",
+        "source": "approve",
+        "target": "checkpoint",
+        "sourceHandle": "approve"
+      },
+      {
+        "id": "e4",
+        "source": "checkpoint",
+        "target": "build"
+      },
+      {
+        "id": "e5",
+        "source": "build",
+        "target": "review"
+      },
+      {
+        "id": "e6",
+        "source": "review",
+        "target": "build",
+        "sourceHandle": "bad",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e7",
+        "source": "review",
+        "target": "done",
+        "sourceHandle": "good"
+      },
+      {
+        "id": "e8",
+        "source": "done",
+        "target": "end"
+      },
+      {
+        "id": "e9",
+        "source": "review",
+        "target": "rollback",
+        "sourceHandle": "error"
+      },
+      {
+        "id": "e10",
+        "source": "rollback",
+        "target": "gave-up"
+      },
+      {
+        "id": "e11",
+        "source": "gave-up",
+        "target": "end"
+      }
+    ],
+    "settings": {
+      "defaultTimeoutMs": 1800000
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "id": "template-green",
+    "name": "Fix until tests pass",
+    "description": "Runs the tests and lets an agent fix failures until they pass. If they still fail, the fixes are rolled back. No task needed.",
+    "nodes": [
+      {
+        "templateId": "start",
+        "id": "start",
+        "position": {
+          "x": 0,
+          "y": 160
+        },
+        "config": {
+          "text": ""
+        }
+      },
+      {
+        "templateId": "git-checkpoint",
+        "id": "checkpoint",
+        "position": {
+          "x": 300,
+          "y": 160
+        }
+      },
+      {
+        "templateId": "project-tests",
+        "id": "tests",
+        "position": {
+          "x": 600,
+          "y": 160
+        },
+        "name": "Run tests",
+        "config": {
+          "errorExit": true
+        }
+      },
+      {
+        "templateId": "fixer",
+        "id": "fix",
+        "position": {
+          "x": 600,
+          "y": 380
+        },
+        "name": "Fix failing tests",
+        "skillIds": [
+          "skill-debugging-and-error-recovery"
+        ],
+        "config": {
+          "prompt": "The project's tests are failing. Find the cause and fix the code; change a test only if the test itself is wrong. Then summarise what you changed.\n\nTest output:\n{{input}}"
+        }
+      },
+      {
+        "templateId": "git-rollback",
+        "id": "rollback",
+        "position": {
+          "x": 900,
+          "y": 380
+        }
+      },
+      {
+        "templateId": "notify",
+        "id": "gave-up",
+        "position": {
+          "x": 1200,
+          "y": 380
+        },
+        "name": "Notify: still failing",
+        "config": {
+          "title": "Tests still failing",
+          "message": "The fixes were rolled back.\n\nFinal test output:\n{{nodes.tests.output}}\n\nRollback result:\n{{input}}"
+        }
+      },
+      {
+        "templateId": "end",
+        "id": "end",
+        "position": {
+          "x": 1200,
+          "y": 160
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "source": "start",
+        "target": "checkpoint"
+      },
+      {
+        "id": "e1",
+        "source": "checkpoint",
+        "target": "tests"
+      },
+      {
+        "id": "e2",
+        "source": "tests",
+        "target": "end",
+        "sourceHandle": "pass"
+      },
+      {
+        "id": "e3",
+        "source": "tests",
+        "target": "fix",
+        "sourceHandle": "fail"
+      },
+      {
+        "id": "e4",
+        "source": "fix",
+        "target": "tests",
+        "loop": {
+          "maxCycles": 5,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e5",
+        "source": "tests",
+        "target": "rollback",
+        "sourceHandle": "error"
+      },
+      {
+        "id": "e6",
+        "source": "rollback",
+        "target": "gave-up"
+      },
+      {
+        "id": "e7",
+        "source": "gave-up",
+        "target": "end"
+      }
+    ],
+    "settings": {
+      "defaultTimeoutMs": 1800000
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "id": "template-design",
+    "name": "Design & build UI",
+    "description": "Build a polished interface and verify it in a real browser.",
+    "nodes": [
+      {
+        "templateId": "start",
+        "id": "start",
+        "position": {
+          "x": 0,
+          "y": 160
+        }
+      },
+      {
+        "templateId": "implementer",
+        "id": "step-1",
+        "name": "Build interface",
+        "position": {
+          "x": 300,
+          "y": 160
+        },
+        "skillIds": [
+          "skill-frontend-ui-engineering"
+        ],
+        "config": {
+          "prompt": "Build this interface in the project. Keep changes focused, then summarise what you built and how you verified it.\n\nTask:\n{{start}}\n\nReview feedback to address (empty on the first pass):\n{{loop.feedback}}"
+        }
+      },
+      {
+        "templateId": "reviewer",
+        "id": "review-1",
+        "name": "Build interface review",
+        "position": {
+          "x": 600,
+          "y": 160
+        },
+        "skillIds": [
+          "skill-code-review-and-quality"
+        ]
+      },
+      {
+        "templateId": "implementer",
+        "id": "step-2",
+        "name": "Verify in browser",
+        "position": {
+          "x": 900,
+          "y": 160
+        },
+        "skillIds": [
+          "skill-browser-testing-with-devtools"
+        ],
+        "config": {
+          "prompt": "Open the interface built for this task in a real browser and verify it: layout, interactions, console errors, network errors, responsive behaviour. Fix any problems you find. Report what you checked, what you fixed, and the evidence.\n\nTask:\n{{start}}\n\nWhat was built:\n{{nodes.step-1.output}}\n\nReview feedback to address (empty on the first pass):\n{{loop.feedback}}"
+        }
+      },
+      {
+        "templateId": "reviewer",
+        "id": "review-2",
+        "name": "Verify in browser review",
+        "position": {
+          "x": 1200,
+          "y": 160
+        },
+        "skillIds": [
+          "skill-code-review-and-quality"
+        ],
+        "config": {
+          "prompt": "Review this browser verification against the task: was every important behaviour actually checked in the browser, and is the evidence convincing? Do not modify files. List concrete problems if any.\n\nTask:\n{{start}}\n\nVerification report:\n{{input}}"
+        }
+      },
+      {
+        "templateId": "end",
+        "id": "end",
+        "position": {
+          "x": 1500,
+          "y": 160
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "next-0",
+        "source": "start",
+        "target": "step-1"
+      },
+      {
+        "id": "review-0",
+        "source": "step-1",
+        "target": "review-1"
+      },
+      {
+        "id": "retry-0",
+        "source": "review-1",
+        "target": "step-1",
+        "sourceHandle": "bad",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "next-1",
+        "source": "review-1",
+        "target": "step-2",
+        "sourceHandle": "good"
+      },
+      {
+        "id": "review-1",
+        "source": "step-2",
+        "target": "review-2"
+      },
+      {
+        "id": "retry-1",
+        "source": "review-2",
+        "target": "step-2",
+        "sourceHandle": "bad",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "finish",
+        "source": "review-2",
+        "target": "end",
+        "sourceHandle": "good"
+      }
+    ],
+    "settings": {
+      "defaultTimeoutMs": 1800000
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "id": "template-blank",
+    "name": "Blank workflow",
+    "description": "Start with a brief and connect your own agents and tools.",
+    "nodes": [
+      {
+        "templateId": "start",
+        "id": "start",
+        "position": {
+          "x": 0,
+          "y": 160
+        }
+      },
+      {
+        "templateId": "end",
+        "id": "end",
+        "position": {
+          "x": 300,
+          "y": 160
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "finish",
+        "source": "start",
+        "target": "end"
+      }
+    ],
+    "settings": {
+      "defaultTimeoutMs": 1800000
+    }
+  }
+]

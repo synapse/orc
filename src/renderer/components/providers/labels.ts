@@ -1,0 +1,8 @@
+import type { AdapterKind } from '../../../core/schema.ts';
+
+export const KIND_LABEL: Record<AdapterKind, string> = {
+  claude: 'Claude Code',
+  codex: 'Codex',
+  pi: 'Pi',
+  custom: 'Custom CLI',
+};

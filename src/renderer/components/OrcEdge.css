@@ -1,0 +1,9 @@
+/* Connection lines carry the exit's tone; a loop is always dashed. */
+.react-flow__edge .react-flow__edge-path { stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.react-flow__edge.selected .react-flow__edge-path, .react-flow__edge:hover .react-flow__edge-path { stroke-width: 3; }
+.react-flow__edge.edge-good .react-flow__edge-path { stroke: var(--success); }
+.react-flow__edge.edge-bad .react-flow__edge-path { stroke: var(--destructive); stroke-dasharray: 6 4; }
+.react-flow__edge.edge-warn .react-flow__edge-path { stroke: var(--warning); }
+.react-flow__edge.edge-loop .react-flow__edge-path { stroke-dasharray: 5 4; }
+/* Selected React Flow edges use z-index 1000; keep their controls above every line. */
+.edge-ctl { position: absolute; z-index: 1001; pointer-events: all; }
