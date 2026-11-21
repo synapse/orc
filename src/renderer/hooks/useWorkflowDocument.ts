@@ -9,7 +9,7 @@ import type { Workflow, ProviderDef } from '../../core/schema.ts';
 import { orc } from '../api.ts';
 import { errorMessage } from '../utils/errors.ts';
 import type { Notify } from '../components/Notifications.tsx';
-import { flowEdge, newId, toDoc, toFlow, type FNode, type Loop, type Meta } from '../components/workflow-model.ts';
+import { PORT_HANDLE, flowEdge, newId, toDoc, toFlow, type FNode, type Loop, type Meta } from '../components/workflow-model.ts';
 
 const LOOP_COST_WARNING_AT = 20;
 
@@ -205,7 +205,10 @@ export function useWorkflowDocument({ project, saveProject, notify, providers, o
       }
     }
     const loop = seen.has(connection.source) ? { maxCycles: 3, onExhausted: 'fail' as const } : undefined;
-    setEdges((items) => addEdge(flowEdge({ ...connection, id: `edge-${newId()}`, loop }), items));
+    // A wire leaves an output port (not an exit): the port name becomes the wire's label, so {{in.<port>}} resolves.
+    const handle = connection.sourceHandle ?? undefined;
+    const port = handle?.startsWith(PORT_HANDLE) ? handle.slice(PORT_HANDLE.length) : undefined;
+    setEdges((items) => addEdge(flowEdge({ ...connection, sourceHandle: port ? undefined : handle, targetPort: port, id: `edge-${newId()}`, loop }), items));
     markDirty();
     if (loop) notify('Loop created', 'info', 'Set its maximum rounds on the connection.');
   };

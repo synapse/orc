@@ -100,7 +100,7 @@ A file that grows past 250 lines is a defect, not a judgment call. Split it befo
 
 ### 3. Extract anything with more than 1–2 classnames
 
-If an element inside a component carries 3+ classnames, or a subtree with 2+ classnames repeats, or conditional classname concatenation appears, that subtree becomes its own component.
+If an element inside a component carries 3+ classnames, or a subtree with 2+ classnames repeats, or conditional classname concatenation appears, that subtree becomes its own component. Do this only if this element pattern is repeated elsewhere and can be reused.
 
 ```tsx
 // Don't — 4 classnames, conditional string, inline logic

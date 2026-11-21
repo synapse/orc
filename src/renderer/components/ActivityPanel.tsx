@@ -5,6 +5,7 @@ import { statusIcon } from '../utils/activity.ts';
 import './run-states.css';
 import { Icon } from './Icon.tsx';
 import { LiveOutput } from './LiveOutput.tsx';
+import { ArtifactsTab } from './activity/ArtifactsTab.tsx';
 import { NodeDetailsTab } from './activity/NodeDetailsTab.tsx';
 import { OutputTab } from './activity/OutputTab.tsx';
 import { RunsTab } from './activity/RunsTab.tsx';
@@ -13,7 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 
-type ActivityTab = 'output' | 'live' | 'runs' | 'node';
+type ActivityTab = 'output' | 'live' | 'runs' | 'node' | 'files';
 
 export function ActivityPanel({ runs, workflows, run, events, selectedNode, collapsed, onToggle, onOpenRun, onCancel, onCopy, onDownload, onRetry, retryDisabled }: {
   runs: RunSummary[]; workflows: Workflow[]; run: RunRecord | null; events: RunEvent[]; selectedNode: string | null;
@@ -37,11 +38,11 @@ export function ActivityPanel({ runs, workflows, run, events, selectedNode, coll
     <section className="activity-panel flex h-full min-h-0 flex-col bg-card" aria-label="Workflow activity">
       <header className="activity-header flex h-10 min-h-10 shrink-0 items-center gap-2.5 border-b px-3.5 max-[600px]:gap-1.5 max-[600px]:px-2.5">
         <Icon name="terminal" size={15} className="max-[600px]:hidden text-muted-foreground" />
-        <Tabs value={tab} onValueChange={(value) => { setTab(value as ActivityTab); if (collapsed) onToggle(); }}>
-          <TabsList variant="line" className="activity-tabs h-auto items-stretch justify-start gap-3 rounded-none bg-transparent p-0 max-[600px]:gap-2">
-            {(['output', 'live', 'runs', 'node'] as const).map((item) => (
-              <TabsTrigger key={item} value={item} className="rounded-none border-0 px-0.5 text-xs max-[600px]:px-0 max-[600px]:text-[9px]">
-                {item === 'output' ? 'Output' : item === 'live' ? 'Live' : item === 'runs' ? 'Run history' : 'Node details'}
+        <Tabs value={tab} className="min-w-0" onValueChange={(value) => { setTab(value as ActivityTab); if (collapsed) onToggle(); }}>
+          <TabsList variant="line" className="activity-tabs h-auto min-w-0 items-stretch justify-start gap-3 overflow-x-auto rounded-none bg-transparent p-0 max-[600px]:gap-2">
+            {(['output', 'live', 'runs', 'node', 'files'] as const).map((item) => (
+              <TabsTrigger key={item} value={item} className="shrink-0 rounded-none border-0 px-0.5 text-xs whitespace-nowrap max-[600px]:px-0 max-[600px]:text-[9px]">
+                {item === 'output' ? 'Output' : item === 'live' ? 'Live' : item === 'runs' ? 'Run history' : item === 'node' ? 'Node details' : 'Files'}
                 {item === 'runs' && <Badge variant="secondary" className="h-4 rounded-sm px-1 text-[9px] font-normal max-[600px]:hidden">{runs.length}</Badge>}
               </TabsTrigger>
             ))}
@@ -66,6 +67,7 @@ export function ActivityPanel({ runs, workflows, run, events, selectedNode, coll
           {tab === 'live' && <LiveOutput events={events} end={end} nodeName={(id) => run?.snapshot.nodes.find((snapshotNode) => snapshotNode.id === id)?.name || id} />}
           {tab === 'runs' && <RunsTab runs={runs} workflows={workflows} currentRunId={run?.id} onOpenRun={onOpenRun} onCancel={onCancel} />}
           {tab === 'node' && <NodeDetailsTab run={run} selectedNode={selectedNode} node={node || undefined} failedNode={failedNode} retryDisabled={retryDisabled} onRetry={onRetry} onCopy={onCopy} />}
+          {tab === 'files' && <ArtifactsTab run={run} />}
         </div>
       )}
     </section>

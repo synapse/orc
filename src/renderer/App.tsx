@@ -35,6 +35,8 @@ import { Modal } from './components/Modal.tsx';
 import { NavRail, type WorkspaceMode } from './components/NavRail.tsx';
 import { NodeInspector } from './components/NodeInspector.tsx';
 import { NodeEditor, newNodeEntry } from './components/NodeEditor.tsx';
+import { AgentWizard } from './components/AgentWizard.tsx';
+import { HelpDialog } from './components/HelpDialog.tsx';
 import { Notifications, useNotifications } from './components/Notifications.tsx';
 import { SkillEditor } from './components/skills/SkillEditor.tsx';
 import { SkillsContext } from './components/skills/SkillsContext.tsx';
@@ -47,6 +49,7 @@ import { WorkflowTabs } from './components/WorkflowTabs.tsx';
 import { WorkflowToolbar } from './components/WorkflowToolbar.tsx';
 import { RunCtx } from './components/RunContext.tsx';
 import { approvalWaiting, newId, nodeEntry, type FNode } from './components/workflow-model.ts';
+import { loopModesInto, wiredPortsFrom, type Wire } from './components/node-wiring.ts';
 
 type Editing = { entry: LibraryEntry; kind: 'library' | 'new-library' | 'canvas' | 'new-canvas'; nodeId?: string; position?: { x: number; y: number } };
 
@@ -63,9 +66,12 @@ export function App() {
   const [removingProject, setRemovingProject] = useState<ProjectSummary | null>(null);
   const [showProjectDialog, setShowProjectDialog] = useState(false);
   const [showPreferences, setShowPreferences] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
+  const [helpSection, setHelpSection] = useState<string>();
   const [showPicker, setShowPicker] = useState(false);
   const [showRun, setShowRun] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [draftingAgent, setDraftingAgent] = useState(false);
   const [providerDefs, setProviderDefs] = useState<ProviderDef[]>([]);
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
   const [collapsed, setCollapsed] = useState(false);
@@ -295,12 +301,12 @@ export function App() {
   };
 
   const prepareRun = async () => { if (await doc.persist()) setShowRun(true); };
+  const openHelp = (section?: string) => { setHelpSection(section); setShowHelp(true); };
   const launch = async (workflow: Workflow) => {
     const problems = await orc.validate(workflow);
-    if (problems.length) {
-      if (workflow.id === doc.meta?.id) doc.setIssues(problems);
-      throw new Error(`${workflow.name}: ${problems.map((problem) => problem.message).join('; ')}`);
-    }
+    if (workflow.id === doc.meta?.id) doc.setIssues(problems);
+    const errors = problems.filter((problem) => problem.severity === 'error');
+    if (errors.length) throw new Error(`${workflow.name}: ${errors.map((problem) => problem.message).join('; ')}`);
     monitor.beginRun(workflow.id);
     try {
       const id = await orc.startRun(workflow);
@@ -442,6 +448,7 @@ export function App() {
           onEdit={(entry) => setEditing({ kind: 'library', entry })}
           onAddNode={(entry) => addNode(entry)}
           onNewNode={() => setEditing({ kind: 'new-library', entry: newNodeEntry() })}
+          onDraftAgent={() => setDraftingAgent(true)}
           onImportNode={() => perform(importNode)}
           onAddWorkflow={(template) => perform(() => addWorkflow(template))}
           onNewWorkflow={() => perform(addBlankWorkflow)}
@@ -557,9 +564,17 @@ export function App() {
   );
 
   const selectedNode = doc.selectedNode;
+  // A loop wire's label names a mode directive; a wire out of an output port marks that port as read.
+  const wires: Wire[] = doc.edges.map((edge) => ({
+    source: edge.source, target: edge.target,
+    targetPort: (edge.data as { targetPort?: string } | undefined)?.targetPort,
+    loop: !!(edge.data as { loop?: unknown } | undefined)?.loop,
+  }));
   const inspector = selectedNode ? (
     <NodeInspector
       key={`${doc.meta?.id}-${selectedNode.id}`}
+      wiredPorts={wiredPortsFrom(wires, selectedNode.id)}
+      loopModes={loopModesInto(wires, selectedNode.id)}
       entry={nodeEntry(selectedNode)}
       providers={providerDefs}
       defaultProvider={doc.defaultProvider}
@@ -570,6 +585,7 @@ export function App() {
       onClose={() => doc.setSelected(null)}
       onExport={() => perform(() => catalogs.exportLibraryEntry(nodeEntry(selectedNode)))}
       onDuplicate={['start', 'end'].includes(selectedNode.type!) ? undefined : () => duplicateNode(selectedNode)}
+      onOpenHelp={() => openHelp('node-settings')}
     />
   ) : null;
 
@@ -625,6 +641,7 @@ export function App() {
               libraryHidden={libraryHidden}
               onSelectMode={(nextMode) => { setMode(nextMode); setLibraryHidden(false); }}
               onOpenPreferences={() => setShowPreferences(true)}
+              onOpenHelp={() => openHelp()}
             />
             <div ref={attachShell} className="flex min-h-0 min-w-0 flex-1">
               {!isPhone ? (
@@ -735,6 +752,7 @@ export function App() {
             </Modal>
           )}
           {showRun && project && doc.meta && <RunDialog workflow={doc.document()!} onClose={() => setShowRun(false)} onRun={launch} />}
+          {showHelp && <HelpDialog initialSection={helpSection} onClose={() => setShowHelp(false)} />}
           {showPreferences && (
             <PreferencesDialog
               providers={providerDefs}
@@ -766,6 +784,18 @@ export function App() {
               })}
             />
           )}
+          {draftingAgent && (
+            <AgentWizard
+              canPlace={!!doc.meta}
+              taken={catalogs.library.map((entry) => entry.id)}
+              onClose={() => setDraftingAgent(false)}
+              onSave={async (entry, place) => {
+                await catalogs.saveLibraryEntry(entry, true);
+                if (place) doc.insertNode({ ...structuredClone(entry), id: `node-${newId()}`, builtin: false }, doc.canvasPosition());
+                setDraftingAgent(false);
+              }}
+            />
+          )}
           {monitor.approval && (() => {
             const waiting = monitor.waitingApprovals.find((item) => item.id === monitor.approval!.nodeId && item.attempt === monitor.approval!.attempt);
             if (!waiting || !monitor.run) return null;
@@ -775,6 +805,7 @@ export function App() {
                 nodeName={monitor.run.snapshot.nodes.find((node) => node.id === waiting.id)?.name || waiting.id}
                 message={waiting.message}
                 defaultText={waiting.text}
+                form={waiting.form}
                 onDecide={monitor.decideApproval}
                 onClose={monitor.closeApproval}
               />

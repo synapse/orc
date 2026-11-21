@@ -6,7 +6,7 @@ import { fillAsks, findAsks } from './asks.ts';
 import { adapters, resolveProvider, usesSessions } from './adapters.ts';
 import { fullPrompt, render, startProvider, validate } from './graph.ts';
 import { runProcess, type ProcResult } from './process.ts';
-import type { EventBody, NodeRun, RunEvent, NodeStatus, RunRecord, RunStatus, WorkflowNode, Workflow, AgentNode, ReviewNode, RouterNode, VoteNode, ScriptNode, CodeNode, ProviderDef, TokenUsage } from './schema.ts';
+import type { EventBody, NodeRun, RunEvent, NodeStatus, RunRecord, RunStatus, WorkflowNode, Workflow, AgentNode, ReviewNode, RouterNode, VoteNode, ScriptNode, CodeNode, ProviderDef, TokenUsage, ApprovalForm } from './schema.ts';
 import { BUILTIN_PROVIDERS, ERROR_EXIT, EXHAUSTED_EXIT, canTakeExhaustedExit, exitsOf } from './schema.ts';
 import { addUsage, addUsageByProvider, estimateUsage, formatUsage } from './usage.ts';
 import { BUILTIN_LIBRARY } from './library.ts';
@@ -21,12 +21,14 @@ export interface RunOptions {
   killGraceMs?: number;
   providers?: ProviderDef[]; // default: built-ins only
   /** Approval nodes wait on this; without it they fail (headless runs that can't ask anyone). */
-  onApproval?: (req: { runId: string; nodeId: string; message: string; text: string }) => Promise<{ approved: boolean; note?: string; text?: string }>;
+  onApproval?: (req: { runId: string; nodeId: string; message: string; text: string; form?: ApprovalWaiting }) => Promise<ApprovalAnswer>;
   /** Sub-workflow nodes load saved workflows through this. */
   loadWorkflow?: (id: string) => unknown;
   parents?: string[]; // workflow ids of the enclosing sub-workflow runs (recursion guard)
   /** Notify nodes (desktop) and waiting approvals call this; headless runs may print instead. */
   notify?: (n: { title: string; message: string }) => void;
+  /** Best-effort per-run folder: one Markdown file per producing node plus manifest.json. */
+  artifactDir?: string;
 }
 
 type ForEachState = NonNullable<NonNullable<RunRecord['loopState']>['foreach']>[string];
@@ -41,7 +43,10 @@ interface NodeResult {
   sessionId?: string; // agent nodes: the provider conversation this round ran in
 }
 
-interface Feedback { from: string; text: string; cycle: number }
+type ApprovalWaiting = NonNullable<NodeRun['waiting']>['form'];
+interface ApprovalAnswer { approved: boolean; note?: string; text?: string; form?: Record<string, unknown> }
+
+interface Feedback { from: string; text: string; cycle: number; port?: string } // port: the input slot the loop edge labelled
 
 interface Ctx {
   doc: Workflow;
@@ -58,11 +63,13 @@ interface Ctx {
   setForEach: (s: ForEachState) => void;
   /** The provider conversation this node continues on later loop rounds, when session reuse is on. */
   session?: { id: string; rounds: number };
+  /** This pass number (1 on the first run, 2 after a loop rewinds it): what a mock reply can key on. */
+  round: number;
   /** Tokens spent so far, grouped by provider id (including earlier loop rounds). */
   usageByProvider: () => Record<string, TokenUsage>;
   parents: string[];
   loadWorkflow?: (id: string) => unknown;
-  approve: (message: string, text: string) => Promise<{ approved: boolean; note?: string; text?: string }>;
+  approve: (message: string, text: string, form?: ApprovalWaiting) => Promise<ApprovalAnswer>;
   runChild: (doc: unknown) => Promise<RunRecord>;
   notify?: RunOptions['notify'];
 }
@@ -100,6 +107,43 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
   const emit = (e: EventBody) => o.onEvent?.({ ...e, runId: run.id, seq: seq++, ts: new Date().toISOString() });
   const save = () => o.onUpdate?.(run);
   const byId = new Map(snapshot.nodes.map((n) => [n.id, n]));
+  // Artifacts are a readable copy of the run, not a second source of truth: a disk error never fails the run.
+  const artifactTypes = new Set<WorkflowNode['type']>(['start', 'agent', 'review', 'router', 'vote', 'script', 'code', 'approval', 'subworkflow', 'text']);
+  const writeManifest = () => {
+    if (!o.artifactDir) return;
+    try {
+      fs.mkdirSync(o.artifactDir, { recursive: true });
+      const manifest = {
+        runId: run.id, workflow: { id: snapshot.id, name: snapshot.name }, cwd: snapshot.cwd,
+        status: run.status, startedAt: run.startedAt, ...(run.finishedAt ? { finishedAt: run.finishedAt } : {}), ...(run.error ? { error: run.error } : {}),
+        nodes: snapshot.nodes.map((node) => {
+          const nr = run.nodes[node.id];
+          return { id: node.id, name: node.name || node.id, type: node.type, status: nr.status, startedAt: nr.startedAt, finishedAt: nr.finishedAt, ...(nr.exit ? { exit: nr.exit } : {}), ...(nr.error ? { error: nr.error } : {}) };
+        }),
+      };
+      fs.writeFileSync(path.join(o.artifactDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
+    } catch { /* artifacts are optional */ }
+  };
+  const writeArtifacts = (node: WorkflowNode, nr: NodeRun) => {
+    if (!o.artifactDir) return;
+    try {
+      fs.mkdirSync(o.artifactDir, { recursive: true });
+      if (artifactTypes.has(node.type)) {
+        const lines = [`# ${node.name || node.id}`, '', `- Type: ${node.type}`, `- Status: ${nr.status}`];
+        if (nr.startedAt) lines.push(`- Started: ${nr.startedAt}`);
+        if (nr.finishedAt) lines.push(`- Finished: ${nr.finishedAt}`);
+        if (nr.exit) lines.push(`- Exit: ${nr.exit}`);
+        if ((nr.history?.length ?? 0) > 0) lines.push(`- Loop round: ${(nr.history?.length ?? 0) + 1}`);
+        if (nr.error) lines.push('', '## Error', '', nr.error);
+        if (nr.outputs?.text) lines.push('', '## Output', '', nr.outputs.text);
+        for (const [key, value] of Object.entries(nr.outputs ?? {})) if (!['text', 'stdout', 'stderr'].includes(key)) lines.push('', `## ${key}`, '', value);
+        fs.writeFileSync(path.join(o.artifactDir, `${node.id}.md`), `${lines.join('\n')}\n`);
+        if (node.type === 'code') fs.writeFileSync(path.join(o.artifactDir, `${node.id}.${CODE_EXT[node.config.language]}`), node.config.code);
+      }
+      writeManifest();
+    } catch { /* artifacts are optional */ }
+  };
+  writeManifest();
   const usageByProvider = () => {
     const rounds = Object.values(run.nodes).flatMap((nr) => [...(nr.history ?? []), nr]);
     return rounds.reduce<Record<string, TokenUsage>>(
@@ -143,6 +187,18 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
     };
     return from.length === 1 ? text(from[0]) : from.map((src) => `## From ${byId.get(src)!.name || src}\n\n${text(src)}`).join('\n\n');
   };
+  /** {{in.<port>}}: what the wires labelled with that port carried in, blank-line separated when several arrive. */
+  const inputPort = (id: string, port: string) => forward
+    .filter((e) => e.target === id && e.targetPort === port && isLive(e))
+    .map((e) => run.nodes[e.source].outputs?.[port] ?? run.nodes[e.source].outputs?.text ?? '')
+    .join('\n\n');
+  /** A node's declared output ports: values the wires into other nodes can name, published on its outputs. */
+  const publishPorts = (node: WorkflowNode, outputs: Record<string, string> | undefined) => {
+    const ports = ('outputPorts' in node.config ? node.config.outputPorts : undefined) ?? {};
+    if (!outputs || !Object.keys(ports).length) return;
+    const lookup = nodeLookup(node.id);
+    for (const [port, template] of Object.entries(ports)) outputs[port] = template.trim() ? render(template, (ref) => ref === 'output' ? outputs.text ?? '' : lookup(ref)) : outputs.text ?? '';
+  };
   const feedback: Record<string, Feedback> = run.loopState!.feedback;
   const cycles = run.loopState!.cycles;
   const exitOf = (r: NodeRun) => r.exit ?? r.outputs?.verdict;
@@ -165,6 +221,7 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
   const nodeLookup = (id: string) => (p: string) => {
     const [head, a, kind, key] = p.split('.');
     if (head === 'nodes' && a === id && (kind === 'output' && !key || kind === 'outputs' && key)) return selfRef(id, kind === 'output' ? undefined : key);
+    if (head === 'in' && a && !kind) return inputPort(id, a);
     return p === 'input' ? inputOf(id) : p === 'loop.feedback' ? feedback[id]?.text ?? '' : p === 'loop.iteration' ? String(feedback[id]?.cycle ?? 0)
     : p === 'item' || p === 'index' ? loopItem(id, p) : lookup(p);
   };
@@ -190,21 +247,23 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
           setInputs: (inputs) => { nr.inputs = inputs; save(); },
           notify: o.notify,
           session: reuse ? sessions[id] : undefined,
+          round: (nr.history?.length ?? 0) + 1,
           usageByProvider,
           forEach: () => foreachState[id], parents: o.parents ?? [], loadWorkflow: o.loadWorkflow,
           setForEach: (st) => { foreachState[id] = st; },
-          approve: async (message, text) => {
+          approve: async (message, text, form) => {
             if (!o.onApproval) throw new Error('this step waits for a person to approve it; run the workflow from the app');
-            nr.waiting = { message, text }; save();
+            nr.waiting = { message, text, ...(form ? { form } : {}) }; save();
             o.notify?.({ title: `Approval needed: ${node.name || id}`, message });
-            try { return await untilAborted(o.onApproval({ runId: run.id, nodeId: id, message, text }), o.signal); }
+            try { return await untilAborted(o.onApproval({ runId: run.id, nodeId: id, message, text, ...(form ? { form } : {}) }), o.signal); }
             finally { delete nr.waiting; save(); }
           },
           runChild: (doc) => runWorkflow(doc, {
             runId: `${run.id}-${id}`, signal: o.signal, killGraceMs: o.killGraceMs, providers, loadWorkflow: o.loadWorkflow, notify: o.notify,
+            ...(o.artifactDir ? { artifactDir: path.join(o.artifactDir, `sub-${id}`) } : {}),
             // Approvals inside the child surface on this node, so the person sees them on the canvas they're watching.
             onApproval: o.onApproval && (async (req) => {
-              nr.waiting = { message: req.message, text: req.text }; save();
+              nr.waiting = { message: req.message, text: req.text, ...(req.form ? { form: req.form } : {}) }; save();
               try { return await o.onApproval!({ ...req, runId: run.id, nodeId: id }); } finally { delete nr.waiting; save(); }
             }),
             parents: [...(o.parents ?? []), snapshot.id],
@@ -216,6 +275,7 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
         });
         const { usage: attemptUsage, providerUsage: attemptProviderUsage, sessionId, ...result } = r;
         Object.assign(nr, result);
+        publishPorts(node, nr.outputs);
         if (attemptUsage) nr.usage = addUsage(nr.usage, attemptUsage);
         if (attemptProviderUsage) nr.providerUsage = addUsageByProvider(nr.providerUsage, attemptProviderUsage);
         if (sessionId) {
@@ -239,6 +299,7 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
         nr.status = err.cancelled ? 'cancelled' : 'failed';
       }
       nr.finishedAt = new Date().toISOString();
+      writeArtifacts(node, nr);
       emit({ type: 'node', nodeId: id, status: nr.status, attempt: nr.attempt, error: nr.error });
       save();
       if (nr.status !== 'failed' || nr.attempt >= maxAttempts || o.signal?.aborted) break;
@@ -348,7 +409,7 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
           // Rounds count per loop target, not per connection: a body leaving through two exits (good and bad) still
           // advances one round per pass, so the head's own round budget stays right.
           const round = (feedback[direct.target]?.cycle ?? 0) + 1;
-          feedback[direct.target] = { from: node.name || id, text: note || nr.outputs!.text, cycle: round };
+          feedback[direct.target] = { from: node.name || id, text: note || nr.outputs!.text, cycle: round, ...(direct.targetPort ? { port: direct.targetPort } : {}) };
           emit({ type: 'loop', nodeId: id, target: direct.target, cycle: round, maxCycles });
           const reset = downstream(direct.target);
           kept.clear();
@@ -392,6 +453,7 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
 
   if ((run.status as RunStatus) === 'running') run.status = 'succeeded';
   run.finishedAt = new Date().toISOString();
+  writeManifest();
   emit({ type: 'run', status: run.status, error: run.error });
   save();
   return run;
@@ -440,10 +502,47 @@ const executors: { [T in WorkflowNode['type']]: Executor<Extract<WorkflowNode, {
   agent: (n, ctx) => runAgent(n, ctx),
 
   review: async (n, ctx) => {
-    const r = await runAgent(n, ctx, { suffix: `\n\n${routingPrompt(n)}` });
-    const verdict = parseVerdict(r.outputs.text);
-    if (!verdict) fail('reviewer did not end with "VERDICT: GOOD" or "VERDICT: BAD"', r);
-    return { ...r, outputs: { ...r.outputs, verdict }, exit: verdict };
+    const roles = n.config.roles?.length ? n.config.roles : undefined;
+    // One independent reviewer per role; without roles, one reviewer holds the whole review.
+    const runs = roles
+      ? await Promise.all(roles.map((role) => runAgent(
+        { ...n, config: { ...n.config, ...(role.model ? { model: role.model } : {}), ...(role.effort ? { effort: role.effort } : {}) } },
+        ctx,
+        { session: false, mockRole: role.key, suffix: `\n\n## Your role: ${role.label || role.key}${role.focus.trim() ? `\n${role.focus.trim()}` : ''}\n\n${routingPrompt(n)}` },
+      )))
+      : [await runAgent(n, ctx, { suffix: `\n\n${routingPrompt(n)}` })];
+    const parsed = runs.map((r) => {
+      const v = parseVerdict(r.outputs.text);
+      if (!v) fail('reviewer did not end with a JSON issue list or "VERDICT: GOOD" / "VERDICT: BAD"', r);
+      return v;
+    });
+    const labelled = (k: number) => roles?.[k].label || roles?.[k].key || '';
+    // Merge: every role's findings carry its label. A finding that names an agreed requirement is a concern for the
+    // person, never blocking — the checklist below still enforces coverage of the plan's ids.
+    const issues = parsed.flatMap((v, k): ReviewIssue[] => {
+      if (!roles) return v.issues ?? [];
+      if (v.review) return v.review.issues.map((issue) => ({ ...issue, role: issue.role ?? labelled(k), ...(issue.requirement ? { severity: 'minor' as const } : {}) }));
+      // A role that answered the old way still blocks when it says BAD.
+      return v.verdict === 'bad' ? [{ severity: 'major', title: 'reported blocking problems', role: labelled(k) }] : [];
+    });
+    const summaries = parsed.flatMap((v, k) => v.review?.summary ? [`- **${labelled(k) || 'review'}**: ${v.review.summary}`] : []);
+    const checklists = parsed.flatMap((v) => v.review?.checklist ?? []);
+    const hasReview = roles !== undefined || parsed.some((v) => v.review);
+    const review: Review | undefined = hasReview
+      ? { issues, ...(summaries.length ? { summary: summaries.join('\n') } : {}), ...(checklists.length ? { checklist: checklists } : {}) }
+      : undefined;
+    const merged: Review | undefined = review ? { ...review, issues: mergeChecklist(review, ctx.lookup('input') ?? '') } : undefined;
+    // The checklist can turn a clean review into a blocking one, so the verdict follows the merged issue list.
+    const verdict = merged ? (blockingIssues(merged).length ? 'bad' : 'good') : parsed[0].verdict;
+    const text = roles ? runs.map((r, k) => `## ${labelled(k)}\n\n${r.outputs.text}`).join('\n\n') : runs[0].outputs.text;
+    const outputs = { ...runs[0].outputs, text, verdict } as Record<string, string>;
+    if (merged) {
+      outputs.review = JSON.stringify(merged, null, 2);
+      outputs.issues = formatIssues(blockingIssues(merged));
+    }
+    const usage = runs.reduce<TokenUsage | undefined>((sum, r) => addUsage(sum, r.usage), undefined);
+    const providerUsage = runs.reduce<Record<string, TokenUsage> | undefined>((sum, r) => addUsageByProvider(sum, r.providerUsage), undefined);
+    return { ...runs[0], inputs: { ...runs[0].inputs, ...(roles ? { prompt: runs.map((r) => String(r.inputs.prompt ?? '')).join('\n\n') } : {}) }, outputs, exit: verdict, usage, providerUsage };
   },
 
   script: (n, ctx) => runCommand(n, ctx, render(n.config.command, ctx.lookup)),
@@ -555,12 +654,28 @@ const executors: { [T in WorkflowNode['type']]: Executor<Extract<WorkflowNode, {
   approval: async (n, ctx) => {
     const message = render(n.config.message, ctx.lookup);
     const input = ctx.lookup('input') ?? '';
-    ctx.setInputs({ message });
-    const d = await ctx.approve(message, input);
+    const form = n.config.form;
+    // Prefilled answers: a field with defaultFrom starts from a rendered reference instead of nothing. A note is shown
+    // but never answered, so it carries no value.
+    const values = form ? Object.fromEntries(form.fields.filter((f) => f.type !== 'note').map((f) => [f.key, f.defaultFrom?.trim() ? render(f.defaultFrom, ctx.lookup) : ''])) : {};
+    const inputs = { message, ...(form ? { form: values } : {}) };
+    ctx.setInputs(inputs);
+    const d = await ctx.approve(message, input, form ? { title: form.title, fields: form.fields, values } : undefined);
     // The dialog's response is a template too, so a person can use {{input}} or {{nodes.<id>.output}}.
     const text = d.text === undefined ? input : render(d.text, ctx.lookup);
     const note = d.note === undefined ? '' : render(d.note, ctx.lookup).trim();
-    return { inputs: { message }, outputs: { text, note, decision: d.approved ? 'approved' : 'rejected' }, exitCode: null, exit: d.approved ? 'approve' : 'reject' };
+    const outputs: Record<string, string> = { text, note, decision: d.approved ? 'approved' : 'rejected' };
+    // A rejection is not a continuation: only an approval has to carry complete answers.
+    if (form && d.approved) {
+      const answers = d.form ?? {};
+      const problems = validateFormAnswers(form, answers);
+      if (problems.length) fail(`the answer is incomplete: ${problems.join('; ')}`, { inputs, outputs, exitCode: null, exit: 'approve' });
+      // Publish only visible, answered fields: a hidden field cannot leak a prefilled value.
+      outputs.form = JSON.stringify(Object.fromEntries(form.fields
+        .filter((field) => field.type !== 'note' && formFieldVisible(field, answers))
+        .map((field) => [field.key, answers[field.key]])));
+    }
+    return { inputs, outputs, exitCode: null, exit: d.approved ? 'approve' : 'reject' };
   },
 
   subworkflow: async (n, ctx) => {
@@ -586,6 +701,43 @@ const executors: { [T in WorkflowNode['type']]: Executor<Extract<WorkflowNode, {
   },
 };
 
+/** `showWhen` is satisfied when the other answer equals the value, or contains it for a multiselect. */
+export function formFieldVisible(field: ApprovalForm['fields'][number], answers: Record<string, unknown>): boolean {
+  if (!field.showWhen) return true;
+  const value = answers[field.showWhen.key];
+  return Array.isArray(value) ? value.includes(String(field.showWhen.equals)) : String(value ?? '') === String(field.showWhen.equals);
+}
+
+/** Missing required answers and values that do not fit their field: the run stops before acting on them. */
+export function validateFormAnswers(form: ApprovalForm, answers: Record<string, unknown>): string[] {
+  const problems: string[] = [];
+  for (const field of form.fields) {
+    if (field.type === 'note' || !formFieldVisible(field, answers)) continue;
+    const label = field.label || field.key;
+    const value = answers[field.key];
+    const empty = value === undefined || value === null || (typeof value === 'string' && !value.trim()) || (Array.isArray(value) && !value.length);
+    if (empty) { if (field.required) problems.push(`${label} is required`); continue; }
+    if (field.type === 'number' || field.type === 'slider') {
+      const number = Number(value);
+      if (!Number.isFinite(number)) problems.push(`${label} must be a number`);
+      else if (field.min !== undefined && number < field.min) problems.push(`${label} must be at least ${field.min}`);
+      else if (field.max !== undefined && number > field.max) problems.push(`${label} must be at most ${field.max}`);
+    }
+    if (field.type === 'boolean' && typeof value !== 'boolean' && value !== 'true' && value !== 'false') problems.push(`${label} must be true or false`);
+    if (field.type === 'enum' && !field.options?.includes(String(value))) problems.push(`${label} must be one of ${field.options?.join(', ')}`);
+    if (field.type === 'multiselect') {
+      if (!Array.isArray(value)) problems.push(`${label} must be a list`);
+      else if (value.some((item) => !field.options?.includes(String(item)))) problems.push(`${label} must only use ${field.options?.join(', ')}`);
+    }
+    if (field.type === 'date') {
+      const text = String(value);
+      const date = new Date(`${text}T00:00:00Z`);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== text) problems.push(`${label} must be a date`);
+    }
+  }
+  return problems;
+}
+
 const CODE_EXT = { python: 'py', bash: 'sh', node: 'mjs' } as const;
 const interpreter = (lang: CodeNode['config']['language']) => lang === 'python' ? (process.platform === 'win32' ? 'python' : 'python3') : lang;
 const firstLine = (t: string) => t.split('\n')[0].slice(0, 80);
@@ -606,7 +758,12 @@ async function runCommand(n: ScriptNode | CodeNode, ctx: Ctx, cmd: string, pre: 
     onStdoutLine: (line) => ctx.emit({ type: 'stdout', nodeId: n.id, text: line }),
     onStderr: (text) => ctx.emit({ type: 'stderr', nodeId: n.id, text }),
   });
-  const outputs = { text: p.stdout.trim(), stdout: p.stdout, stderr: p.stderr };
+  const outputs: Record<string, string> = { text: p.stdout.trim(), stdout: p.stdout, stderr: p.stderr };
+  // Declared outputs: the last NAME=value line on stdout is that port's value (nothing printed leaves it absent).
+  for (const name of c.outputs ?? []) {
+    const line = p.stdout.split('\n').reverse().find((text) => text.startsWith(`${name}=`));
+    if (line) outputs[name] = line.slice(name.length + 1).trim();
+  }
   // Gate mode: a clean non-zero exit is a decision, not a failure.
   if (c.branch && !p.cancelled && !p.timedOut && !p.error && p.exitCode !== null) return { inputs, outputs, exitCode: p.exitCode, exit: p.exitCode === 0 ? 'pass' : 'fail' };
   checkProc(p, inputs, outputs, timeoutMs);
@@ -642,6 +799,20 @@ function untilAborted<T>(p: Promise<T>, signal?: AbortSignal): Promise<T> {
   });
 }
 
+/**
+ * The directive for this round: the entry keyed by the input port the loop edge labelled, else "revise", else the only
+ * one declared. No directives, or a first pass with no loop feedback, means no mode line at all.
+ */
+export function modeDirective(directives: Record<string, string> | undefined, feedback: Feedback | undefined): { mode: string; text: string } | undefined {
+  if (!directives || !feedback) return undefined;
+  const keys = Object.keys(directives);
+  const mode = feedback.port !== undefined && Object.hasOwn(directives, feedback.port) ? feedback.port
+    : Object.hasOwn(directives, 'revise') ? 'revise'
+    : keys.length === 1 ? keys[0] : undefined;
+  const text = mode ? directives[mode] : undefined;
+  return mode && text?.trim() ? { mode, text: text.trim() } : undefined;
+}
+
 /** The node's own routing prompt, else the built-in library default for its type (data/nodes.json). */
 function routingPrompt(n: ReviewNode | RouterNode | VoteNode): string {
   const p = n.config.routingPrompt ?? BUILTIN_LIBRARY.find((e) => e.type === n.type)?.config.routingPrompt;
@@ -649,10 +820,168 @@ function routingPrompt(n: ReviewNode | RouterNode | VoteNode): string {
   return p;
 }
 
-/** Last VERDICT line wins (the reviewer may quote the instruction earlier). Tolerates markdown bold. */
-export function parseVerdict(text: string): 'good' | 'bad' | undefined {
-  const m = [...text.matchAll(/VERDICT:?\**\s*\**\s*(GOOD|BAD)\b/gi)].pop();
-  return m ? (m[1].toLowerCase() as 'good' | 'bad') : undefined;
+/** Within one agent: how to fan work out, and the ways models waste a round waiting for it. */
+export const FAN_OUT_HINT = [
+  '## Fan-out ENABLED — parallelize your research',
+  'Send every independent dispatch in ONE message, with the tool\'s background flag off, then collect the results when they return.',
+  'Never wait for a lane with sleep, a polling loop, a timer process, or by reading sub-agent transcripts.',
+].join('\n');
+
+/**
+ * A review's machine-readable verdict: the issue list plus the severity rule that decides it. Only critical and major
+ * issues block. An issue whose severity is missing or unrecognised counts as major: silence is not approval, and a
+ * wrong guess costs one bounded fix cycle.
+ */
+export const SEVERITIES = ['critical', 'major', 'minor', 'suggestion'] as const;
+export type Severity = (typeof SEVERITIES)[number];
+
+export interface ReviewIssue {
+  severity: Severity;
+  title: string;
+  detail?: string;
+  location?: string;
+  role?: string; // which reviewer raised it (role review)
+  requirement?: string; // the agreed requirement id it concerns, when the reviewer names one
+}
+
+/** A checklist verdict for one requirement id: met, unmet, or not applicable to this change. */
+export type ChecklistStatus = 'met' | 'unmet' | 'na';
+export interface ReviewCheck { id: string; status: ChecklistStatus; evidence?: string }
+export interface Review { issues: ReviewIssue[]; summary?: string; checklist?: ReviewCheck[] }
+
+/** Aliases reviewers actually write; anything else (or nothing) blocks as major. */
+const SEVERITY_ALIASES: Record<string, Severity> = {
+  critical: 'critical', blocker: 'critical', p0: 'critical', severe: 'critical', fatal: 'critical',
+  major: 'major', high: 'major', p1: 'major', important: 'major',
+  minor: 'minor', low: 'minor', p3: 'minor', nit: 'minor', nitpick: 'minor', trivial: 'minor',
+  suggestion: 'suggestion', info: 'suggestion', suggest: 'suggestion', optional: 'suggestion',
+};
+
+export function normalizeSeverity(raw: unknown): Severity {
+  const key = String(raw ?? '').trim().toLowerCase();
+  return SEVERITY_ALIASES[key] ?? 'major';
+}
+
+export const blockingIssues = (review: Review): ReviewIssue[] => review.issues.filter((i) => i.severity === 'critical' || i.severity === 'major');
+
+/** `- **critical** title — detail (location)`, the shape a fixer prompt handles best. */
+export function formatIssues(issues: ReviewIssue[]): string {
+  return issues.map((i) => `- **${i.severity}** ${i.role ? `[${i.role}] ` : ''}${i.title}${i.detail ? ` — ${i.detail}` : ''}${i.location ? ` (${i.location})` : ''}`).join('\n');
+}
+
+/** JSON objects in a reply, last first: fenced ```json blocks, then balanced {…} objects. */
+function* reviewCandidates(text: string): Generator<string> {
+  for (const m of [...text.matchAll(/```json\s*\n?([\s\S]*?)```/gi)].reverse()) yield m[1].trim();
+  // Bounded: a reply full of code braces should not cost a scan per brace.
+  let tries = 0;
+  for (let start = text.lastIndexOf('{'); start >= 0 && tries < 50; start = text.lastIndexOf('{', start - 1), tries++) {
+    const end = matchingBrace(text, start);
+    if (end > start) yield text.slice(start, end + 1);
+  }
+}
+
+/** The index of the brace that closes the one at `start`, ignoring braces inside JSON strings. */
+function matchingBrace(text: string, start: number): number {
+  let depth = 0;
+  let quoted = false;
+  for (let i = start; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) { if (c === '\\') i++; else if (c === '"') quoted = false; continue; }
+    if (c === '"') quoted = true;
+    else if (c === '{') depth++;
+    else if (c === '}' && --depth === 0) return i;
+  }
+  return -1;
+}
+
+const text = (value: unknown) => (typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '');
+
+/** The reply's last usable review JSON, with severities normalized and checklist statuses validated. */
+export function parseReview(reply: string): Review | undefined {
+  for (const candidate of reviewCandidates(reply)) {
+    let value: unknown;
+    try { value = JSON.parse(candidate); } catch { continue; }
+    if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
+    const raw = (value as { issues?: unknown }).issues;
+    if (!Array.isArray(raw)) continue;
+    const issues = raw.flatMap((entry): ReviewIssue[] => {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return [];
+      const e = entry as Record<string, unknown>;
+      const title = text(e.title) || text(e.message) || text(e.issue) || '(untitled issue)';
+      return [{
+        severity: normalizeSeverity(e.severity),
+        title,
+        ...(text(e.detail) ? { detail: text(e.detail) } : {}),
+        ...(text(e.location) ? { location: text(e.location) } : {}),
+        ...(text(e.role) ? { role: text(e.role) } : {}),
+        ...(text(e.requirement) ? { requirement: text(e.requirement) } : {}),
+      }];
+    });
+    const summary = text((value as { summary?: unknown }).summary);
+    const list = (value as { checklist?: unknown }).checklist;
+    const checklist = Array.isArray(list) ? list.flatMap((entry): ReviewCheck[] => {
+      const e = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>;
+      const id = text(e.id);
+      if (!id) return [];
+      const status = text(e.status).toLowerCase();
+      return [{ id, status: status === 'met' || status === 'na' ? status : 'unmet', ...(text(e.evidence) ? { evidence: text(e.evidence) } : {}) }];
+    }) : undefined;
+    return { issues, ...(summary ? { summary } : {}), ...(checklist?.length ? { checklist } : {}) };
+  }
+  return undefined;
+}
+
+export interface Verdict { verdict: 'good' | 'bad'; review?: Review; issues?: ReviewIssue[] }
+
+/** Requirement ids a plan numbers: a line or list item that starts with one (`R-arch-2`, `- **R-po-1**: …`). */
+const REQUIREMENT_ID = /\bR-[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*/g;
+const DECLARED_ID = new RegExp(`^\\s*(?:[-*+]|\\d+[.)])?\\s*\\**\\s*(${'R-[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*'})\\b`, 'gm');
+const idOf = (line: string, re: RegExp) => [...line.matchAll(re)].map((m) => m[1] ?? m[0]);
+export const requirementIds = (body: string): string[] => [...new Set([...body.matchAll(DECLARED_ID)].map((m) => m[1]))];
+
+/** Ids the text claims to cover: only `Covers:` lines count, never headings. */
+export function coveredIds(body: string): string[] {
+  return [...new Set(body.split('\n')
+    .filter((line) => !/^\s*#/.test(line) && /\bcovers\s*:/i.test(line))
+    .flatMap((line) => [line.slice(line.search(/\bcovers\s*:/i))].flatMap((claim) => idOf(claim, REQUIREMENT_ID))))];
+}
+
+/** Declared ids with no `Covers:` claim anywhere in the text. */
+export function uncoveredIds(body: string): string[] {
+  const covered = new Set(coveredIds(body));
+  return requirementIds(body).filter((id) => !covered.has(id));
+}
+
+/**
+ * The checklist decides which requirement ids the review accounted for. An id marked `unmet` — or left out of the
+ * checklist entirely, which counts as unmet — becomes a major issue, so the run goes back and fixes it.
+ * Returns the issue list to use, in place of the reviewer's own.
+ */
+function mergeChecklist(review: Review, reviewed: string): ReviewIssue[] {
+  if (!review.checklist?.length) return review.issues;
+  const seen = new Map(review.checklist.map((check) => [check.id, check]));
+  // A reviewed plan numbers its own requirements; the checklist must account for every one of them.
+  const missing = [...requirementIds(reviewed).filter((id) => !seen.has(id)), ...review.checklist.filter((c) => c.status === 'unmet').map((c) => c.id)];
+  if (!missing.length) return review.issues;
+  return [...review.issues, ...[...new Set(missing)].map((id): ReviewIssue => ({
+    severity: 'major',
+    title: `Requirement ${id} is unmet`,
+    detail: seen.get(id)?.evidence?.trim() || 'the review checklist does not account for this requirement',
+  }))];
+}
+
+/**
+ * The review decision: a JSON issue list when the reply has one (last block wins), else the legacy `VERDICT:` line.
+ * Undefined means neither arrived, and the node fails as before.
+ */
+export function parseVerdict(reply: string): Verdict | undefined {
+  const review = parseReview(reply);
+  if (review) {
+    const issues = blockingIssues(review);
+    return { verdict: issues.length ? 'bad' : 'good', review, issues };
+  }
+  const m = [...reply.matchAll(/VERDICT:?\**\s*\**\s*(GOOD|BAD)\b/gi)].pop();
+  return m ? { verdict: m[1].toLowerCase() as 'good' | 'bad' } : undefined;
 }
 
 interface AgentCall {
@@ -662,6 +991,8 @@ interface AgentCall {
   rendered?: string;
   /** false: never continue a provider conversation (Best of N candidates and judge). */
   session?: boolean;
+  /** Role review: which role this slice answers for, so a mock reply can key on it. */
+  mockRole?: string;
 }
 
 /** The CLI forgot this conversation: cleaned up, a different folder, or a newer session format. */
@@ -680,12 +1011,21 @@ async function runAgent(n: AgentNode | ReviewNode | RouterNode | VoteNode, ctx: 
   const resumeText = resume && c.resumePrompt?.trim() ? c.resumePrompt : '';
   const promptFor = (resumeMode: boolean) => {
     const chosen = resumeMode && resumeText ? resumeText : full;
-    const body = call.rendered ?? render(chosen, ctx.lookup);
+    const rendered = call.rendered ?? render(chosen, ctx.lookup);
+    // A continuation prompt already carries the session's instructions; fan-out guidance rides with every full prompt.
+    const body = resumeMode && resumeText ? rendered : [rendered, c.fanOut ? FAN_OUT_HINT : ''].filter(Boolean).join('\n\n');
     const skills = resumeMode && resumeText ? '' : skillPrompt(n, ctx.doc);
     // Loop re-runs get the feedback that sent them back, unless the prompt already places it via {{loop.feedback}}.
-    const feedback = call.rendered === undefined && ctx.feedback && !chosen.includes('loop.feedback')
-      ? `\n\n## Feedback from ${ctx.feedback.from} (round ${ctx.feedback.cycle})\n${ctx.feedback.text}` : '';
-    return [body, skills].filter(Boolean).join('\n\n') + feedback + (call.suffix ?? '');
+    // A node with mode directives also gets "## Mode: <name>" first, so one planner serves PLAN and REVISE.
+    const directive = call.rendered === undefined ? modeDirective(c.modeDirectives, ctx.feedback) : undefined;
+    // The mode line belongs to the round, not to the payload: a prompt that places {{loop.feedback}} itself keeps it.
+    const feedback = call.rendered === undefined && ctx.feedback
+      ? [directive ? `## Mode: ${directive.mode}\n${directive.text}` : '', chosen.includes('loop.feedback') ? '' : `## Feedback from ${ctx.feedback.from} (round ${ctx.feedback.cycle})\n${ctx.feedback.text}`]
+        .filter(Boolean).map((block) => `\n\n${block}`).join('')
+      : '';
+    // ORC_MOCK adds deterministic markers, so a mock CLI can script replies per node, round and role.
+    const mock = process.env.ORC_MOCK ? `\n\nMOCK_NODE: ${n.id}\nMOCK_ROUND: ${ctx.round}${call.mockRole ? `\nMOCK_ROLE: ${call.mockRole}` : ''}` : '';
+    return [body, skills].filter(Boolean).join('\n\n') + feedback + (call.suffix ?? '') + mock;
   };
   const keep = (p: string) => (p === 'prompt' || p === 'model' || p === 'effort' || p === 'sessionId' ? `{{${p}}}` : ctx.lookup(p));
   const cwd = resolveCwd(ctx);

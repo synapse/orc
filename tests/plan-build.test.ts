@@ -19,6 +19,7 @@ test('Plan & build separates planning, task acceptance, and completion decisions
     return node;
   };
   const planner = named('Planner');
+  const planReview = named('Plan Reviewer');
   const init = named('Initialize task checklist');
   const implementer = named('Task Implementer');
   const reviewer = named('Task Reviewer');
@@ -34,20 +35,27 @@ test('Plan & build separates planning, task acceptance, and completion decisions
   assert.equal(edge(done.id, 'bad').target, implementer.id);
   assert.ok(edge(done.id, 'bad').loop);
   assert.equal(edge(done.id, 'good').target, 'end');
-  assert.ok(!doc.edges.some(e => e.loop && [planner.id, init.id].includes(e.target) && e.source !== 'plan-fixer'));
+  // The plan review loops straight back to the planner, which revises in a directive-named mode: no plan fixer node.
+  assert.equal(edge(planReview.id, 'bad').target, planner.id);
+  assert.ok(edge(planReview.id, 'bad').loop);
+  assert.ok(!doc.nodes.some(n => /Plan Fixer/.test(n.name)));
+  assert.match((planner.config as { modeDirectives: Record<string, string> }).modeDirectives.revise, /cold re-plan/);
+  assert.match((planner.config as { prompt: string }).prompt, /Acceptance mapping/, 'the planner inherits the catalog contract instead of copying it');
+  assert.ok(!doc.edges.some(e => e.loop && e.target === init.id));
   for (const node of [init, implementer, reviewer, fixer, mark, done]) {
     assert.ok(node.type === 'agent' || node.type === 'review');
-    assert.match(node.config.prompt, /tasks\/workflow-tasks\.md/);
+    // The checklist file is named by the catalog prompt or by this template's placement hint.
+    assert.match([node.config.prompt, node.config.promptHints].filter(Boolean).join('\n'), /tasks\/workflow-tasks\.md/);
   }
 });
 
-async function simulate(doc: Workflow, reviewVerdicts: string[], completionVerdicts: string[]) {
+async function simulate(doc: Workflow, reviewVerdicts: string[], completionVerdicts: string[], planVerdicts = ['GOOD', 'GOOD']) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orc-plan-build-'));
   try {
     doc.cwd = dir;
     for (const node of doc.nodes) {
       if (node.type === 'end' || node.type === 'script') continue;
-      const responses = node.name === 'All tasks done?' ? completionVerdicts : node.name === 'Task Reviewer' ? reviewVerdicts : node.type === 'review' ? ['GOOD', 'GOOD'] : [];
+      const responses = node.name === 'All tasks done?' ? completionVerdicts : node.name === 'Task Reviewer' ? reviewVerdicts : node.name === 'Plan Reviewer' ? planVerdicts : node.type === 'review' ? ['GOOD', 'GOOD'] : [];
       const args = responses.length ? [path.join(import.meta.dirname, 'fixtures/fake-cli.mjs'), 'seq', path.join(dir, node.id), ...responses.map(v => `VERDICT: ${v}`)] : [path.join(import.meta.dirname, 'fixtures/fake-cli.mjs'), 'echo', node.name];
       node.config = { ...node.config, provider: 'custom', command: process.execPath, args, permissionMode: undefined } as typeof node.config;
       if (node.type === 'start') node.config.text = 'Example task';
@@ -91,4 +99,25 @@ test('the importable workflow preserves exported provider settings and runs the 
   assert.equal(reviewer.config.provider, 'claude');
   const { result } = await simulate(doc, ['BAD', 'GOOD', 'GOOD'], ['BAD', 'GOOD']);
   assert.equal(result.status, 'succeeded', result.error ?? '');
+});
+
+test('the plan review loops into the planner, which re-plans in revise mode with the review once', async () => {
+  const { result } = await simulate(template(), ['GOOD', 'GOOD'], ['GOOD'], ['BAD', 'GOOD']);
+  assert.equal(result.status, 'succeeded', result.error ?? '');
+  const planner = result.nodes['step-1'];
+  assert.equal(planner.history!.length, 1, 'the plan was planned twice');
+  assert.equal(planner.exit, undefined);
+  const revise = String(planner.inputs!.prompt);
+  assert.equal(revise.split('## Mode: revise').length - 1, 1, 'the revise round is named once');
+  assert.equal(revise.split('VERDICT: BAD').length - 1, 1, 'the review arrives once');
+  assert.doesNotMatch(revise, /## Feedback from/, 'the prompt places {{loop.feedback}} itself');
+  assert.match(revise, /tasks\/workflow-tasks\.md/, 'the placement hint still applies');
+  assert.doesNotMatch(String(result.nodes['step-1'].history![0].inputs!.prompt), /## Mode:|## Feedback from/, 'the first pass carries neither block');
+});
+
+test('both example workflows parse, validate and preflight', () => {
+  for (const file of ['Plan-build.json', 'plan-implement.json']) {
+    const doc = Workflow.parse(JSON.parse(fs.readFileSync(new URL(`../examples/${file}`, import.meta.url), 'utf8')));
+    assert.deepEqual(validate(doc).issues, [], file);
+  }
 });

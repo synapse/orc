@@ -3,7 +3,7 @@ import { BUILTIN_LIBRARY, type LibraryEntry } from '../../core/library.ts';
 import { CodeLanguages, isAgentType, type ProviderDef, type NodeType } from '../../core/schema.ts';
 import { orc, type WorkflowSummary } from '../api.ts';
 import { TYPE_LABEL } from './workflow-model.ts';
-import { AppSelect, ColorPicker, Field, IconPicker, KV, Lines, Seconds } from '../form.tsx';
+import { AppSelect, ColorPicker, Field, IconPicker, JsonValue, KV, Lines, NamedValues, Seconds } from '../form.tsx';
 import { providerPermissions } from '../../core/schema.ts';
 import { resolveProvider } from '../../core/adapters.ts';
 import './node-colors.css';
@@ -21,7 +21,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 
 type SettingsTab = 'configure' | 'appearance' | 'input' | 'output';
-type PromptSection = 'prompt' | 'prefix' | 'output';
+type PromptSection = 'prompt' | 'output';
 type ExecutionSection = 'execution' | 'reuse';
 const TAB_LABEL: Record<SettingsTab, string> = { configure: 'Config', appearance: 'Appearance', input: 'Input', output: 'Output' };
 
@@ -43,19 +43,34 @@ const PromptFields = ({ draft, config }: FieldProps) => <>
   <Field label="Prompt" help={<>Use <code>{'{{start}}'}</code> for the task, <code>{'{{input}}'}</code> for the previous step, <code>{'{{nodes.<id>.output}}'}</code> for any node (a node naming itself reads its previous loop pass; one that has not run yet reads as empty), <code>{'{{ask:Question}}'}</code> for a run input, or <code>{'{{vars.askName}}'}</code> for an answer saved by <code>{'{{ask[askName]:Question}}'}</code>.</>}>
     <Textarea className="prompt" rows={14} spellCheck={false} value={draft.config.prompt ?? ''} onChange={(e) => config({ prompt: e.target.value })} />
   </Field>
-  <TokenInsert tucked={false} tokens={['{{start}}', '{{input}}', '{{ask:Task}}', '{{ask[task]:Task}}', '{{vars.name}}', '{{item}}', '{{project.cwd}}', '{{loop.feedback}}', '{{nodes.<id>.output}}']} onInsert={(token) => config({ prompt: (draft.config.prompt ?? '') + token })} />
+  <TokenInsert tucked={false} tokens={['{{start}}', '{{input}}', '{{ask:Task}}', '{{ask[task]:Task}}', '{{vars.name}}', '{{item}}', '{{project.cwd}}', '{{loop.feedback}}', '{{nodes.<id>.output}}', '{{in.<port>}}']} onInsert={(token) => config({ prompt: (draft.config.prompt ?? '') + token })} />
+  <Field label="Prompt hints" hint={<>Added after the prompt, before attached skills. The round's loop mode and feedback, then the routing contract, come last.</>} help={<>Same <code>{'{{…}}'}</code> references as the prompt. Use it when one node type appears in several places: a reviewer told to check a plan, then one told to check a diff.</>}>
+    <Textarea className="prompt" rows={4} spellCheck={false} value={draft.config.promptHints ?? ''} placeholder="Optional. What this placement specifically needs." onChange={(e) => config({ promptHints: e.target.value || undefined })} />
+  </Field>
+  <TokenInsert tucked={false} tokens={['{{start}}', '{{input}}', '{{nodes.<id>.output}}', '{{loop.feedback}}']} onInsert={(token) => config({ promptHints: (draft.config.promptHints ?? '') + token })} />
 </>;
 
-const PrefixSuffixFields = ({ draft, config }: FieldProps) => <>
-  <Field label="Prefix prompt"><Textarea rows={4} value={draft.config.promptPrefix ?? ''} onChange={(e) => config({ promptPrefix: e.target.value || undefined })} /></Field>
-  <Field label="Suffix prompt"><Textarea rows={4} value={draft.config.promptSuffix ?? ''} onChange={(e) => config({ promptSuffix: e.target.value || undefined })} /></Field>
-</>;
-
-const OutputFields = ({ draft, config }: FieldProps) => <>
+const OutputFields = ({ draft, config, wiredPorts }: FieldProps & { wiredPorts?: string[] }) => <>
   <Field label="Output" help={<><code>{'{{output}}'}</code> is the agent's reply. Text around it (and any other reference) is added to what the next step receives. Empty passes the reply unchanged.</>}>
     <Textarea className="prompt" rows={6} spellCheck={false} value={draft.config.output ?? ''} placeholder="{{output}}" onChange={(e) => config({ output: e.target.value || undefined })} />
   </Field>
   <TokenInsert tucked={false} tokens={['{{output}}', '{{start}}', '{{input}}', '{{nodes.<id>.output}}']} onInsert={(token) => config({ output: (draft.config.output ?? '') + token })} />
+  <NamedValues
+    label="Output ports"
+    value={draft.config.outputPorts ?? {}}
+    onChange={(outputPorts) => config({ outputPorts: Object.keys(outputPorts).length ? outputPorts : undefined })}
+    addLabel="Add output port"
+    newName="port"
+    namePlaceholder="plan"
+    valuePlaceholder="{{output}}"
+    valueRows={2}
+    description={<>Publish part of the reply under a name. Each port becomes a chip on the node; drag from it to label a wire, and the next node reads <code className="whitespace-nowrap">{'{{in.<name>}}'}</code>. Empty publishes the whole reply.</>}
+    help={<>Example: a reviewer fed the plan and the diff reads <code>{'{{in.plan}}'}</code> and <code>{'{{in.diff}}'}</code> instead of one merged blob. A port nothing reads is only a warning, not an error.</>}
+    empty="No ports yet. Add one when the next node should receive a named part of the reply instead of the whole of it."
+    rowNote={(name) => wiredPorts
+      ? <>{wiredPorts.includes(name) ? 'Wired' : 'Not wired yet'} · next node reads <code className="whitespace-nowrap">{`{{in.${name}}}`}</code></>
+      : <>Next node reads <code className="whitespace-nowrap">{`{{in.${name}}}`}</code></>}
+  />
 </>;
 
 const SessionReuseFields = ({ draft, config }: FieldProps) => <>
@@ -89,18 +104,16 @@ const ExecutionFields = ({ draft, config, provider, permissionOptions }: FieldPr
   </>;
 };
 
-/** Prompt group inside Config: the prompt itself, optional prefix &amp; suffix, and the reply pass-through. */
-function PromptTabs({ draft, config }: FieldProps) {
+/** Prompt group inside Config: the prompt itself and the reply pass-through. */
+function PromptTabs({ draft, config, wiredPorts }: FieldProps & { wiredPorts?: string[] }) {
   const [section, setSection] = useState<PromptSection>('prompt');
   return <Tabs value={section} onValueChange={(value) => setSection(value as PromptSection)} className="w-full">
     <TabsList aria-label="Prompt sections">
       <TabsTrigger value="prompt">Prompt</TabsTrigger>
-      <TabsTrigger value="prefix">Prefix &amp; Suffix</TabsTrigger>
-      <TabsTrigger value="output">Output</TabsTrigger>
+      <TabsTrigger value="output">Reply &amp; ports</TabsTrigger>
     </TabsList>
     <TabsContent value="prompt" className="flex flex-col gap-3 pt-2"><PromptFields draft={draft} config={config} /></TabsContent>
-    <TabsContent value="prefix" className="flex flex-col gap-3 pt-2"><PrefixSuffixFields draft={draft} config={config} /></TabsContent>
-    <TabsContent value="output" className="flex flex-col gap-3 pt-2"><OutputFields draft={draft} config={config} /></TabsContent>
+    <TabsContent value="output" className="flex flex-col gap-3 pt-2"><OutputFields draft={draft} config={config} wiredPorts={wiredPorts} /></TabsContent>
   </Tabs>;
 }
 
@@ -119,9 +132,11 @@ function ExecutionTabs({ draft, config, provider, permissionOptions }: FieldProp
   </Tabs>;
 }
 
-export function NodeFields({ draft, update, providers, defaultProvider = '', library = false, allowTypeChange = false, idField, compact = false, runPanels }: {
+export function NodeFields({ draft, update, providers, defaultProvider = '', library = false, allowTypeChange = false, idField, compact = false, runPanels, wiredPorts, loopModes }: {
   draft: LibraryEntry; update: (patch: Partial<LibraryEntry>) => void; providers: ProviderDef[];
   defaultProvider?: string; library?: boolean; allowTypeChange?: boolean; idField?: ReactNode; compact?: boolean; runPanels?: { input: ReactNode; output: ReactNode };
+  /** Workflow context: ports a wire carries, and loop return labels a mode can be named after. Absent in the library. */
+  wiredPorts?: string[]; loopModes?: string[];
 }) {
   const [tab, setTab] = useState<SettingsTab>('configure');
   const tabsId = useId();
@@ -198,17 +213,52 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', lib
         ]} /></Field>
         {configurationError && <Alert variant="destructive" className="notice error" role="alert"><AlertDescription>{configurationError}</AlertDescription></Alert>}
         {provider?.kind === 'codex' && <CodexSettingsRepair args={draft.config.args ?? []} permissionMode={draft.config.permissionMode} onRepair={config} />}
-        <PromptTabs draft={draft} config={config} />
+        <PromptTabs draft={draft} config={config} wiredPorts={wiredPorts} />
         {library && (draft.type === 'review' || draft.type === 'router' || draft.type === 'vote') && <Collapsible className="advanced rounded-lg border px-3"><CollapsibleTrigger className="advanced-summary group flex w-full items-center justify-between py-2.5 text-left text-sm font-medium">Routing prompt<Icon name="chevron-down" size={15} className="text-muted-foreground transition-transform group-data-[state=open]:rotate-180" /></CollapsibleTrigger><CollapsibleContent>
           <Alert className="notice warn" role="note"><AlertDescription>Advanced. This text tells the agent how to answer so Orc can pick the exit ({draft.type === 'review' ? 'a final "VERDICT: GOOD" or "VERDICT: BAD" line' : draft.type === 'router' ? 'a final "ROUTE: <name>" line' : 'a final "BEST: <number>" line'}). Changing that format can break this node.</AlertDescription></Alert>
           <Field label="Routing prompt" hint={draft.type === 'router' ? '{{routes}} becomes the route names.' : draft.type === 'vote' ? '{{request}} is the prompt, {{answers}} the numbered answers, {{count}} how many.' : 'Appended after the prompt.'}>
             <Textarea className="prompt" rows={6} spellCheck={false} value={draft.config.routingPrompt ?? ''} placeholder="Empty: the built-in default" onChange={(e) => config({ routingPrompt: e.target.value || undefined })} />
           </Field>
         </CollapsibleContent></Collapsible>}
+        {draft.type === 'review' && <Collapsible className="advanced rounded-lg border px-3"><CollapsibleTrigger className="advanced-summary group flex w-full items-center justify-between py-2.5 text-left text-sm font-medium">Roles<Icon name="chevron-down" size={15} className="text-muted-foreground transition-transform group-data-[state=open]:rotate-180" /></CollapsibleTrigger><CollapsibleContent>
+          <Field label="Reviewer roles" hint={<>A JSON array of <code>{'{"key","label","focus","model?","effort?"}'}</code>. One independent reviewer runs per role, each with its own focus and optionally its own model; their findings merge into one verdict, with the role on every issue.</>}>
+            <JsonValue rows={6} value={draft.config.roles ?? null} onChange={(roles) => config({ roles: Array.isArray(roles) && roles.length ? roles : undefined })} valid={(v) => v === null || (Array.isArray(v) && v.every((role) => role && typeof role === 'object' && typeof role.key === 'string'))} />
+          </Field>
+        </CollapsibleContent></Collapsible>}
+        {isAgentType(draft.type) && <Collapsible className="advanced rounded-lg border px-3"><CollapsibleTrigger className="advanced-summary group flex w-full items-center justify-between py-2.5 text-left text-sm font-medium">Mode directives{(draft.config.modeDirectives && Object.keys(draft.config.modeDirectives).length > 0) && <span className="rounded-full bg-secondary px-1.5 text-[10px] font-normal text-muted-foreground">{Object.keys(draft.config.modeDirectives).length}</span>}<Icon name="chevron-down" size={15} className="text-muted-foreground transition-transform group-data-[state=open]:rotate-180" /></CollapsibleTrigger><CollapsibleContent>
+          <Alert className="notice warn" role="note"><AlertDescription>Only a loop round uses this. When a wire loops back into this node, the round starts with <code className="whitespace-nowrap">## Mode: &lt;name&gt;</code> and the matching instruction, followed by the feedback text. The first pass sends neither.</AlertDescription></Alert>
+          <NamedValues
+            label="Mode directives"
+            value={draft.config.modeDirectives ?? {}}
+            onChange={(modeDirectives) => config({ modeDirectives: Object.keys(modeDirectives).length ? modeDirectives : undefined })}
+            addLabel="Add mode"
+            newName="mode"
+            namePlaceholder="revise"
+            valuePlaceholder="What to do differently on the re-run…"
+            valueRows={4}
+            suggestions={loopModes ? ['revise', ...loopModes] : ['revise']}
+            description={loopModes === undefined
+              ? <>Name a row after the label on a loop wire back into this node, or <code>revise</code> for any other loop round. A loop wire's label is the output port it was dragged from.</>
+              : loopModes.length > 0
+                ? <>Name a row after a loop wire's label ({loopModes.map((mode, index) => <span key={mode}>{index > 0 && ', '}<code>{mode}</code></span>)}), or <code>revise</code> for any other loop round.</>
+                : <>No loop wire back into this node carries a label yet. <code>revise</code> still applies to every loop round.</>}
+            help={<>One node can plan and re-plan, or review and re-review: the first pass gets the prompt alone, the loop round gets the mode instruction and the feedback. Leave it empty for the plain feedback block.</>}
+            empty="No modes yet. Add one named revise to tell a loop round what to change."
+            rowNote={(mode) => mode === 'revise'
+              ? <>Used when no loop wire names another mode.</>
+              : loopModes === undefined ? <>Sent when a loop sends the work back.</>
+              : loopModes.includes(mode) ? <>Matches the loop wire labelled <code>{mode}</code>.</>
+              : <>No loop wire into this node is labelled <code>{mode}</code>; it still applies when it is the only mode.</>}
+          />
+        </CollapsibleContent></Collapsible>}
+        {isAgentType(draft.type) && check('fan-out', !!draft.config.fanOut, (checked) => config({ fanOut: checked }), ' Parallel research inside this agent', 'Adds a fan-out block: send independent dispatches in one message and never wait for a lane with sleep or polling.')}
       </>}
       {draft.type === 'code' && <>
         <div className="grid gap-3 sm:grid-cols-2"><Field label="Language"><AppSelect ariaLabel="Language" value={draft.config.language} onValueChange={(value) => config({ language: value })} options={CodeLanguages.map((l) => ({ value: l, label: l === 'node' ? 'Node.js' : l === 'python' ? 'Python' : 'Bash' }))} /></Field>
           <Field label="Interpreter"><Input value={draft.config.command ?? ''} placeholder={draft.config.language === 'python' ? 'python3' : draft.config.language} onChange={(e) => config({ command: e.target.value || undefined })} /></Field></div>
+        <Field label="Outputs" help={<>Names this script prints as <code>NAME=value</code> on its own line of stdout (the last line for a name wins). Each becomes <code>{'{{nodes.<id>.outputs.NAME}}'}</code>, and a wire dragged from the node's port chip hands it to <code>{'{{in.NAME}}'}</code>. One name per line.</>}>
+          <Lines rows={2} value={draft.config.outputs ?? []} onChange={(outputs) => config({ outputs: outputs.map((name) => name.trim()).filter(Boolean) })} />
+        </Field>
         <Field label="Code" hint="Runs in the project folder. The previous step arrives on stdin and in ORC_INPUT; also ORC_START, ORC_ITEM, ORC_INDEX, ORC_FEEDBACK, ORC_PROJECT. Printed output becomes {{input}} for the next step.">
           <Textarea className="prompt code" rows={16} spellCheck={false} value={draft.config.code ?? ''} onChange={(e) => config({ code: e.target.value })} />
         </Field>
@@ -233,6 +283,9 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', lib
       </>}
       {draft.type === 'loop' && <Field label="Rounds" hint="How many times the body runs."><Input type="number" min={1} max={50} value={draft.config.maxCycles ?? 3} onChange={(e) => config({ maxCycles: Number(e.target.value) })} /></Field>}
       {draft.type === 'approval' && <Field label="Dialog text" hint="Usually {{input}}: the work to read and approve. It is shown in full in the approval window. The response field there also accepts {{input}} and {{nodes.<id>.output}}."><Textarea rows={3} value={draft.config.message ?? ''} onChange={(e) => config({ message: e.target.value })} /></Field>}
+      {draft.type === 'approval' && <Field label="Answer form" hint={<>A JSON form the person fills in: <code>{'{"title","fields":[{"key","label","type","required","options","min","max","step","defaultFrom","showWhen":{"key","equals"}}]}'}</code>. Types: string, number, boolean, enum (options), multiselect (options), slider (min/max/step), date, file, and note (shown, no answer). <code>defaultFrom</code> prefills from a reference; <code>showWhen</code> hides a field until another answer equals its value. Required, choice, range and date answers are checked before the run continues; the answers reach the next node as <code>{'{{nodes.<id>.outputs.form}}'}</code> (JSON).</>}>
+        <JsonValue rows={6} value={draft.config.form ?? null} onChange={(form) => config({ form: form && typeof form === 'object' && Array.isArray(form.fields) && form.fields.length ? form : undefined })} valid={(v) => v === null || (!!v && typeof v === 'object' && !Array.isArray(v) && Array.isArray(v.fields))} />
+      </Field>}
       {draft.type === 'subworkflow' && <>
         <Field label="Workflow"><AppSelect ariaLabel="Workflow" value={draft.config.workflowId ?? ''} onValueChange={(value) => config({ workflowId: value })} options={[
           { value: '', label: 'Choose a saved workflow…' },

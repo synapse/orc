@@ -149,6 +149,26 @@ export function createStore(dir: string) {
     },
 
     saveRun: (r: RunRecord) => writeJson(path.join(runDir, `${safe(r.id)}.json`), r),
+    /** Per-run artifacts live beside the run JSON; the engine writes them best-effort. */
+    artifactDir: (id: string) => { const d = path.join(runDir, safe(id)); fs.mkdirSync(d, { recursive: true }); return d; },
+    listArtifacts: (id: string): ArtifactFile[] => {
+      const base = path.join(runDir, safe(id));
+      const walk = (dir: string, prefix: string): ArtifactFile[] => !fs.existsSync(dir) ? [] : fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+        const file = path.join(dir, entry.name);
+        const name = `${prefix}${entry.name}`;
+        if (entry.isDirectory()) return walk(file, `${name}/`);
+        if (!entry.isFile()) return [];
+        const stat = fs.statSync(file);
+        return [{ name, size: stat.size, modifiedAt: stat.mtime.toISOString() }];
+      });
+      return walk(base, '').sort((a, b) => a.name.localeCompare(b.name));
+    },
+    artifactFile: (id: string, name: string) => {
+      const base = path.join(runDir, safe(id));
+      const file = path.resolve(base, name);
+      if (!file.startsWith(base + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) throw new Error('Artifact not found');
+      return file;
+    },
     appendEvent: (e: RunEvent) => fs.appendFileSync(path.join(runDir, `${safe(e.runId)}.events.jsonl`), JSON.stringify(e) + '\n'),
     getRun: (id: string): RunRecord => readJson(path.join(runDir, `${safe(id)}.json`)),
     getEvents: (id: string): RunEvent[] => {
@@ -185,6 +205,8 @@ export function createStore(dir: string) {
 }
 
 export type Store = ReturnType<typeof createStore>;
+
+export interface ArtifactFile { name: string; size: number; modifiedAt: string }
 
 export interface WorkflowSummary {
   id: string;

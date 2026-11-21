@@ -50,7 +50,7 @@ export const nodeCatalog = z
       'unknown keys for that type are stripped on load, so extra properties are inert. Every entry carries ' +
       '"output": "{{output}}" with the default {{output}} syntax; agent-like types (agent, review, router, vote) read ' +
       'config.output at runtime to shape their reply — {{output}} is the agent’s raw reply, other {{…}} references ' +
-      'resolve as usual ({{start}}, {{input}}, {{nodes.<id>.output}}, {{nodes.<id>.input}}, {{nodes.<id>.outputs.<name>}}, ' +
+      'resolve as usual ({{start}}, {{input}}, {{in.<port>}}, {{nodes.<id>.output}}, {{nodes.<id>.input}}, {{nodes.<id>.outputs.<name>}}, ' +
       '{{ask:Question}} — questions answered interactively at run time — {{ask[name]:Question}} with {{vars.name}}, ' +
       '{{project.cwd}}, {{loop.feedback}}, {{loop.iteration}}). ' +
       'Non-agent node types ignore config.output; shape their output with a Text node downstream.',
@@ -66,7 +66,7 @@ export const workflowCatalog = z
       'description, skillIds, config, ui overrides). Unknown config keys are stripped on load. Fields "skills", ' +
       '"runInputs", and "runVars" only appear in resolved run snapshots. Templates reference skills by id (node.skillIds); agents ' +
       'render prompts with {{…}} references: {{start}} (Start task text), {{input}} (upstream output text), ' +
-      '{{nodes.<id>.output / .input / .outputs.<name>}}, {{ask:Question}} (run input), {{ask[name]:Question}} with ' +
+      '{{nodes.<id>.output / .input / .outputs.<name>}}, {{in.<port>}} (the value a port-labelled wire carries), {{ask:Question}} (run input), {{ask[name]:Question}} with ' +
       '{{vars.name}}, {{item}}, {{index}}, {{project.cwd}}, {{loop.feedback}}, {{loop.iteration}}.',
   });
 

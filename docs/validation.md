@@ -53,3 +53,61 @@ Provider management: 106 tests pass. Regressions cover disabled-provider resolut
 Provider button sizing: the provider panel overrides zero-basis row button sizing with content-sized buttons, 80px minimum width, 36px minimum height, and wrapping actions. Typecheck, standalone packaging, and the full packaged smoke passed. New runtime assertions verify all provider row buttons keep their dimensions without clipped text or pane overflow at 1440, 1024, 768, and 320 pixels. The 320px action screenshot was visually inspected.
 
 Approval window: 155 tests pass. The waiting bar owns `.approval-waiting`; its previous shared `.node-approval` class also matched the Approval node root (React Flow adds `node-<type>`), turning the whole card into a flex row. Smoke now asserts the node root stays block-level and the waiting bar sits inside the card bounds. New engine checks cover the waiting state's message and payload, approve passing an edited payload (including a deliberately emptied field), the unchanged input when no edit is sent, reject keeping the note while passing the default payload, and a reject loop receiving the note as feedback. Typecheck and production build pass. Source Electron smoke covers automatic opening, full scrolling text, the node card's compact waiting state, postponing with **Decide later**, reopening through **Review approval**, edited payload persistence and downstream delivery, the reject note, reject-exit routing, and the stacked dialog at 320px. The rebuilt standalone app passed the same packaged smoke suite. The first source smoke run hit an unrelated renderer ResizeObserver notice during responsive preferences checks; the rerun and the packaged run completed without renderer errors. Existing build warnings are unchanged and no model calls were made.
+
+## Validation codes
+
+`validate()` (`src/core/graph.ts`) returns `{ code, severity, message, nodeId?, edgeId? }`. The code is the stable
+contract — the UI, the CLI and these docs reference it, message wording is not asserted by tests. `severity: 'warning'`
+reports a weak spot without blocking a run.
+
+| Code | Meaning |
+|---|---|
+| V1 | the document is not a valid workflow (zod issue, message carries the path) |
+| V2 | duplicate node id |
+| V3 | duplicate edge id |
+| V4 | an edge points to a missing node |
+| V5 | the error exit is used but not enabled on the node |
+| V6 | an error exit cannot loop back |
+| V7 | the node has no exhausted exit |
+| V8 | the exhausted exit cannot loop back |
+| V9 | an edge leaving a branching node must use one of its exits |
+| V10 | the node has no such exit |
+| V11 | a looping exit cannot also lead elsewhere |
+| V12 | `onExhausted: exit` needs the exhausted exit connected |
+| V13 | a node cannot connect to itself |
+| V14 | need exactly one Start node |
+| V15 | need at least one End node |
+| V16 | unknown provider named by Start |
+| V17 | missing skill |
+| V18 | Start cannot have incoming edges |
+| V19 | End cannot have outgoing edges |
+| V20 | the node is a dead end |
+| V21 | the error exit is enabled but not connected |
+| V22 | the webhook must be an http(s) URL or `$ENV_VAR` |
+| V23 | the notify node sends nothing |
+| V24 | an exit is not connected |
+| V25 | the node needs a prompt |
+| V26 | the node needs an executable |
+| V27 | the provider cannot carry a session but the node reuses one |
+| V28 | a vote node cannot reuse one provider session |
+| V29 | the provider settings are rejected |
+| V30 | the script node needs a command |
+| V31 | the code node needs some code |
+| V32 | the condition node needs a pattern |
+| V33 | the regular expression is invalid |
+| V34 | the sub-workflow node needs a workflow |
+| V35 | a sub-workflow cannot run its own workflow |
+| V36 | the node is part of a cycle |
+| V37 | the node is not reachable from Start |
+| V38 | a loop must go back to an earlier node |
+| V39 | a loop must pass through a branching node |
+| V40 | the For each / Loop node never repeats |
+| V41 | Start has no input, so it cannot reference one |
+| V42 | a node reference must name an existing node |
+| V43 | `{{item}}` / `{{index}}` need a For each upstream |
+| V44 | unknown variable reference |
+| V45 | unknown reference |
+| V46 | a wire is labelled with a port its source does not publish |
+| V47 | two wires carry the same port into one node |
+| V48 | (warning) a published port nothing reads |
+| V49 | `{{in.<port>}}` has no wire carrying that port |

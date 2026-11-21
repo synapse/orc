@@ -1,0 +1,129 @@
+Orc is a visual orchestrator for CLI agents. You build a graph of steps, connect them, run the workflow in a project folder, and watch each step's output. This help is searchable: type a word in the search box to find the section that explains it.
+
+## Getting started
+
+1. Choose or create a **project**. A project is a folder on disk plus the workflows saved for it.
+2. Add a workflow from the templates, or start with **Blank workflow**.
+3. Click a node to edit it in the right-hand inspector, drag from a handle to connect nodes, and use **Run workflow** when the graph is ready.
+4. Watch progress on the canvas. Select a run in **Run history** to inspect its saved inputs and outputs.
+
+The left rail switches between **Workflows**, **Nodes library**, **Skills library**, and **Projects**. The bottom of the rail opens **Preferences** and this help.
+
+## Workflows
+
+A workflow is a graph of nodes and wires. Tabs at the top of the canvas let several workflows from the same project stay open; each tab keeps its own save state.
+
+- **Save** writes the current graph to the project.
+- **Validate** checks the graph without running it. Errors stop a run; warnings are shown but do not.
+- **Run workflow** asks for any run inputs, then starts the run.
+- **Workflow settings** holds the workflow name, description, and defaults.
+- Unsaved changes show as a dot on the workflow tab.
+
+A template copies its nodes and settings into the workflow. Changing a library node later does not rewrite workflow nodes that already exist; use **Reset defaults** in a node's settings, or add a fresh template instance, to pick up catalog changes. **Requirements first** adds a requirements review before planning, then the usual plan, build and diff-review loops.
+
+## Nodes & libraries
+
+The **Nodes** library holds reusable node definitions. Drag one onto the canvas, or use **Add node** to create one. A workflow node owns a copy of its configuration, so editing a node in one workflow does not change it in another.
+
+Each node card shows its name, type, provider or command, description, attached skills, and live run status. Handles on the right are exits. A node with several exits shows each exit's name; drag from the matching handle. The handle on the left is the input.
+
+Some nodes publish **output ports**. They appear as small chips on the card. Dragging from a chip labels the wire with that port and hands only that value to the next node. See **Prompts, ports & modes** in the table of contents.
+
+## Node settings
+
+Select a node to open the inspector. The tabs are:
+
+- **Config** — the node's name, description, skills, type-specific settings, and execution settings.
+- **Appearance** — the icon and colour used on the canvas.
+- **Input** — the input resolved by the selected run, when one is available.
+- **Output** — the saved result of the selected run, including errors and earlier loop rounds.
+
+Inside **Config**, an agent node has two prompt sections:
+
+- **Prompt** — the role instruction, the task, and **Prompt hints**.
+- **Reply & ports** — what the agent hands back: the reply template and any named **Output ports**.
+
+**Execution settings** control the provider, model, thinking level, permission mode, CLI arguments, timeout, and retries. **Session reuse** keeps one provider conversation across loop rounds; the continuation prompt is sent on later rounds. **On failure, take the error exit** lets the run continue through the bottom handle instead of stopping.
+
+Node IDs matter: renaming a node updates connections and `{{nodes.<id>.…}}` references in the workflow. An ID must be unique.
+
+## Prompts, ports & modes
+
+A node's prompt is assembled in layers:
+
+`prompt` → `prompt hints` → attached skills → `## Mode` and loop feedback → routing contract.
+
+- **Prompt** is the role charter, task, and procedure. Use `{{start}}`, `{{input}}`, and `{{nodes.<id>.output}}` where the step needs them.
+- **Prompt hints** are added after the prompt and before attached skills. Use them when the same node type appears in several places: a reviewer told to check a plan in one workflow, and a reviewer told to check a diff in another. Hints accept the same `{{…}}` references as the prompt.
+- **Output** is the reply template. `{{output}}` is the agent's reply; surrounding text is added to what the next step receives. Empty passes the reply through unchanged.
+- **Output ports** publish named parts of the reply. Each row is a name plus a template (`{{output}}`, or empty to publish the whole reply). A port becomes a chip on the node; drag from it to label a wire, and the next node reads `{{in.<name>}}`. The editor marks a port **Wired** when a wire already carries it. Port names allow letters, digits, `_` and `-`.
+- **Mode directives** shape a loop round. Rows are mode name → instruction. Name a row after the label on a loop wire back into the node, or use `revise` for any other loop round. When the loop sends work back, the round starts with `## Mode: <name>` and the matching instruction, then the feedback text. The first pass sends neither. The editor lists the loop labels it finds and marks which row each one matches.
+
+**Parallel research inside this agent** (fan-out) is an option that adds a block telling the agent to send independent dispatches in one message instead of waiting for them one by one. It is different from a **Parallel** node, which runs whole nodes at once.
+
+## Data passing
+
+References are written with double braces and are filled from the run:
+
+- `{{start}}` — the Start node's task text.
+- `{{input}}` — the output of the node(s) wired into this one. Several inputs are joined under `## From <name>`.
+- `{{nodes.<id>.output}}` — another node's reply or printed text. A node that has not run yet reads as empty.
+- `{{nodes.<id>.outputs.<name>}}` — one of that node's named outputs, such as an output port or a script's declared output.
+- `{{in.<port>}}` — the value a wire carried when it was dragged from an output port.
+- `{{ask:Title}}` — a value the person supplies when the run starts. Each tag becomes an input.
+- `{{ask[name]:Title}}` — the same input, saved for the whole run as `{{vars.name}}`.
+- `{{item}}` and `{{index}}` — the current item inside a For each branch.
+- `{{loop.feedback}}` and `{{loop.iteration}}` — the feedback and round number of a loop re-run.
+- `{{project.cwd}}` — the project folder.
+
+Unknown references fail the node. A reference to a node that has not run yet reads as empty text, which makes later steps and loop-backs safe.
+
+## Loops, reviews & approvals
+
+A loop wire is any wire that points back to an earlier node. Its connection label sets the maximum rounds and what happens when the limit is reached. Loop nodes and For each nodes also bound their own loops.
+
+- A **Review** node has **good** and **bad** exits. The reviewer returns a JSON issue list; only `critical` and `major` issues block. A review that lists nits still takes the good exit. The verdict is also available as `{{nodes.<id>.outputs.verdict}}`; blocking issues are available as `outputs.issues`.
+- **Router** picks one named route and exits through it. **Best of N** runs several answers and keeps the best.
+- An **Approval** node pauses the run and opens a window with the full text. Approve passes the response on; Reject saves it as the note. Loop the reject exit to send the note back as feedback.
+- An approval can also declare an **Answer form**: fields the person fills in before the run continues. A field can be free text, a number, a checkbox, one or several choices, a slider, a date, a file path, or a note shown without an answer. `showWhen` hides a field until another answer matches, and `defaultFrom` prefills it. Required fields, choices, ranges and dates are checked before the answers are published as `{{nodes.<id>.outputs.form}}`.
+
+Role review nodes run several reviewers at once, each with its own focus, model, and effort; one blocking role blocks the node.
+
+## Runs & retries
+
+A run records every node's resolved input, final output, stdout/stderr, errors, token usage, and loop rounds. Select a run in **Run history** to inspect it; use the inspector's **Input** and **Output** tabs to read one node.
+
+Each new run started from the app also writes a readable artifact folder beside its saved record: `manifest.json`, one Markdown file per producing node (a plan, a review, a script's output), and the source of Code nodes. The activity panel's **Files** tab opens a file or reveals the folder. Artifacts are a copy for reading; the run record stays authoritative, and sub-workflows nest their files under `sub-<node>/`.
+
+If a node fails, **Retry** re-runs it with the saved upstream context instead of starting the workflow again. Successful nodes whose output was reused are labelled. A retry uses the node's current settings, so a provider or command repair applies immediately.
+
+**Running workflows** in the header shows runs that are still going, including runs in other workflows and projects. Waiting approvals notify you and can be reviewed from the header.
+
+## Providers & models
+
+A provider is a CLI that Orc starts for an agent node. Built-in providers are configured in **Preferences → Providers**; custom CLIs can be added there too. A provider defines its command, models, thinking levels, permission modes, arguments, environment, and whether it supports sessions.
+
+A node without its own provider uses the Start node's provider. When Start names none, Orc uses the first enabled provider. Model precedence is: the node's model, then the provider's first model, then its legacy default, then the CLI's own default. Permission mode is the node's choice, then the provider default, then the CLI default.
+
+Switching a node's provider clears its model and permission mode when they belong to the previous CLI. The inspector reports an incompatible permission or argument immediately.
+
+## Skills
+
+A skill is reusable Markdown instructions. Attach one to a node by dragging it from the **Skills library** onto the node card, or by choosing **Attach skill** in the inspector. Attached skills are appended after the prompt and hints.
+
+Skills can be created, edited, imported, exported, duplicated, and reset to their built-in text. A skill attached to a reference-only node is labelled **Reference only** because that node does not start a process.
+
+## Projects & storage
+
+A project is a folder plus its workflows, runs, skills, and provider settings. Projects are saved by the app; a workflow file is only written when you save it. The project path is visible in the title bar.
+
+Workflows, runs, and preferences are stored in the app's data directory. Exporting a workflow writes a JSON file that can be imported elsewhere. Exporting a skill writes Markdown with its metadata.
+
+## Troubleshooting
+
+- **A wire will not connect** — drag from a source handle to the target's left handle. Some nodes have no exit, and a node type that may appear only once cannot be added twice.
+- **Validate reports a port problem** — an output port must exist on the source node; a wire carrying a port into one node must not duplicate another; every `{{in.<port>}}` must have a matching wire.
+- **A provider call fails immediately** — check the provider command, arguments, permission mode, and whether the CLI is installed and signed in. The node's resolved input shows the exact command that was started.
+- **A run is waiting** — open **Running workflows** in the header. An approval window can be reopened there.
+- **A template change is missing** — workflow nodes keep their own configuration. Use **Reset defaults** on the node or add a fresh template instance.
+- **The canvas is crowded** — hide the library with the panel button in the title bar, resize the inspector, or use the zoom controls on the canvas.

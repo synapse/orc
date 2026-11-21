@@ -6,7 +6,7 @@ import { Icon } from './Icon.tsx';
 import { RunCtx } from './RunContext.tsx';
 import './node-colors.css';
 import './OrcNode.css';
-import { approvalWaiting, exitTone, KIND, STATUS, TYPE_LABEL, type FNode } from './workflow-model.ts';
+import { PORT_HANDLE, approvalWaiting, exitTone, KIND, STATUS, TYPE_LABEL, portHandles, type FNode } from './workflow-model.ts';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -34,6 +34,8 @@ function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
   const legacyExhausted = useNodeConnections({ id, handleType: 'source' }).some((connection) => connection.sourceHandle === EXHAUSTED_EXIT);
   const offersExhausted = canTakeExhaustedExit({ type, config: data.config }) || legacyExhausted;
   const handles = exits && (offersExhausted ? [...exits, EXHAUSTED_EXIT] : exits);
+  // Declared output ports get their own handles: a wire dragged from one carries that port's value to {{in.<port>}}.
+  const ports = portHandles(data.config);
   const waiting = nodes[id] ? approvalWaiting(nodes[id]) : undefined;
 
   return (
@@ -151,6 +153,19 @@ function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
           </span>
         );
       }) : type !== 'end' && <Handle type="source" position={Position.Right} />}
+      {ports.length > 0 && (
+        <div className="node-ports nodrag nopan flex flex-wrap gap-1 border-t px-3 py-1.5" aria-label="Output ports">
+          {ports.map((handle) => {
+            const port = handle.slice(PORT_HANDLE.length);
+            return (
+              <span key={handle} className="relative inline-flex items-center rounded-md border px-1.5 py-0.5 text-[9px] text-muted-foreground" title={`Output port "${port}": drag to hand it to {{in.${port}}} at the next node`}>
+                {port}
+                <Handle type="source" id={handle} position={Position.Right} className="h-port" style={{ position: 'absolute', right: -5, top: '50%' }} />
+              </span>
+            );
+          })}
+        </div>
+      )}
       {data.config?.errorExit && (
         <>
           <Handle type="source" id="error" position={Position.Bottom} className="h-bad" />

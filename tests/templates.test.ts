@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { WORKFLOW_TEMPLATES } from '../src/core/catalogs.ts';
 import { runWorkflow } from '../src/core/engine.ts';
@@ -30,17 +32,40 @@ test('Plan, approve & build each task: builds every planned task, then reviews',
   assert.equal(run.nodes['test-fixer'].status, 'skipped');
 });
 
+test('Requirements first reviews the requirements before planning', async () => {
+  const run = await runWorkflow(fake('template-requirements', {
+    clarifier: '## Requirement candidates\nR-po-1: the API returns 429.',
+    'requirements-review': '<requirements>R-po-1: the API returns 429.</requirements>\nVERDICT: GOOD',
+    planner: '<plan>plan</plan>',
+    'plan-review': 'VERDICT: GOOD',
+    implementer: 'done',
+    review: 'VERDICT: GOOD',
+  }), { runId: 't-req' });
+  assert.equal(run.status, 'succeeded', run.error ?? '');
+  assert.equal(run.nodes['requirements-review'].outputs!.verdict, 'good');
+  assert.match(String(run.nodes.planner.inputs!.prompt), /R-po-1: the API returns 429/, 'the planner reads the reviewed requirement contract');
+  assert.match(String(run.nodes.review.inputs!.prompt), /R-po-1: the API returns 429/, 'the implementation review sees the reviewed requirements');
+});
+
 test('Triage & route only runs the chosen path', async () => {
   const run = await runWorkflow(fake('template-triage', { triage: 'ROUTE: docs', review: 'VERDICT: GOOD' }), { runId: 't2' });
   assert.equal(run.status, 'succeeded', run.error ?? '');
   assert.deepEqual(['bug', 'feature', 'docs'].map((id) => run.nodes[id].status), ['skipped', 'skipped', 'succeeded']);
 });
 
-test('Parallel code review runs three reviewers and merges their findings', async () => {
-  const run = await runWorkflow(fake('template-review', { correctness: 'c', security: 's', simplicity: 'x', blocking: 'VERDICT: GOOD' }), { runId: 't3' });
+test('Role review runs the panel in parallel and merges its findings into one verdict', async () => {
+  const run = await runWorkflow(fake('template-review', { review: 'VERDICT: GOOD' }), { runId: 't3' });
   assert.equal(run.status, 'succeeded', run.error ?? '');
-  assert.match(run.nodes.findings.outputs!.text, /From Correctness[\s\S]*From Security[\s\S]*From Simplicity/);
-  assert.match(run.nodes.summary.outputs!.text, /## Verdict\n\nVERDICT: GOOD\n\n## All findings\n\n## From Correctness/);
+  // One role-review node holds all three roles; every role's reply is recorded under its own label.
+  const review = run.nodes.review;
+  assert.equal(review.status, 'succeeded');
+  assert.match(review.outputs!.text, /^## Correctness[\s\S]*## Security[\s\S]*## Tests/);
+  assert.match(String(review.inputs!.prompt), /## Your role: Correctness[\s\S]*## Your role: Security[\s\S]*## Your role: Tests/);
+  assert.equal(review.outputs!.verdict, 'good');
+  assert.equal(run.nodes.fix.status, 'skipped');
+  // The summary text node reads the merged verdict and findings.
+  assert.match(run.nodes.summary.outputs!.text, /^## Verdict\n\ngood\n\n## Findings\n\n## Correctness/);
+  assert.equal(run.nodes.end.status, 'succeeded');
 });
 
 test('Fix until tests pass: after five failed fix rounds it rolls back and notifies instead of failing', async () => {
@@ -61,4 +86,26 @@ test('Explore options checkpoints before building and rolls back when the review
   assert.equal(run.status, 'succeeded', run.error ?? '');
   assert.deepEqual(['checkpoint', 'rollback', 'gave-up', 'done'].map((id) => run.nodes[id].status), ['succeeded', 'succeeded', 'succeeded', 'skipped']);
   assert.match(String(run.nodes['gave-up'].inputs!.message), /every change was undone\.\n\nLast review:\nVERDICT: BAD/);
+});
+
+test('a loop into the implementer delivers the review once, without a duplicated feedback block', async () => {
+  // template-feature: the implementation review sends the work back to the implementer once, then passes.
+  const doc = fake('template-feature', {}, 0);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orc-feature-'));
+  try {
+    doc.cwd = dir;
+    for (const node of doc.nodes) {
+      if (node.type === 'end' || node.type === 'script' || node.type === 'code') continue;
+      const responses = node.type !== 'review' ? [] : node.name === 'Implementation review' ? ['VERDICT: BAD', 'VERDICT: GOOD'] : ['VERDICT: GOOD'];
+      const args = responses.length ? [FAKE, 'seq', path.join(dir, node.id), ...responses] : [FAKE, 'echo', 'done'];
+      Object.assign(node.config, { provider: 'custom', command: process.execPath, args });
+    }
+    const run = await runWorkflow(doc, { runId: 't-feature' });
+    assert.equal(run.status, 'succeeded', run.error ?? '');
+    const implementer = run.nodes['step-2'];
+    assert.equal(implementer.history!.length, 1, 'the implementer ran twice');
+    const second = String(implementer.inputs!.prompt);
+    assert.equal(second.split('## Feedback from Implementation review').length - 1, 1, 'the review arrives once');
+    assert.doesNotMatch(second, /## Mode:/, 'this node declares no mode directive');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

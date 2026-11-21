@@ -21,7 +21,9 @@ const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
 const doc = isWiresFormat(raw) ? importWiresFormat(raw, 'imported') : raw;
 if (process.argv.includes('--convert')) { console.log(JSON.stringify(doc, null, 2)); process.exit(0); }
 const { issues } = validate(doc, providers);
-if (issues.length) { for (const i of issues) console.error(`✗ ${i.nodeId ?? i.edgeId ?? 'workflow'}: ${i.message}`); process.exit(1); }
+for (const i of issues.filter((issue) => issue.severity === 'warning')) console.error(`! ${i.code} ${i.nodeId ?? i.edgeId ?? 'workflow'}: ${i.message}`);
+const errors = issues.filter((i) => i.severity === 'error');
+if (errors.length) { for (const i of errors) console.error(`✗ ${i.code} ${i.nodeId ?? i.edgeId ?? 'workflow'}: ${i.message}`); process.exit(1); }
 if (process.argv.includes('--validate')) { console.log('✓ valid'); process.exit(0); }
 
 // {{ask:Title}}: answer in the terminal (multi-line; finish each answer with a line containing only ".").

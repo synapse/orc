@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { parseVerdict, runWorkflow } from '../src/core/engine.ts';
+import { blockingIssues, coveredIds, modeDirective, normalizeSeverity, parseVerdict, requirementIds, runWorkflow, uncoveredIds } from '../src/core/engine.ts';
+import { WORKFLOW_TEMPLATES } from '../src/core/catalogs.ts';
 import { validate } from '../src/core/graph.ts';
 import { adapters, resolveProvider, usesSessions } from '../src/core/adapters.ts';
 import { createStore } from '../src/core/store.ts';
@@ -352,7 +353,7 @@ test('review node follows the bad exit and skips the good branch', async () => {
   assert.equal(run.nodes.fix.status, 'succeeded');
   assert.match(run.nodes.fix.outputs!.text, /fixing: Missing tests/);
   assert.equal(run.nodes.end.status, 'succeeded', 'join runs when any branch reaches it');
-  assert.match(String(run.nodes.review.inputs!.prompt), /VERDICT: GOOD/, 'verdict instruction appended');
+  assert.match(String(run.nodes.review.inputs!.prompt), /JSON block/, 'the routing prompt asks for the issue list');
 });
 
 test('review node follows the good exit', async () => {
@@ -404,9 +405,475 @@ test('a looped node reading itself gets its previous pass, or empty text on the 
 });
 
 test('parseVerdict takes the last verdict and tolerates formatting', () => {
-  assert.equal(parseVerdict('say "VERDICT: GOOD" or "VERDICT: BAD"\n...\nVERDICT: bad'), 'bad');
-  assert.equal(parseVerdict('**VERDICT:** GOOD'), 'good');
+  assert.equal(parseVerdict('say "VERDICT: GOOD" or "VERDICT: BAD"\n...\nVERDICT: bad')?.verdict, 'bad');
+  assert.equal(parseVerdict('**VERDICT:** GOOD')?.verdict, 'good');
   assert.equal(parseVerdict('verdict pending'), undefined);
+  // A JSON issue list wins over a stray VERDICT line, and only critical/major issues block.
+  const v = parseVerdict(`${reviewJson([{ severity: 'minor', title: 'nit' }])}\nVERDICT: BAD`)!;
+  assert.deepEqual([v.verdict, blockingIssues(v.review!).length, v.review!.issues.length], ['good', 0, 1]);
+  assert.equal(parseVerdict(reviewJson([{ severity: 'blocker', title: 'broken' }]))?.verdict, 'bad');
+});
+
+test('severity aliases normalize, and a missing or unknown severity blocks as major', () => {
+  assert.equal(normalizeSeverity('HIGH'), 'major');
+  assert.equal(normalizeSeverity('blocker'), 'critical');
+  assert.equal(normalizeSeverity('p0'), 'critical');
+  assert.equal(normalizeSeverity('nitpick'), 'minor');
+  assert.equal(normalizeSeverity('optional'), 'suggestion');
+  assert.equal(normalizeSeverity(undefined), 'major');
+  assert.equal(normalizeSeverity('weird'), 'major');
+});
+
+/** A reviewer reply that ends with the contract's JSON block. */
+function reviewJson(issues: unknown[], extra: Record<string, unknown> = {}): string {
+  return `Review body.\n\n\`\`\`json\n${JSON.stringify({ issues, summary: 'checked', ...extra }, null, 2)}\n\`\`\``;
+}
+
+test('a critical JSON issue takes the bad exit and publishes the issue list', async () => {
+  const run = await runWorkflow(reviewFlow(reviewJson([{ severity: 'critical', title: 'Missing tests', detail: 'no coverage', location: 'src/a.ts:3' }])), { runId: 'jv1' });
+  assert.equal(run.status, 'succeeded', run.error ?? '');
+  assert.equal(run.nodes.review.outputs!.verdict, 'bad');
+  assert.equal(JSON.parse(run.nodes.review.outputs!.review).issues[0].title, 'Missing tests');
+  assert.match(run.nodes.review.outputs!.issues!, /^- \*\*critical\*\* Missing tests — no coverage \(src\/a.ts:3\)$/m);
+  assert.deepEqual([run.nodes.ship.status, run.nodes.fix.status], ['skipped', 'succeeded']);
+  assert.match(String(run.nodes.review.inputs!.prompt), /JSON block/, 'the routing prompt asks for the issue list');
+});
+
+test('minor and suggestion issues alone take the good exit and the run reaches End', async () => {
+  const run = await runWorkflow(reviewFlow(reviewJson([{ severity: 'minor', title: 'naming' }, { severity: 'suggestion', title: 'docs' }, { severity: 'low', title: 'nit' }])), { runId: 'jv2' });
+  assert.deepEqual([run.nodes.review.outputs!.verdict, run.nodes.ship.status, run.nodes.fix.status, run.nodes.end.status], ['good', 'succeeded', 'skipped', 'succeeded']);
+  assert.equal(run.nodes.review.outputs!.issues, '', 'no blocking issues to hand downstream');
+});
+
+test('aliased and malformed severities block as major', async () => {
+  for (const issue of [{ severity: 'HIGH', title: 'a' }, { severity: 'weird', title: 'b' }, { title: 'c' }]) {
+    const run = await runWorkflow(reviewFlow(reviewJson([issue])), { runId: 'jv3' });
+    assert.deepEqual([run.nodes.review.outputs!.verdict, run.nodes.fix.status], ['bad', 'succeeded'], JSON.stringify(issue));
+  }
+});
+
+test('a VERDICT-only reply still routes and publishes no review JSON', async () => {
+  const run = await runWorkflow(reviewFlow('Old reviewer.\nVERDICT: BAD'), { runId: 'jv4' });
+  assert.deepEqual([run.nodes.review.outputs!.verdict, run.nodes.review.outputs!.review, run.nodes.review.outputs!.issues], ['bad', undefined, undefined]);
+});
+
+test('the last JSON block wins when the reply quotes the contract first', async () => {
+  const quoted = '```json\n{ "issues": [] }\n```';
+  const run = await runWorkflow(reviewFlow(`${quoted}\nThen the real review:\n${reviewJson([{ severity: 'major', title: 'Real issue' }])}`), { runId: 'jv5' });
+  assert.deepEqual([run.nodes.review.outputs!.verdict, JSON.parse(run.nodes.review.outputs!.review).issues[0].title], ['bad', 'Real issue']);
+});
+
+test('a bad JSON review hands the fixer the issue list and the loop reaches End', async () => {
+  const counter = path.join(tmp(), 'n');
+  const doc: any = {
+    schemaVersion: 1, id: 'jsonloop', name: 'jsonloop',
+    nodes: [
+      { id: 'start', type: 'start', position: at, config: {} },
+      script('impl', ['echo', 'implemented']),
+      { id: 'review', type: 'review', position: at, config: { provider: 'custom', command: process.execPath, args: [FAKE, 'seq', counter, reviewJson([{ severity: 'critical', title: 'Missing tests' }]), reviewJson([])], prompt: 'review {{input}}' } },
+      { id: 'fixer', type: 'agent', position: at, config: { ...ECHO, prompt: 'Fix every critical and major issue.\n\nIssues:\n{{nodes.review.outputs.issues}}' } },
+      { id: 'end', type: 'end', position: at },
+    ],
+    edges: [
+      { id: 'e0', source: 'start', target: 'impl' },
+      { id: 'e1', source: 'impl', target: 'review' },
+      { id: 'e2', source: 'review', sourceHandle: 'bad', target: 'fixer' },
+      { id: 'e3', source: 'fixer', target: 'review', loop: { maxCycles: 3, onExhausted: 'fail' } },
+      { id: 'e4', source: 'review', sourceHandle: 'good', target: 'end' },
+    ],
+  };
+  const run = await runWorkflow(doc, { runId: 'jsonloop' });
+  assert.equal(run.status, 'succeeded', run.error ?? '');
+  assert.deepEqual([run.nodes.review.history!.length, run.nodes.review.exit, run.nodes.end.status], [1, 'good', 'succeeded']);
+  assert.match(String(run.nodes.fixer.history![0].inputs!.prompt), /- \*\*critical\*\* Missing tests/, 'the fixer read the bullets, not the raw JSON');
+});
+
+/** start → review (one or more roles) → (good: ship) / (bad: fix) → end. The fake CLI answers every role. */
+function roleFlow(roles: unknown[], providerId = 'rolefake') {
+  return {
+    schemaVersion: 1, id: 'roles', name: 'roles',
+    nodes: [
+      { id: 'start', type: 'start', position: at, config: { text: 'do the work' } },
+      { id: 'review', type: 'review', position: at, config: { provider: providerId, prompt: 'review {{input}}', roles } },
+      script('ship', ['echo', 'shipped']),
+      script('fix', ['echo', 'fixing']),
+      { id: 'end', type: 'end', position: at },
+    ],
+    edges: [
+      { id: 'a', source: 'start', target: 'review' },
+      { id: 'g', source: 'review', sourceHandle: 'good', target: 'ship' },
+      { id: 'b', source: 'review', sourceHandle: 'bad', target: 'fix' },
+      { id: 'c', source: 'ship', target: 'end' },
+      { id: 'd', source: 'fix', target: 'end' },
+    ],
+  } as any;
+}
+/** A custom provider whose reply is the same template for every role; {{model}} carries the role's model. */
+const roleProvider = (reply: string) => [{ id: 'rolefake', name: 'Role fake', kind: 'custom' as const, command: process.execPath, args: [FAKE, 'echo', reply], models: [], efforts: [], env: {}, builtin: false }];
+
+test('role review runs one reviewer per role and merges their findings with a role label', async () => {
+  const doc = roleFlow([{ key: 'correctness', label: 'Correctness', model: 'corr' }, { key: 'security', label: 'Security', model: 'sec' }]);
+  const providers = roleProvider('{"issues":[{"severity":"major","title":"{{model}} finding"}]}');
+  assert.deepEqual(validate(doc, providers).issues, []);
+  const run = await runWorkflow(doc, { runId: 'rr1', providers });
+  assert.equal(run.status, 'succeeded', run.error ?? run.nodes.review?.error ?? '');
+  assert.deepEqual([run.nodes.review.outputs!.verdict, run.nodes.fix.status, run.nodes.ship.status], ['bad', 'succeeded', 'skipped']);
+  const issues = JSON.parse(run.nodes.review.outputs!.review).issues;
+  assert.deepEqual(issues.map((i: any) => [i.role, i.title]), [['Correctness', 'corr finding'], ['Security', 'sec finding']]);
+  assert.match(run.nodes.review.outputs!.issues!, /^- \*\*major\*\* \[Correctness\] corr finding$/m);
+  assert.match(String(run.nodes.review.inputs!.prompt), /## Your role: Correctness[\s\S]*## Your role: Security/);
+  assert.match(run.nodes.review.outputs!.text, /^## Correctness[\s\S]*## Security/);
+});
+
+test('one blocking role blocks the node; all clean roles pass it', async () => {
+  const mixed = await runWorkflow(roleFlow([{ key: 'a', label: 'A', model: 'BAD' }, { key: 'b', label: 'B', model: 'GOOD' }]), { runId: 'rr2', providers: roleProvider('VERDICT: {{model}}') });
+  assert.deepEqual([mixed.nodes.review.outputs!.verdict, mixed.nodes.fix.status], ['bad', 'succeeded']);
+  assert.match(mixed.nodes.review.outputs!.issues!, /\[A\] reported blocking problems/);
+
+  const clean = await runWorkflow(roleFlow([{ key: 'a', label: 'A', model: 'GOOD' }, { key: 'b', label: 'B', model: 'GOOD' }]), { runId: 'rr3', providers: roleProvider('VERDICT: {{model}}') });
+  assert.deepEqual([clean.nodes.review.outputs!.verdict, clean.nodes.ship.status, clean.nodes.fix.status], ['good', 'succeeded', 'skipped']);
+});
+
+test('a prompt that places {{loop.feedback}} still gets its mode line, exactly once with the feedback', async () => {
+  const doc = directiveFlow({ revise: 'Resolve every blocking problem.' });
+  doc.nodes[1].config.prompt = 'plan {{input}}\n\nFeedback:\n{{loop.feedback}}';
+  const run = await runWorkflow(doc, { runId: 'md3' });
+  assert.equal(run.status, 'succeeded', run.error ?? '');
+  const revise = String(run.nodes.planner.inputs!.prompt);
+  assert.equal(revise.split('## Mode: revise').length - 1, 1, 'the mode line is not tied to the automatic feedback block');
+  assert.equal(revise.split('VERDICT: BAD').length - 1, 1, 'the review payload arrives once, through {{loop.feedback}}');
+  assert.doesNotMatch(revise, /## Feedback from review/);
+});
+
+/** start → planner → review → (bad: back to planner) / (good: end). */
+function directiveFlow(directives?: Record<string, string>) {
+  return {
+    schemaVersion: 1, id: 'md', name: 'md',
+    nodes: [
+      { id: 'start', type: 'start', position: at, config: {} },
+      { id: 'planner', type: 'agent', position: at, config: { ...ECHO, prompt: 'plan {{input}}', ...(directives ? { modeDirectives: directives } : {}) } },
+      { id: 'review', type: 'review', position: at, config: { provider: 'custom', command: process.execPath, args: [FAKE, 'seq', path.join(tmp(), `n${Math.random()}`), 'VERDICT: BAD', 'VERDICT: GOOD'], prompt: 'review {{input}}' } },
+      { id: 'end', type: 'end', position: at },
+    ],
+    edges: [
+      { id: 'e0', source: 'start', target: 'planner' },
+      { id: 'e1', source: 'planner', target: 'review' },
+      { id: 'e2', source: 'review', sourceHandle: 'bad', target: 'planner', loop: { maxCycles: 3, onExhausted: 'fail' } },
+      { id: 'e3', source: 'review', sourceHandle: 'good', target: 'end' },
+    ],
+  } as any;
+}
+
+test('a mode directive names the revise round once; without directives the feedback block is unchanged', async () => {
+  const withDirective = await runWorkflow(directiveFlow({ revise: 'Resolve every blocking problem.' }), { runId: 'md1' });
+  assert.equal(withDirective.status, 'succeeded', withDirective.error ?? '');
+  const rounds = withDirective.nodes.planner.history!;
+  assert.doesNotMatch(String(rounds[0].inputs!.prompt), /Mode:/, 'the first pass carries no mode line');
+  const revise = String(withDirective.nodes.planner.inputs!.prompt);
+  assert.equal(revise.split('## Mode: revise').length - 1, 1, 'the directive arrives exactly once');
+  assert.match(revise, /## Mode: revise\nResolve every blocking problem\./);
+  assert.match(revise, /## Feedback from review \(round 1\)/, 'the feedback payload is still there');
+
+  const plain = await runWorkflow(directiveFlow(), { runId: 'md2' });
+  assert.doesNotMatch(String(plain.nodes.planner.inputs!.prompt), /Mode:/);
+  assert.match(String(plain.nodes.planner.inputs!.prompt), /## Feedback from review \(round 1\)/);
+});
+
+test('modeDirective prefers the port the loop edge labelled, then revise, then the only entry', () => {
+  const round = { from: 'review', text: 't', cycle: 1 };
+  assert.deepEqual(modeDirective({ revise: 'R' }, round), { mode: 'revise', text: 'R' });
+  assert.deepEqual(modeDirective({ 'plan-review': 'P', revise: 'R' }, { ...round, port: 'plan-review' }), { mode: 'plan-review', text: 'P' });
+  assert.deepEqual(modeDirective({ only: 'O' }, round), { mode: 'only', text: 'O' });
+  assert.equal(modeDirective(undefined, round), undefined);
+  assert.equal(modeDirective({}, round), undefined);
+  assert.equal(modeDirective({ revise: 'R' }, undefined), undefined, 'the first pass has no directive');
+});
+
+/** start → plan / review (two labelled wires) → target → end. */
+function portFlow(targetArgs: string[]) {
+  const agent = (id: string, reply: string, port: string) =>
+    ({ id, type: 'agent', position: at, config: { ...ECHO, prompt: 'p', args: [FAKE, 'echo', reply], outputPorts: { [port]: '' } } });
+  return {
+    schemaVersion: 1, id: 'ports', name: 'ports',
+    nodes: [{ id: 'start', type: 'start', position: at, config: {} }, agent('plan', 'the plan', 'plan'), agent('review', 'the review', 'review'), script('target', targetArgs), { id: 'end', type: 'end', position: at }],
+    edges: [
+      { id: 's0', source: 'start', target: 'plan' },
+      { id: 's0b', source: 'start', target: 'review' },
+      { id: 's1', source: 'plan', target: 'target', targetPort: 'plan' },
+      { id: 's2', source: 'review', target: 'target', targetPort: 'review' },
+      { id: 's3', source: 'target', target: 'end' },
+    ],
+  } as any;
+}
+
+test('typed wires: {{in.<port>}} reads its own labelled value while {{input}} still sees both', async () => {
+  const doc = portFlow(['echo', 'plan=[{{in.plan}}] review=[{{in.review}}] all=[{{input}}]']);
+  assert.deepEqual(validate(doc).issues, []);
+  const run = await runWorkflow(doc, { runId: 'tp1' });
+  assert.equal(run.status, 'succeeded', run.error ?? run.nodes.target?.error ?? '');
+  assert.equal(run.nodes.plan.outputs!.plan, 'the plan', 'the published port lands on the node outputs');
+  assert.equal(run.nodes.target.outputs!.text, 'plan=[the plan] review=[the review] all=[## From plan\n\nthe plan\n\n## From review\n\nthe review]');
+});
+
+test('typed wire validation: unknown port, duplicate port, unread port and an unwired {{in.…}}', () => {
+  const codes = (d: any) => validate(d).issues.map((i) => i.code);
+  const wire = (d: any, id: string) => d.edges.find((e: any) => e.id === id);
+  const unknown = portFlow(['echo', 'x']);
+  wire(unknown, 's1').targetPort = 'nope';
+  assert.deepEqual(codes(unknown), ['V46', 'V48'], 'the mis-wire leaves the real port unread');
+
+  const twice = portFlow(['echo', 'x']);
+  wire(twice, 's2').targetPort = 'plan'; // review publishes "review", so this also mis-wires it
+  const clash = codes(twice);
+  assert.equal(clash.filter((code) => code === 'V47').length, 2, 'both wires carry the same port');
+  assert.ok(clash.includes('V46'), 'review publishes no "plan"');
+
+  const unread = portFlow(['echo', 'x']);
+  unread.nodes.find((n: any) => n.id === 'plan').config.outputPorts.extra = '';
+  assert.deepEqual(codes(unread), ['V48']);
+  assert.equal(validate(unread).issues[0].severity, 'warning', 'an unread port does not block the run');
+
+  const unwired = portFlow(['echo', '{{in.handoff}}']);
+  assert.deepEqual(codes(unwired), ['V49']);
+});
+
+const PLAN = '## Requirements\n- R-arch-1: typed ports\n- R-arch-2: conditional outputs\n\n## Steps\n1. do the work\nCovers: R-arch-1, R-arch-2';
+
+/** reviewFlow whose Start task text is the reviewed material, so the review sees the plan's requirement ids. */
+function checklistFlow(reply: string) {
+  const doc: any = reviewFlow(reply);
+  doc.nodes[0].config.text = PLAN;
+  return doc;
+}
+const checklist = (list: unknown[]) => reviewJson([], { checklist: list });
+
+test('requirement ids come from their own list items and Covers: lines, never from headings', () => {
+  assert.deepEqual(requirementIds(PLAN), ['R-arch-1', 'R-arch-2']);
+  assert.deepEqual(coveredIds(PLAN), ['R-arch-1', 'R-arch-2']);
+  assert.deepEqual(uncoveredIds(PLAN), []);
+  assert.deepEqual(uncoveredIds(PLAN.replace('Covers: R-arch-1, R-arch-2', 'Covers: R-arch-1')), ['R-arch-2'], 'the unclaimed id is reported');
+  assert.deepEqual(coveredIds('# Covers: R-arch-1'), [], 'a heading is not a claim');
+});
+
+test('a checklist must account for every requirement id the reviewed plan numbers', async () => {
+  const allMet = await runWorkflow(checklistFlow(checklist([{ id: 'R-arch-1', status: 'met' }, { id: 'R-arch-2', status: 'met', evidence: 'tests' }])), { runId: 'ck1' });
+  assert.deepEqual([allMet.nodes.review.outputs!.verdict, allMet.nodes.ship.status], ['good', 'succeeded'], 'every id met exits good');
+
+  const omitted = await runWorkflow(checklistFlow(checklist([{ id: 'R-arch-1', status: 'met' }])), { runId: 'ck2' });
+  assert.deepEqual([omitted.nodes.review.outputs!.verdict, omitted.nodes.fix.status], ['bad', 'succeeded'], 'an id left out counts as unmet');
+  assert.match(omitted.nodes.review.outputs!.issues!, /Requirement R-arch-2 is unmet/);
+
+  const unmet = await runWorkflow(checklistFlow(checklist([{ id: 'R-arch-1', status: 'unmet' }, { id: 'R-arch-2', status: 'na' }])), { runId: 'ck3' });
+  assert.deepEqual([unmet.nodes.review.outputs!.verdict, unmet.nodes.fix.status], ['bad', 'succeeded']);
+
+  const na = await runWorkflow(checklistFlow(checklist([{ id: 'R-arch-1', status: 'na' }, { id: 'R-arch-2', status: 'met' }])), { runId: 'ck4' });
+  assert.equal(na.nodes.review.outputs!.verdict, 'good', 'not-applicable ids do not block');
+});
+
+test('prompt hints merge after the prompt; fan-out is opt-in', async () => {
+  const doc = chain([{ id: 'a', type: 'agent', position: at, config: { ...ECHO, prompt: 'P', promptHints: 'HINT for {{start}}' } }]);
+  (doc.nodes[0].config as any).text = 'the task';
+  const hints = await runWorkflow(doc, { runId: 'hint1' });
+  assert.equal(hints.nodes.a.inputs!.prompt, 'P\n\nHINT for the task');
+
+  // The fan-out block only appears when the node asks for it.
+  const plain = await runWorkflow(chain([{ id: 'a', type: 'agent', position: at, config: { ...ECHO, prompt: 'P' } }]), { runId: 'hint2' });
+  assert.doesNotMatch(String(plain.nodes.a.inputs!.prompt), /Fan-out ENABLED/);
+  const fanned = await runWorkflow(chain([{ id: 'a', type: 'agent', position: at, config: { ...ECHO, prompt: 'P', fanOut: true } }]), { runId: 'hint3' });
+  assert.match(String(fanned.nodes.a.inputs!.prompt), /## Fan-out ENABLED[\s\S]*ONE message[\s\S]*Never wait/);
+
+  const bad = chain([{ id: 'a', type: 'agent', position: at, config: { ...ECHO, prompt: 'P', promptHints: '{{nodes.missing.output}}' } }]);
+  assert.deepEqual(validate(bad).issues.map((i) => i.code), ['V42'], 'hint references are validated');
+});
+
+test('a script publishes the outputs it declares from KEY=value lines on stdout', async () => {
+  const doc = chain([
+    script('gen', ['echo', 'plan=step one\nplan=step one, revised\nother=ignored'], { outputs: ['plan'] }),
+    script('use', ['echo', '[{{nodes.gen.outputs.plan}}]']),
+  ]);
+  assert.deepEqual(validate(doc).issues, []);
+  const run = await runWorkflow(doc, { runId: 'so1' });
+  assert.equal(run.status, 'succeeded', run.error ?? '');
+  assert.equal(run.nodes.gen.outputs!.plan, 'step one, revised', 'the last line for a name wins');
+  assert.equal(run.nodes.gen.outputs!.other, undefined, 'undeclared names stay in the text only');
+  assert.equal(run.nodes.use.outputs!.text, '[step one, revised]');
+
+  // A declared output is a port: a wire can label it, and an unread one is only a warning.
+  const wired: any = chain([script('gen', ['echo', 'plan=s'], { outputs: ['plan'] }), script('use', ['echo', '{{in.plan}}'])]);
+  wired.edges = wired.edges.filter((e: any) => e.target !== 'use');
+  wired.edges.push({ id: 'w1', source: 'gen', target: 'use', targetPort: 'plan' });
+  wired.edges.push({ id: 'w2', source: 'start', target: 'use' });
+  assert.deepEqual(validate(wired).issues, []);
+  assert.equal((await runWorkflow(wired, { runId: 'so2' })).nodes.use.outputs!.text, 's');
+});
+
+/** start → approval (with a form) → end. */
+function formFlow(form: any) {
+  return {
+    schemaVersion: 1, id: 'af', name: 'approval form',
+    nodes: [
+      { id: 'start', type: 'start', position: at, config: { text: '1.2.3' } },
+      { id: 'signoff', type: 'approval', position: at, config: { message: 'release notes', form } },
+      { id: 'end', type: 'end', position: at },
+    ],
+    edges: [
+      { id: 'a', source: 'start', target: 'signoff' },
+      { id: 'b', source: 'signoff', sourceHandle: 'approve', target: 'end' },
+      { id: 'c', source: 'signoff', sourceHandle: 'reject', target: 'end' },
+    ],
+  } as any;
+}
+const RELEASE_FORM = {
+  title: 'Release sign-off',
+  fields: [
+    { key: 'version', label: 'Version', type: 'string', required: true, defaultFrom: '{{input}}' },
+    { key: 'channel', label: 'Channel', type: 'enum', options: ['stable', 'beta'], required: true },
+    { key: 'notes', label: 'Notes', type: 'string' },
+  ],
+};
+
+test('an approval form checks required and enum answers before the run continues', async () => {
+  const asked: any[] = [];
+  const ok = await runWorkflow(formFlow(RELEASE_FORM), { runId: 'af1', onApproval: async (req) => { asked.push(req.form); return { approved: true, form: { version: '1.2.3', channel: 'stable' } }; } });
+  assert.equal(ok.status, 'succeeded', ok.error ?? '');
+  assert.equal(asked[0].values.version, '1.2.3', 'defaultFrom prefills the field from the node input');
+  assert.deepEqual(JSON.parse(ok.nodes.signoff.outputs!.form), { version: '1.2.3', channel: 'stable' });
+  assert.equal(ok.nodes.signoff.exit, 'approve');
+
+  const missing = await runWorkflow(formFlow(RELEASE_FORM), { runId: 'af2', onApproval: async () => ({ approved: true, form: { version: '1.2.3' } }) });
+  assert.equal(missing.status, 'failed');
+  assert.match(missing.nodes.signoff.error!, /Channel is required/);
+
+  const wrongChannel = await runWorkflow(formFlow(RELEASE_FORM), { runId: 'af3', onApproval: async () => ({ approved: true, form: { version: '1.2.3', channel: 'nightly' } }) });
+  assert.match(wrongChannel.nodes.signoff.error!, /Channel must be one of stable, beta/);
+});
+
+test('an approval form prefills defaultFrom and exposes the answers downstream', async () => {
+  const doc: any = {
+    schemaVersion: 1, id: 'af2', name: 'approval form downstream',
+    nodes: [
+      { id: 'start', type: 'start', position: at, config: {} },
+      script('notes', ['echo', 'the notes']),
+      { id: 'signoff', type: 'approval', position: at, config: { message: 'check', form: { title: '', fields: [{ key: 'notes', label: 'Notes', type: 'string', required: true, defaultFrom: '{{input}}' }] } } },
+      script('next', ['echo', 'v={{nodes.signoff.outputs.form}}']),
+      { id: 'end', type: 'end', position: at },
+    ],
+    edges: [
+      { id: 'a', source: 'start', target: 'notes' },
+      { id: 'b', source: 'notes', target: 'signoff' },
+      { id: 'c', source: 'signoff', sourceHandle: 'approve', target: 'next' },
+      { id: 'd', source: 'signoff', sourceHandle: 'reject', target: 'end' },
+      { id: 'e', source: 'next', target: 'end' },
+    ],
+  };
+  const run = await runWorkflow(doc, { runId: 'af4', onApproval: async (req) => ({ approved: true, form: req.form!.values }) });
+  assert.equal(run.status, 'succeeded', run.error ?? '');
+  assert.deepEqual(JSON.parse(run.nodes.signoff.outputs!.form), { notes: 'the notes' }, 'defaultFrom prefilled the answer');
+  assert.match(run.nodes.next.outputs!.text, /^v=\{"notes":"the notes"\}$/);
+});
+
+const RICH_FORM = {
+  title: 'Rich sign-off',
+  fields: [
+    { key: 'notify', label: 'Notify', type: 'boolean' },
+    { key: 'channel', label: 'Channel', type: 'enum', options: ['stable', 'beta'], required: true, showWhen: { key: 'notify', equals: true } },
+    { key: 'platforms', label: 'Platforms', type: 'multiselect', options: ['ios', 'android'], required: true },
+    { key: 'confidence', label: 'Confidence', type: 'slider', min: 1, max: 5, required: true },
+    { key: 'ship', label: 'Ship date', type: 'date', required: true },
+    { key: 'hint', label: 'Hint', type: 'note', description: 'No answer needed' },
+  ],
+};
+
+test('an approval form supports multiselect, slider, date, note and showWhen', async () => {
+  const answers = { notify: false, platforms: ['ios'], confidence: 3, ship: '2026-03-01' };
+  const ok = await runWorkflow(formFlow(RICH_FORM), { runId: 'af-rich', onApproval: async () => ({ approved: true, form: answers }) });
+  assert.equal(ok.status, 'succeeded', ok.error ?? '');
+  assert.deepEqual(JSON.parse(ok.nodes.signoff.outputs!.form), answers, 'a hidden field is skipped and a note is not an answer');
+
+  const visible = await runWorkflow(formFlow(RICH_FORM), { runId: 'af-rich-visible', onApproval: async () => ({ approved: true, form: { ...answers, notify: true } }) });
+  assert.match(visible.nodes.signoff.error!, /Channel is required/);
+
+  const bad = await runWorkflow(formFlow(RICH_FORM), { runId: 'af-rich-bad', onApproval: async () => ({ approved: true, form: { ...answers, platforms: ['windows'], confidence: 9, ship: 'soon' } }) });
+  assert.match(bad.nodes.signoff.error!, /Platforms must only use ios, android/);
+  assert.match(bad.nodes.signoff.error!, /Confidence must be at most 5/);
+  assert.match(bad.nodes.signoff.error!, /Ship date must be a date/);
+});
+
+test('a run writes node artifacts and a manifest when an artifact directory is set', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orc-artifacts-'));
+  try {
+    const run = await runWorkflow(chain([script('plan', ['echo', 'plan=s'], { outputs: ['plan'] })]), { runId: 'artifacts', artifactDir: dir });
+    assert.equal(run.status, 'succeeded', run.error ?? '');
+    const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+    assert.equal(manifest.runId, 'artifacts');
+    assert.equal(manifest.workflow.name, 'test');
+    assert.equal(manifest.nodes.find((node: any) => node.id === 'plan').status, 'succeeded');
+    assert.equal(manifest.nodes.find((node: any) => node.id === 'end').status, 'succeeded');
+    const plan = fs.readFileSync(path.join(dir, 'plan.md'), 'utf8');
+    assert.match(plan, /## Output/);
+    assert.match(plan, /plan=s/);
+    assert.match(plan, /## plan[\s\S]*s/);
+    assert.ok(fs.existsSync(path.join(dir, 'start.md')), 'the task text is an artifact');
+    assert.ok(!fs.existsSync(path.join(dir, 'end.md')), 'control-only nodes are not artifacts');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a rejected form approval takes the reject exit without requiring answers', async () => {
+  const run = await runWorkflow(formFlow(RELEASE_FORM), { runId: 'af5', onApproval: async () => ({ approved: false, note: 'hold the release', form: { version: '', channel: '' } }) });
+  assert.equal(run.status, 'succeeded', run.error ?? '');
+  assert.equal(run.nodes.signoff.exit, 'reject');
+  assert.equal(run.nodes.signoff.outputs!.decision, 'rejected');
+  assert.equal(run.nodes.signoff.outputs!.note, 'hold the release');
+  assert.equal(run.nodes.signoff.outputs!.form, undefined, 'a rejection publishes no answers');
+});
+
+test('an approval form inside a sub-workflow reaches the dialog and its answers', async () => {
+  const child = {
+    schemaVersion: 1, id: 'child-approval', name: 'child approval',
+    nodes: [
+      { id: 'start', type: 'start', position: at, config: { text: 'child task' } },
+      { id: 'signoff', type: 'approval', position: at, config: { message: 'sign off', form: { title: 'Sign off', fields: [{ key: 'notes', label: 'Notes', type: 'string', required: true }] } } },
+      { id: 'end', type: 'end', position: at },
+    ],
+    edges: [
+      { id: 'c1', source: 'start', target: 'signoff' },
+      { id: 'c2', source: 'signoff', sourceHandle: 'approve', target: 'end' },
+      { id: 'c3', source: 'signoff', sourceHandle: 'reject', target: 'end' },
+    ],
+  };
+  const doc: any = {
+    schemaVersion: 1, id: 'outer-form', name: 'outer form',
+    nodes: [
+      { id: 'start', type: 'start', position: at, config: { text: 'outer task' } },
+      { id: 'sub', type: 'subworkflow', position: at, config: { workflowId: 'child-approval', input: '{{start}}' } },
+      { id: 'end', type: 'end', position: at },
+    ],
+    edges: [{ id: 'e1', source: 'start', target: 'sub' }, { id: 'e2', source: 'sub', target: 'end' }],
+  };
+  // What the approval window reads while the child waits on its own approval node.
+  let waiting: NodeRun['waiting'];
+  const run = await runWorkflow(doc, {
+    runId: 'sub-form', loadWorkflow: () => child,
+    onUpdate: (record) => { waiting = record.nodes.sub.waiting ?? waiting; },
+    onApproval: async () => ({ approved: true, form: { notes: 'looks right' } }),
+  });
+  assert.equal(run.status, 'succeeded', run.error ?? '');
+  assert.equal(waiting?.form?.fields[0].key, 'notes', 'the dialog is handed the form fields');
+  assert.equal(waiting?.form?.values.notes, '', 'the required field starts empty');
+});
+
+test('a warning is reported but never blocks the run', async () => {
+  const doc = chain([script('gen', ['echo', 'x'], { outputs: ['unused'] })]);
+  const result = validate(doc);
+  assert.deepEqual(result.issues.map((i) => [i.code, i.severity]), [['V48', 'warning']]);
+  assert.deepEqual(result.order, ['start', 'gen', 'end'], 'a warning still yields an execution order');
+  const run = await runWorkflow(doc, { runId: 'warn1' });
+  assert.equal(run.status, 'succeeded', run.error ?? '');
+});
+
+test('every starter template loads, validates and preflights unchanged', () => {
+  assert.ok(WORKFLOW_TEMPLATES.length >= 10);
+  for (const t of WORKFLOW_TEMPLATES) assert.deepEqual(validate(t, BUILTIN_PROVIDERS).issues, [], t.id);
 });
 
 test('output template shapes the reply the next step receives', async () => {
@@ -703,18 +1170,17 @@ test('agents without a provider use the Start node provider; their own choice wi
   assert.match(validate(doc, providers).issues.map((i) => i.message).join(), /Start: unknown provider "gone"/);
 });
 
-test('prefix and suffix prompts wrap the main prompt and support variables', async () => {
-  const doc: any = chain([{ id: 'a', type: 'agent', position: at, config: { provider: 'custom', command: process.execPath, args: [FAKE, 'stdin'], promptPrefix: 'RULES for {{start}}', prompt: 'MAIN', promptSuffix: 'END' } }]);
-  doc.nodes[0].config = { ...ECHO, text: 'the task' };
+test('legacy prefix and suffix prompts fold into the prompt when a document loads', async () => {
+  const doc = chain([{ id: 'a', type: 'agent', position: at, config: { ...ECHO, promptPrefix: 'RULES for {{start}}', prompt: 'MAIN', promptSuffix: 'END' } }]);
+  (doc.nodes[0].config as any).text = 'the task';
   const r = await runWorkflow(doc, { runId: 'px1' });
-  assert.equal(r.nodes.a.outputs!.text, 'RULES for the task\n\nMAIN\n\nEND');
-  doc.nodes[1].config.prompt = '';
-  assert.deepEqual(validate(doc).issues, [], 'a prefix alone is enough');
+  assert.equal(r.nodes.a.inputs!.prompt, 'RULES for the task\n\nMAIN\n\nEND');
+  assert.equal('promptPrefix' in r.snapshot.nodes[1].config, false, 'the old keys are gone');
 });
 
-test('start prefix and suffix wrap the task in {{start}} and the start output', async () => {
+test('legacy start prefix and suffix fold into the task text', async () => {
   const doc: any = chain([script('a', ['echo', '[{{start}}]'])]);
-  doc.nodes[0].config = { ...ECHO, promptPrefix: 'Context: repo X', text: 'add login', promptSuffix: 'Keep it small' };
+  doc.nodes[0].config = { ...doc.nodes[0].config, promptPrefix: 'Context: repo X', text: 'add login', promptSuffix: 'Keep it small' };
   const r = await runWorkflow(doc, { runId: 'sx1' });
   assert.equal(r.nodes.a.outputs!.text, '[Context: repo X\n\nadd login\n\nKeep it small]');
   assert.equal(r.nodes.start.outputs!.text, 'Context: repo X\n\nadd login\n\nKeep it small');
@@ -737,16 +1203,16 @@ test('providers: models list (first = default), reasoning levels per CLI, legacy
 
 test('{{ask}} / {{ask:Title}}: one input per tag, repeated titles are numbered', () => {
   const doc: any = { nodes: [
-    { type: 'start', config: { text: 'Story: {{ ask : Story }}', promptSuffix: '{{ask}}' } },
+    { type: 'start', config: { text: 'Story: {{ ask : Story }} and {{ask}}' } },
     { type: 'agent', config: { prompt: 'Check {{ask:Story}} and $& {{ask:Repo}}' } },
     { type: 'agent', config: { prompt: 'do', output: '{{ask:Note}}' } },
     { type: 'script', config: { args: ['{{ask:Ignored}}'] } },
   ] };
   assert.deepEqual(findAsks(doc), ['Story', 'Input', 'Story (2)', 'Repo', 'Note']);
   const filled = fillAsks(doc, { Story: 'AC-1 $1', Input: 'x', 'Story (2)': 'AC-2 $2' });
-  assert.equal(filled.nodes[0].config.text, 'Story: AC-1 $1');
+  assert.equal(filled.nodes[0].config.text, 'Story: AC-1 $1 and x');
   assert.equal(filled.nodes[1].config.prompt, 'Check AC-2 $2 and $& ', 'no $-pattern surprises; missing answer = empty');
-  assert.equal(doc.nodes[0].config.text, 'Story: {{ ask : Story }}', 'original untouched');
+  assert.equal(doc.nodes[0].config.text, 'Story: {{ ask : Story }} and {{ask}}', 'original untouched');
 });
 
 test('{{ask[name]:Title}} saves a run variable and keeps as in the title literal', async () => {

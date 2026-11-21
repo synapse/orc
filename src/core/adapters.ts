@@ -182,6 +182,20 @@ export const adapters: Record<AdapterKind, Adapter> = {
  * None when every provider is disabled — an explicit choice that was later disabled still reports itself as disabled. */
 export const firstEnabledProvider = (providers: ProviderDef[]) => providers.find((p) => p.enabled !== false)?.id;
 
+/**
+ * Model precedence, highest first: the node's own choice, the provider's first model, the provider's legacy default.
+ * Nothing anywhere means the CLI's own default.
+ */
+export const pickModel = (c: { model?: string }, def: ProviderDef): string | undefined =>
+  c.model || def.models?.[0] || (def as { defaultModel?: string }).defaultModel;
+
+/** Effort precedence: the node's level; a provider has no default level, so empty leaves the CLI's choice. */
+export const pickEffort = (c: { effort?: string }): string | undefined => c.effort || undefined;
+
+/** Permission-mode precedence: the node's mode, else the provider's default, else the CLI's choice. */
+export const pickPermissionMode = (c: { permissionMode?: string }, def: ProviderDef): string | undefined =>
+  c.permissionMode || def.defaultPermissionMode;
+
 /** Merge a node's agent config with its provider. Throws for unknown or missing providers. */
 export function resolveProvider(c: AgentNode['config'], providers: ProviderDef[], startChoice?: string): Resolved {
   const id = c.provider || startChoice || firstEnabledProvider(providers);
@@ -193,9 +207,9 @@ export function resolveProvider(c: AgentNode['config'], providers: ProviderDef[]
     def,
     kind: def.kind,
     command: c.command || def.command || adapters[def.kind].defaultCommand,
-    model: c.model || def.models?.[0] || (def as { defaultModel?: string }).defaultModel,
-    effort: c.effort || undefined,
-    permissionMode: c.permissionMode || def.defaultPermissionMode,
+    model: pickModel(c, def),
+    effort: pickEffort(c),
+    permissionMode: pickPermissionMode(c, def),
     args: def.kind === 'custom' ? (c.args.length ? c.args : def.args) : [...def.args, ...c.args],
     env: def.env,
   };
