@@ -1,0 +1,119 @@
+import type { Dispatch, SetStateAction } from 'react';
+import type { Workflow } from '../../core/schema.ts';
+import { orc } from '../api.ts';
+import type { Notify } from '../components/Notifications.tsx';
+import type { useRunMonitor } from './useRunMonitor.ts';
+import type { useWorkflowDocument } from './useWorkflowDocument.ts';
+
+interface RunCommandsOptions {
+  doc: ReturnType<typeof useWorkflowDocument>;
+  monitor: ReturnType<typeof useRunMonitor>;
+  notify: Notify;
+  report: (error: unknown) => void;
+  setBusy: Dispatch<SetStateAction<boolean>>;
+  revealActivity: () => void;
+  setShowRun: Dispatch<SetStateAction<boolean>>;
+}
+
+/**
+ * The run controls: validating and launching a workflow, retrying a node,
+ * copying output, and saving a run log.
+ */
+export function useRunCommands({
+  doc,
+  monitor,
+  notify,
+  report,
+  setBusy,
+  revealActivity,
+  setShowRun,
+}: RunCommandsOptions) {
+  const perform = (fn: () => Promise<unknown>) => {
+    void fn().catch(report);
+  };
+
+  const runOnScreen = monitor.run?.workflowId === doc.meta?.id ? monitor.run : null;
+
+  const prepareRun = async () => {
+    if (await doc.persist()) {
+      setShowRun(true);
+    }
+  };
+
+  const launch = async (workflow: Workflow) => {
+    const problems = await orc.validate(workflow);
+
+    if (workflow.id === doc.meta?.id) {
+      doc.setIssues(problems);
+    }
+
+    const errors = problems.filter((problem) => problem.severity === 'error');
+
+    if (errors.length) {
+      throw new Error(`${workflow.name}: ${errors.map((problem) => problem.message).join('; ')}`);
+    }
+
+    monitor.beginRun(workflow.id);
+
+    try {
+      const id = await orc.startRun(workflow);
+      await monitor.openRun(id);
+    } catch (error) {
+      monitor.abandonRun();
+      report(error);
+      throw error;
+    }
+
+    setShowRun(false);
+    revealActivity();
+    notify('Workflow started', 'info');
+  };
+
+  const retryNode = async (nodeId: string) => {
+    const workflow = doc.document();
+    const source = monitor.run;
+
+    if (!workflow || !source || workflow.id !== source.workflowId) {
+      throw new Error('Open this run’s workflow before retrying a node.');
+    }
+
+    setBusy(true);
+
+    try {
+      await doc.persist();
+      const id = await orc.retryRun({ runId: source.id, nodeId, workflow });
+
+      if (doc.isCurrent(workflow.id)) {
+        await monitor.openRun(id);
+      }
+
+      notify('Retry started', 'info', 'Completed steps reuse their saved outputs. Steps that execute again use their current settings.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copy = (text: string) => perform(async () => {
+    await navigator.clipboard.writeText(text);
+    notify('Copied to clipboard', 'success');
+  });
+
+  const downloadLogs = (text: string) => perform(async () => {
+    const name = monitor.run
+      ? `${monitor.run.snapshot.name}-${new Date(monitor.run.startedAt).toISOString().replace(/[:.]/g, '-')}`
+      : 'workflow-output';
+
+    if (await orc.exportLogs({ name, text })) {
+      notify('Logs saved', 'success');
+    }
+  });
+
+  return {
+    runOnScreen,
+    prepareRun,
+    launch,
+    retryNode,
+    copy,
+    downloadLogs,
+  };
+}
