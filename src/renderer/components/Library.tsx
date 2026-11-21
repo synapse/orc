@@ -45,7 +45,7 @@ export function Library({ library, templates, mode, onEdit, onAddNode, onNewNode
           <SearchInput value={query} onChange={setQuery} placeholder="Search nodes…" />
           <Tabs value={filter} onValueChange={setFilter} className="mt-2.5">
             <TabsList aria-label="Filter nodes" className="w-full gap-0.5">
-              {['All', 'Essentials', 'Flow', 'Scripts', 'Custom'].map((item) => <TabsTrigger key={item} value={item} className="flex-1 px-1 text-[10px]">{item}</TabsTrigger>)}
+              {['All', 'Essentials', 'Flow', 'Scripts', 'Custom'].map((item) => <TabsTrigger key={item} value={item} className="flex-1 px-1 text-[10px]"><span className="truncate">{item}</span></TabsTrigger>)}
             </TabsList>
           </Tabs>
         </div>
@@ -80,9 +80,9 @@ export function Library({ library, templates, mode, onEdit, onAddNode, onNewNode
       {mode === 'nodes' && (
         <div className="library-footer border-t px-3.5 pb-3.5 pt-2.5">
           <p className="mb-3 flex items-center gap-1.5 text-[10px] text-muted-foreground"><Icon name="info" size={13} className="shrink-0" /><span className="min-w-0">Drag onto canvas or use + to add</span></p>
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" className="flex-1 text-xs" onClick={onNewNode}><Icon name="plus" size={14} /> Create node</Button>
-            <Button variant="outline" size="sm" className="flex-1 text-xs" onClick={onDraftAgent} disabled={disabled}><Icon name="sparkles" size={14} /> Draft agent</Button>
+          <div className="flex min-w-0 gap-2">
+            <div className="min-w-0 flex-1"><Button variant="outline" size="sm" className="w-full text-xs" onClick={onNewNode}><Icon name="plus" size={14} /><span className="truncate">Create node</span></Button></div>
+            <div className="min-w-0 flex-1"><Button variant="outline" size="sm" className="w-full text-xs" onClick={onDraftAgent} disabled={disabled}><Icon name="sparkles" size={14} /><span className="truncate">Draft agent</span></Button></div>
             <Button variant="outline" size="icon-sm" className="icon-button" title="Import node" aria-label="Import node" onClick={onImportNode}><Icon name="arrow-down-to-line" size={15} /></Button>
           </div>
         </div>

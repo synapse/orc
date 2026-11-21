@@ -637,6 +637,44 @@ test('typed wire validation: unknown port, duplicate port, unread port and an un
   assert.deepEqual(codes(unwired), ['V49']);
 });
 
+test('a node records the named values it read, and only those', async () => {
+  const run = await runWorkflow(portFlow(['echo', 'x']), { runId: 'tp-ports' });
+  assert.equal(run.status, 'succeeded', run.error ?? '');
+  assert.deepEqual(run.nodes.target.ports, { plan: 'the plan', review: 'the review' });
+  assert.equal(run.nodes.plan.ports, undefined, 'an unlabelled wire hands its value over as {{input}}, not as a port');
+});
+
+test('each loop round keeps the named value that round saw', async () => {
+  const dir = tmp();
+  try {
+    const replies = path.join(dir, 'replies');
+    const verdicts = path.join(dir, 'verdicts');
+    const doc: any = {
+      schemaVersion: 1, id: 'port-rounds', name: 'port rounds',
+      nodes: [
+        { id: 'start', type: 'start', position: at, config: { text: 'task' } },
+        // A different reply per call, published as the port "plan".
+        { id: 'writer', type: 'agent', position: at, config: { ...ECHO, prompt: 'write', args: [FAKE, 'seq', replies, 'first plan', 'second plan'], outputPorts: { plan: '' } } },
+        { id: 'reader', type: 'script', position: at, config: { command: process.execPath, args: [FAKE, 'echo', 'read: {{in.plan}}'] } },
+        { id: 'review', type: 'review', position: at, config: { ...ECHO, prompt: 'review', args: [FAKE, 'seq', verdicts, 'VERDICT: BAD', 'VERDICT: GOOD'] } },
+        { id: 'end', type: 'end', position: at, config: {} },
+      ],
+      edges: [
+        { id: 'a', source: 'start', target: 'writer' },
+        { id: 'b', source: 'writer', target: 'reader', targetPort: 'plan' },
+        { id: 'c', source: 'reader', target: 'review' },
+        { id: 'loop', source: 'review', sourceHandle: 'bad', target: 'writer', loop: { maxCycles: 2, onExhausted: 'fail' } },
+        { id: 'good', source: 'review', sourceHandle: 'good', target: 'end' },
+      ],
+    };
+    const run = await runWorkflow(doc, { runId: 'port-rounds' });
+    assert.equal(run.status, 'succeeded', run.error ?? '');
+    assert.equal(run.nodes.writer.ports, undefined, 'a node no wire labels records nothing');
+    assert.match(String(run.nodes.reader.history?.[0].ports?.plan), /first plan$/, 'the first round keeps what it read');
+    assert.match(String(run.nodes.reader.ports?.plan), /second plan$/, 'the re-run records the revised plan');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 const PLAN = '## Requirements\n- R-arch-1: typed ports\n- R-arch-2: conditional outputs\n\n## Steps\n1. do the work\nCovers: R-arch-1, R-arch-2';
 
 /** reviewFlow whose Start task text is the reviewed material, so the review sees the plan's requirement ids. */

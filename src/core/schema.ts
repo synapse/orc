@@ -408,6 +408,7 @@ export interface NodeRun {
   attempt: number;
   inputs?: Record<string, unknown>; // resolved snapshot (prompt / command line)
   outputs?: Record<string, string>;
+  ports?: Record<string, string>; // values this node read through {{in.<port>}} in this round
   exitCode?: number | null;
   usage?: TokenUsage; // tokens for this node run, summed across retries; absent for nodes that run no model
   providerUsage?: Record<string, TokenUsage>; // the same tokens attributed to each provider id, for the End summary

@@ -1,21 +1,68 @@
-import { useContext, useState } from 'react';
+import { useContext, useState, type ReactNode } from 'react';
 import { Handle, Position, useNodeConnections, type NodeProps } from '@xyflow/react';
-import { EXHAUSTED_EXIT, canTakeExhaustedExit, exitsOf, isAgentType, type NodeType } from '../../core/schema.ts';
+import { ERROR_EXIT, EXHAUSTED_EXIT, canTakeExhaustedExit, exitsOf, isAgentType, type NodeStatus, type NodeType } from '../../core/schema.ts';
 import { SKILL_DRAG, SkillsContext } from './skills/SkillsContext.tsx';
 import { Icon } from './Icon.tsx';
 import { RunCtx } from './RunContext.tsx';
 import './node-colors.css';
 import './OrcNode.css';
 import { PORT_HANDLE, approvalWaiting, exitTone, KIND, STATUS, TYPE_LABEL, portHandles, type FNode } from './workflow-model.ts';
+import { Elapsed, formatElapsed } from './elapsed.tsx';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
+/** One labelled connection point: a named exit, a declared output port, the error exit, or the plain output. */
+type Anchor = { handle?: string; label: string; tone: 'good' | 'bad' | 'warn' | 'route' | 'port' };
+
+const TONE_TEXT: Record<Anchor['tone'], string> = { good: 'text-success', bad: 'text-destructive', warn: 'text-warning', route: 'text-info', port: 'text-info' };
+/**
+ * Hover help for a connection point. A one-line explanation fits a tooltip; an explanation that needs its own line —
+ * what an output port publishes, and the reference that reads it — gets a popover that keeps the lines apart.
+ */
+function SocketHint({ hint, children }: { hint: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  if (!hint.includes('\n')) return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent side="right" className="max-w-60 text-[11px] leading-normal">{hint}</TooltipContent>
+    </Tooltip>
+  );
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild onPointerEnter={() => setOpen(true)} onPointerLeave={() => setOpen(false)}>{children}</PopoverTrigger>
+      <PopoverContent side="right" className="w-60 p-2 text-[11px] leading-normal" onOpenAutoFocus={(event) => event.preventDefault()} onCloseAutoFocus={(event) => event.preventDefault()}>
+        {hint.split('\n').map((line) => <p key={line}>{line}</p>)}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** What a socket hands over. Ports need a second line: the reference that reads them. */
+const socketHint = (anchor: Anchor) => anchor.tone === 'port'
+  ? `Published as "${anchor.label}" for wires dragged from it.\nThe next node reads it as {{in.${anchor.label}}}.`
+  : anchor.handle === ERROR_EXIT
+  ? 'Taken when this node fails. The next step reads the failure as {{input}}.'
+  : anchor.handle
+  ? `Taken when the node takes the "${anchor.label}" route. The next step reads the reply as {{input}}.`
+  : "This node's reply. The next step reads it as {{input}}.";
+
+const STATUS_TEXT: Record<NodeStatus, string> = {
+  running: 'text-info',
+  succeeded: 'text-success',
+  failed: 'text-destructive',
+  pending: 'text-muted-foreground',
+  cancelled: 'text-muted-foreground',
+  skipped: 'text-muted-foreground',
+};
+
 function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
   const { nodes, issues, defaultProvider, providerNames = {}, onRetry, retrying, onReviewApproval } = useContext(RunCtx);
-  const status = nodes[id]?.status;
+  const run = nodes[id];
+  const status = run?.status;
   const { skills, onAttach, onEdit } = useContext(SkillsContext);
   const [skillOver, setSkillOver] = useState(false);
   const skillIds = data.skillIds ?? [];
@@ -33,10 +80,27 @@ function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
   // handle, so it stays visible and can be removed; validation reports it.
   const legacyExhausted = useNodeConnections({ id, handleType: 'source' }).some((connection) => connection.sourceHandle === EXHAUSTED_EXIT);
   const offersExhausted = canTakeExhaustedExit({ type, config: data.config }) || legacyExhausted;
-  const handles = exits && (offersExhausted ? [...exits, EXHAUSTED_EXIT] : exits);
-  // Declared output ports get their own handles: a wire dragged from one carries that port's value to {{in.<port>}}.
-  const ports = portHandles(data.config);
-  const waiting = nodes[id] ? approvalWaiting(nodes[id]) : undefined;
+  // Every output sits on the card's right edge: named exits, then declared ports, then the error exit. The port name
+  // becomes the wire's label, so a wire dragged from one hands that value to {{in.<port>}} at its target.
+  const anchors: Anchor[] = [
+    ...(exits ? (offersExhausted ? [...exits, EXHAUSTED_EXIT] : exits).map((exit) => ({ handle: exit, label: exit, tone: exitTone(exit) ?? 'route' }))
+      : type === 'end' ? [] : [{ label: 'out', tone: 'route' as const }]),
+    ...portHandles(data.config).map((handle) => ({ handle, label: handle.slice(PORT_HANDLE.length), tone: 'port' as const })),
+    ...(data.config.errorExit ? [{ handle: ERROR_EXIT, label: ERROR_EXIT, tone: 'bad' as const }] : []),
+  ];
+  const elapsed = !run?.startedAt ? undefined
+    : status === 'running' ? <Elapsed since={run.startedAt} />
+    : run.finishedAt ? formatElapsed(new Date(run.finishedAt).getTime() - new Date(run.startedAt).getTime())
+    : undefined;
+  const details = [
+    run?.attempt && run.attempt > 1 ? `try ${run.attempt}` : '',
+    run?.exit ?? run?.outputs?.verdict ?? '',
+    run?.history?.length ? `round ${run.history.length + 1}` : '',
+  ].filter(Boolean).join(' · ');
+  const waiting = run ? approvalWaiting(run) : undefined;
+  const description = data.description?.trim();
+  const retryable = (status === 'failed' || status === 'cancelled') && !!onRetry;
+  const hasFooter = skillIds.length > 0 || !!status || !!run?.reusedFromRunId || (!status && issues.has(id)) || (!!waiting && !!onReviewApproval) || retryable;
 
   return (
     <Card
@@ -59,118 +123,110 @@ function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
         }
       }}
       className={cn(
+        `c-${data.ui?.color ?? 'slate'}`,
         'node w-56 gap-0 overflow-visible rounded-lg border py-0 text-foreground shadow-none transition-[border-color,box-shadow] hover:border-(--nc)',
+        // Without a footer the last socket row needs the same breathing room the footer's bottom padding gives it.
+        !hasFooter && 'pb-2',
         skillOver && 'ring-2 ring-info/70',
         selected && 'border-(--node-selection) ring-2 ring-(--node-selection)/25',
         status === 'running' && 'border-info/60',
         status === 'succeeded' && 'border-success/60',
         status === 'failed' && 'border-destructive/60',
       )}
-      style={handles && handles.length > 2 ? { minHeight: handles.length * 24 + 12 } : undefined}
       aria-label={`${type} node ${data.name || id}${status ? `, ${STATUS[status].label}` : ''}${issues.has(id) ? ', has problems' : ''}`}
     >
-      {type !== 'start' && <Handle type="target" position={Position.Left} />}
-      <div className="flex items-center gap-2.5 py-2.5 pr-2 pl-3">
-        <span className={cn('node-icon size-8 rounded-md', `c-${data.ui?.color ?? 'slate'}`)}><Icon name={data.ui?.icon ?? KIND[type]} size={17} /></span>
+      <div className="node-header flex items-center gap-1.5 px-2.5 py-1">
+        <Icon name={data.ui?.icon ?? KIND[type]} size={12} className="shrink-0 text-(--nc)" />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-xs font-semibold">{data.name || id}</span>
-          <span className="block text-[10px] capitalize text-muted-foreground">{TYPE_LABEL[type]}{sub ? ` · ${sub}` : ''}</span>
+          <span className="block truncate text-[11px] leading-tight font-semibold">{data.name || id}</span>
+          <span className="block truncate text-[9px] leading-tight capitalize text-muted-foreground">{TYPE_LABEL[type]}{sub ? ` · ${sub}` : ''}</span>
         </span>
+        {description && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button type="button" className="node-info nodrag nopan shrink-0 cursor-help text-muted-foreground hover:text-foreground" aria-label={`About ${data.name || id}`}>
+                <Icon name="info" size={12} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top" className="max-w-64 text-[11px] leading-normal">{description}</TooltipContent>
+          </Tooltip>
+        )}
       </div>
-      {data.description?.trim() && <p className="node-footer node-description border-t px-3 py-2 text-[10px] leading-normal text-muted-foreground">{data.description}</p>}
-      {skillIds.length > 0 && (
-        <div className="node-skills nodrag nopan flex flex-wrap gap-1 px-3 py-2" aria-label={referenceOnly ? 'Reference-only skills' : 'Attached skills'}>
-          {referenceOnly && <span className="skill-reference-label w-full text-[9px] text-muted-foreground">Reference only</span>}
-          {skillIds.slice(0, 3).map((skillId) => {
-            const skill = skills.find((item) => item.id === skillId);
-            return (
-              <Button
-                variant="outline"
-                size="xs"
-                key={skillId}
-                className={cn('skill-chip h-5 justify-start rounded-md px-1.5 text-[9px] font-normal', !skill && 'text-destructive')}
-                title={skill ? `${skill.name}: ${skill.description}` : `Missing skill: ${skillId}`}
-                onClick={(event) => { event.stopPropagation(); if (skill) onEdit(skill); }}
-              >
-                <Icon name={skill?.icon ?? 'circle-alert'} size={10} />{skill?.name ?? 'Missing skill'}
-              </Button>
-            );
-          })}
-          {skillIds.length > 3 && <Badge variant="secondary" className="skill-chip h-5 rounded-md px-1.5 text-[9px] font-normal" title="Select the node to manage all attached skills">+{skillIds.length - 3} more</Badge>}
+      {/* Connection points sit between the header and the footer, so the footer stays at the bottom. */}
+      {(type !== 'start' || anchors.length > 0) && (
+        <div className="node-sockets flex flex-col py-0.5">
+          {type !== 'start' && (
+            <SocketHint hint="What earlier steps hand over. The prompt reads it as {{input}}.">
+              <div className="node-socket relative flex items-center gap-1 px-3 py-0.5 text-[9px] text-muted-foreground">
+                <Handle type="target" position={Position.Left} />
+                <span>in</span>
+              </div>
+            </SocketHint>
+          )}
+          {anchors.map((anchor) => (
+            <SocketHint key={anchor.handle ?? anchor.label} hint={socketHint(anchor)}>
+              <div className="node-socket relative flex items-center justify-end gap-1 px-3 py-0.5 text-[9px] text-muted-foreground">
+                <span className={TONE_TEXT[anchor.tone]}>{anchor.label}</span>
+                <Handle type="source" id={anchor.handle} position={Position.Right} className={`h-${anchor.tone}`} />
+              </div>
+            </SocketHint>
+          ))}
         </div>
       )}
-      {status && (
-        <div className={cn(
-          'node-status border-t px-3 py-1.5 text-[10px]',
-          status === 'running' && 'text-info',
-          status === 'succeeded' && 'text-success',
-          status === 'failed' && 'text-destructive',
-          (status === 'cancelled' || status === 'skipped' || status === 'pending') && 'text-muted-foreground',
-        )}>
-          <span className={status === 'running' ? 'inline-block animate-spin' : ''}>{STATUS[status].icon}</span> {STATUS[status].label}{nodes[id].attempt > 1 ? ` (try ${nodes[id].attempt})` : ''}{nodes[id].exit ?? nodes[id].outputs?.verdict ? ` · ${nodes[id].exit ?? nodes[id].outputs!.verdict}` : ''}{nodes[id].history?.length ? ` · round ${nodes[id].history!.length + 1}` : ''}
+      {hasFooter && (
+        <div className="node-footer flex flex-col gap-1.5 border-t px-3 py-2">
+          {skillIds.length > 0 && (
+            <div className="node-skills nodrag nopan flex flex-wrap gap-1" aria-label={referenceOnly ? 'Reference-only skills' : 'Attached skills'}>
+              {referenceOnly && <span className="skill-reference-label w-full text-[9px] text-muted-foreground">Reference only</span>}
+              {skillIds.slice(0, 3).map((skillId) => {
+                const skill = skills.find((item) => item.id === skillId);
+                return (
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    key={skillId}
+                    className={cn('skill-chip h-5 justify-start rounded-md px-1.5 text-[9px] font-normal', !skill && 'text-destructive')}
+                    title={skill ? `${skill.name}: ${skill.description}` : `Missing skill: ${skillId}`}
+                    onClick={(event) => { event.stopPropagation(); if (skill) onEdit(skill); }}
+                  >
+                    <Icon name={skill?.icon ?? 'circle-alert'} size={10} />{skill?.name ?? 'Missing skill'}
+                  </Button>
+                );
+              })}
+              {skillIds.length > 3 && <Badge variant="secondary" className="skill-chip h-5 rounded-md px-1.5 text-[9px] font-normal" title="Select the node to manage all attached skills">+{skillIds.length - 3} more</Badge>}
+            </div>
+          )}
+          {(status || run?.reusedFromRunId || (!status && issues.has(id))) && (
+            <div className="node-status flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] text-muted-foreground">
+              {status && <span className={cn('inline-flex items-center gap-1', STATUS_TEXT[status])}>
+                <span className={status === 'running' ? 'inline-block animate-spin' : ''}>{STATUS[status].icon}</span>{STATUS[status].label}
+              </span>}
+              {elapsed && <span className="tabular-nums">{elapsed}</span>}
+              {details && <span>{details}</span>}
+              {run?.reusedFromRunId && <span className="node-reused inline-flex items-center gap-1"><Icon name="copy" size={10} />Saved output reused</span>}
+              {!status && issues.has(id) && <span className="text-warning">⚠ Needs attention</span>}
+            </div>
+          )}
+          {waiting && onReviewApproval && (
+            <div className="approval-waiting nodrag nopan flex items-center gap-1.5 rounded-md bg-info/10 px-1.5 py-1 text-[10px] text-info" onClick={(event) => event.stopPropagation()}>
+              <span className="min-w-0 flex-1 truncate">Approval needed</span>
+              <Button size="xs" className="primary h-5 px-2 text-[9px]" aria-label={`Review approval for ${data.name || id}`} onClick={() => onReviewApproval(id)}>Review approval</Button>
+            </div>
+          )}
+          {retryable && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="node-retry nodrag nopan self-stretch h-6 px-2 text-[10px]"
+              disabled={retrying}
+              aria-label={`Retry node ${data.name || id}`}
+              title="Retry with saved upstream context and current node settings"
+              onClick={(event) => { event.stopPropagation(); onRetry!(id); }}
+            >
+              <Icon name="refresh-cw" size={11} /> Retry node
+            </Button>
+          )}
         </div>
-      )}
-      {nodes[id]?.reusedFromRunId && <div className="node-status node-reused flex items-center gap-1 border-t px-3 py-1.5 text-[10px] text-muted-foreground"><Icon name="copy" size={10} /> Saved output reused</div>}
-      {(status === 'failed' || status === 'cancelled') && onRetry && (
-        <Button
-          variant="outline"
-          size="sm"
-          className="node-retry nodrag nopan mx-2.5 mb-2.5 h-6 px-2 text-[10px]"
-          disabled={retrying}
-          aria-label={`Retry node ${data.name || id}`}
-          title="Retry with saved upstream context and current node settings"
-          onClick={(event) => { event.stopPropagation(); onRetry(id); }}
-        >
-          <Icon name="refresh-cw" size={11} /> Retry node
-        </Button>
-      )}
-      {!status && issues.has(id) && <div className="node-status border-t px-3 py-1.5 text-[10px] text-warning">⚠ Needs attention</div>}
-      {waiting && onReviewApproval && (
-        <div className="approval-waiting nodrag nopan flex items-center gap-1.5 border-t bg-info/10 px-3 py-1.5 text-[10px] text-info" onClick={(event) => event.stopPropagation()}>
-          <span className="min-w-0 flex-1 truncate">Approval needed</span>
-          <Button size="xs" className="primary h-5 px-2 text-[9px]" aria-label={`Review approval for ${data.name || id}`} onClick={() => onReviewApproval(id)}>Review approval</Button>
-        </div>
-      )}
-      {handles ? handles.map((exit, index) => {
-        const top = `${Math.round((100 * (index + 1)) / (handles.length + 1))}%`;
-        const tone = exitTone(exit);
-        const glyph = tone === 'good' ? '✓' : tone === 'bad' ? '✕' : tone === 'warn' ? '!' : '';
-        const toneText = tone === 'good' ? 'text-success' : tone === 'bad' ? 'text-destructive' : tone === 'warn' ? 'text-warning' : 'text-info';
-        return (
-          <span key={exit}>
-            <Handle type="source" id={exit} position={Position.Right} style={{ top }} className={`h-${tone}`} />
-            {glyph
-              // Toned exits keep just their mark; the name is one hover away.
-              ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span aria-label={`${exit} exit`} className={`nodrag nopan absolute right-1.5 -translate-y-1/2 cursor-help text-[9px] ${toneText}`} style={{ top }}>{glyph}</span>
-                  </TooltipTrigger>
-                  <TooltipContent side="right">{exit}</TooltipContent>
-                </Tooltip>
-              )
-              : <span className={`absolute right-1.5 -translate-y-1/2 text-[9px] pointer-events-none ${toneText}`} style={{ top }}>{exit}</span>}
-          </span>
-        );
-      }) : type !== 'end' && <Handle type="source" position={Position.Right} />}
-      {ports.length > 0 && (
-        <div className="node-ports nodrag nopan flex flex-wrap gap-1 border-t px-3 py-1.5" aria-label="Output ports">
-          {ports.map((handle) => {
-            const port = handle.slice(PORT_HANDLE.length);
-            return (
-              <span key={handle} className="relative inline-flex items-center rounded-md border px-1.5 py-0.5 text-[9px] text-muted-foreground" title={`Output port "${port}": drag to hand it to {{in.${port}}} at the next node`}>
-                {port}
-                <Handle type="source" id={handle} position={Position.Right} className="h-port" style={{ position: 'absolute', right: -5, top: '50%' }} />
-              </span>
-            );
-          })}
-        </div>
-      )}
-      {data.config?.errorExit && (
-        <>
-          <Handle type="source" id="error" position={Position.Bottom} className="h-bad" />
-          <span className="absolute bottom-[-13px] left-1/2 -translate-x-[calc(50%-8px)] text-[9px] pointer-events-none text-destructive">✕ error</span>
-        </>
       )}
     </Card>
   );

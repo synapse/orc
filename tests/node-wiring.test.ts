@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loopModesInto, wiredPortsFrom, type Wire } from '../src/renderer/components/node-wiring.ts';
+import { loopModesInto, portsInto, wiredPortsFrom, type Wire } from '../src/renderer/components/node-wiring.ts';
 
 const wire = (source: string, target: string, targetPort?: string, loop = false): Wire => ({ source, target, targetPort, loop });
 
@@ -28,4 +28,19 @@ test('wired ports are the labels of wires leaving the node, once each', () => {
     wire('other', 'review', 'plan'),
   ];
   assert.deepEqual(wiredPortsFrom(wires, 'planner'), ['plan', 'diff']);
+});
+
+test('ports wired into a node name their source once, and unlabelled wires are not ports', () => {
+  const wires = [
+    wire('planner', 'review', 'plan'),
+    wire('planner', 'review', 'plan'),
+    wire('diff', 'review', 'diff'),
+    wire('setup', 'review'),
+    wire('planner', 'end', 'plan'),
+  ];
+  assert.deepEqual(portsInto(wires, 'review'), [
+    { port: 'plan', sources: ['planner'] },
+    { port: 'diff', sources: ['diff'] },
+  ]);
+  assert.deepEqual(portsInto(wires, 'worker'), [], 'a node no wire labels has no named inputs');
 });

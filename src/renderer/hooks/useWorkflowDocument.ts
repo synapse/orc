@@ -208,7 +208,7 @@ export function useWorkflowDocument({ project, saveProject, notify, providers, o
     // A wire leaves an output port (not an exit): the port name becomes the wire's label, so {{in.<port>}} resolves.
     const handle = connection.sourceHandle ?? undefined;
     const port = handle?.startsWith(PORT_HANDLE) ? handle.slice(PORT_HANDLE.length) : undefined;
-    setEdges((items) => addEdge(flowEdge({ ...connection, sourceHandle: port ? undefined : handle, targetPort: port, id: `edge-${newId()}`, loop }), items));
+    setEdges((items) => addEdge(flowEdge({ ...connection, sourceHandle: port ? undefined : handle, targetPort: port, id: `edge-${newId()}`, loop }, port ? [port] : []), items));
     markDirty();
     if (loop) notify('Loop created', 'info', 'Set its maximum rounds on the connection.');
   };

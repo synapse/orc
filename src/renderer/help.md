@@ -27,7 +27,7 @@ The **Nodes** library holds reusable node definitions. Drag one onto the canvas,
 
 Each node card shows its name, type, provider or command, description, attached skills, and live run status. Handles on the right are exits. A node with several exits shows each exit's name; drag from the matching handle. The handle on the left is the input.
 
-Some nodes publish **output ports**. They appear as small chips on the card. Dragging from a chip labels the wire with that port and hands only that value to the next node. See **Prompts, ports & modes** in the table of contents.
+Some nodes publish **output ports**. They appear as named sockets on the card's right edge. Dragging from one labels the wire with that port and hands only that value to the next node, while the plain `out` socket hands over the whole reply. See **Prompts, ports & modes** in the table of contents.
 
 ## Node settings
 
@@ -43,7 +43,7 @@ Inside **Config**, an agent node has two prompt sections:
 - **Prompt** — the role instruction, the task, and **Prompt hints**.
 - **Reply & ports** — what the agent hands back: the reply template and any named **Output ports**.
 
-**Execution settings** control the provider, model, thinking level, permission mode, CLI arguments, timeout, and retries. **Session reuse** keeps one provider conversation across loop rounds; the continuation prompt is sent on later rounds. **On failure, take the error exit** lets the run continue through the bottom handle instead of stopping.
+**Execution settings** control the provider, model, thinking level, permission mode, CLI arguments, timeout, and retries. **Session reuse** keeps one provider conversation across loop rounds; the continuation prompt is sent on later rounds. **On failure, take the error exit** lets the run continue through the error socket on the right edge instead of stopping.
 
 Node IDs matter: renaming a node updates connections and `{{nodes.<id>.…}}` references in the workflow. An ID must be unique.
 
@@ -56,7 +56,7 @@ A node's prompt is assembled in layers:
 - **Prompt** is the role charter, task, and procedure. Use `{{start}}`, `{{input}}`, and `{{nodes.<id>.output}}` where the step needs them.
 - **Prompt hints** are added after the prompt and before attached skills. Use them when the same node type appears in several places: a reviewer told to check a plan in one workflow, and a reviewer told to check a diff in another. Hints accept the same `{{…}}` references as the prompt.
 - **Output** is the reply template. `{{output}}` is the agent's reply; surrounding text is added to what the next step receives. Empty passes the reply through unchanged.
-- **Output ports** publish named parts of the reply. Each row is a name plus a template (`{{output}}`, or empty to publish the whole reply). A port becomes a chip on the node; drag from it to label a wire, and the next node reads `{{in.<name>}}`. The editor marks a port **Wired** when a wire already carries it. Port names allow letters, digits, `_` and `-`.
+- **Output ports** publish named parts of the reply. Each row is a name plus a template (`{{output}}`, or empty to publish the whole reply). Each port is a labelled socket on the node's right edge; drag from it to label a wire, and the next node reads `{{in.<name>}}`. The editor marks a port **Wired** when a wire already carries it. Port names allow letters, digits, `_` and `-`.
 - **Mode directives** shape a loop round. Rows are mode name → instruction. Name a row after the label on a loop wire back into the node, or use `revise` for any other loop round. When the loop sends work back, the round starts with `## Mode: <name>` and the matching instruction, then the feedback text. The first pass sends neither. The editor lists the loop labels it finds and marks which row each one matches.
 
 **Parallel research inside this agent** (fan-out) is an option that adds a block telling the agent to send independent dispatches in one message instead of waiting for them one by one. It is different from a **Parallel** node, which runs whole nodes at once.
@@ -77,6 +77,55 @@ References are written with double braces and are filled from the run:
 - `{{project.cwd}}` — the project folder.
 
 Unknown references fail the node. A reference to a node that has not run yet reads as empty text, which makes later steps and loop-backs safe.
+
+## Plain output or named port?
+
+Every non-branching node hands its reply on twice: once as the whole text, once under each output port it publishes.
+
+```
+agent reply
+   │
+   ├─ outputs.text ─► [ out ] ── wire, no label ─────► {{input}}
+   │
+   └─ outputs.plan ─► [ plan ] ── wire labelled ─────► {{in.plan}}
+        ▲                          "plan"
+        └─ the port's template: {{output}}, or empty for the whole reply
+```
+
+Two readers, two rules:
+
+```
+{{input}}    every live wire into the node
+             one source  → its text
+             several     → sections headed "## From <name>"
+
+{{in.plan}}  only wires labelled "plan"
+             value       → the source's outputs.plan
+```
+
+- **Plain output** is the unnamed handover. Nothing to declare, nothing to label, and an empty input is legal. This is what `{{input}}` reads, and what every catalog prompt uses.
+- **Output ports** name the handover. Each port publishes a value the target can ask for by name, so several wires into one node stay apart instead of merging. A port nothing reads is only a warning (`V48`).
+- A labelled wire still feeds `{{input}}` as well. A prompt that uses both sends the reply twice — pick one.
+- On the canvas the wire is drawn from the socket its label names, so the `plan` socket is the one in use and `out` stays free.
+
+**Example — Plan & build.** The Planner publishes `plan`, and the Plan Reviewer asks for it by name:
+
+```jsonc
+// Planner · Reply & ports
+"outputPorts": { "plan": "{{output}}" }
+
+// wire Planner → Plan Reviewer: dragged from the plan socket
+{ "source": "step-1", "target": "node-0e97b4a1", "targetPort": "plan" }
+
+// Plan Reviewer · Prompt
+"Material under review:\n{{in.plan}}"
+```
+
+The reviewer receives the plan alone. Wire it from `out` instead and the wire carries no label, so `{{in.plan}}` has nothing to match and **Validate** reports `V49`. Write `{{input}}` instead and a second wire into the reviewer (a diff, say) would be merged into the same blob.
+
+Use a port when the step must pick one named input out of several, or must keep working when someone wires another. Use `{{input}}` when the step simply takes what came before it.
+
+After a run, the **Output** tab lists every value the node published by name and marks a declared port it never published; the **Input** tab lists the ports wired into it with their source nodes and the value that round read. The same values are in the run's `<node>.md` artifact.
 
 ## Loops, reviews & approvals
 
