@@ -1,7 +1,8 @@
 /* Connection handles on a workflow node, colored by the exit's tone. */
-.react-flow__handle { width: 9px; height: 9px; background: var(--ring); border: 2px solid var(--card); transition: background .1s; }
+.react-flow__handle { width: 12px; height: 12px; background: var(--ring); border: 1px solid var(--card); transition: background .1s; }
 .react-flow__handle:hover { background: var(--foreground); }
 .react-flow__handle.h-good { background: var(--success); }.react-flow__handle.h-bad { background: var(--destructive); }.react-flow__handle.h-warn { background: var(--warning); }.react-flow__handle.h-route { background: var(--info); }
-/* An output port handle sits on its chip, not on the card edge. */
 .react-flow__handle.h-port { background: var(--info); }
+/* The header wears a strong tint of the node colour (--nc is set on the card), so a node reads as its colour. */
+.node-header { background: color-mix(in srgb, var(--nc, #728278) 20%, var(--card)); border-radius: calc(var(--radius) - 2px) calc(var(--radius) - 2px) 0 0; }
 /* Skill drops target the node card itself. */

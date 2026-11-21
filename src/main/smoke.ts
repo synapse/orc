@@ -468,15 +468,33 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await wait(`document.querySelector('.node-inspector textarea.prompt')`, 'planner node selected again');
     await fill('.node-inspector .field input', 'Workflow-only planner');
     await fill('.node-inspector input[placeholder="What does this node do?"]', 'Only for this workflow');
-    await check(`document.querySelector('.react-flow__node[data-id="step-1"] .node-footer.node-description')?.textContent === 'Only for this workflow' && ![...document.querySelectorAll('.node-footer')].some(el=>/Click to configure|Task & inputs/.test(el.textContent))`, 'description replaces the generic node footer label');
+    await check(`!!document.querySelector('.react-flow__node[data-id="step-1"] .node-info') && !document.querySelector('.node-description') && ![...document.querySelectorAll('.node-footer')].some(el=>/Click to configure|Task & inputs/.test(el.textContent))`, 'the header info button carries the description instead of a body block');
+    await js(`document.querySelector('.react-flow__node[data-id="step-1"] .node-info').dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }))`);
+    await wait(`document.querySelector('[data-slot="tooltip-content"]')?.textContent.includes('Only for this workflow')`, 'node info shows the description on hover');
+    await fill('.node-inspector input[placeholder="What does this node do?"]', '');
+    await wait(`!document.querySelector('.react-flow__node[data-id="step-1"] .node-info')`, 'node info hides without a description');
+    await fill('.node-inspector input[placeholder="What does this node do?"]', 'Only for this workflow');
+    await wait(`!!document.querySelector('.react-flow__node[data-id="step-1"] .node-info')`, 'node info returns with a description');
+    await check(`getComputedStyle(document.querySelector('.react-flow__node[data-id="step-1"] .node')).paddingBottom === '8px' && !document.querySelector('.react-flow__node[data-id="step-1"] .node-footer') && getComputedStyle(document.querySelector('.react-flow__node[data-id="review-1"] .node')).paddingBottom === '0px'`, 'a node without a footer keeps the footer bottom padding');
+    const socketRow = (text: string) => `[...document.querySelectorAll('.react-flow__node[data-id="step-1"] .node-socket')].find(el=>el.textContent.trim()===${JSON.stringify(text)})`;
+    const hoverSocket = (text: string, type: string) => js(`const row=${socketRow(text)}; if (!row) throw new Error('Missing socket '+${JSON.stringify(text)}); row.dispatchEvent(new PointerEvent('${type}', { bubbles: true, pointerType: 'mouse', relatedTarget: document.body }));`);
+    await hoverSocket('in', 'pointerover');
+    await hoverSocket('in', 'pointermove');
+    await wait(`document.querySelector('[data-slot="tooltip-content"]')?.textContent.includes('{{input}}')`, 'hovering the input dot explains what it hands over');
+    await hoverSocket('in', 'pointerout');
+    await wait(`!(document.querySelector('[data-slot="tooltip-content"]')?.dataset.state === 'open')`, 'the socket tooltip closes on leave');
+    await hoverSocket('plan', 'pointerover');
+    await wait(`document.querySelector('[data-slot="popover-content"]')?.textContent.includes('{{in.plan}}')`, 'hovering an output port opens a popover with its reference');
+    await hoverSocket('plan', 'pointerout');
+    await wait(`!(document.querySelector('[data-slot="popover-content"]')?.dataset.state === 'open')`, 'the port popover closes on leave');
     // The three prompt-shaping settings read as layers and rows, not as JSON or key=value text.
     await check(`[...document.querySelectorAll('.node-inspector .field')].find(el=>el.querySelector('label')?.textContent==='Prompt hints')?.textContent.includes('Added after the prompt')`, 'prompt hints sits with the prompt and names its layer');
-    await textClick('.node-inspector [aria-label="Prompt sections"] button', 'Reply & ports');
+    await pressText('.node-inspector [aria-label="Prompt sections"] button', 'Reply & ports');
     await wait(`document.querySelector('.node-inspector [aria-label="Output ports name 1"]')`, 'output ports render as editable rows');
     await check(`document.querySelector('.node-inspector [aria-label="Output ports name 1"]').value==='plan' && [...document.querySelectorAll('.node-inspector .field')].find(el=>el.querySelector('label')?.textContent==='Output ports')?.textContent.includes('{{in.plan}}')`, 'an output port shows its name and the reference the next node reads');
     await js(`[...document.querySelectorAll('.node-inspector .field')].find(el=>el.querySelector('label')?.textContent==='Output ports')?.scrollIntoView({block:'center'})`);
     await snap('-node-output-ports');
-    await textClick('.node-inspector [aria-label="Prompt sections"] button', 'Prompt');
+    await pressText('.node-inspector [aria-label="Prompt sections"] button', 'Prompt');
     await wait(`document.querySelector('.node-inspector textarea.prompt')`, 'prompt section returns after the output rows');
     await textClick('.node-inspector button', 'Mode directives');
     await wait(`document.querySelector('.node-inspector [aria-label="Mode directives name 1"]')`, 'mode directives render as editable rows');
@@ -805,6 +823,59 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
       dialog.showOpenDialog = originalOpenDialog;
       fs.rmSync(markdownFile, { force: true });
     }
+    // Ports are inspectable: the run records the named values a node read, and both inspector tabs list them.
+    const portDoc = {
+      schemaVersion: 1, id: 'smoke-port-runtime', name: 'Port runtime', skills: [],
+      nodes: [
+        { id: 'start', type: 'start', position: { x: 0, y: 160 }, config: { text: 'Say hello to the dummy port demo.' } },
+        { id: 'plan-src', type: 'script', position: { x: 300, y: 160 }, config: { command: '/usr/bin/printf', args: ['plan=THE PLAN\n'], outputs: ['plan', 'extra'] } },
+        { id: 'reader', type: 'text', position: { x: 600, y: 160 }, config: { template: '{{in.plan}}' } },
+        { id: 'end', type: 'end', position: { x: 900, y: 160 }, config: {} },
+      ],
+      edges: [
+        { id: 'a', source: 'start', target: 'plan-src' },
+        { id: 'b', source: 'plan-src', target: 'reader', targetPort: 'plan' },
+        { id: 'c', source: 'reader', target: 'end' },
+      ],
+    };
+    await js(`window.__portRunId = await window.orc.startRun(${JSON.stringify(portDoc)});`);
+    await wait(`(await window.orc.getRun(window.__portRunId)).run.status === 'succeeded'`, 'port workflow runs through IPC');
+    await check(`(await window.orc.getRun(window.__portRunId)).run.nodes.reader.ports.plan === 'THE PLAN'`, 'the run records the named value the node read');
+    const portFile = screenshot.replace(/\.png$/, '-port.json');
+    fs.writeFileSync(portFile, JSON.stringify({ ...portDoc, id: 'port-inspection', name: 'Port inspection' }, null, 2));
+    const originalPortDialog = dialog.showOpenDialog;
+    try {
+      dialog.showOpenDialog = (async (_window: unknown, options: Electron.OpenDialogOptions) => {
+        if (options.filters?.[0].extensions.join() !== 'json') throw new Error('Workflow import must accept JSON');
+        return { canceled: false, filePaths: [portFile] };
+      }) as typeof dialog.showOpenDialog;
+      await click('.nav-rail [aria-label="Workflows"]');
+      await textClick('[data-panel-id="orc-library"] button', 'Import');
+      await wait(`document.querySelector('.wf-title')?.textContent.trim() === 'Port inspection'`, 'imported port workflow opens');
+    } finally {
+      dialog.showOpenDialog = originalPortDialog;
+      fs.rmSync(portFile, { force: true });
+    }
+    const succeededBefore = await js<number>(`return (await window.orc.listRuns()).filter((run) => run.status === 'succeeded').length`);
+    await click('.run-button');
+    await wait(`document.querySelector('.run-dialog[data-state="open"]')`, 'run dialog for the imported port workflow');
+    await click('.run-dialog .modal-footer .primary');
+    await wait(`!document.querySelector('.run-dialog[data-state="open"]')`, 'port workflow launched');
+    await wait(`(await window.orc.listRuns()).filter((run) => run.status === 'succeeded').length === ${succeededBefore + 1}`, 'imported port workflow completes');
+    await click('.react-flow__node[data-id="reader"]');
+    await press('.node-inspector [data-node-tab="input"]');
+    await wait(`document.querySelector('.node-ports-input .node-port-value')?.textContent === 'THE PLAN'`, 'the Input tab lists the named value the node read');
+    await check(`document.querySelector('.node-ports-input .node-port-name')?.textContent === 'plan' && document.querySelector('.node-ports-input')?.textContent.includes('from plan-src')`, 'the named input names its port and source');
+    await click('.react-flow__node[data-id="plan-src"]');
+    await press('.node-inspector [data-node-tab="output"]');
+    await wait(`[...document.querySelectorAll('.node-port')].some((row) => row.querySelector('.node-port-name')?.textContent === 'plan' && row.querySelector('.node-port-value')?.textContent === 'THE PLAN')`, 'the Output tab lists the named value the node published');
+    await check(`[...document.querySelectorAll('.node-port')].some((row) => row.querySelector('.node-port-name')?.textContent === 'extra' && /published no value/.test(row.textContent ?? ''))`, 'a declared port with no value says so');
+    await snap('-port-tabs');
+    // Back to the workflow the provider checks below expect, with an agent node selected.
+    await pressText('.workflow-tab', 'Failure example');
+    await wait(`document.querySelector('.wf-title')?.textContent.trim() === 'Failure example'`, 'return to the failed workflow after port checks');
+    await click('.react-flow__node[data-id="comments"]');
+    await wait(`document.querySelector('.node-inspector')`, 'node inspector restored after port checks');
     // Provider management uses the real preferences UI and persistent IPC store.
     await click('[aria-label="Preferences"]');
     await press('#preferences-providers-tab');

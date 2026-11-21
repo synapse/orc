@@ -97,8 +97,16 @@ test('the importable workflow preserves exported provider settings and runs the 
   const reviewer = doc.nodes.find(n => n.id === 'node-b7fbcb63')!;
   assert.ok(reviewer.type === 'review');
   assert.equal(reviewer.config.provider, 'claude');
+  // The planner publishes "plan" and the plan reviewer reads it by that name instead of the merged input, so the
+  // example exercises the port it declares.
+  const planReview = doc.nodes.find(n => n.id === 'node-0e97b4a1')!;
+  const planPrompt = (planReview.config as { prompt: string }).prompt;
+  assert.match(planPrompt, /Material under review:\n\{\{in\.plan\}\}/, 'the plan reviewer reads the labelled plan, not {{input}}');
+  assert.doesNotMatch(planPrompt, /\{\{input\}\}/);
+  assert.ok(doc.edges.some((e) => e.target === planReview.id && e.targetPort === 'plan'), 'a wire carries the plan into it');
   const { result } = await simulate(doc, ['BAD', 'GOOD', 'GOOD'], ['BAD', 'GOOD']);
   assert.equal(result.status, 'succeeded', result.error ?? '');
+  assert.match(String(result.nodes['node-0e97b4a1'].inputs!.prompt), /Material under review:\nPlanner/, 'the port value reaches the reviewer prompt');
 });
 
 test('the plan review loops into the planner, which re-plans in revise mode with the review once', async () => {

@@ -61,32 +61,46 @@ export const newId = () => crypto.randomUUID().slice(0, 8);
 
 /** React Flow handle id of a node's output port. Dragging from it labels the new wire with that port. */
 export const PORT_HANDLE = 'port:';
-export const portHandles = (config: { outputPorts?: Record<string, string> } | undefined) =>
-  Object.keys(config?.outputPorts ?? {}).map((port) => `${PORT_HANDLE}${port}`);
+/** Port names a node publishes. Mirrors outputPortsOf in core/graph.ts: agent templates, else a script's printed names. */
+export const nodeOutputPorts = (config: unknown): string[] => {
+  if (!config || typeof config !== 'object') return [];
+  const ports = config as { outputPorts?: Record<string, string>; outputs?: string[] };
+  return 'outputPorts' in ports ? Object.keys(ports.outputPorts ?? {}) : 'outputs' in ports ? ports.outputs ?? [] : [];
+};
+export const portHandles = (config: unknown) =>
+  nodeOutputPorts(config).map((port) => `${PORT_HANDLE}${port}`);
 
 // ---------- document <-> canvas ----------
 
-export const toFlow = (workflow: Workflow): [FNode[], Edge[]] => [
-  workflow.nodes.map((node) => ({ id: node.id, type: node.type, position: node.position, data: { skillIds: node.skillIds, name: node.name, description: node.description, config: node.config, ui: node.ui } })),
-  workflow.edges.map((edge) => flowEdge(edge)),
-];
+export const toFlow = (workflow: Workflow): [FNode[], Edge[]] => {
+  const ports = new Map(workflow.nodes.map((node) => [node.id, nodeOutputPorts(node.config)]));
+  return [
+    workflow.nodes.map((node) => ({ id: node.id, type: node.type, position: node.position, data: { skillIds: node.skillIds, name: node.name, description: node.description, config: node.config, ui: node.ui } })),
+    workflow.edges.map((edge) => flowEdge(edge, ports.get(edge.source))),
+  ];
+};
 
 /** Exits show their name on the edge; positive/negative ones are coloured like a Review's good/bad. */
-export const exitTone = (handle?: string | null) => !handle ? undefined
+export const exitTone = (handle?: string | null): 'good' | 'bad' | 'warn' | 'route' | undefined => !handle ? undefined
   : ['good', 'pass', 'true', 'approve', 'done'].includes(handle) ? 'good'
   : ['bad', 'fail', 'false', 'reject', 'error'].includes(handle) ? 'bad'
   : handle === EXHAUSTED_EXIT ? 'warn'
   : 'route';
 
-export const flowEdge = (edge: { id: string; source: string; target: string; sourceHandle?: string | null; targetPort?: string | null; loop?: Loop }): Edge => {
+/**
+ * A wire is labelled by its exit or by its port. The document keeps only the label (`sourceHandle` is reserved for
+ * exits); on the canvas a port wire also leaves that port's socket, so the dot it was dragged from is the one in use.
+ */
+export const flowEdge = (edge: { id: string; source: string; target: string; sourceHandle?: string | null; targetPort?: string | null; loop?: Loop }, sourcePorts: readonly string[] = []): Edge => {
   const tone = exitTone(edge.sourceHandle);
   const port = edge.targetPort ?? undefined;
+  const anchor = edge.sourceHandle ?? (port && sourcePorts.includes(port) ? `${PORT_HANDLE}${port}` : undefined);
   return {
     id: edge.id,
     type: 'orc',
     source: edge.source,
     target: edge.target,
-    sourceHandle: edge.sourceHandle ?? undefined,
+    sourceHandle: anchor ?? undefined,
     data: { ...(edge.loop ? { loop: edge.loop } : {}), ...(port ? { targetPort: port } : {}) },
     markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16, color: tone === 'good' ? 'var(--success)' : tone === 'bad' ? 'var(--destructive)' : tone === 'warn' ? 'var(--warning)' : 'var(--edge)' },
     ...(edge.sourceHandle || port ? { label: edge.sourceHandle ?? port } : {}),
@@ -116,7 +130,8 @@ export const toDoc = (meta: Meta, nodes: FNode[], edges: Edge[]) => ({
     id: edge.id,
     source: edge.source,
     target: edge.target,
-    sourceHandle: edge.sourceHandle ?? undefined,
+    // A port socket is a canvas anchor: the document keeps the wire's label, never the derived handle.
+    sourceHandle: edge.sourceHandle?.startsWith(PORT_HANDLE) ? undefined : edge.sourceHandle ?? undefined,
     targetPort: (edge.data as { targetPort?: string } | undefined)?.targetPort,
     loop: (edge.data as { loop?: Loop } | undefined)?.loop,
   })),

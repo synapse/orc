@@ -1,7 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { NodeRun, RunRecord } from '../../core/schema.ts';
 import { formatUsage } from '../../core/usage.ts';
 import './run-states.css';
+import { Elapsed } from './elapsed.tsx';
+import { portsInto } from './node-wiring.ts';
+import { nodeOutputPorts } from './workflow-model.ts';
 import { Icon } from './Icon.tsx';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
@@ -21,28 +24,10 @@ const inputText = (value: unknown): string => typeof value === 'string' ? value
   : value && typeof value === 'object' ? JSON.stringify(value, null, 2)
   : String(value);
 
-const formatElapsed = (ms: number) => {
-  const total = Math.max(0, Math.floor(ms / 1000));
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const seconds = total % 60;
-  return hours ? `${hours}h ${minutes}m` : minutes ? `${minutes}m ${seconds}s` : `${seconds}s`;
-};
-
-/** Ticks once a second so a running node shows how long it has been running. */
-function Elapsed({ since }: { since: string }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-  return <span className="tabular-nums"> · {formatElapsed(now - new Date(since).getTime())}</span>;
-}
-
 /** Run header shared by the input and output panels; appends a live elapsed time while the node runs. */
 const RunHeader = ({ run, node }: { run: RunRecord; node: NodeRun }) => <>
   <div className="flex flex-wrap items-center justify-between gap-2">
-    <span className={cn('status-label inline-flex items-center gap-1 font-sans text-[10px] capitalize', `st-${node.status}`)}>{node.status}{node.status === 'running' && node.startedAt ? <Elapsed since={node.startedAt} /> : ''}</span>
+    <span className={cn('status-label inline-flex items-center gap-1 font-sans text-[10px] capitalize', `st-${node.status}`)}>{node.status}{node.status === 'running' && node.startedAt ? <> · <Elapsed since={node.startedAt} /></> : ''}</span>
     <span className="font-sans text-[10px] text-muted-foreground">{new Date(run.startedAt).toLocaleString()}</span>
   </div>
   <p className="font-sans text-[10px] text-muted-foreground">{run.snapshot.name} · Run {run.id.slice(0, 8)}</p>
@@ -77,12 +62,70 @@ export function NodeOutput({ run, nodeId, onCopy }: { run: RunRecord | null; nod
     <div className="node-output-toolbar mt-3 flex items-center justify-between gap-2 font-sans"><strong className="text-xs font-semibold">Output</strong><Button variant="outline" size="sm" type="button" disabled={!text} onClick={() => onCopy(text)}><Icon name="copy" size={13} /> Copy output</Button></div>
     {text ? <div className="scrollbar-thin mt-1.5 max-h-80 overflow-y-auto rounded-lg border bg-secondary"><pre className="node-output-text p-3">{text}</pre></div> : <p className="mt-1 font-sans text-muted-foreground">{empty}</p>}
     {node.outputs?.stderr && <FoldedSection title="Standard error" className="mt-3"><pre className="mt-1">{node.outputs.stderr}</pre></FoldedSection>}
+    <NamedOutputs run={run} nodeId={nodeId} node={node} onCopy={onCopy} />
     {node.history?.map((round, index) => <FoldedSection key={index} className="mt-3" title={`Round ${index + 1} · ${round.status}${round.usage ? ` · ${formatUsage(round.usage)}` : ''}${round.inputs?.sessionResumed ? ' · resumed session' : ''}`}><pre className="mt-1">{round.outputs?.text || round.error || '(empty)'}</pre></FoldedSection>)}
   </div>;
 }
 
+/** Output keys this panel already renders on their own line, so the port list must not repeat them. */
+const SHOWN_ELSEWHERE = new Set(['text', 'stdout', 'stderr', 'verdict', 'review', 'issues']);
+
+/**
+ * Values the node published by name: its declared ports first, then anything else it produced. A declared port with no
+ * value is worth showing — that is a script that forgot to print `NAME=value`, or an agent that has not run yet.
+ */
+function NamedOutputs({ run, nodeId, node, onCopy }: { run: RunRecord; nodeId: string; node: NodeRun; onCopy: (text: string) => void }) {
+  const declared = nodeOutputPorts(run.snapshot.nodes.find((entry) => entry.id === nodeId)?.config);
+  const produced = Object.keys(node.outputs ?? {}).filter((key) => !SHOWN_ELSEWHERE.has(key));
+  const names = [...new Set([...declared, ...produced])].sort();
+  if (!names.length) return null;
+  const pending = node.status === 'pending' || node.status === 'running';
+  return <div className="node-ports mt-3">
+    <p className="font-sans text-xs font-semibold">Named outputs</p>
+    <ul className="mt-1.5 space-y-2">{names.map((name) => {
+      const value = node.outputs?.[name];
+      return <li key={name} className="node-port">
+        <div className="flex items-center justify-between gap-2">
+          <span className="node-port-name font-mono text-[10px] text-muted-foreground">{name}</span>
+          <Button variant="ghost" size="icon-xs" type="button" aria-label={`Copy ${name} output`} disabled={!value} onClick={() => onCopy(value ?? '')}><Icon name="copy" size={12} /></Button>
+        </div>
+        {value
+          ? <div className="scrollbar-thin mt-1 max-h-40 overflow-y-auto rounded-lg border bg-secondary"><pre className="node-port-value p-2 text-[10px]">{value}</pre></div>
+          : <p className="mt-1 text-[10px] text-muted-foreground">{pending ? 'Not produced yet.' : 'Declared, but this node published no value for it.'}</p>}
+      </li>;
+    })}</ul>
+  </div>;
+}
+
+/**
+ * Named values the node read, per round: the ports its wired snapshot carries, the source each came from, and what
+ * actually arrived — recorded at run time, so a loop round shows what that round saw.
+ */
+function NamedInputs({ run, nodeId, round, onCopy }: { run: RunRecord; nodeId: string; round: NodeRun; onCopy?: (text: string) => void }) {
+  const ports = portsInto(run.snapshot.edges, nodeId);
+  if (!ports.length) return null;
+  const nameOf = (id: string) => run.snapshot.nodes.find((entry) => entry.id === id)?.name || id;
+  const pending = round.status === 'pending' || round.status === 'running';
+  return <div className="node-ports node-ports-input mt-3">
+    <p className="node-ports-title font-sans text-xs font-semibold">Named inputs</p>
+    <ul className="mt-1.5 space-y-2">{ports.map(({ port, sources }) => {
+      const value = round.ports?.[port];
+      const missing = value !== undefined ? '' : round.ports ? 'did not arrive — that source did not succeed' : pending ? 'has not run yet' : 'not recorded in this run';
+      return <li key={port} className="node-port">
+        <div className="flex items-center justify-between gap-2">
+          <p className="font-sans text-[10px]"><span className="node-port-name font-mono">{port}</span> <span className="text-muted-foreground">· from {sources.map(nameOf).join(', ')}</span></p>
+          {onCopy && value ? <Button variant="ghost" size="icon-xs" type="button" aria-label={`Copy ${port} input`} onClick={() => onCopy(value)}><Icon name="copy" size={12} /></Button> : null}
+        </div>
+        {value
+          ? <div className="scrollbar-thin mt-1 max-h-60 overflow-y-auto rounded-lg border bg-secondary"><pre className="node-port-value p-3">{value}</pre></div>
+          : <p className="mt-1 text-[10px] text-muted-foreground">{value === '' ? 'empty' : missing}</p>}
+      </li>;
+    })}</ul>
+  </div>;
+}
+
 /** The selected run's resolved inputs: what the previous step handed to this node, for every round it ran. */
-export function NodeInput({ run, nodeId }: { run: RunRecord | null; nodeId: string }) {
+export function NodeInput({ run, nodeId, onCopy }: { run: RunRecord | null; nodeId: string; onCopy?: (text: string) => void }) {
   const node = run?.nodes[nodeId];
   if (!run || !node) return <Empty>
     <EmptyHeader><EmptyMedia><Icon name="arrow-right" /></EmptyMedia><EmptyTitle>No input for this node</EmptyTitle>
@@ -98,10 +141,13 @@ export function NodeInput({ run, nodeId }: { run: RunRecord | null; nodeId: stri
       const inputs = inputsOf(round);
       const latest = index === rounds.length - 1;
       const title = rounds.length > 1 ? `Round ${index + 1} · ${round.status}` : 'Resolved input';
-      const body = inputs.length ? <div className="mt-1.5 space-y-2">{inputs.map(([key, text]) => <div key={key}>
-        <p className="font-sans text-[10px] font-medium text-muted-foreground">{key}</p>
-        <div className="scrollbar-thin mt-1 max-h-60 overflow-y-auto rounded-lg border bg-secondary"><pre className="node-input-text p-3">{text}</pre></div>
-      </div>)}</div> : <p className="mt-1 font-sans text-muted-foreground">{latest ? empty : 'No resolved inputs were recorded for this round.'}</p>;
+      const body = <>
+        <NamedInputs run={run} nodeId={nodeId} round={round} onCopy={onCopy} />
+        {inputs.length ? <div className="mt-1.5 space-y-2">{inputs.map(([key, text]) => <div key={key}>
+          <p className="font-sans text-[10px] font-medium text-muted-foreground">{key}</p>
+          <div className="scrollbar-thin mt-1 max-h-60 overflow-y-auto rounded-lg border bg-secondary"><pre className="node-input-text p-3">{text}</pre></div>
+        </div>)}</div> : <p className="mt-1 font-sans text-muted-foreground">{latest ? empty : 'No resolved inputs were recorded for this round.'}</p>}
+      </>;
       // Earlier rounds stay folded: a long loop keeps every prompt, so only the current round opens by default.
       return latest
         ? <section key={index} className={index ? 'mt-3 border-t pt-2' : undefined}><p className="node-input-title mt-3 font-sans text-xs font-semibold">{title}</p>{body}</section>

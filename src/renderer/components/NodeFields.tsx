@@ -64,7 +64,7 @@ const OutputFields = ({ draft, config, wiredPorts }: FieldProps & { wiredPorts?:
     namePlaceholder="plan"
     valuePlaceholder="{{output}}"
     valueRows={2}
-    description={<>Publish part of the reply under a name. Each port becomes a chip on the node; drag from it to label a wire, and the next node reads <code className="whitespace-nowrap">{'{{in.<name>}}'}</code>. Empty publishes the whole reply.</>}
+    description={<>Publish part of the reply under a name. Each port becomes a labelled output on the node's right edge; drag from it to label a wire, and the next node reads <code className="whitespace-nowrap">{'{{in.<name>}}'}</code>. Empty publishes the whole reply.</>}
     help={<>Example: a reviewer fed the plan and the diff reads <code>{'{{in.plan}}'}</code> and <code>{'{{in.diff}}'}</code> instead of one merged blob. A port nothing reads is only a warning, not an error.</>}
     empty="No ports yet. Add one when the next node should receive a named part of the reply instead of the whole of it."
     rowNote={(name) => wiredPorts
@@ -256,7 +256,7 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', lib
       {draft.type === 'code' && <>
         <div className="grid gap-3 sm:grid-cols-2"><Field label="Language"><AppSelect ariaLabel="Language" value={draft.config.language} onValueChange={(value) => config({ language: value })} options={CodeLanguages.map((l) => ({ value: l, label: l === 'node' ? 'Node.js' : l === 'python' ? 'Python' : 'Bash' }))} /></Field>
           <Field label="Interpreter"><Input value={draft.config.command ?? ''} placeholder={draft.config.language === 'python' ? 'python3' : draft.config.language} onChange={(e) => config({ command: e.target.value || undefined })} /></Field></div>
-        <Field label="Outputs" help={<>Names this script prints as <code>NAME=value</code> on its own line of stdout (the last line for a name wins). Each becomes <code>{'{{nodes.<id>.outputs.NAME}}'}</code>, and a wire dragged from the node's port chip hands it to <code>{'{{in.NAME}}'}</code>. One name per line.</>}>
+        <Field label="Outputs" help={<>Names this script prints as <code>NAME=value</code> on its own line of stdout (the last line for a name wins). Each becomes <code>{'{{nodes.<id>.outputs.NAME}}'}</code>, and a wire dragged from that port's socket hands it to <code>{'{{in.NAME}}'}</code>. One name per line.</>}>
           <Lines rows={2} value={draft.config.outputs ?? []} onChange={(outputs) => config({ outputs: outputs.map((name) => name.trim()).filter(Boolean) })} />
         </Field>
         <Field label="Code" hint="Runs in the project folder. The previous step arrives on stdin and in ORC_INPUT; also ORC_START, ORC_ITEM, ORC_INDEX, ORC_FEEDBACK, ORC_PROJECT. Printed output becomes {{input}} for the next step.">
@@ -307,7 +307,7 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', lib
         <Field label="Webhook" hint={'Posts {"text": …} (works with Slack incoming webhooks). Use $ENV_VAR to keep the URL out of the workflow file.'}><Input value={draft.config.webhook ?? ''} placeholder="$SLACK_WEBHOOK_URL" onChange={(e) => config({ webhook: e.target.value || undefined })} /></Field>
       </>}
       {runsProcess && <ExecutionTabs draft={draft} config={config} provider={provider} permissionOptions={permissionOptions} />}
-      {draft.type !== 'end' && check('error-exit', !!draft.config.errorExit, (checked) => config({ errorExit: checked || undefined }), ' On failure, take the error exit instead of stopping the run', 'The node shows as failed, and the run continues through its error exit (bottom handle). {{input}} downstream holds the error.')}
+      {draft.type !== 'end' && check('error-exit', !!draft.config.errorExit, (checked) => config({ errorExit: checked || undefined }), ' On failure, take the error exit instead of stopping the run', 'The node shows as failed, and the run continues through its error exit (the socket on the right edge). {{input}} downstream holds the error.')}
     </>}
     </section>
   </>;

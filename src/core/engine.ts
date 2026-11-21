@@ -237,6 +237,11 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
       nr.status = 'running';
       nr.startedAt = new Date().toISOString();
       delete nr.error; delete nr.finishedAt; delete nr.exitCode; delete nr.exit; delete nr.inputs; delete nr.sessionId;
+      // What this node reads by name: {{in.<port>}} resolved once per round, so the inspector shows the values this
+      // round actually saw instead of re-deriving them after the sources moved on.
+      const carried = [...new Set(forward.filter((e) => e.target === id && e.targetPort && isLive(e)).map((e) => e.targetPort!))];
+      if (carried.length) nr.ports = Object.fromEntries(carried.map((port) => [port, inputPort(id, port)]));
+      else delete nr.ports;
       emit({ type: 'node', nodeId: id, status: 'running', attempt: nr.attempt });
       save();
       try {

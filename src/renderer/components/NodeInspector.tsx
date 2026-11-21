@@ -39,7 +39,7 @@ export function NodeInspector({ entry, providers, defaultProvider, run, onCopy, 
     </header>
     <ScrollArea className="inspector-body min-h-0 flex-1">
       <div className="px-4 pt-3 pb-4 text-sm">
-        <NodeFields compact draft={entry} update={onChange} providers={providers} defaultProvider={defaultProvider} wiredPorts={wiredPorts} loopModes={loopModes} runPanels={{ input: <NodeInput run={run} nodeId={entry.id} />, output: <NodeOutput run={run} nodeId={entry.id} onCopy={onCopy} /> }} idField={
+        <NodeFields compact draft={entry} update={onChange} providers={providers} defaultProvider={defaultProvider} wiredPorts={wiredPorts} loopModes={loopModes} runPanels={{ input: <NodeInput run={run} nodeId={entry.id} onCopy={onCopy} />, output: <NodeOutput run={run} nodeId={entry.id} onCopy={onCopy} /> }} idField={
           <Field label="Node ID" hint="Renaming also updates connections and prompt references in this workflow.">
             <div className="flex gap-2">
               <Input aria-label="Node ID" aria-invalid={!!error} value={id} onChange={(e) => { setId(e.target.value); setError(''); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); rename(); } }} />
