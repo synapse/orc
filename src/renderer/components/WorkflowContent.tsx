@@ -1,0 +1,91 @@
+import type { ReactNode } from 'react';
+import type { Issue } from '../../core/graph.ts';
+import type { Project } from '../../core/projects.ts';
+import type { RunSummary } from '../api.ts';
+import { IssuesBanner } from './IssuesBanner.tsx';
+import type { Meta } from './workflow-model.ts';
+import { WorkflowTabs } from './WorkflowTabs.tsx';
+import { WorkflowToolbar } from './WorkflowToolbar.tsx';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
+
+interface WorkflowContentProps {
+  project: Project | null;
+  meta: Meta | null;
+  dirty: boolean;
+  busy: boolean;
+  runs: RunSummary[];
+  currentRunning?: RunSummary;
+  issues: Issue[];
+  children: ReactNode;
+  onSwitchWorkflow: (id: string) => void;
+  onAddWorkflow: () => void;
+  onOpenSettings: () => void;
+  onSave: () => void;
+  onValidate: () => void;
+  onCancelRun: (runId: string) => void;
+  onRun: () => void;
+  onDismissIssues: () => void;
+}
+
+/** The tabbed workflow surface: workflow tabs, toolbar, issues, and the canvas column. */
+export function WorkflowContent({
+  project,
+  meta,
+  dirty,
+  busy,
+  runs,
+  currentRunning,
+  issues,
+  children,
+  onSwitchWorkflow,
+  onAddWorkflow,
+  onOpenSettings,
+  onSave,
+  onValidate,
+  onCancelRun,
+  onRun,
+  onDismissIssues,
+}: WorkflowContentProps) {
+  return (
+    <div className="workspace-content flex h-full min-h-0 min-w-0 flex-1 flex-col">
+      <Tabs
+        value={meta?.id ?? ''}
+        onValueChange={(id) => {
+          if (id !== meta?.id) {
+            onSwitchWorkflow(id);
+          }
+        }}
+        className="flex min-h-0 flex-1 flex-col gap-y-0"
+      >
+        {project && project.workflows.length > 0 && (
+          <WorkflowTabs
+            workflows={project.workflows}
+            currentId={meta?.id}
+            currentName={meta?.name ?? ''}
+            dirty={dirty}
+            busy={busy}
+            runs={runs}
+            onAdd={onAddWorkflow}
+          />
+        )}
+        <TabsContent value={meta?.id ?? ''} className="flex min-h-0 flex-1 flex-col">
+          {meta && (
+            <WorkflowToolbar
+              meta={meta}
+              dirty={dirty}
+              busy={busy}
+              currentRunning={currentRunning}
+              onOpenSettings={onOpenSettings}
+              onSave={onSave}
+              onValidate={onValidate}
+              onCancel={() => currentRunning && onCancelRun(currentRunning.id)}
+              onRun={onRun}
+            />
+          )}
+          <IssuesBanner issues={issues} onDismiss={onDismissIssues} />
+          {children}
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}
