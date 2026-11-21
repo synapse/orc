@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { RunEvent, RunRecord } from '../../core/schema.ts';
+import type { NodeRun, RunEvent, RunRecord } from '../../core/schema.ts';
 import { orc, type RunSummary } from '../api.ts';
 import type { ApprovalDecision } from '../components/ApprovalDialog.tsx';
 import type { Notify } from '../components/Notifications.tsx';
 import { approvalWaiting } from '../components/workflow-model.ts';
 
-export type WaitingApproval = { id: string; attempt: number; message: string; text: string };
+export type WaitingApproval = { id: string; attempt: number; message: string; text: string; form?: NonNullable<NodeRun['waiting']>['form'] };
 
 /** The run on screen, the run list, and the approval flow that pauses a run. */
 export function useRunMonitor({ notify, workflowId, projectNameOf, onReveal }: {
@@ -91,9 +91,9 @@ export function useRunMonitor({ notify, workflowId, projectNameOf, onReveal }: {
 
   const approvalKey = (item: { runId: string; nodeId: string; attempt: number }) => `${item.runId}/${item.nodeId}/${item.attempt}`;
 
-  const decideApproval = useCallback(async ({ approved, note, text }: ApprovalDecision) => {
+  const decideApproval = useCallback(async ({ approved, note, text, form }: ApprovalDecision) => {
     if (!approval) return;
-    await orc.approveRun({ runId: approval.runId, nodeId: approval.nodeId, approved, note, text });
+    await orc.approveRun({ runId: approval.runId, nodeId: approval.nodeId, approved, note, text, ...(form ? { form } : {}) });
     dismissedApprovals.current.add(approvalKey(approval));
     setApproval(null);
   }, [approval]);

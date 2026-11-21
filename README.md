@@ -9,7 +9,7 @@ npm start              # production build + Electron
 npm run build:app      # standalone app for this computer’s OS and architecture
 npm run desktop:bundle # macOS arm64 and Windows x64 distribution bundles
 npm run release       # choose a version, build, and publish a GitHub release
-npm test               # engine tests (node:test, fake CLI)
+npm test               # engine tests (node:test, fake CLI; ORC_MOCK scripts replies per node)
 npm run typecheck      # Electron/Node (nodenext) and renderer (bundler) configs
 npm run check          # typecheck + tests + production renderer build
 npm run smoke          # launches the app, screenshots it, runs a workflow through IPC, exits
@@ -38,6 +38,10 @@ overrides; screens compose shadcn primitives from `src/renderer/components/ui/`.
 is typechecked with `tsconfig.renderer.json` (bundler resolution) while the main process keeps
 `nodenext`.
 
+**Help & docs** at the bottom of the sidebar opens a searchable in-app guide built from
+`src/renderer/help.md`. The node inspector has its own help button that opens the guide at **Node
+settings**. The guide is rendered at runtime with `marked`; edit the Markdown file to change it.
+
 ## Project workspace
 Open **Projects** from the folder icon in the sidebar, choose **New project**, give it a name, and pick its working folder. Projects lists each project and its own workflows, including live running indicators. **Workflows**, **Nodes library**, and **Skills library** are separate sidebar destinations. Drag a node from the library onto the canvas to insert it immediately at the drop point (selected and unsaved); the `+` and **Create node** actions still open the editor first. Add workflows from the searchable workflow library; adding the same template again creates an independent instance with its own tab, configuration, and run history. Use the remove button on a project card to remove its saved Orc record and workflow instances; the connected folder and its files are kept. Projects with active runs must finish or stop those runs first. Project documents and workflow edits persist locally. Switching tabs or projects saves the current workflow first.
 
@@ -47,6 +51,23 @@ The library, activity panel, and node inspector resize by dragging their divider
 
 ## Approval nodes
 An Approval node pauses the run and opens a window with its dialog text in full, so long instructions stay readable. The node card shows only **Waiting for your approval** with a **Review approval** button; **Decide later** closes the window and leaves the run waiting. Its single **Response** field is prefilled with the node's input and can be edited or restored. Approve passes the response on as the node's output; Reject saves it as the note, and a loop from the reject exit sends that note back as feedback, so earlier work learns why it was rejected. The response accepts template references such as `{{input}}`, `{{nodes.<id>.output}}`, and `{{nodes.<id>.input}}`. `{{nodes.<id>.outputs.note}}` exposes the note elsewhere. Approval runs no agent, so it has no skill or model settings.
+
+An Approval can also declare an **Answer form** (advanced): a JSON `{title, fields}` contract. A field is a
+`string`, `number`, `boolean`, `enum` (with `options`), `multiselect` (with `options`), `slider` (with `min`/`max` and
+optional `step`), `date`, `file`, or `note` (shown to the person but not answered). `defaultFrom` prefills a field from a
+reference such as `{{input}}`; `showWhen: {key, equals}` hides a field until another answer matches. The approval window
+renders the fields, and the engine checks the answers before the run continues: a missing required field, a value outside
+its options or range, or a malformed date stops the node with a message naming the field. Rejecting needs no answers: the
+reject exit takes the note and publishes no form. The published answers reach the next node as
+`{{nodes.<id>.outputs.form}}` (JSON), so a later step can act on a version, a channel or a list of choices without
+parsing prose. Approvals without a form behave exactly as before.
+
+## Run artifacts
+Every new run started from the app writes a readable folder beside its saved JSON: `manifest.json`, one Markdown file per producing node
+(a plan, a review, a script's output), and the source of Code nodes. The activity panel's **Files** tab lists the files;
+click one to open it, or use the folder button to reveal the run folder. Sub-workflows nest their files under
+`sub-<node>/`. Artifacts are a copy for reading, not a second source of truth: the run record keeps the canonical outputs,
+and a disk error never fails the run. Runs created before this feature have no artifact folder.
 
 ## Retrying a failed node
 Node outputs, resolved inputs, and stdout/stderr are saved with each run; logs are stored separately. Click a workflow node and choose **Output** in its right sidebar to read or copy its saved result, errors, and earlier loop rounds. It shows output from the run currently being viewed; select a different run in **Run history** to inspect that run. The activity panel’s **Node details** also keeps this information available. Agent nodes record token usage (input, output, cache read/write, and cost when the CLI reports it); custom CLIs and runs interrupted before the CLI’s usage event show an estimated count marked **≈**. The End node’s output totals those tokens for each provider used by the run, including earlier loop rounds and sub-workflows.
@@ -58,11 +79,19 @@ Retry uses current settings for the selected node, later steps, and any earlier 
 Connections use horizontal/vertical legs with rounded corners, directional arrowheads, and strokes that remain visible when zoomed out. Loop returns use an overhead lane; branches between rows use the gap between nodes. Verdict labels, loop budgets, selection, and deletion stay on the connections.
 
 ## Workflow library
-Six starter templates cover Plan & build, Feature development, Code review, Debug & recover, Design & build UI, and Blank workflow. Existing saved workflows remain available as templates. Use Workflow settings to duplicate an instance, save it to the global library, export it, or remove it from the project. Import accepts Orc and Wires JSON files.
+Eleven starter templates cover Plan & build, Requirements first, Feature development, Parallel code review, Debug & recover, Plan approve & build each task, Triage & route, Explore options, Fix until tests pass, Design & build UI, and Blank workflow. Existing saved workflows remain available as templates. Use Workflow settings to duplicate an instance, save it to the global library, export it, or remove it from the project. Import accepts Orc and Wires JSON files.
+
+**Requirements first** inserts a requirements review between the Clarifier and the planner: the review checks that every requirement id is observable, testable and unique and that every open decision has options and a recommendation, then loops back to the Clarifier on blocking issues.
 
 Plan & build reviews and corrects the plan before initializing `tasks/workflow-tasks.md`. Task Implementer selects one pending task; Task Reviewer sends problems through Task Fixer and re-review. Only a GOOD review reaches Mark current task complete. All tasks done? ends on GOOD or loops back to the implementer on BAD. Planning and checklist initialization stay outside the task loop. The checklist records task IDs, dependencies, acceptance criteria, verification, and progress; each agent reads it instead of relying on a review summary as the plan. Use separate project folders or checklist paths for concurrent runs.
 
 Plan correction allows 3 loop rounds; task fixes and task advancement each allow 20 across the run, failing on exhaustion. Limits can be edited on loop connections. Existing workflow instances keep their copied graph: add the updated template or import `examples/Plan-build.json`, an updated copy of the supplied workflow with its provider settings retained. Start a fresh run after replacing the graph.
+
+## Drafting an agent
+**Draft agent** in the node library takes a name and a purpose and writes the node for you: the prompt body, the node
+type (agent, or review with good/bad exits), the description and the defaults. A prompt you paste instead is kept
+verbatim — only the node's wiring is drafted. The preview shows exactly what is saved, the node joins the library, and it
+can be placed on the current canvas in the same step.
 
 ## Nodes and skills
 The **Nodes** library contains nine agent, script, and control templates. A node owns its task instructions, provider, model, thinking level, execution settings, and workflow connections. Drag a node onto the canvas or use + to configure a new instance. Click a canvas node to edit that workflow’s settings in the inspector. Node defaults are copied into new instances; editing them never changes existing workflow nodes. Rename beside Node ID updates connections and prompt references.
@@ -107,14 +136,45 @@ Keep IDs unique and update references when renaming them. The Blank workflow act
 
 The main process loads catalogs on startup and supplies them to the UI. Restart the app after editing; `npm run dev` and `npm start` use these files, and `npm run build:app` includes them in the standalone app. Rebuild a standalone app to include source catalog edits. Saved in-app overrides take precedence; use **Reset defaults** to apply the catalog definition to an overridden library item. Unchanged built-ins are not saved as overrides. Existing workflow instances keep their copied node instructions; skill attachments use the current library definitions for each new run.
 
+## Script and code outputs
+A Script or Code node can declare **outputs**: names it prints as `NAME=value` on its own line of stdout (the last line
+for a name wins). Each becomes `{{nodes.<id>.outputs.NAME}}`, and — like an agent's output ports — a wire dragged from the
+node's port chip hands it to `{{in.NAME}}` at the next node. Declared names stay out of the text unless printed; a
+declared output nothing reads is a validation warning.
+
+## Prompt layers, hints and fan-out
+A node's prompt is assembled in one order: **prompt** (role charter, task, procedure), **prompt hints** (placement
+emphasis), then attached skills, then `## Mode: …` plus the round's feedback, and the routing contract last. The catalog
+declares the shared reply rule once, in `src/core/library.ts`; it is role-neutral, so a write role is never told to leave
+the project alone, and it is added to every built-in agent prompt. **Prompt hints** sit under the prompt in the Prompt
+section and merge after it with the same `{{…}}` references, so one node type can say different things at different
+places in a graph (a reviewer told to check a plan, then one told to check a diff). **Parallel research inside this
+agent** is an opt-in checkbox that appends a fan-out block: send independent dispatches in one message and never wait for
+a lane with sleep or a polling loop. It is separate from a Parallel node, which runs whole nodes at the same time.
+
+Layer budgets and the writing rules are in `docs/prompts.md`. Editing the catalog does not migrate workflows that
+already exist: a workflow node keeps the prompt copy it was created with, so **Reset defaults** in the node settings or
+a fresh template instance applies a new prompt.
+
 ## Data passing
 - `{{start}}` — the Start node’s task text, passed on unchanged (Start runs no AI itself).
 - `{{input}}` — the output of the node(s) connected into this one (several are joined under `## From <name>`).
 - Any node: `{{nodes.<id>.output}}` (its output text), `{{nodes.<id>.input}}` (what fed it), or `{{nodes.<id>.outputs.<name>}}` for other output keys such as `note`. A node that has not run yet reads as empty text, so later nodes and loop-backs are safe.
+- `{{in.<port>}}` — the value carried by the wire labelled with that port (see **Output ports** below).
 - `{{ask:Title}}` — text the user supplies when a run starts. Each tag is its own input; repeated titles are numbered (Question, Question (2), …).
 - `{{ask[name]:Title}}` — the same, saved for the whole run as `{{vars.name}}`. Use the saved value in any node instead of asking again; each variable name may be declared once. Names may contain letters, digits, `_`, and `-`, and start with a letter or `_`.
 - Advanced: `{{project.cwd}}`, `{{loop.feedback}}`, `{{loop.iteration}}`.
 Nodes publish `outputs.text` (agent final answer / script stdout). Unknown references and unknown node ids fail the node; references to a node that has not run yet read as empty text. GitHub Actions `${{ … }}` expressions in skill examples remain literal.
+
+### Output ports
+An agent-like node can declare **Output ports** in its Reply & ports section: one row per port, with a name and a template
+(`{{output}}` is the reply). Each port lands on the node's outputs (`{{nodes.<id>.outputs.plan}}`) and shows up as a chip
+on the node card; the editor marks whether a wire already carries that port. Drag from a chip to label that wire with the
+port; the node it feeds reads only that value as `{{in.plan}}` while `{{input}}` still aggregates every incoming wire.
+Ports make fan-in explicit: a reviewer fed the plan and the diff reads `{{in.plan}}` and `{{in.diff}}` instead of one
+merged blob. An empty template publishes the reply unchanged. Validation reports a wire labelled with a
+port its source does not publish, two wires carrying the same port into one node, an `{{in.…}}` no wire carries, and —
+as a warning — a port nothing reads.
 
 ## Preferences
 Open the sidebar gear to access **Preferences**. **General** offers Light, Dark, and Auto appearance; changes apply immediately and persist on this device. Auto follows system appearance changes while the app is open. **Providers** retains the existing CLI configuration and management tools. Provider drafts stay intact when switching tabs; Save providers commits them and closes Preferences. Interface padding is slightly tighter while text sizes stay unchanged.
@@ -164,14 +224,41 @@ CLI arguments are specific to the selected provider. When switching from Claude 
 Node settings override provider defaults. Built-ins can be edited/reset, disabled, or removed; duplicate one to make variants
 (e.g. "Claude Opus, plan mode"). Stored in `<data>/providers.json`, never in workflows. Headless: `--providers file.json`.
 A node without its own provider uses the Start node's; when Start names none either, it uses the first enabled provider.
+Model precedence, highest first: the node's own model, the provider's first entry in `models`, the provider's legacy
+`defaultModel`, then the CLI's own default. Effort is the node's choice only (a provider has no default level), and the
+permission mode is the node's, else the provider's `defaultPermissionMode`, else the CLI's default.
 
 In **Preferences → Providers**, clear **Enable provider** to keep a configuration while taking it out of node choices and blocking new calls. Disabled providers are not automatically probed. **Remove provider** removes any provider, including built-ins; click **Save providers** to apply either action. Referencing workflows retain their provider IDs and report a validation error until you re-enable, restore, or choose another provider. Existing running workflows keep the provider definitions captured when they started. **Restore built-in providers** adds removed catalog entries back with their defaults. Removal markers in the saved provider index prevent built-ins from reappearing on restart. Older configurations without `enabled` remain enabled.
 
 ## Review node
-An agent node with two exits, **good** and **bad**. The engine appends an instruction asking the reviewer to end
-with `VERDICT: GOOD` or `VERDICT: BAD` (last one wins), publishes it as `outputs.verdict`, and follows the matching
-exit. Nodes reachable only through the other exit are skipped; a node where branches join runs if any branch reached it.
-No verdict → the node fails (retries apply). Both exits must be connected.
+An agent node with two exits, **good** and **bad**. The engine appends an instruction asking the reviewer to end its
+reply with one JSON block:
+
+````
+```json
+{ "issues": [ { "severity": "critical|major|minor|suggestion",
+                "title": "…", "detail": "…", "location": "file:line" } ],
+  "summary": "…",
+  "checklist": [ { "id": "R-…", "status": "met|unmet|na", "evidence": "…" } ] }
+```
+````
+
+**Only `critical` and `major` issues block**: the node takes **bad** when one of them is present and **good** otherwise,
+so a review that lists a few nits no longer sends the run around a fix cycle. Severity aliases normalize
+(`blocker|p0|severe|fatal` → critical, `high|p1|important` → major, `low|p3|nit|nitpick|trivial` → minor,
+`info|suggest|optional` → suggestion), and an issue with a missing or unrecognised severity counts as **major**.
+The last usable block wins: a reply that quotes the contract before answering is read at its end. A reply with neither
+JSON nor a verdict fails the node (retries apply). Both exits must be connected.
+
+The verdict is published as `outputs.verdict` and followed through the matching exit. Nodes reachable only through the
+other exit are skipped; a node where branches join runs if any branch reached it. A JSON review also publishes
+`outputs.review` (the normalized issue list) and `outputs.issues` (the blocking issues as a `- **severity** title — detail
+(location)` list), so the fixer downstream reads the problems instead of re-parsing prose. Old workflows and reviewers
+that still end with `VERDICT: GOOD` / `VERDICT: BAD` keep working — the text line is the fallback, last match wins.
+
+A `checklist` names the requirement ids the review accounted for. An id marked `unmet`, or one the plan numbers
+(`R-…` on its own list item) but the checklist leaves out, becomes a major issue. A planner claims its ids with
+`Covers: R-…, R-…` lines, which is what a review of the plan checks.
 
 ## Loop node
 Runs the same set of steps a fixed number of times: the **body** exit leads into the steps to repeat, and the last of
@@ -190,6 +277,32 @@ saved with a connection on an Approval's exhausted handle keep that handle visib
 preflight reports it until then. For each and Loop bounds their loops themselves (items, rounds), so a connection back
 into one needs no budget of its own.
 An exhausted exit can't loop back, and a loop that hands over needs it connected; otherwise the run stops with an error.
+
+### Review placements
+One reviewer node serves every review position; its prompt carries the procedures and the placement hint selects one:
+**plan review** (judge the plan, its `Covers:` claims and named tests, and return the plan between `<plan>` tags),
+**diff review** (inspect `git status`/`git diff`, never conclude "nothing was implemented" from an empty diff),
+**task review** (only the current in-progress checklist task), and **findings merge** (confirm each blocking finding,
+drop wrong ones, add no scope). The first-cycle **adversarial pass** covers concurrency, TOCTOU, atomicity, partial
+failure, idempotency, refusal paths and trust boundaries; findings are marked CONFIRMED or SUSPECTED, and the severity
+floors apply even when the plan chose the behavior.
+
+## Role review
+A Review node can carry **Roles** (advanced, in its settings): a JSON array of `{key, label, focus, model?, effort?}`.
+One independent reviewer runs per role, each with `## Your role: <label>` and its focus appended, and their findings merge
+into a single verdict: every issue carries the role that raised it, one blocking role blocks the node, and clean roles
+cannot outvote it. Per-role models and efforts are recorded on the node's resolved input. A finding that names an agreed
+requirement is reported as minor — a concern for the person, not a reason to loop — while the checklist still enforces
+coverage of the plan's ids. Role reviewers never reuse a provider session. Without roles the node is one reviewer.
+
+## Mode directives
+An agent node can carry **Mode directives** (advanced, in its settings): one row per mode, with a name and an instruction.
+Name a row after the label on a loop wire back into the node, or use `revise` for any other loop round; the editor lists
+the loop labels it finds and shows which row each one matches. A loop back into that node then sends `## Mode: revise`
+and the instruction along with the feedback text, while the first pass sends neither. One planner therefore serves both
+the first plan and the revise pass, and one reviewer serves the first review and the re-review: the Plan & build template
+needs no separate plan-fixer or plan-reviewer presets. A mode named after the input port a loop edge labels wins over
+`revise`; with no directives the node receives exactly the feedback block it always did.
 
 ## Session reuse across loop rounds
 A node normally starts a new CLI process on every round, so the agent re-reads the project and receives its prompt and

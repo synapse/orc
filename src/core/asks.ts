@@ -2,15 +2,15 @@
  * `{{ask}}` / `{{ask:Title}}` — text the user supplies when a run starts. Every tag is its own question;
  * repeated titles are numbered ("Question", "Question (2)", …).
  * `{{ask[name]:Title}}` also saves the answer for the whole run as `{{vars.name}}`.
- * Scanned in the Start task/prefix/suffix, agent prompt/prefix/suffix, and agent Output templates.
+ * Scanned in the Start task, agent prompt, and agent Output templates.
  */
 const ASK = /\{\{\s*ask\s*(?:\[([A-Za-z_][\w-]*)\])?(?:\s*:\s*([^}]*?))?\s*\}\}/g;
 const FIELDS: Record<string, string[]> = {
-  start: ['text', 'promptPrefix', 'promptSuffix'],
-  agent: ['prompt', 'promptPrefix', 'promptSuffix', 'output'],
-  review: ['prompt', 'promptPrefix', 'promptSuffix', 'output'],
-  router: ['prompt', 'promptPrefix', 'promptSuffix', 'output'],
-  vote: ['prompt', 'promptPrefix', 'promptSuffix', 'output'],
+  start: ['text'],
+  agent: ['prompt', 'output'],
+  review: ['prompt', 'output'],
+  router: ['prompt', 'output'],
+  vote: ['prompt', 'output'],
   text: ['template'],
   notify: ['message'],
 };

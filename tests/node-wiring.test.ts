@@ -1,0 +1,31 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { loopModesInto, wiredPortsFrom, type Wire } from '../src/renderer/components/node-wiring.ts';
+
+const wire = (source: string, target: string, targetPort?: string, loop = false): Wire => ({ source, target, targetPort, loop });
+
+test('loop modes are the labels of loop wires into the node, once each', () => {
+  const wires = [
+    wire('review', 'planner', 'plan', true),
+    wire('review', 'planner', 'plan', true),
+    wire('review', 'planner', 'diff', true),
+    wire('setup', 'planner', 'brief'),
+    wire('review', 'other', 'diff', true),
+  ];
+  assert.deepEqual(loopModesInto(wires, 'planner'), ['plan', 'diff']);
+});
+
+test('an unlabelled loop wire offers no mode name', () => {
+  assert.deepEqual(loopModesInto([wire('review', 'planner', undefined, true)], 'planner'), []);
+});
+
+test('wired ports are the labels of wires leaving the node, once each', () => {
+  const wires = [
+    wire('planner', 'review', 'plan'),
+    wire('planner', 'review', 'plan'),
+    wire('planner', 'review', 'diff', true),
+    wire('planner', 'end'),
+    wire('other', 'review', 'plan'),
+  ];
+  assert.deepEqual(wiredPortsFrom(wires, 'planner'), ['plan', 'diff']);
+});

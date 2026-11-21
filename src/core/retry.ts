@@ -33,7 +33,7 @@ export function prepareRetry(source: RunRecord, input: unknown, nodeId: string):
     if (!executionNodes.has(saved.id)) return saved;
     const edited = current.nodes.find((node) => node.id === saved.id)!;
     if (edited.type === 'start' && saved.type === 'start' && saved.id !== nodeId) {
-      edited.config = { ...edited.config, text: saved.config.text, promptPrefix: saved.config.promptPrefix, promptSuffix: saved.config.promptSuffix, inputs: saved.config.inputs };
+      edited.config = { ...edited.config, text: saved.config.text, inputs: saved.config.inputs };
     }
     if ((edited.type === 'agent' || edited.type === 'review' || edited.type === 'router' || edited.type === 'vote') && !edited.config.provider) edited.config.provider = startProvider(current);
     return edited;

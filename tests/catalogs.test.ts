@@ -2,9 +2,10 @@ import { BUILTIN_SKILLS } from '../src/core/catalogs.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { loadBuiltinNodes } from '../src/core/library.ts';
+import { OUTPUT_RULES_HINT, loadBuiltinNodes } from '../src/core/library.ts';
 import { loadBuiltinWorkflows } from '../src/core/projects.ts';
 import { validate } from '../src/core/graph.ts';
+import { WorkflowNode, isAgentType } from '../src/core/schema.ts';
 
 const read = (file: string) => JSON.parse(fs.readFileSync(new URL(`../src/core/data/${file}`, import.meta.url), 'utf8'));
 
@@ -74,4 +75,130 @@ test('built-in skill catalog references Markdown files and preserves their liter
   assert.equal(edited[0].instructions, '# Edited Markdown\nLiteral {{input}}');
   assert.throws(() => loadBuiltinSkills([{ ...source[0], instructionsFile: '../outside.md' }], () => 'Unsafe'));
   assert.throws(() => loadBuiltinSkills([source[0]], () => ''));
+});
+
+test('every built-in agent entry carries the shared output rule in its prompt', () => {
+  const source = read('nodes.json');
+  const nodes = loadBuiltinNodes(source);
+  const agentEntries = nodes.filter((entry) => isAgentType(entry.type));
+  assert.ok(agentEntries.length >= 6);
+  for (const entry of agentEntries) assert.ok(entry.config.prompt.endsWith(`\n\n${OUTPUT_RULES_HINT}`), entry.id);
+  // Hints add to the prompt; they never suppress the shared rule.
+  const hinted = loadBuiltinNodes([{ ...source[0], id: 'hinted', type: 'agent', config: { ...source.find((n: any) => n.id === 'agent').config, promptHints: 'Placement text' } }])[0];
+  assert.ok(hinted.config.prompt.endsWith(`\n\n${OUTPUT_RULES_HINT}`), 'a hint keeps the shared rule');
+  // A saved entry that still carries the removed suffix key keeps its words: they fold into the prompt.
+  const legacy = loadBuiltinNodes([{ ...source[0], id: 'legacy', type: 'agent', config: { ...source.find((n: any) => n.id === 'agent').config, prompt: 'Only my rules', promptSuffix: 'Trailing' } }])[0];
+  assert.equal(legacy.config.prompt, `Only my rules\n\nTrailing\n\n${OUTPUT_RULES_HINT}`);
+});
+
+test('no built-in write role is told it may not edit project files', () => {
+  const nodes = loadBuiltinNodes(read('nodes.json'));
+  for (const id of ['implementer', 'task-implementer', 'fixer']) {
+    const entry = nodes.find((item) => item.id === id)!;
+    const prompt = [entry.config.prompt, entry.config.promptHints].filter(Boolean).join('\n');
+    assert.doesNotMatch(prompt, /Do not create or edit any file/, id);
+    assert.match(prompt, /edit/i, `${id} says it may edit`);
+  }
+});
+
+/** The plan's layer budgets: a prompt that outgrows them is trimmed, not shipped. */
+const CAPS: Record<string, number> = { prompt: 4800, promptHints: 800, routingPrompt: 1600 };
+const promptLayers = (config: any) => ['prompt', 'promptHints', 'routingPrompt'].map((key) => [key, String(config[key] ?? '')] as const);
+
+test('every built-in prompt stays inside its layer budget', () => {
+  const nodes = loadBuiltinNodes(read('nodes.json'));
+  for (const entry of nodes.filter((item) => isAgentType(item.type))) {
+    for (const [key, text] of promptLayers(entry.config)) {
+      assert.ok(text.length <= CAPS[key], `${entry.id}.${key} is ${text.length} chars, cap ${CAPS[key]}`);
+    }
+    for (const [mode, text] of Object.entries(entry.config.modeDirectives ?? {})) {
+      assert.ok(String(text).length <= 600, `${entry.id} mode ${mode} is ${String(text).length} chars, cap 600`);
+    }
+    const total = promptLayers(entry.config).reduce((sum, [, text]) => sum + text.length, 0)
+      + Object.values(entry.config.modeDirectives ?? {}).reduce((sum: number, text) => sum + String(text).length, 0);
+    assert.ok(total <= 6000, `${entry.id} carries ${total} chars of prompt, cap 6000`);
+  }
+});
+
+test('no catalog prompt borrows another project’s vocabulary', () => {
+  const banned = ['worca', 'Worca', 'pipelineDir', 'MOCK_', 'graphify', 'code-review-graph', '## Ports (this run)', 'subagent_type', 'run_in_background', 'DEVIATIONS.md', 'artifactKind', "store: 'project'", 'workspace-map.json', 'LikeC4', '/Users/', 'C:\\'];
+  const nodes = loadBuiltinNodes(read('nodes.json'));
+  for (const entry of nodes.filter((item) => isAgentType(item.type))) {
+    const text = [...promptLayers(entry.config).map(([, value]) => value), ...Object.values(entry.config.modeDirectives ?? {}).map(String)].join('\n');
+    for (const word of banned) assert.ok(!text.includes(word), `${entry.id} mentions ${word}`);
+  }
+});
+
+test('the plan layer asks for its contracts, and the clarifier for decisions and ids', () => {
+  const nodes = loadBuiltinNodes(read('nodes.json'));
+  const planner = nodes.find((entry) => entry.id === 'planner')!;
+  const plannerText = [planner.config.prompt, planner.config.promptHints].join('\n');
+  for (const marker of ['Covers:', 'Invariant', 'Acceptance mapping', 'test', 'clarifications', 'contract']) {
+    assert.ok(plannerText.toLowerCase().includes(marker.toLowerCase()), `the planner asks for ${marker}`);
+  }
+  assert.match(String(planner.config.modeDirectives.revise), /cold re-plan/);
+  const clarifier = nodes.find((entry) => entry.id === 'clarifier')!;
+  const clarifierText = clarifier.config.prompt;
+  for (const marker of ['## Decisions', 'Requirement candidates', 'Clarifications (Q&A)', 'R-<prefix>-<n>']) {
+    assert.ok(clarifierText.includes(marker), `the clarifier asks for ${marker}`);
+  }
+});
+
+test('the reviewer charter carries its procedures, adversarial pass and floors', () => {
+  const nodes = loadBuiltinNodes(read('nodes.json'));
+  const reviewer = nodes.find((entry) => entry.id === 'reviewer')!;
+  const text = reviewer.config.prompt;
+  for (const marker of ['Plan review', 'Diff review', 'Task review', 'Findings merge', 'Adversarial pass', 'TOCTOU', 'Severity floors', 'Checklist', 'CONFIRMED', 'unmet']) {
+    assert.ok(text.includes(marker), `the reviewer asks for ${marker}`);
+  }
+  assert.match(String(reviewer.config.routingPrompt), /\"issues\"/, 'the machine contract still comes from routingPrompt');
+  assert.match(String(reviewer.config.modeDirectives.revise), /fix diff/);
+});
+
+test('the role review charter is one role per reviewer and never fans out', () => {
+  const nodes = loadBuiltinNodes(read('nodes.json'));
+  const panel = nodes.find((entry) => entry.id === 'role-review')!;
+  const text = panel.config.prompt;
+  for (const marker of ['Review only that role', 'Do not dispatch sub-agents', 'counts as unmet', 'One blocking role blocks']) {
+    assert.ok(text.includes(marker), `the panel asks for ${marker}`);
+  }
+  const roles: { key: string; focus?: string }[] = panel.config.roles;
+  assert.deepEqual(roles.map((role) => role.key), ['correctness', 'security', 'tests']);
+  for (const role of roles) assert.ok(String(role.focus).length <= 200, `${role.key} focus stays one sentence`);
+});
+
+test('no template prompt repeats a catalog prompt verbatim', () => {
+  const nodes = loadBuiltinNodes(read('nodes.json'));
+  const catalog = nodes.flatMap((entry) => isAgentType(entry.type) ? [entry.config.prompt] : []);
+  const workflows = read('workflows.json');
+  for (const workflow of workflows) {
+    for (const node of workflow.nodes) {
+      const prompt = node.config?.prompt;
+      if (!prompt) continue;
+      assert.ok(!catalog.includes(prompt), `${workflow.id}/${node.id} copies a catalog prompt; use a hint instead`);
+    }
+  }
+});
+
+test('the manual test checklist producer loads, validates and stays inside the budgets', () => {
+  const nodes = loadBuiltinNodes(read('nodes.json'));
+  const entry = nodes.find((item) => item.id === 'manual-tests')!;
+  assert.equal(entry.type, 'agent');
+  assert.ok(WorkflowNode.safeParse({ id: 'x', type: entry.type, name: entry.name, position: { x: 0, y: 0 }, config: entry.config }).success);
+  const text = entry.config.prompt;
+  for (const marker of ['# Manual Test Checklist', '## Preconditions', '**Expected:**', '## Regression', 'edge cases', 'error handling']) {
+    assert.ok(text.includes(marker), `the checklist asks for ${marker}`);
+  }
+});
+
+test('every template review node names its review placement', () => {
+  const entries = loadBuiltinNodes(read('nodes.json'));
+  for (const workflow of read('workflows.json')) {
+    for (const node of workflow.nodes) {
+      const entry = entries.find((item) => item.id === node.templateId)!;
+      if (entry.type !== 'review') continue;
+      const placement = node.config?.promptHints ?? node.config?.prompt;
+      assert.ok(placement && placement.length > 20, `${workflow.id}/${node.id} does not name its review`);
+    }
+  }
 });

@@ -8,7 +8,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { cn } from '@/lib/utils';
 
-/** Folded detail uses the same trigger as the config panel's prompt prefix and suffix. */
+/** Folded detail matches the collapsible sections in the config panel. */
 function FoldedSection({ title, className, children }: { title: string; className?: string; children: ReactNode }) {
   return <Collapsible className={className}>
     <CollapsibleTrigger asChild><Button variant="outline" size="xs" className="group flex h-auto w-full items-center justify-between gap-2 whitespace-normal py-1 text-left">{title}<Icon name="chevron-down" size={13} className="shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" /></Button></CollapsibleTrigger>
@@ -48,6 +48,15 @@ const RunHeader = ({ run, node }: { run: RunRecord; node: NodeRun }) => <>
   <p className="font-sans text-[10px] text-muted-foreground">{run.snapshot.name} · Run {run.id.slice(0, 8)}</p>
 </>;
 
+/** The blocking issues a review published, when this run has them (older runs have none). */
+function blockingIssues(outputs: Record<string, string> | undefined) {
+  if (!outputs?.review) return [];
+  try {
+    const review = JSON.parse(outputs.review) as { issues?: { severity?: unknown; title?: unknown; role?: unknown }[] };
+    return (Array.isArray(review.issues) ? review.issues : []).filter((issue) => issue.severity === 'critical' || issue.severity === 'major');
+  } catch { return []; }
+}
+
 /** Saved output belongs to the selected run, independently of current node edits. */
 export function NodeOutput({ run, nodeId, onCopy }: { run: RunRecord | null; nodeId: string; onCopy: (text: string) => void }) {
   const node = run?.nodes[nodeId];
@@ -64,6 +73,7 @@ export function NodeOutput({ run, nodeId, onCopy }: { run: RunRecord | null; nod
     {node.sessionId && <p className="font-sans text-[10px] text-muted-foreground">Provider session {node.sessionId.slice(0, 8)}{node.inputs?.sessionResumed ? ' · continued' : ''}</p>}
     {node.error && <p className="mt-1 text-destructive" role="alert">{node.error}</p>}
     {node.outputs?.verdict && <p className="font-sans">Verdict: <strong>{node.outputs.verdict.toUpperCase()}</strong></p>}
+    {blockingIssues(node.outputs).map((issue, index) => <p key={index} className="review-issue font-sans text-[10px]"><strong className="text-destructive">{String(issue.severity)}</strong>{issue.role ? <span className="text-muted-foreground"> [{String(issue.role)}]</span> : null} {String(issue.title ?? '')}</p>)}
     <div className="node-output-toolbar mt-3 flex items-center justify-between gap-2 font-sans"><strong className="text-xs font-semibold">Output</strong><Button variant="outline" size="sm" type="button" disabled={!text} onClick={() => onCopy(text)}><Icon name="copy" size={13} /> Copy output</Button></div>
     {text ? <div className="scrollbar-thin mt-1.5 max-h-80 overflow-y-auto rounded-lg border bg-secondary"><pre className="node-output-text p-3">{text}</pre></div> : <p className="mt-1 font-sans text-muted-foreground">{empty}</p>}
     {node.outputs?.stderr && <FoldedSection title="Standard error" className="mt-3"><pre className="mt-1">{node.outputs.stderr}</pre></FoldedSection>}

@@ -6,6 +6,9 @@
 //   ignore-term            ignore SIGTERM and hang                  malformed   print junk json
 //   flaky <counterfile>    fail first call, succeed after
 //   seq <counterfile> a b  k-th call prints the k-th value (scripted reviewer verdicts)
+//   mock                   read the prompt on stdin and answer ORC_MOCK_REPLIES: a JSON object keyed by the
+//                          prompt's MOCK_NODE (or "node:role", or "*") whose value is one reply per round.
+//                          Requires ORC_MOCK=1, which makes the engine append those markers to every prompt.
 //   session <counterfile>  Claude-style init + result; verdicts from ORC_FAKE_VERDICTS. With
 //                          ORC_FAKE_NEVER_RESUME it fails every --resume (missing conversation).
 //
@@ -43,6 +46,17 @@ switch (mode) {
     console.log(`call ${n + 1}`);
     const out = process.argv[4 + n];
     if (out) console.log(out);
+    break;
+  }
+  case 'mock': {
+    let input = '';
+    process.stdin.on('data', (d) => { input += d; }).on('end', () => {
+      const field = (name) => (input.match(new RegExp(`^${name}: (.+)$`, 'm')) ?? [])[1];
+      const key = [field('MOCK_NODE'), field('MOCK_ROLE')].filter(Boolean).join(':');
+      const table = JSON.parse(process.env.ORC_MOCK_REPLIES ?? '{}');
+      const replies = table[key] ?? table[field('MOCK_NODE') ?? ''] ?? table['*'] ?? [];
+      console.log(replies[Math.min(Number(field('MOCK_ROUND') ?? 1) - 1, replies.length - 1)] ?? '');
+    });
     break;
   }
   case 'session': { // session <counterfile>: names the conversation it runs in, then answers with a scripted verdict

@@ -59,11 +59,16 @@ export const KIND: Record<NodeType, string> = {
 /** Short id for a new node, edge, or workflow. */
 export const newId = () => crypto.randomUUID().slice(0, 8);
 
+/** React Flow handle id of a node's output port. Dragging from it labels the new wire with that port. */
+export const PORT_HANDLE = 'port:';
+export const portHandles = (config: { outputPorts?: Record<string, string> } | undefined) =>
+  Object.keys(config?.outputPorts ?? {}).map((port) => `${PORT_HANDLE}${port}`);
+
 // ---------- document <-> canvas ----------
 
 export const toFlow = (workflow: Workflow): [FNode[], Edge[]] => [
   workflow.nodes.map((node) => ({ id: node.id, type: node.type, position: node.position, data: { skillIds: node.skillIds, name: node.name, description: node.description, config: node.config, ui: node.ui } })),
-  workflow.edges.map(flowEdge),
+  workflow.edges.map((edge) => flowEdge(edge)),
 ];
 
 /** Exits show their name on the edge; positive/negative ones are coloured like a Review's good/bad. */
@@ -73,18 +78,19 @@ export const exitTone = (handle?: string | null) => !handle ? undefined
   : handle === EXHAUSTED_EXIT ? 'warn'
   : 'route';
 
-export const flowEdge = (edge: { id: string; source: string; target: string; sourceHandle?: string | null; loop?: Loop }): Edge => {
+export const flowEdge = (edge: { id: string; source: string; target: string; sourceHandle?: string | null; targetPort?: string | null; loop?: Loop }): Edge => {
   const tone = exitTone(edge.sourceHandle);
+  const port = edge.targetPort ?? undefined;
   return {
     id: edge.id,
     type: 'orc',
     source: edge.source,
     target: edge.target,
     sourceHandle: edge.sourceHandle ?? undefined,
-    data: edge.loop ? { loop: edge.loop } : {},
+    data: { ...(edge.loop ? { loop: edge.loop } : {}), ...(port ? { targetPort: port } : {}) },
     markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16, color: tone === 'good' ? 'var(--success)' : tone === 'bad' ? 'var(--destructive)' : tone === 'warn' ? 'var(--warning)' : 'var(--edge)' },
-    ...(edge.sourceHandle ? { label: edge.sourceHandle } : {}),
-    ...(tone || edge.loop ? { className: [tone && `edge-${tone}`, edge.loop && 'edge-loop'].filter(Boolean).join(' ') } : {}),
+    ...(edge.sourceHandle || port ? { label: edge.sourceHandle ?? port } : {}),
+    ...(tone || edge.loop || port ? { className: [tone && `edge-${tone}`, edge.loop && 'edge-loop', port && 'edge-port'].filter(Boolean).join(' ') } : {}),
   };
 };
 
@@ -111,13 +117,14 @@ export const toDoc = (meta: Meta, nodes: FNode[], edges: Edge[]) => ({
     source: edge.source,
     target: edge.target,
     sourceHandle: edge.sourceHandle ?? undefined,
+    targetPort: (edge.data as { targetPort?: string } | undefined)?.targetPort,
     loop: (edge.data as { loop?: Loop } | undefined)?.loop,
   })),
 });
 
 /** Runs saved before the approval payload existed stored only the message. */
-export const approvalWaiting = (nodeRun: NodeRun): { message: string; text: string } | undefined => {
-  const waiting = nodeRun.waiting as { message: string; text: string } | string | undefined;
+export const approvalWaiting = (nodeRun: NodeRun): NonNullable<NodeRun['waiting']> | undefined => {
+  const waiting = nodeRun.waiting as NonNullable<NodeRun['waiting']> | string | undefined;
   return typeof waiting === 'string' ? { message: waiting, text: waiting } : waiting;
 };
 

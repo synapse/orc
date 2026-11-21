@@ -53,6 +53,7 @@ test('router follows the named route; condition branches without an agent', asyn
   assert.deepEqual([run.nodes.triage.exit, run.nodes.feat.status, run.nodes.cond.exit, run.nodes.no.status], ['bug', 'skipped', 'true', 'skipped']);
   assert.equal(parseRoute('ROUTE: nope\n**ROUTE:** Feature', ['bug', 'feature']), 'feature');
   const missing = flow([agent('router', 'r', 'x', { routes: ['a', 'b'] })], ['start>r', 'r.a>end']);
+  assert.deepEqual(validate(missing).issues.map((i) => i.code), ['V24'], 'the unconnected exit is reported');
   assert.match(validate(missing).issues.map((i) => i.message).join(), /no b exit connected/);
 });
 
@@ -82,7 +83,7 @@ test('a loop node runs its body the set number of times, handing each round the 
   // running the body once.
   const open = flow([{ id: 'again', type: 'loop', position: at, config: { maxCycles: 3 } }, echo('work', 'once')],
     ['start>again', 'again.body>work', 'again.done>work', 'work>end']);
-  assert.deepEqual(validate(open).issues.map((i) => i.message), ['"again" never repeats: connect the last step of its body branch back to it']);
+  assert.deepEqual(validate(open).issues.map((i) => i.code), ['V40'], 'the head never repeats');
 });
 
 test('a loop node runs the body until its round budget, whatever the reviewer decides', async () => {
@@ -209,7 +210,7 @@ test('an approval loop that runs out fails; Approval has no exhausted exit', asy
   assert.doesNotMatch(run.nodes.gate.error!, /connect the "exhausted" exit/, 'an Approval cannot offer that exit');
   doc.nodes.push({ id: 'giveup', type: 'text', position: at, config: { template: 'gave up' } });
   doc.edges.push({ id: 'gx', source: 'gate', target: 'giveup', sourceHandle: 'exhausted' } as any);
-  assert.match(validate(doc).issues.map((i) => i.message).join(), /Approval only ends in approve or reject/);
+  assert.deepEqual(validate(doc).issues.map((i) => i.code), ['V7', 'V20'], 'an Approval cannot offer the exhausted exit, so its edge leaves a dead end');
 });
 
 test('sub-workflow answers its asks with the input and returns its last output', async () => {
@@ -274,6 +275,6 @@ test('notify: desktop callback, webhook from an env var, failures are node error
     assert.ok(!JSON.stringify(run.nodes.ping.inputs).includes(base), 'webhook URL not recorded');
     assert.match((await runWorkflow(ping({ desktop: false, webhook: `${base}/bad` }), { runId: 'n2' })).nodes.ping.error!, /answered 500/);
     assert.match((await runWorkflow(ping({ webhook: '$ORC_TEST_UNSET' }), { runId: 'n3' })).nodes.ping.error!, /not set/);
-    assert.match(validate(ping({ desktop: false })).issues.map((i) => i.message).join(), /sends nothing/);
+    assert.deepEqual(validate(ping({ desktop: false })).issues.map((i) => i.code), ['V23']);
   } finally { server.close(); delete process.env.ORC_TEST_HOOK; }
 });

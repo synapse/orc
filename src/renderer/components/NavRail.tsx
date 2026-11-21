@@ -12,11 +12,12 @@ const NAV_ITEMS = [
   { id: 'projects', label: 'Projects', icon: 'folder-open' },
 ] as const;
 
-export function NavRail({ mode, libraryHidden, onSelectMode, onOpenPreferences }: {
+export function NavRail({ mode, libraryHidden, onSelectMode, onOpenPreferences, onOpenHelp }: {
   mode: WorkspaceMode;
   libraryHidden: boolean;
   onSelectMode: (mode: WorkspaceMode) => void;
   onOpenPreferences: () => void;
+  onOpenHelp: () => void;
 }) {
   return (
     <nav className="nav-rail flex w-14 flex-col items-center gap-2 border-r bg-card py-3.5 max-[960px]:w-12" aria-label="Workspace navigation">
@@ -44,6 +45,12 @@ export function NavRail({ mode, libraryHidden, onSelectMode, onOpenPreferences }
         );
       })}
       <span className="flex-1" />
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button variant="ghost" size="icon-lg" className="text-muted-foreground" aria-label="Help and docs" data-testid="nav-help" onClick={onOpenHelp}><Icon name="circle-help" size={20} /></Button>
+        </TooltipTrigger>
+        <TooltipContent side="right">Help &amp; docs</TooltipContent>
+      </Tooltip>
       <Tooltip>
         <TooltipTrigger asChild>
           <Button variant="ghost" size="icon-lg" className="text-muted-foreground" aria-label="Preferences" onClick={onOpenPreferences}><Icon name="settings" size={20} /></Button>

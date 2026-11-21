@@ -1,9 +1,9 @@
 import type { Project, ProjectSummary } from '../core/projects.ts';
 import type { Issue } from '../core/graph.ts';
-import type { WorkflowSummary } from '../core/store.ts';
+import type { ArtifactFile, WorkflowSummary } from '../core/store.ts';
 import type { LibraryEntry } from '../core/library.ts';
 import type { DesktopUpdateAction, DesktopUpdateState } from '../core/updates.ts';
-export type { WorkflowSummary };
+export type { ArtifactFile, WorkflowSummary };
 import type { SkillDefinition, ProviderDef, RunEvent, RunRecord, RunStatus, Workflow } from '../core/schema.ts';
 
 export interface RunSummary { id: string; workflowId: string; status: RunStatus; startedAt: string; finishedAt?: string; error?: string }
@@ -42,9 +42,12 @@ export interface OrcApi {
   startRun(doc: unknown): Promise<string>;
   retryRun(request: { runId: string; nodeId: string; workflow: Workflow }): Promise<string>;
   cancelRun(id: string): Promise<void>;
-  approveRun(decision: { runId: string; nodeId: string; approved: boolean; note?: string; text?: string }): Promise<void>;
+  approveRun(decision: { runId: string; nodeId: string; approved: boolean; note?: string; text?: string; form?: Record<string, string | number | boolean | string[]> }): Promise<void>;
   listRuns(workflowId?: string): Promise<RunSummary[]>;
   getRun(id: string): Promise<{ run: RunRecord; events: RunEvent[] }>;
+  listArtifacts(runId: string): Promise<ArtifactFile[]>;
+  openArtifact(request: { runId: string; name: string }): Promise<void>;
+  revealArtifacts(runId: string): Promise<void>;
   exportLogs(request: { name: string; text: string }): Promise<boolean>;
   onRunEvent(cb: (e: RunEvent) => void): () => void;
   onRunUpdate(cb: (r: RunRecord) => void): () => void;

@@ -23,12 +23,18 @@
           "y": 160
         },
         "config": {
-          "prompt": "Inspect the project and write a complete ordered implementation plan with stable task IDs, dependencies, files to change, acceptance criteria, and verification commands. Each task must be small enough to implement and review independently. Return the full plan. Do not modify files.\n\nOriginal task:\n{{start}}\n\nPrevious input:\n{{input}}",
-          "permissionMode": "plan"
+          "permissionMode": "plan",
+          "modeDirectives": {
+            "revise": "This is a cold re-plan from the task and the review, not an in-place patch. The review above carries the current plan between <plan> and </plan> and its blocking problems between <blocking-problems> and </blocking-problems>. Resolve every blocking problem, keep what the review accepted, and preserve the clarifications Q&A and the stable task ids. End the plan with a \"## Review decisions\" section that copies every earlier entry unchanged and adds one entry per blocking problem: what you changed, or why you rejected it. Stay within 1.3 times the previous plan's length. Return the full corrected plan, not a diff."
+          },
+          "promptHints": "The plan becomes tasks/workflow-tasks.md: every task is a vertical slice through the layers it needs (data, logic, interface, tests), not a horizontal slice of one layer; each task row needs a stable id, its dependencies, acceptance criteria and a scoped verification command, and each task must be implementable and reviewable alone. Keep a \"## Review decisions\" section: when you reject a review demand, record the demand and the reason.",
+          "outputPorts": {
+            "plan": ""
+          }
         }
       },
       {
-        "templateId": "plan-reviewer",
+        "templateId": "reviewer",
         "id": "review-1",
         "name": "Plan Reviewer",
         "position": {
@@ -36,25 +42,12 @@
           "y": 160
         },
         "config": {
-          "prompt": "Review the current plan against the original task. Check correctness, missing requirements, dependencies, task boundaries, and verification. Do not modify files.\n\nA problem is BLOCKING only if implementing the plan as written would fail an acceptance criterion of the original task, break existing behaviour, or leave a task impossible to carry out. Release logistics, version numbers, wording, style, and alternative designs are not blocking.\n\nRules for re-reviews (when \"Your previous review\" below is not empty):\n- Check that each previously reported blocking problem is resolved, or that the plan's \"Review decisions\" section rejects it with a reason grounded in the original task. Accept a reasoned rejection.\n- Report a new problem only if the latest changes introduced it.\n- Do not reopen or contradict an entry in \"Review decisions\".\nOn the first review, report every blocking problem you can find now, because later rounds only verify fixes.\n\nReturn exactly these sections:\n<plan>\nthe FULL current plan, including its Review decisions section\n</plan>\n<blocking-problems>\nblocking problems, or NONE\n</blocking-problems>\nGOOD means no blocking problems remain; BAD only when at least one remains.\n\nOriginal task:\n{{start}}\n\nCurrent plan (planner output on the first pass, the fixer's corrected plan after that):\n{{input}}\n\nYour previous review (empty on the first pass):\n{{nodes.review-1.output}}",
-          "permissionMode": "plan"
+          "permissionMode": "plan",
+          "promptHints": "This is a plan review, not a code review: check the `Covers:` claims and the named tests.\n\nYour previous review (empty on the first pass):\n{{nodes.review-1.output}}"
         },
         "skillIds": [
           "skill-code-review-and-quality"
         ]
-      },
-      {
-        "templateId": "plan-fixer",
-        "id": "plan-fixer",
-        "name": "Plan Fixer",
-        "position": {
-          "x": 600,
-          "y": 440
-        },
-        "config": {
-          "prompt": "Resolve every blocking problem in this plan review. Return the FULL corrected plan, retaining stable task IDs, dependencies, acceptance criteria, and verification. Do not implement tasks or modify project files.\n\nThe plan must end with a \"## Review decisions\" section. Copy every earlier entry unchanged and add one entry per problem in this review: the problem, then either what you changed, or why you rejected it. Reject a demand only when it conflicts with the original task or with an earlier decision, and give that reason. Never undo an earlier decision without saying so.\n\nReturn only the plan. Do not add a VERDICT line.\n\nOriginal task:\n{{start}}\n\nPlan and review:\n{{input}}",
-          "permissionMode": "plan"
-        }
       },
       {
         "templateId": "agent",
@@ -78,8 +71,8 @@
           "y": 160
         },
         "config": {
-          "prompt": "Read tasks/workflow-tasks.md. Select exactly ONE pending task whose dependencies are complete, record its ID as the current task and set it in-progress, then implement and verify only that task. If a current task is already in-progress, continue that same task. Do not start another task or mark any task complete; completion requires reviewer approval. Keep changes focused. Return the current task ID, acceptance criteria, changed files, verification results, and remaining concerns.\n\nOriginal task:\n{{start}}\n\nPrevious step:\n{{input}}",
-          "permissionMode": "acceptEdits"
+          "permissionMode": "acceptEdits",
+          "promptHints": "tasks/workflow-tasks.md is authoritative: one task only, its dependencies complete, its scoped verification command, and no completion — reviewer approval completes it."
         },
         "description": "Implements exactly one pending task; acceptance advances the checklist."
       },
@@ -92,8 +85,8 @@
           "y": 160
         },
         "config": {
-          "prompt": "Read tasks/workflow-tasks.md to identify the current in-progress task and its acceptance criteria. Review only that task against the actual project changes and tests; previously accepted tasks provide context. Check correctness, regressions, and verification. Do not modify files or advance the checklist. Return the current task ID, findings, and verification evidence. GOOD means this current task meets every acceptance criterion; BAD means it needs fixes.\n\nOriginal task:\n{{start}}\n\nImplementation report:\n{{input}}",
-          "permissionMode": "plan"
+          "permissionMode": "plan",
+          "promptHints": "This is a task review: read tasks/workflow-tasks.md, take the current in-progress task, and review only that task against the actual changes. Do not advance the checklist."
         },
         "skillIds": [
           "skill-code-review-and-quality"
@@ -108,8 +101,8 @@
           "y": 440
         },
         "config": {
-          "prompt": "Read tasks/workflow-tasks.md and fix the review findings for the current in-progress task only. Keep its task ID and status unchanged. Do not select another task or mark tasks complete. Verify the fixes, then report the task ID, changes, and verification results for re-review.\n\nOriginal task:\n{{start}}\n\nReview findings:\n{{input}}",
-          "permissionMode": "acceptEdits"
+          "permissionMode": "acceptEdits",
+          "promptHints": "Read tasks/workflow-tasks.md and fix the review findings for the current in-progress task only: keep its id and status unchanged, do not select another task or mark anything complete, and report the task id, changes and verification for re-review.\n\nBlocking issues:\n{{nodes.review-2.outputs.issues}}"
         }
       },
       {
@@ -134,8 +127,8 @@
           "y": 160
         },
         "config": {
-          "prompt": "Read tasks/workflow-tasks.md. Return GOOD only if the approved plan has at least one task, EVERY task is marked complete with recorded reviewer acceptance, and no current task remains in-progress. Otherwise return BAD, identifying the next pending task whose dependencies are complete, or explaining any inconsistent/missing state. Do not modify files. Your BAD exit repeats task implementation; your GOOD exit finishes the workflow.\n\nOriginal task:\n{{start}}\n\nLast acceptance update:\n{{input}}",
-          "permissionMode": "plan"
+          "permissionMode": "plan",
+          "promptHints": "This is a completion gate over tasks/workflow-tasks.md. GOOD only when the approved plan has at least one task, every task is complete with recorded reviewer acceptance, and none is in progress. Otherwise identify the next pending task whose dependencies are complete, or explain the inconsistent state."
         }
       },
       {
@@ -157,18 +150,14 @@
       {
         "id": "review-plan",
         "source": "step-1",
-        "target": "review-1"
+        "target": "review-1",
+        "targetPort": "plan"
       },
       {
         "id": "plan-needs-fixes",
         "source": "review-1",
-        "target": "plan-fixer",
-        "sourceHandle": "bad"
-      },
-      {
-        "id": "retry-plan",
-        "source": "plan-fixer",
-        "target": "review-1",
+        "target": "step-1",
+        "sourceHandle": "bad",
         "loop": {
           "maxCycles": 3,
           "onExhausted": "fail"
@@ -239,6 +228,175 @@
   },
   {
     "schemaVersion": 1,
+    "id": "template-requirements",
+    "name": "Requirements first",
+    "description": "Clarify and review the requirements before planning, then build and review the change.",
+    "nodes": [
+      {
+        "templateId": "start",
+        "id": "start",
+        "position": {
+          "x": 0,
+          "y": 160
+        }
+      },
+      {
+        "templateId": "clarifier",
+        "id": "clarifier",
+        "position": {
+          "x": 260,
+          "y": 160
+        },
+        "name": "Clarify requirements",
+        "config": {
+          "modeDirectives": {
+            "revise": "This is a requirements revision from the requirements review, not a fresh clarification. Fix every blocking issue in the review, keep the decisions and R- ids the review accepted, and add only criteria the review named. Return the full sections, not a diff."
+          },
+          "promptHints": "The requirement candidates are the contract for planning: every R- id is observable, testable and unique, and every open decision has its options, a recommendation and a reason."
+        }
+      },
+      {
+        "templateId": "reviewer",
+        "id": "requirements-review",
+        "position": {
+          "x": 520,
+          "y": 160
+        },
+        "name": "Requirements review",
+        "config": {
+          "promptHints": "This is a requirements review, not a plan or code review: judge only the Clarifier's requirement candidates and decisions. Check that every R- id is observable, testable and not a near-duplicate; that every decision has 2-4 options, a recommendation and a reason; and that no criterion silently assumes a choice. Report missing or untestable items as issues and do not demand a plan or code bodies. Before the final JSON verdict, return the reviewed requirement contract verbatim between <requirements> and </requirements>: keep every R- id and decision unchanged, and keep the final JSON block last. The planner reads this reply as its input."
+        }
+      },
+      {
+        "templateId": "planner",
+        "id": "planner",
+        "position": {
+          "x": 780,
+          "y": 160
+        },
+        "name": "Planner",
+        "config": {
+          "promptHints": "The reviewed requirements in the previous step are the contract: honor every decision, copy the R- ids unchanged, and put `Covers: R-..., R-...` on a body line of every step that delivers them. Do not invent new requirement ids. The plan becomes tasks/workflow-tasks.md: each task is a vertical slice through the layers it needs (data, logic, interface, tests), not a horizontal slice of one layer, and each row carries a stable id, its dependencies, acceptance criteria and a scoped verification command."
+        }
+      },
+      {
+        "templateId": "reviewer",
+        "id": "plan-review",
+        "position": {
+          "x": 1040,
+          "y": 160
+        },
+        "name": "Plan review",
+        "config": {
+          "promptHints": "This is a plan review: every R- id from the requirements review must have a `Covers:` line and a named test, and every decision must be honored. Judge feasibility, ordering and scope before any code is written; do not demand code bodies.\n\nReviewed requirements:\n{{nodes.requirements-review.output}}"
+        }
+      },
+      {
+        "templateId": "implementer",
+        "id": "implementer",
+        "position": {
+          "x": 1300,
+          "y": 160
+        },
+        "name": "Implementer"
+      },
+      {
+        "templateId": "reviewer",
+        "id": "review",
+        "position": {
+          "x": 1560,
+          "y": 160
+        },
+        "name": "Implementation review",
+        "config": {
+          "promptHints": "This is a diff review against the reviewed requirements and the approved plan: every R- id is met or its gap is explained, and no decision was silently changed.\n\nApproved plan:\n{{nodes.planner.output}}\n\nReviewed requirements:\n{{nodes.requirements-review.output}}"
+        }
+      },
+      {
+        "templateId": "end",
+        "id": "end",
+        "position": {
+          "x": 1820,
+          "y": 160
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "source": "start",
+        "target": "clarifier"
+      },
+      {
+        "id": "e1",
+        "source": "clarifier",
+        "target": "requirements-review"
+      },
+      {
+        "id": "e2",
+        "source": "requirements-review",
+        "target": "clarifier",
+        "sourceHandle": "bad",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e3",
+        "source": "requirements-review",
+        "target": "planner",
+        "sourceHandle": "good"
+      },
+      {
+        "id": "e4",
+        "source": "planner",
+        "target": "plan-review"
+      },
+      {
+        "id": "e5",
+        "source": "plan-review",
+        "target": "planner",
+        "sourceHandle": "bad",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e6",
+        "source": "plan-review",
+        "target": "implementer",
+        "sourceHandle": "good"
+      },
+      {
+        "id": "e7",
+        "source": "implementer",
+        "target": "review"
+      },
+      {
+        "id": "e8",
+        "source": "review",
+        "target": "implementer",
+        "sourceHandle": "bad",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e9",
+        "source": "review",
+        "target": "end",
+        "sourceHandle": "good"
+      }
+    ],
+    "settings": {
+      "defaultTimeoutMs": 1800000
+    }
+  },
+  {
+    "schemaVersion": 1,
     "id": "template-feature",
     "name": "Feature development",
     "description": "Specify the change, build it in small steps, then a real test run and a review must both pass.",
@@ -263,11 +421,11 @@
           "skill-spec-driven-development"
         ],
         "config": {
-          "prompt": "Inspect the given task and write a concise, step-by-step implementation plan: files to change, approach, how to verify and split them into meaningful phases and todos. Do not modify files.\n\nTask:\n{{start}}\n\nReview feedback to address (empty on the first pass):\n{{loop.feedback}}"
+          "promptHints": "This is a specification, not a task checklist: keep it short and concrete, name the files, and map each acceptance criterion to a step and a test. The review may ask for a fuller contract."
         }
       },
       {
-        "templateId": "plan-reviewer",
+        "templateId": "reviewer",
         "id": "review-1",
         "position": {
           "x": 600,
@@ -276,7 +434,10 @@
         "name": "Specification review",
         "skillIds": [
           "skill-code-review-and-quality"
-        ]
+        ],
+        "config": {
+          "promptHints": "This is a plan review of the specification: judge scope, externally visible behavior, feasibility and testability before any code is written."
+        }
       },
       {
         "templateId": "implementer",
@@ -291,7 +452,7 @@
           "skill-test-driven-development"
         ],
         "config": {
-          "prompt": "Implement this spec in the project. Keep changes minimal and focused, then summarise what you changed and how you verified it.\n\nTask:\n{{start}}\n\nSpec:\n{{nodes.step-1.output}}\n\nReview feedback to address (empty on the first pass):\n{{loop.feedback}}"
+          "promptHints": "The specification above is the plan: keep changes minimal and focused, and verify what you change."
         }
       },
       {
@@ -327,7 +488,7 @@
           "skill-code-review-and-quality"
         ],
         "config": {
-          "prompt": "Review the changes just made for this task (use git diff): correctness, missing pieces, tests, regressions. Do not modify files. List concrete problems if any.\n\nTask:\n{{start}}\n\nSpec:\n{{nodes.step-1.output}}\n\nImplementation report:\n{{nodes.step-2.output}}\n\nTest output:\n{{input}}"
+          "promptHints": "This is a diff review of the implementation against the specification and the original task."
         }
       },
       {
@@ -428,87 +589,17 @@
         }
       },
       {
-        "templateId": "parallel",
-        "id": "fan-out",
+        "templateId": "role-review",
+        "id": "review",
+        "name": "Role review",
+        "description": "Correctness, security and tests reviewers, merged into one verdict.",
         "position": {
-          "x": 300,
-          "y": 160
+          "x": 450,
+          "y": 80
         },
-        "name": "Review in parallel"
-      },
-      {
-        "templateId": "agent",
-        "id": "correctness",
-        "position": {
-          "x": 600,
-          "y": -60
-        },
-        "name": "Correctness",
-        "skillIds": [
-          "skill-code-review-and-quality"
-        ],
         "config": {
           "permissionMode": "plan",
-          "prompt": "Review the current changes in this project (use git diff / git status) for correctness, edge cases, regressions and missing tests only. List concrete findings with file:line, why it matters, and severity: BLOCKING (real bug, security hole, data loss) or MINOR. Do not modify files.\n\nWhat to review:\n{{start}}",
-          "promptSuffix": "\n\nOutput rules: you are one step in an automated workflow, and the next step receives ONLY your final reply text. Do not create or edit any file, including plan files, and do not call ExitPlanMode. Put your complete result (the full plan, review or answer, plus any required final VERDICT/ROUTE/BEST line) directly in your final reply."
-        }
-      },
-      {
-        "templateId": "agent",
-        "id": "security",
-        "position": {
-          "x": 600,
-          "y": 160
-        },
-        "name": "Security",
-        "skillIds": [
-          "skill-security-and-hardening"
-        ],
-        "config": {
-          "permissionMode": "plan",
-          "prompt": "Review the current changes in this project (use git diff / git status) for security: injection, secrets, authz, unsafe input handling only. List concrete findings with file:line, why it matters, and severity: BLOCKING (real bug, security hole, data loss) or MINOR. Do not modify files.\n\nWhat to review:\n{{start}}",
-          "promptSuffix": "\n\nOutput rules: you are one step in an automated workflow, and the next step receives ONLY your final reply text. Do not create or edit any file, including plan files, and do not call ExitPlanMode. Put your complete result (the full plan, review or answer, plus any required final VERDICT/ROUTE/BEST line) directly in your final reply."
-        }
-      },
-      {
-        "templateId": "agent",
-        "id": "simplicity",
-        "position": {
-          "x": 600,
-          "y": 380
-        },
-        "name": "Simplicity",
-        "skillIds": [
-          "skill-code-simplification"
-        ],
-        "config": {
-          "permissionMode": "plan",
-          "prompt": "Review the current changes in this project (use git diff / git status) for needless complexity, duplication and dead code only. List concrete findings with file:line, why it matters, and severity: BLOCKING (real bug, security hole, data loss) or MINOR. Do not modify files.\n\nWhat to review:\n{{start}}",
-          "promptSuffix": "\n\nOutput rules: you are one step in an automated workflow, and the next step receives ONLY your final reply text. Do not create or edit any file, including plan files, and do not call ExitPlanMode. Put your complete result (the full plan, review or answer, plus any required final VERDICT/ROUTE/BEST line) directly in your final reply."
-        }
-      },
-      {
-        "templateId": "merge",
-        "id": "findings",
-        "position": {
-          "x": 900,
-          "y": 160
-        },
-        "name": "All findings"
-      },
-      {
-        "templateId": "reviewer",
-        "id": "blocking",
-        "position": {
-          "x": 1200,
-          "y": 160
-        },
-        "name": "Blocking issues?",
-        "skillIds": [
-          "skill-code-review-and-quality"
-        ],
-        "config": {
-          "prompt": "Three reviewers reported the findings below. Check each BLOCKING finding against the actual code and drop any that are wrong or already fixed. Reply GOOD only if no real blocking issue remains; otherwise list the confirmed blocking issues. Do not modify files.\n\nTask:\n{{start}}\n\nFindings:\n{{nodes.findings.output}}\n\nFixes applied since (empty on the first pass):\n{{loop.feedback}}"
+          "promptHints": "Review the actual change in this project (git status, git diff, git log) against the task. Every finding names file:line and says why it matters; the checklist covers each requirement the task states."
         }
       },
       {
@@ -518,18 +609,21 @@
           "x": 1200,
           "y": 380
         },
-        "name": "Fix blocking issues"
+        "name": "Fix blocking issues",
+        "config": {
+          "promptHints": "Fix only what the role review flagged.\n\nBlocking issues:\n{{nodes.review.outputs.issues}}"
+        }
       },
       {
         "templateId": "text",
         "id": "summary",
         "position": {
-          "x": 1500,
-          "y": 160
+          "x": 1050,
+          "y": 80
         },
         "name": "Review summary",
         "config": {
-          "template": "## Verdict\n\n{{input}}\n\n## All findings\n\n{{nodes.findings.output}}"
+          "template": "## Verdict\n\n{{nodes.review.outputs.verdict}}\n\n## Findings\n\n{{nodes.review.outputs.text}}"
         }
       },
       {
@@ -545,59 +639,24 @@
       {
         "id": "e0",
         "source": "start",
-        "target": "fan-out"
+        "target": "review"
       },
       {
         "id": "e1",
-        "source": "fan-out",
-        "target": "correctness"
-      },
-      {
-        "id": "e2",
-        "source": "fan-out",
-        "target": "security"
-      },
-      {
-        "id": "e3",
-        "source": "fan-out",
-        "target": "simplicity"
-      },
-      {
-        "id": "e4",
-        "source": "correctness",
-        "target": "findings"
-      },
-      {
-        "id": "e5",
-        "source": "security",
-        "target": "findings"
-      },
-      {
-        "id": "e6",
-        "source": "simplicity",
-        "target": "findings"
-      },
-      {
-        "id": "e7",
-        "source": "findings",
-        "target": "blocking"
-      },
-      {
-        "id": "e8",
-        "source": "blocking",
+        "source": "review",
         "target": "summary",
         "sourceHandle": "good"
       },
       {
-        "id": "e9",
-        "source": "blocking",
+        "id": "e2",
+        "source": "review",
         "target": "fix",
         "sourceHandle": "bad"
       },
       {
-        "id": "e10",
+        "id": "e3",
         "source": "fix",
-        "target": "blocking",
+        "target": "review",
         "loop": {
           "maxCycles": 3,
           "onExhausted": "fail"
@@ -639,11 +698,11 @@
           "skill-debugging-and-error-recovery"
         ],
         "config": {
-          "prompt": "Reproduce or inspect the reported failure and produce a concrete diagnosis: observed behaviour, expected behaviour, root cause with supporting evidence, affected files, the minimal fix, regression-test coverage, and verification commands. Do not modify files.\n\nTask:\n{{start}}\n\nDiagnosis review feedback to address (empty on the first pass):\n{{loop.feedback}}"
+          "promptHints": "This is a diagnosis, not a task checklist: observed versus expected behavior, the root cause with evidence, the affected files, the minimal fix and a regression test that fails before the fix."
         }
       },
       {
-        "templateId": "plan-reviewer",
+        "templateId": "reviewer",
         "id": "review-1",
         "position": {
           "x": 600,
@@ -652,7 +711,10 @@
         "name": "Diagnosis review",
         "skillIds": [
           "skill-code-review-and-quality"
-        ]
+        ],
+        "config": {
+          "promptHints": "This is a plan review of the diagnosis: judge whether the root cause is grounded in evidence, the fix is minimal, and the regression test would fail before it."
+        }
       },
       {
         "templateId": "implementer",
@@ -666,7 +728,7 @@
           "skill-test-driven-development"
         ],
         "config": {
-          "prompt": "Implement this diagnosis in the project. Keep changes minimal and focused, then summarise what you changed and how you verified it.\n\nTask:\n{{start}}\n\nDiagnosis:\n{{nodes.step-1.output}}\n\nReview feedback to address (empty on the first pass):\n{{loop.feedback}}"
+          "promptHints": "The diagnosis above is the plan. Add a regression test that fails before the fix, then fix the cause."
         }
       },
       {
@@ -702,7 +764,7 @@
           "skill-code-review-and-quality"
         ],
         "config": {
-          "prompt": "Review the changes just made for this task (use git diff): correctness, missing pieces, tests, regressions. Do not modify files. List concrete problems if any.\n\nTask:\n{{start}}\n\nDiagnosis:\n{{nodes.step-1.output}}\n\nImplementation report:\n{{nodes.step-2.output}}\n\nTest output:\n{{input}}"
+          "promptHints": "This is a diff review of the fix against the diagnosis and the original task; check that the regression test fails without the fix."
         }
       },
       {
@@ -814,11 +876,11 @@
           "skill-planning-and-task-breakdown"
         ],
         "config": {
-          "prompt": "Inspect the project and split this task into at most 20 small, independent implementation tasks, in order. Each task must be implementable and testable on its own. Reply with a short rationale, then the tasks as a JSON array of strings in a ```json block (each string: the task and its acceptance criteria). Do not modify files.\n\nTask:\n{{start}}\n\nFeedback that sent it back (empty on the first pass):\n{{loop.feedback}}"
+          "promptHints": "Split the task into at most 20 independent vertical slices through the layers each needs, in implementation order. End the reply with a ```json array of task strings, each carrying its acceptance criteria; that array becomes the work list."
         }
       },
       {
-        "templateId": "plan-reviewer",
+        "templateId": "reviewer",
         "id": "plan-review",
         "position": {
           "x": 600,
@@ -826,7 +888,7 @@
         },
         "name": "Plan review",
         "config": {
-          "prompt": "Review this task list against the original task: missing work, wrong order, tasks too big to test alone. It must end with a ```json array of task strings. Do not modify files.\n\nTask:\n{{start}}\n\nPlan:\n{{input}}"
+          "promptHints": "This is a plan review of a task list: it must end with a ```json array of task strings, each carrying its acceptance criteria."
         }
       },
       {
@@ -903,7 +965,7 @@
           "skill-code-review-and-quality"
         ],
         "config": {
-          "prompt": "All planned tasks are built. Review the combined changes (use git diff) against the original task and plan: correctness, gaps, regressions. Do not modify files.\n\nTask:\n{{start}}\n\nPlan:\n{{nodes.plan.output}}\n\nLast step output:\n{{input}}"
+          "promptHints": "This is a final diff review after every task is built: judge the whole change against the original task and the plan."
         }
       },
       {
@@ -913,7 +975,10 @@
           "x": 1800,
           "y": -60
         },
-        "name": "Fix review findings"
+        "name": "Fix review findings",
+        "config": {
+          "promptHints": "All tasks are built: fix only the final review findings, do not reopen completed tasks.\n\nBlocking issues:\n{{nodes.final-review.outputs.issues}}"
+        }
       },
       {
         "templateId": "notify",
@@ -1089,7 +1154,7 @@
           "skill-test-driven-development"
         ],
         "config": {
-          "prompt": "Reproduce this bug, find the root cause, fix it, and add a regression test. Summarise the cause, the fix and the verification.\n\nTask:\n{{start}}\n\nTriage:\n{{input}}"
+          "promptHints": "The triage decision above is the plan: reproduce the bug, find the root cause, fix it, and add a regression test."
         }
       },
       {
@@ -1104,7 +1169,7 @@
           "skill-incremental-implementation"
         ],
         "config": {
-          "prompt": "Implement this feature in small verified steps, with tests. Summarise what you changed and how you verified it.\n\nTask:\n{{start}}\n\nTriage:\n{{input}}"
+          "promptHints": "The triage decision above is the plan: build the feature in small verified steps, with tests."
         }
       },
       {
@@ -1119,7 +1184,7 @@
           "skill-documentation-and-adrs"
         ],
         "config": {
-          "prompt": "Make this documentation change. Keep it accurate to the code. Summarise what you changed.\n\nTask:\n{{start}}\n\nTriage:\n{{input}}"
+          "promptHints": "The triage decision above is the plan: make the documentation change, accurate to the code."
         }
       },
       {
@@ -1132,7 +1197,10 @@
         "name": "Review",
         "skillIds": [
           "skill-code-review-and-quality"
-        ]
+        ],
+        "config": {
+          "promptHints": "This is a diff review of the implemented change, judged against the triage decision."
+        }
       },
       {
         "templateId": "fixer",
@@ -1269,7 +1337,7 @@
         },
         "name": "Implement",
         "config": {
-          "prompt": "Implement this approved approach in the project. Keep changes minimal and focused, then summarise what you changed and how you verified it.\n\nTask:\n{{start}}\n\nApproach:\n{{nodes.propose.output}}\n\nReview feedback to address (empty on the first pass):\n{{loop.feedback}}"
+          "promptHints": "The approved approach above is the plan."
         }
       },
       {
@@ -1284,7 +1352,8 @@
           "skill-code-review-and-quality"
         ],
         "config": {
-          "errorExit": true
+          "errorExit": true,
+          "promptHints": "This is a diff review of the approved approach."
         }
       },
       {
@@ -1570,7 +1639,7 @@
           "skill-frontend-ui-engineering"
         ],
         "config": {
-          "prompt": "Build this interface in the project. Keep changes focused, then summarise what you built and how you verified it.\n\nTask:\n{{start}}\n\nReview feedback to address (empty on the first pass):\n{{loop.feedback}}"
+          "promptHints": "Build the interface; there is no separate plan. Verify what you change."
         }
       },
       {
@@ -1583,7 +1652,10 @@
         },
         "skillIds": [
           "skill-code-review-and-quality"
-        ]
+        ],
+        "config": {
+          "promptHints": "This is a diff review of the interface build: scope, states, accessibility and testability."
+        }
       },
       {
         "templateId": "implementer",
@@ -1597,7 +1669,7 @@
           "skill-browser-testing-with-devtools"
         ],
         "config": {
-          "prompt": "Open the interface built for this task in a real browser and verify it: layout, interactions, console errors, network errors, responsive behaviour. Fix any problems you find. Report what you checked, what you fixed, and the evidence.\n\nTask:\n{{start}}\n\nWhat was built:\n{{nodes.step-1.output}}\n\nReview feedback to address (empty on the first pass):\n{{loop.feedback}}"
+          "promptHints": "Verify the interface you built in a real browser: layout, interactions, console errors, network errors, responsive behavior. Fix what you find and report what you checked and what you fixed."
         }
       },
       {
@@ -1612,7 +1684,7 @@
           "skill-code-review-and-quality"
         ],
         "config": {
-          "prompt": "Review this browser verification against the task: was every important behaviour actually checked in the browser, and is the evidence convincing? Do not modify files. List concrete problems if any.\n\nTask:\n{{start}}\n\nVerification report:\n{{input}}"
+          "promptHints": "This is a findings merge over the browser verification: judge whether every important behavior was actually checked in a real browser and whether the evidence is convincing. A claim without steps and observed results is not evidence."
         }
       },
       {

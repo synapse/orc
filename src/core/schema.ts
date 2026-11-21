@@ -99,7 +99,7 @@ export const StartNode = z.object({
   // are legacy leftovers from when Start ran an agent; they are inert. `{{ask:Question}}` in the text is answered
   // when a run starts. `inputs` is the legacy multi-input form ({{inputs.X}}), kept for old files.
   config: z.object({
-    text: z.string().default(''), promptPrefix: z.string().optional(), promptSuffix: z.string().optional(),
+    text: z.string().default(''),
     provider: id.optional(), model: z.string().optional(), effort: z.string().optional(), permissionMode: z.string().optional(),
     command: z.string().optional(), args: z.array(z.string()).default([]), timeoutMs, retries,
     inputs: z.record(z.string(), z.string()).default({}),
@@ -114,8 +114,7 @@ export const EndNode = z.object({ ...base, type: z.literal('end'), config: z.obj
 const agentConfig = z.object({
   provider: id.optional(), // ProviderDef id; empty = the Start node's provider
   prompt: z.string(),
-  promptPrefix: z.string().optional(), // wraps the main prompt: sent before it
-  promptSuffix: z.string().optional(), // …and after it
+  promptHints: z.string().optional(), // extra instructions merged after the prompt
   model: z.string().optional(),
   effort: z.string().optional(), // reasoning/thinking level; empty = CLI default
   permissionMode: z.string().optional(),
@@ -128,21 +127,43 @@ const agentConfig = z.object({
   output: z.string().optional(), // Output template: {{output}} is the agent's reply; empty = pass the reply unchanged
   // Loop rounds of this node continue one provider conversation instead of starting a fresh CLI session.
   reuseSession: z.boolean().optional(),
+  // Opt in to within-agent parallelism: the prompt gains a fan-out block that names the failure modes to avoid.
+  fanOut: z.boolean().optional(),
+  // Named outputs this node publishes: port name → template ({{output}} is the node's text; empty = its text).
+  // A wire labelled with a port name hands that value to {{in.<port>}} at its target.
+  outputPorts: z.record(z.string().regex(/^[\w-]+$/, 'port names may only contain letters, digits, _ and -'), z.string()).optional(),
   // Sent instead of the prompt + attached skills on resumed rounds. Empty = send the full prompt again (the session
   // still keeps the project context the agent loaded).
   resumePrompt: z.string().optional(),
   // Rounds in one provider session before the node starts a fresh one. Bounds transcript growth. Default 5.
   maxSessionRounds: z.number().int().min(2).max(20).optional(),
+  // Loop re-runs in a named mode: input port (or "revise") → directive. The round carries "## Mode: <key>" and the
+  // directive, so one planner serves both the first plan and the revise pass.
+  modeDirectives: z.record(z.string().regex(/^[\w-]+$/, 'mode names may only contain letters, digits, _ and -'), z.string()).optional(),
   errorExit,
 });
 
 export const AgentNode = z.object({ ...base, type: z.literal('agent'), config: agentConfig });
 
-/** An agent whose answer ends in VERDICT: GOOD|BAD; exits through the matching "good" / "bad" handle. */
-export const ReviewNode = z.object({ ...base, type: z.literal('review'), config: agentConfig });
+/** One independent reviewer: its own focus, and optionally its own model and effort. */
+const ReviewRole = z.object({
+  key: id,
+  label: z.string().default(''), // shown with its findings; empty = the key
+  focus: z.string().default(''), // what this reviewer looks for, injected as "## Your role: <label>"
+  model: z.string().optional(),
+  effort: z.string().optional(),
+});
+export const ReviewRoles = z.array(ReviewRole).min(1).max(6).refine((roles) => new Set(roles.map((r) => r.key)).size === roles.length, 'Role keys must be unique');
+
+/** An agent whose answer ends in a JSON issue list (or VERDICT: GOOD|BAD); exits through the matching handle.
+ * With `roles`, one independent reviewer runs per role and their findings merge into one verdict. */
+export const ReviewNode = z.object({ ...base, type: z.literal('review'), config: agentConfig.extend({ roles: ReviewRoles.optional() }) });
 
 const execConfig = {
   args: z.array(z.string()).default([]),
+  // Named values this script prints as NAME=value on its own line: {{nodes.<id>.outputs.NAME}}, or a wire's port label.
+  outputs: z.array(z.string().regex(/^[\w-]+$/, 'output names may only contain letters, digits, _ and -'))
+    .refine((names) => new Set(names).size === names.length, 'Output names must be unique').optional(),
   env: z.record(z.string(), z.string()).default({}),
   inheritEnv: z.boolean().default(true),
   // true: a non-zero exit takes the "fail" exit instead of failing the run (timeouts and spawn errors still fail).
@@ -216,8 +237,40 @@ export const MergeNode = z.object({ ...base, type: z.literal('merge'), config: z
 /** Runs the same prompt N times at once; a judge call picks the best answer. Meant for read-only work. */
 export const VoteNode = z.object({ ...base, type: z.literal('vote'), config: agentConfig.extend({ count: z.number().int().min(2).max(5).default(3) }) });
 
+/**
+ * One answer the person must give: free text, a number, a checkbox, a choice, several choices, a slider, a date, a
+ * file path, or a note (shown, never answered). `defaultFrom` prefills it from a template ({{input}},
+ * {{nodes.<id>.output}}), so the person edits a value instead of retyping it. `showWhen` hides the field until another
+ * answer matches its `equals` value.
+ */
+export const ApprovalField = z.object({
+  key: id,
+  label: z.string().default(''),
+  type: z.enum(['string', 'number', 'boolean', 'enum', 'file', 'multiselect', 'slider', 'date', 'note']).default('string'),
+  options: z.array(z.string().trim().min(1)).max(100).optional(), // enum and multiselect only
+  min: z.number().optional(), // number and slider
+  max: z.number().optional(),
+  step: z.number().positive().optional(),
+  required: z.boolean().default(false),
+  defaultFrom: z.string().optional(),
+  description: z.string().default(''),
+  showWhen: z.object({ key: id, equals: z.union([z.string(), z.number(), z.boolean()]) }).optional(),
+});
+export const ApprovalForm = z.object({
+  title: z.string().default(''),
+  fields: z.array(ApprovalField).min(1).max(20).refine((fields) => new Set(fields.map((f) => f.key)).size === fields.length, 'Field keys must be unique')
+    .refine((fields) => fields.every((f) => !['enum', 'multiselect'].includes(f.type) || !!f.options?.length), 'An enum or multiselect field needs options')
+    .refine((fields) => fields.every((f) => f.type !== 'slider' || (f.min !== undefined && f.max !== undefined && f.min < f.max)), 'A slider needs min < max')
+    .refine((fields) => fields.every((f) => !f.showWhen || (fields.some((other) => other.key === f.showWhen!.key) && f.showWhen.key !== f.key)), 'showWhen must name another field'),
+});
+export type ApprovalForm = z.infer<typeof ApprovalForm>;
+
 /** Pauses the run until a person approves or rejects; exits "approve" / "reject". */
-export const ApprovalNode = z.object({ ...base, type: z.literal('approval'), config: z.object({ message: z.string().default('{{input}}'), errorExit }).prefault({}) });
+export const ApprovalNode = z.object({
+  ...base,
+  type: z.literal('approval'),
+  config: z.object({ message: z.string().default('{{input}}'), form: ApprovalForm.optional(), errorExit }).prefault({}),
+});
 
 /** Runs another saved workflow; every {{ask}} in it is answered with `input`. */
 export const SubworkflowNode = z.object({ ...base, type: z.literal('subworkflow'), config: z.object({ workflowId: z.string(), input: z.string().default('{{input}}'), errorExit }) });
@@ -238,12 +291,35 @@ export const NotifyNode = z.object({
   }).prefault({}),
 });
 
-export const WorkflowNode = z.discriminatedUnion('type', [StartNode, EndNode, AgentNode, ReviewNode, ScriptNode, CodeNode, RouterNode, ConditionNode, ForEachNode, LoopNode, ParallelNode, MergeNode, VoteNode, ApprovalNode, SubworkflowNode, TextNode, NotifyNode]);
-
-/** Node types that run an agent prompt (provider, model, skills…). */
 /** Node types that run an AI agent. Start only holds the task text — no AI, so skills and model settings don't apply to it. */
 export const AGENT_TYPES = ['agent', 'review', 'router', 'vote'] as const;
 export const isAgentType = (type: string) => (AGENT_TYPES as readonly string[]).includes(type);
+
+/**
+ * Older files wrapped a node's prompt with a separate prefix and suffix. Both fields are gone: the same text now lives
+ * in the prompt itself. Folding it in before parsing keeps the words in documents and library entries that still carry
+ * the old keys (the schemas drop unknown keys). Prefix comes first, suffix last, blank-line separated.
+ */
+export const foldPromptParts = (type: string, config: unknown): unknown => {
+  if (!config || typeof config !== 'object' || Array.isArray(config)) return config;
+  const { promptPrefix, promptSuffix, ...rest } = config as Record<string, unknown>;
+  const key = type === 'start' ? 'text' : isAgentType(type) ? 'prompt' : undefined;
+  if (!key || (promptPrefix === undefined && promptSuffix === undefined)) return config;
+  const parts = [promptPrefix, rest[key], promptSuffix];
+  return { ...rest, [key]: parts.filter((part): part is string => typeof part === 'string' && !!part.trim()).join('\n\n') };
+};
+
+/** Fold a raw node before its config parses, while the removed prompt keys still exist. */
+const foldNodePrompt = (node: unknown) => {
+  if (!node || typeof node !== 'object' || !('config' in node)) return node;
+  const { type, config } = node as { type?: unknown; config?: unknown };
+  return { ...node, config: foldPromptParts(String(type ?? ''), config) };
+};
+
+export const WorkflowNode = z.preprocess(
+  foldNodePrompt,
+  z.discriminatedUnion('type', [StartNode, EndNode, AgentNode, ReviewNode, ScriptNode, CodeNode, RouterNode, ConditionNode, ForEachNode, LoopNode, ParallelNode, MergeNode, VoteNode, ApprovalNode, SubworkflowNode, TextNode, NotifyNode]),
+);
 
 /** The exit a node with errorExit takes when it fails. */
 export const ERROR_EXIT = 'error';
@@ -282,7 +358,13 @@ export const LoopConfig = z.object({
   maxCycles: z.number().int().min(1),
   onExhausted: z.enum(['fail', 'continue', 'exit']).default('fail'),
 });
-export const WorkflowEdge = z.object({ id, source: id, target: id, sourceHandle: z.string().regex(/^[\w-]+$/).optional(), loop: LoopConfig.optional() });
+export const WorkflowEdge = z.object({
+  id, source: id, target: id,
+  sourceHandle: z.string().regex(/^[\w-]+$/).optional(),
+  // The input port this wire fills at its target: {{in.<targetPort>}} reads the value it carried.
+  targetPort: z.string().regex(/^[\w-]+$/).optional(),
+  loop: LoopConfig.optional(),
+});
 
 export const Workflow = z.object({
   schemaVersion: z.literal(1), // ponytail: add a migrate(doc) step when v2 exists
@@ -336,7 +418,8 @@ export interface NodeRun {
   startedAt?: string;
   finishedAt?: string;
   exit?: string; // branching nodes: exit actually taken (differs from verdict when an exhausted loop continues)
-  waiting?: { message: string; text: string }; // Approval: dialog text and the payload sent on when it decides
+  // Approval: dialog text, the payload sent on when it decides, and — with a form — its fields and prefilled answers.
+  waiting?: { message: string; text: string; form?: { title: string; fields: ApprovalForm['fields']; values: Record<string, string> } };
   history?: Omit<NodeRun, 'history'>[]; // earlier loop iterations, oldest first
 }
 
@@ -352,7 +435,7 @@ export interface RunRecord {
   edgeCounts?: Record<string, number>; // times work passed along each connection
   retryOf?: { runId: string; nodeId: string };
   loopState?: {
-    feedback: Record<string, { from: string; text: string; cycle: number }>;
+    feedback: Record<string, { from: string; text: string; cycle: number; port?: string }>;
     cycles: Record<string, number>;
     foreach?: Record<string, { items: string[]; index: number; results: string[]; finished?: boolean }>;
     // Provider conversations kept across loop rounds; `rounds` counts the rounds already run in one session.

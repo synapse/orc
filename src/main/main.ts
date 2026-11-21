@@ -233,6 +233,7 @@ function startRun(doc: unknown, e: IpcMainInvokeEvent, retry?: RunOptions['retry
   const done = runWorkflow(bundleSkills(doc, store.getSkills()), {
     runId, retry,
     signal: ac.signal,
+    artifactDir: store.artifactDir(runId),
     providers: store.getProviders(),
     onEvent: (ev) => { store.appendEvent(ev); send('run:event', ev); },
     onUpdate: (r) => { store.saveRun(r); send('run:update', r); },
@@ -255,21 +256,36 @@ handle('run:retry', z.object({ runId: z.string().uuid(), nodeId: Id, workflow: W
   const source = store.getRun(runId);
   const { snapshot, executionNodes } = prepareRetry(source, bundleSkills(workflow, store.getSkills()), nodeId);
   const { issues, order } = validate(snapshot, store.getProviders(), executionNodes);
-  if (issues.length) throw new Error(issues.map((issue) => issue.message).join('; '));
+  const errors = issues.filter((issue) => issue.severity === 'error');
+  if (errors.length) throw new Error(errors.map((issue) => issue.message).join('; '));
+  if (!order) throw new Error('This workflow cannot be retried: its graph is invalid.');
   retryNodeStates(source, order!, nodeId);
   return startRun(workflow, e, { run: source, nodeId });
 });
 handle('run:cancel', z.string().uuid(), (id) => active.get(id)?.ac.abort());
 /** Approval nodes: the run waits until the person decides in the approval window. */
-const approvals = new Map<string, (d: { approved: boolean; note?: string; text?: string }) => void>();
-handle('run:approve', z.object({ runId: z.string().uuid(), nodeId: Id, approved: z.boolean(), note: z.string().max(20_000).optional(), text: z.string().optional() }), ({ runId, nodeId, approved, note, text }) => {
+const approvals = new Map<string, (d: { approved: boolean; note?: string; text?: string; form?: Record<string, unknown> }) => void>();
+handle('run:approve', z.object({
+  runId: z.string().uuid(), nodeId: Id, approved: z.boolean(),
+  note: z.string().max(20_000).optional(), text: z.string().optional(),
+  form: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.array(z.string())])).optional(), // the form's answers
+}), ({ runId, nodeId, approved, note, text, form }) => {
   const key = `${runId}/${nodeId}`;
   const resolve = approvals.get(key);
   if (!resolve) throw new Error('This step is no longer waiting for approval.');
   approvals.delete(key);
-  resolve({ approved, note, text });
+  resolve({ approved, note, text, ...(form ? { form } : {}) });
 });
 handle('run:list', Id.optional(), (wfId) => store.listRuns(wfId));
+handle('run:artifacts', z.string().uuid(), (id) => store.listArtifacts(id));
+handle('run:artifact-open', z.object({ runId: z.string().uuid(), name: z.string().max(500) }), async ({ runId, name }) => {
+  const error = await shell.openPath(store.artifactFile(runId, name));
+  if (error) throw new Error(error);
+});
+handle('run:artifacts-reveal', z.string().uuid(), async (id) => {
+  const error = await shell.openPath(store.artifactDir(id));
+  if (error) throw new Error(error);
+});
 handle('run:get', z.string().uuid(), (id) => ({ run: store.getRun(id), events: store.getEvents(id) }));
 handle('run:export-logs', z.object({ name: z.string().max(200), text: z.string() }), async ({ name, text }) => {
   const r = await dialog.showSaveDialog(win!, { defaultPath: `${name.replace(/[^\w-]+/g, '-') || 'run-output'}.log`, filters: [{ name: 'Log file', extensions: ['log', 'txt'] }] });

@@ -25,7 +25,15 @@ export function seedSmoke(store: Store) {
   ], edges: [{ id: 'a', source: 'start', target: 'wait' }, { id: 'b', source: 'wait', target: 'end' }] }));
   store.saveWorkflow(Workflow.parse({ schemaVersion: 1, id: 'smoke-approval', name: 'Approval check', description: 'Waits for your sign-off in an approval window.', nodes: [
     { id: 'start', name: 'Release brief', type: 'start', position: { x: 0, y: 160 }, config: { text: APPROVAL_TEXT } },
-    { id: 'signoff', name: 'Approve release', type: 'approval', position: { x: 300, y: 160 }, config: { message: '{{input}}' } },
+    { id: 'signoff', name: 'Approve release', type: 'approval', position: { x: 300, y: 160 }, config: { message: '{{input}}', form: { title: 'Release form', fields: [
+      { key: 'notes', label: 'Release notes', type: 'string', description: 'Optional release context.' },
+      { key: 'platforms', label: 'Platforms', type: 'multiselect', options: ['macOS', 'Windows'] },
+      { key: 'confidence', label: 'Confidence', type: 'slider', min: 1, max: 5 },
+      { key: 'ship', label: 'Ship date', type: 'date' },
+      { key: 'notify', label: 'Notify the team', type: 'boolean' },
+      { key: 'channel', label: 'Channel', type: 'enum', options: ['stable', 'beta'], showWhen: { key: 'notify', equals: true } },
+      { key: 'hint', label: 'Hint', type: 'note', description: 'No answer needed.' },
+    ] } } },
     { id: 'publish', name: 'Publish notes', type: 'script', position: { x: 600, y: 160 }, config: { command: 'echo', args: ['Published: {{input}}'] } },
     { id: 'end', type: 'end', position: { x: 900, y: 160 } },
   ], edges: [{ id: 'a', source: 'start', target: 'signoff' }, { id: 'b', source: 'signoff', target: 'publish', sourceHandle: 'approve' }, { id: 'c', source: 'signoff', target: 'end', sourceHandle: 'reject' }, { id: 'd', source: 'publish', target: 'end' }] }));
@@ -115,7 +123,7 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
   };
   try {
     await wait(`document.querySelector('.wf-title') && document.querySelector('.wf-title').textContent.trim()`, 'workspace initial load');
-    await check(`(await window.orc.getBuiltinCatalog()).nodes.length===${BUILTIN_LIBRARY.length} && (await window.orc.getBuiltinCatalog()).skills.length===26 && (await window.orc.getBuiltinCatalog()).workflows.length===10`, 'built-in JSON catalogs and Markdown skill instructions load through the main process');
+    await check(`(await window.orc.getBuiltinCatalog()).nodes.length===${BUILTIN_LIBRARY.length} && (await window.orc.getBuiltinCatalog()).skills.length===26 && (await window.orc.getBuiltinCatalog()).workflows.length===11`, 'built-in JSON catalogs and Markdown skill instructions load through the main process');
     await snap('');
     await check(`document.querySelector('.running-workflows-trigger').textContent.includes('0 running workflows') && !document.querySelector('.local-indicator') && !document.querySelector('.titlebar [aria-label="Manage providers"]')`, 'header shows the global running-workflows button');
     await click('.running-workflows-trigger');
@@ -148,6 +156,25 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await check(`document.querySelector('[data-testid="project-name"]').textContent === 'Named smoke project'`, 'project uses the supplied name');
     await check(`!document.querySelector('[aria-label="Project workflows"]') && !document.querySelector('.new-workflow-tab')`, 'a project without workflows shows no empty workflow tab strip');
     await check(`(() => { const empty = document.querySelector('.workspace-empty'); const canvas = document.querySelector('[data-testid="canvas-drop"]'); if (!empty || !canvas) return false; const a = empty.getBoundingClientRect(); const b = canvas.getBoundingClientRect(); return Math.abs(a.left - b.left) <= 1 && Math.abs(a.width - b.width) <= 1; })()`, 'the empty workspace state fills and centers in the canvas');
+    // Help is a searchable guide rendered from Markdown, not a separate documentation window.
+    await click('.nav-rail [aria-label="Help and docs"]');
+    await wait(`document.querySelector('.help-dialog[data-state="open"]')`, 'help dialog opens');
+    await check(`document.querySelectorAll('.help-dialog nav[aria-label="Help sections"] button').length >= 12`, 'help lists the guide sections in a table of contents');
+    await textClick('.help-dialog nav[aria-label="Help sections"] button', 'Node settings');
+    await check(`document.querySelector('.help-markdown')?.innerHTML.includes('<code>')`, 'help renders Markdown as HTML');
+    await snap('-help');
+    await fill('.help-dialog input[type="search"]', 'output port');
+    await wait(`document.querySelector('.help-dialog [role="status"]')?.textContent.includes('matching')`, 'help search filters sections');
+    await wait(`document.querySelector('.help-markdown mark[data-help-hit]')`, 'help search highlights the matching text');
+    await check(`document.querySelector('.help-markdown')?.textContent.includes('Output ports')`, 'help search opens the matching section');
+    await snap('-help-search');
+    await fill('.help-dialog input[type="search"]', 'zzzz');
+    await check(`document.querySelector('.help-dialog')?.textContent.includes('No sections match')`, 'help search reports no matches');
+    await fill('.help-dialog input[type="search"]', '');
+    await textClick('.help-dialog nav[aria-label="Help sections"] button', 'Troubleshooting');
+    await check(`document.querySelector('.help-markdown')?.textContent.includes('Validate reports a port problem')`, 'help table of contents opens the selected section');
+    await click('.help-dialog [aria-label="Close dialog"]');
+    await wait(`!document.querySelector('.help-dialog')`, 'help dialog closes');
     await click('.workspace-empty .primary');
     await wait(`document.querySelector('.workflow-picker[data-state="open"]')`, 'workflow picker');
     await snap('-workflows');
@@ -173,6 +200,10 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await check(`(await window.orc.listRuns()).filter(r=>r.status==='succeeded').length === 1`, 'workflow instance ran successfully through IPC');
     await check(`(await Promise.all((await window.orc.listRuns()).map(r=>window.orc.getRun(r.id)))).every(({run})=>run.snapshot.cwd === ${JSON.stringify(os.tmpdir())} && run.nodes.echo.outputs.text.includes('workflow input'))`, 'run uses the project folder and its run input');
     await snap('-success');
+    await pressText('.activity-tabs button', 'Files');
+    await wait(`document.querySelector('.activity-panel [aria-label="Run artifacts"] .font-mono')`, 'Files tab lists run artifacts');
+    await check(`['manifest.json', 'echo.md', 'start.md'].every((name) => document.querySelector('.activity-panel [aria-label="Run artifacts"]').textContent.includes(name))`, 'artifacts include the manifest, the task and each producing node');
+    await snap('-artifacts');
     await pressText('.activity-tabs button', 'Run history');
     await check(`document.querySelectorAll('.run-history-item').length === 1`, 'project run history contains the instance');
     // Library edits are modal drafts; cancelling cannot mutate the library.
@@ -183,8 +214,7 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await check(`[...document.querySelectorAll('.node-editor [data-node-tab]')].map(el=>el.textContent).join(',')==='Config,Appearance'`, 'node modal keeps Config and Appearance tabs');
     await fill('.node-editor .field input', 'Cancelled reviewer');
     await check(`document.querySelector('.node-editor [aria-label="Prompt sections"] [data-state="active"]')?.textContent==='Prompt' && document.querySelector('.node-editor textarea.prompt')`, 'prompt group sits in Config and defaults to the prompt section');
-    await pressText('.node-editor [aria-label="Prompt sections"] button', 'Prefix & Suffix');
-    await check(`[...document.querySelectorAll('.node-editor .field label')].some(l=>l.textContent==='Prefix prompt')`, 'prompt sections switch to prefix & suffix');
+    await check(`[...document.querySelectorAll('.node-editor [aria-label="Prompt sections"] button')].map(el=>el.textContent).join(',')==='Prompt,Reply & ports'`, 'prompt sections are the prompt and the reply with its ports');
     await check(`document.querySelector('.node-editor [aria-label="Execution sections"] [data-state="active"]')?.textContent==='Execution settings'`, 'execution group sits in Config and defaults to execution settings');
     await pressText('.node-editor [aria-label="Execution sections"] button', 'Session reuse');
     await check(`document.querySelector('.node-editor label[for="reuse-session"]')`, 'execution sections switch to session reuse');
@@ -439,6 +469,27 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await fill('.node-inspector .field input', 'Workflow-only planner');
     await fill('.node-inspector input[placeholder="What does this node do?"]', 'Only for this workflow');
     await check(`document.querySelector('.react-flow__node[data-id="step-1"] .node-footer.node-description')?.textContent === 'Only for this workflow' && ![...document.querySelectorAll('.node-footer')].some(el=>/Click to configure|Task & inputs/.test(el.textContent))`, 'description replaces the generic node footer label');
+    // The three prompt-shaping settings read as layers and rows, not as JSON or key=value text.
+    await check(`[...document.querySelectorAll('.node-inspector .field')].find(el=>el.querySelector('label')?.textContent==='Prompt hints')?.textContent.includes('Added after the prompt')`, 'prompt hints sits with the prompt and names its layer');
+    await textClick('.node-inspector [aria-label="Prompt sections"] button', 'Reply & ports');
+    await wait(`document.querySelector('.node-inspector [aria-label="Output ports name 1"]')`, 'output ports render as editable rows');
+    await check(`document.querySelector('.node-inspector [aria-label="Output ports name 1"]').value==='plan' && [...document.querySelectorAll('.node-inspector .field')].find(el=>el.querySelector('label')?.textContent==='Output ports')?.textContent.includes('{{in.plan}}')`, 'an output port shows its name and the reference the next node reads');
+    await js(`[...document.querySelectorAll('.node-inspector .field')].find(el=>el.querySelector('label')?.textContent==='Output ports')?.scrollIntoView({block:'center'})`);
+    await snap('-node-output-ports');
+    await textClick('.node-inspector [aria-label="Prompt sections"] button', 'Prompt');
+    await wait(`document.querySelector('.node-inspector textarea.prompt')`, 'prompt section returns after the output rows');
+    await textClick('.node-inspector button', 'Mode directives');
+    await wait(`document.querySelector('.node-inspector [aria-label="Mode directives name 1"]')`, 'mode directives render as editable rows');
+    await check(`document.querySelector('.node-inspector [aria-label="Mode directives name 1"]').value==='revise' && document.querySelector('.node-inspector').textContent.includes('Only a loop round uses this')`, 'a mode directive shows its name and when it applies');
+    await js(`document.querySelector('.node-inspector [aria-label="Mode directives name 1"]')?.scrollIntoView({block:'center'})`);
+    await snap('-node-mode-directives');
+    await textClick('.node-inspector button', 'Mode directives');
+    await wait(`!document.querySelector('.node-inspector [aria-label="Mode directives name 1"]')`, 'mode directives collapse again');
+    await click('.node-inspector [aria-label="Help with node settings"]');
+    await wait(`document.querySelector('.help-dialog[data-state="open"]')`, 'node settings help opens');
+    await check(`document.querySelector('.help-dialog section h2')?.textContent === 'Node settings'`, 'node settings help opens the matching guide section');
+    await click('.help-dialog [aria-label="Close dialog"]');
+    await wait(`!document.querySelector('.help-dialog')`, 'node settings help closes');
     await selectField('.node-inspector', 'Thinking', 'high');
     await fill('.node-inspector textarea.prompt', 'Custom prompt for this workflow');
     await fill('.node-inspector input[aria-label="Node ID"]', 'end');
@@ -696,6 +747,12 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await check(`document.querySelector('.approval-message').textContent.includes('Line 40: release note detail')`, 'approval window shows the full text');
     await check(`(() => { const el = document.querySelector('.approval-message'); el.scrollTop = 40; return el.scrollTop > 0 && el.scrollHeight > el.clientHeight; })()`, 'long approval text scrolls instead of clipping');
     await check(`!document.querySelector('.react-flow__node[data-id="signoff"]').textContent.includes('Line 40')`, 'the node card no longer inlines the approval text');
+    await check(`document.querySelectorAll('.approval-dialog .approval-fields .field').length >= 7`, 'approval form renders the richer field set');
+    await check(`!!document.querySelector('.approval-dialog input[type="range"]') && !!document.querySelector('.approval-dialog input[type="date"]') && document.querySelectorAll('.approval-dialog [role="group"] [role="checkbox"]').length === 2 && document.querySelector('.approval-dialog').textContent.includes('No answer needed.')`, 'slider, date, multiselect and note fields render');
+    await check(`![...document.querySelectorAll('.approval-dialog .field > .field-heading label')].some((label) => label.textContent === 'Channel')`, 'showWhen hides a field until its trigger matches');
+    await js(`document.querySelector('.approval-dialog #approval-notify')?.click()`);
+    await wait(`[...document.querySelectorAll('.approval-dialog .field > .field-heading label')].some((label) => label.textContent === 'Channel')`, 'showWhen reveals the dependent field');
+
     await textClick('.approval-dialog .modal-footer button', 'Decide later');
     await wait(`!document.querySelector('.approval-dialog[data-state="open"]')`, 'approval window can be postponed');
     await check(`(await window.orc.listRuns()).some(r=>r.status==='running') && !!document.querySelector('.react-flow__node[data-id="signoff"] .approval-waiting')`, 'postponing keeps the run waiting with a Review approval button');

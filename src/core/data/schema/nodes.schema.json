@@ -92,12 +92,6 @@
                 "default": "",
                 "type": "string"
               },
-              "promptPrefix": {
-                "type": "string"
-              },
-              "promptSuffix": {
-                "type": "string"
-              },
               "provider": {
                 "type": "string",
                 "pattern": "^[\\w-]+$"
@@ -157,10 +151,7 @@
               "prompt": {
                 "type": "string"
               },
-              "promptPrefix": {
-                "type": "string"
-              },
-              "promptSuffix": {
+              "promptHints": {
                 "type": "string"
               },
               "model": {
@@ -202,6 +193,19 @@
               "reuseSession": {
                 "type": "boolean"
               },
+              "fanOut": {
+                "type": "boolean"
+              },
+              "outputPorts": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[\\w-]+$"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
               "resumePrompt": {
                 "type": "string"
               },
@@ -209,6 +213,16 @@
                 "type": "integer",
                 "minimum": 2,
                 "maximum": 20
+              },
+              "modeDirectives": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[\\w-]+$"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
               },
               "errorExit": {
                 "type": "boolean"
@@ -229,10 +243,7 @@
               "prompt": {
                 "type": "string"
               },
-              "promptPrefix": {
-                "type": "string"
-              },
-              "promptSuffix": {
+              "promptHints": {
                 "type": "string"
               },
               "model": {
@@ -274,6 +285,19 @@
               "reuseSession": {
                 "type": "boolean"
               },
+              "fanOut": {
+                "type": "boolean"
+              },
+              "outputPorts": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[\\w-]+$"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
               "resumePrompt": {
                 "type": "string"
               },
@@ -282,8 +306,49 @@
                 "minimum": 2,
                 "maximum": 20
               },
+              "modeDirectives": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[\\w-]+$"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
               "errorExit": {
                 "type": "boolean"
+              },
+              "roles": {
+                "minItems": 1,
+                "maxItems": 6,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "pattern": "^[\\w-]+$"
+                    },
+                    "label": {
+                      "default": "",
+                      "type": "string"
+                    },
+                    "focus": {
+                      "default": "",
+                      "type": "string"
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "effort": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "key"
+                  ]
+                }
               }
             },
             "required": [
@@ -301,10 +366,7 @@
               "prompt": {
                 "type": "string"
               },
-              "promptPrefix": {
-                "type": "string"
-              },
-              "promptSuffix": {
+              "promptHints": {
                 "type": "string"
               },
               "model": {
@@ -346,6 +408,19 @@
               "reuseSession": {
                 "type": "boolean"
               },
+              "fanOut": {
+                "type": "boolean"
+              },
+              "outputPorts": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[\\w-]+$"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
               "resumePrompt": {
                 "type": "string"
               },
@@ -353,6 +428,16 @@
                 "type": "integer",
                 "minimum": 2,
                 "maximum": 20
+              },
+              "modeDirectives": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[\\w-]+$"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
               },
               "errorExit": {
                 "type": "boolean"
@@ -383,10 +468,7 @@
               "prompt": {
                 "type": "string"
               },
-              "promptPrefix": {
-                "type": "string"
-              },
-              "promptSuffix": {
+              "promptHints": {
                 "type": "string"
               },
               "model": {
@@ -428,6 +510,19 @@
               "reuseSession": {
                 "type": "boolean"
               },
+              "fanOut": {
+                "type": "boolean"
+              },
+              "outputPorts": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[\\w-]+$"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
               "resumePrompt": {
                 "type": "string"
               },
@@ -435,6 +530,16 @@
                 "type": "integer",
                 "minimum": 2,
                 "maximum": 20
+              },
+              "modeDirectives": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[\\w-]+$"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
               },
               "errorExit": {
                 "type": "boolean"
@@ -462,6 +567,13 @@
                 "type": "array",
                 "items": {
                   "type": "string"
+                }
+              },
+              "outputs": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[\\w-]+$"
                 }
               },
               "env": {
@@ -524,6 +636,13 @@
                 "type": "array",
                 "items": {
                   "type": "string"
+                }
+              },
+              "outputs": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[\\w-]+$"
                 }
               },
               "env": {
@@ -665,6 +784,103 @@
                 "default": "{{input}}",
                 "type": "string"
               },
+              "form": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "default": "",
+                    "type": "string"
+                  },
+                  "fields": {
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string",
+                          "pattern": "^[\\w-]+$"
+                        },
+                        "label": {
+                          "default": "",
+                          "type": "string"
+                        },
+                        "type": {
+                          "default": "string",
+                          "type": "string",
+                          "enum": [
+                            "string",
+                            "number",
+                            "boolean",
+                            "enum",
+                            "file",
+                            "multiselect",
+                            "slider",
+                            "date",
+                            "note"
+                          ]
+                        },
+                        "options": {
+                          "maxItems": 100,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "min": {
+                          "type": "number"
+                        },
+                        "max": {
+                          "type": "number"
+                        },
+                        "step": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        },
+                        "required": {
+                          "default": false,
+                          "type": "boolean"
+                        },
+                        "defaultFrom": {
+                          "type": "string"
+                        },
+                        "description": {
+                          "default": "",
+                          "type": "string"
+                        },
+                        "showWhen": {
+                          "type": "object",
+                          "properties": {
+                            "key": {
+                              "type": "string",
+                              "pattern": "^[\\w-]+$"
+                            },
+                            "equals": {
+                              "type": [
+                                "string",
+                                "number",
+                                "boolean"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "key",
+                            "equals"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "key"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "fields"
+                ]
+              },
               "errorExit": {
                 "type": "boolean"
               }
@@ -747,5 +963,5 @@
   },
   "$id": "orc-node-catalog",
   "title": "Orc node library catalog (src/core/data/nodes.json)",
-  "description": "Predefined nodes users drag onto workflows. Config must be valid for the entry’s \"type\" (see anyOf branches); unknown keys for that type are stripped on load, so extra properties are inert. Every entry carries \"output\": \"{{output}}\" with the default {{output}} syntax; agent-like types (agent, review, router, vote) read config.output at runtime to shape their reply — {{output}} is the agent’s raw reply, other {{…}} references resolve as usual ({{start}}, {{input}}, {{nodes.<id>.output}}, {{nodes.<id>.input}}, {{nodes.<id>.outputs.<name>}}, {{ask:Question}} — questions answered interactively at run time — {{ask[name]:Question}} with {{vars.name}}, {{project.cwd}}, {{loop.feedback}}, {{loop.iteration}}). Non-agent node types ignore config.output; shape their output with a Text node downstream."
+  "description": "Predefined nodes users drag onto workflows. Config must be valid for the entry’s \"type\" (see anyOf branches); unknown keys for that type are stripped on load, so extra properties are inert. Every entry carries \"output\": \"{{output}}\" with the default {{output}} syntax; agent-like types (agent, review, router, vote) read config.output at runtime to shape their reply — {{output}} is the agent’s raw reply, other {{…}} references resolve as usual ({{start}}, {{input}}, {{in.<port>}}, {{nodes.<id>.output}}, {{nodes.<id>.input}}, {{nodes.<id>.outputs.<name>}}, {{ask:Question}} — questions answered interactively at run time — {{ask[name]:Question}} with {{vars.name}}, {{project.cwd}}, {{loop.feedback}}, {{loop.iteration}}). Non-agent node types ignore config.output; shape their output with a Text node downstream."
 }

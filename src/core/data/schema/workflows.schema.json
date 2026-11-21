@@ -61,6 +61,10 @@
               "type": "string",
               "pattern": "^[\\w-]+$"
             },
+            "targetPort": {
+              "type": "string",
+              "pattern": "^[\\w-]+$"
+            },
             "loop": {
               "type": "object",
               "properties": {
@@ -182,5 +186,5 @@
   },
   "$id": "orc-workflow-catalog",
   "title": "Orc workflow catalog (src/core/data/workflows.json)",
-  "description": "Predefined workflows: a document shape with template nodes (templateId into the node library + optional name, description, skillIds, config, ui overrides). Unknown config keys are stripped on load. Fields \"skills\", \"runInputs\", and \"runVars\" only appear in resolved run snapshots. Templates reference skills by id (node.skillIds); agents render prompts with {{…}} references: {{start}} (Start task text), {{input}} (upstream output text), {{nodes.<id>.output / .input / .outputs.<name>}}, {{ask:Question}} (run input), {{ask[name]:Question}} with {{vars.name}}, {{item}}, {{index}}, {{project.cwd}}, {{loop.feedback}}, {{loop.iteration}}."
+  "description": "Predefined workflows: a document shape with template nodes (templateId into the node library + optional name, description, skillIds, config, ui overrides). Unknown config keys are stripped on load. Fields \"skills\", \"runInputs\", and \"runVars\" only appear in resolved run snapshots. Templates reference skills by id (node.skillIds); agents render prompts with {{…}} references: {{start}} (Start task text), {{input}} (upstream output text), {{nodes.<id>.output / .input / .outputs.<name>}}, {{in.<port>}} (the value a port-labelled wire carries), {{ask:Question}} (run input), {{ask[name]:Question}} with {{vars.name}}, {{item}}, {{index}}, {{project.cwd}}, {{loop.feedback}}, {{loop.iteration}}."
 }
