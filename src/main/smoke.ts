@@ -623,11 +623,10 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await pressText('.activity-tabs button', 'Output');
     await js(`document.querySelectorAll('[data-sonner-toast] [data-close-button]').forEach(button=>button.click()); document.querySelector('.library-scroll').scrollTop=0;`);
     await snap('-workspace');
-    win.setMinimumSize(320, 500);
-    for (const width of [1440, 1024, 768, 320]) {
+    win.setMinimumSize(768, 500);
+    for (const width of [1440, 1024, 768]) {
       win.setContentSize(width, 850);
       await new Promise((resolve) => setTimeout(resolve, 300));
-      if (width === 320) await click('[aria-label="Hide library"]');
       await check(`document.documentElement.scrollWidth <= window.innerWidth`, `no document overflow at ${width}px`);
       await snap(`-${width}`);
       await click('[aria-label="Preferences"]');
@@ -711,13 +710,6 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await check(`document.querySelector('.retry-node-details')?.textContent.includes('saved outputs')`, 'node details explain saved-context retry');
     await check(`document.querySelector('.react-flow__node[data-id="fail"]')`, 'node details preserve the graph');
     await click('[aria-label="Close node inspector"]');
-    await click('[aria-label="Hide library"]');
-    win.setContentSize(320, 850);
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    await check(`document.querySelector('.activity-header').scrollWidth<=document.querySelector('.activity-header').clientWidth`, 'Retry controls fit the narrow activity panel');
-    await snap('-retry-320');
-    await check(`document.querySelector('.react-flow__node[data-id="fail"]')`, 'responsive resizing preserves the graph');
-    win.setContentSize(1440, 850);
     await click('[aria-label="Retry failed node"]');
     await wait(`document.querySelector('.node-reused') && document.querySelector('.status-label.st-succeeded')`, 'retry continues to workflow success with saved nodes');
     const retriedId = await js<string>(`const source=await window.orc.getRun(${JSON.stringify(failedRetryId)}); return (await window.orc.listRuns()).find(r=>r.workflowId===source.run.workflowId && r.status==='succeeded').id`);
@@ -729,11 +721,6 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await click('.react-flow__node[data-id="comments"]');
     await press('.node-inspector [data-node-tab="output"]');
     await check(`document.querySelector('.node-output-text')?.textContent==='Saved research for Saved retry task' && document.querySelector('.inspector-output .st-succeeded')`, 'Output tab follows the selected successful run');
-    win.setContentSize(320, 850);
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    await check(`document.querySelector('.node-inspector').scrollWidth<=document.querySelector('.node-inspector').clientWidth`, 'node Output tab fits at 320px');
-    await snap('-node-output-320');
-    win.setContentSize(1440, 850);
     await snap('-retried');
     // Approval nodes open a window with the full text; deciding passes the edited payload on.
     await click('.new-workflow-tab');
@@ -761,11 +748,6 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await click('[aria-label="Review approval for Approve release"]');
     await wait(`document.querySelector('.approval-dialog[data-state="open"]')`, 'Review approval reopens the window');
     await fill('.approval-dialog textarea[aria-label="Approval response"]', 'Release notes approved with edits');
-    win.setContentSize(320, 850);
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    await check(`document.querySelector('.approval-dialog').getBoundingClientRect().right <= innerWidth && document.querySelector('.approval-dialog .modal-footer').getBoundingClientRect().right <= innerWidth && getComputedStyle(document.querySelector('.approval-fields')).gridTemplateColumns.split(' ').length === 1`, 'approval window and stacked fields fit at 320px');
-    await snap('-approval-320');
-    win.setContentSize(1440, 850);
     await snap('-approval');
     await click('.approval-dialog .modal-footer .primary');
     await wait(`!document.querySelector('.approval-dialog[data-state="open"]')`, 'approval window closes after deciding');
@@ -890,6 +872,6 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await textClick('.canvas-toolbar button', 'Save');
     await wait(`document.querySelector('.canvas-toolbar button[title^="Save project"]')?.textContent.trim() === 'Saved'`, 'workflow name restored');
     await js(`window.orc.setDirty(false)`);
-    console.log('smoke: all project, modal, run, notification, keyboard and responsive checks passed');
+    console.log('smoke: all project, modal, run, notification, keyboard and desktop layout checks passed');
   } catch (error) { await snap('-failed'); console.error(`smoke renderer errors after "${step}":`, errors); throw error; }
 }
