@@ -38,7 +38,7 @@ test('without a Start provider, the first enabled provider is the default', () =
   assert.equal(resolveProvider(nodeConfig, withDisabled('claude')).def.id, 'codex', 'skips the disabled entry');
   assert.equal(resolveProvider(nodeConfig, withDisabled('claude', 'codex')).def.id, 'pi');
   assert.deepEqual(validate(inherited, withDisabled('claude')).issues.filter(issue => /disabled|unknown provider|no provider/i.test(issue.message)), []);
-  for (const none of [withDisabled('claude', 'codex', 'pi', 'omp', 'custom'), []]) {
+  for (const none of [withDisabled('claude', 'codex', 'pi', 'omp', 'hermes', 'custom'), []]) {
     assert.throws(() => resolveProvider(nodeConfig, none), /no provider available/i);
   }
 });

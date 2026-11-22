@@ -295,6 +295,68 @@
     "enabled": true
   },
   {
+    "id": "hermes",
+    "name": "Hermes",
+    "kind": "hermes",
+    "command": "hermes",
+    "efforts": [
+      "none",
+      "minimal",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+      "ultra"
+    ],
+    "permissions": [],
+    "permissionLabel": "Permission mode",
+    "invocation": {
+      "args": [
+        "chat",
+        "-q",
+        "{{prompt}}",
+        "--format",
+        "stream-json",
+        "--yolo",
+        {
+          "when": "skillsDisabled",
+          "args": [
+            "--ignore-rules"
+          ]
+        },
+        {
+          "when": "sessionResume",
+          "args": [
+            "--resume",
+            "{{sessionId}}"
+          ]
+        },
+        {
+          "when": "model",
+          "args": [
+            "-m",
+            "{{model}}"
+          ]
+        },
+        {
+          "when": "effort",
+          "args": [
+            "--reasoning",
+            "{{effort}}"
+          ]
+        },
+        "{{args}}"
+      ]
+    },
+    "models": [],
+    "args": [],
+    "env": {},
+    "useHooks": false,
+    "useCliSkills": false,
+    "enabled": true
+  },
+  {
     "id": "custom",
     "name": "Custom CLI (set per node)",
     "kind": "custom",

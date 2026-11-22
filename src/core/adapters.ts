@@ -105,6 +105,25 @@ export function repairCodexSettings<T extends { args: string[]; permissionMode?:
 }
 
 // Invocation flags and defaults live in data/providers.json; output parsing stays specific to each protocol.
+// Hermes stream-json: init may carry an empty pre-binding session id, text deltas stream the answer, and the
+// terminal result carries the bound conversation id (the only place a fresh run names its session) plus tokens.
+const hermesOutput = (line: string): Parsed => {
+  const e = json(line);
+  if (e?.type === 'system' && e.subtype === 'init' && typeof e.session_id === 'string' && e.session_id) return { sessionId: e.session_id };
+  if (e?.type === 'text' && typeof e.text === 'string') return { text: e.text };
+  if (e?.type === 'result') return {
+    ...(typeof e.text === 'string' && e.text ? { final: e.text } : {}),
+    ...(typeof e.session_id === 'string' && e.session_id ? { sessionId: e.session_id } : {}),
+    // No cost field in the protocol; tokens are the run's total.
+    ...(e.tokens ? { usage: {
+      input: tokenCount(e.tokens.input),
+      output: tokenCount(e.tokens.output),
+      cacheRead: tokenCount(e.tokens.cache_read),
+      cacheWrite: tokenCount(e.tokens.cache_write),
+    } } : {}),
+  };
+  return {};
+};
 // OMP streams the same JSON events as Pi (omp is built on pi): one parser serves both.
 const piOutput = (line: string): Parsed => {
   const e = json(line);
@@ -170,6 +189,11 @@ export const adapters: Record<AdapterKind, Adapter> = {
     defaultCommand: defaultsFor('omp')?.command ?? '',
     build: buildInvocation,
     parseLine: piOutput,
+  },
+  hermes: {
+    defaultCommand: defaultsFor('hermes')?.command ?? '',
+    build: buildInvocation,
+    parseLine: hermesOutput,
   },
   custom: {
     defaultCommand: defaultsFor('custom')?.command ?? '',

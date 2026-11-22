@@ -60,7 +60,8 @@ test('catalog invocations preserve complete CLI argument order and optional sett
   assert.deepEqual(build('codex').args, ['exec', '--json', '--skip-git-repo-check', '-c', 'skills.include_instructions=false', '-c', 'skills.bundled.enabled=false', '-m', 'chosen model', '-c', 'model_reasoning_effort="high"', '--sandbox', 'workspace-write', '--extra', 'one argument', 'Full task']);
   assert.deepEqual(build('pi').args, ['-p', '-a', '--mode', 'json', '--no-session', '--no-skills', '--model', 'chosen model', '--thinking', 'high', '--extra', 'one argument', 'Full task']);
   assert.deepEqual(build('omp').args, ['-p', '--auto-approve', '--mode', 'json', '--no-session', '--no-skills', '--model', 'chosen model', '--thinking', 'high', '--extra', 'one argument', 'Full task']);
-  for (const kind of ['claude', 'codex', 'pi', 'omp'] as const) assert.equal(build(kind).stdin, undefined);
+  assert.deepEqual(build('hermes').args, ['chat', '-q', 'Full task', '--format', 'stream-json', '--yolo', '--ignore-rules', '-m', 'chosen model', '--reasoning', 'high', '--extra', 'one argument']);
+  for (const kind of ['claude', 'codex', 'pi', 'omp', 'hermes'] as const) assert.equal(build(kind).stdin, undefined);
   const custom = resolveProvider({ ...config, provider: 'custom' }, BUILTIN_PROVIDERS);
   assert.deepEqual(adapters.custom.build(custom, 'Task'), { cmd: '', args: [], stdin: 'Task' });
 });
@@ -72,6 +73,18 @@ test('OMP session template starts unnamed and resumes by id, and parses the Pi J
   assert.deepEqual(adapters.omp.build({ ...omp, session: { id: 'session-a', resume: true } }, 'Go').args, ['-p', '--auto-approve', '--mode', 'json', '--resume', 'session-a', '--no-skills', 'Go'], 'a resumed OMP round passes the conversation id');
   assert.deepEqual(adapters.omp.parseLine('{"type":"session","version":3,"id":"session-a"}'), { sessionId: 'session-a' });
   assert.deepEqual(adapters.omp.parseLine('{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"hi"}],"usage":{"input":5,"output":6,"cacheRead":1,"cacheWrite":0,"totalTokens":12,"cost":{"total":0.02}}}}'), { text: 'hi', final: 'hi', usage: { input: 5, output: 6, cacheRead: 1, cacheWrite: 0, costUsd: 0.02 } });
+});
+
+test('Hermes session template resumes by id and parses the stream-json events', () => {
+  const hermes = resolveProvider({ ...config, provider: 'hermes' }, BUILTIN_PROVIDERS);
+  assert.deepEqual(adapters.hermes.build(hermes, 'Go').args, ['chat', '-q', 'Go', '--format', 'stream-json', '--yolo', '--ignore-rules'], 'reuse off stays ephemeral');
+  assert.deepEqual(adapters.hermes.build({ ...hermes, session: { id: 'session-a', resume: false } }, 'Go').args, ['chat', '-q', 'Go', '--format', 'stream-json', '--yolo', '--ignore-rules'], 'a fresh Hermes round names no conversation');
+  assert.deepEqual(adapters.hermes.build({ ...hermes, session: { id: 'session-a', resume: true } }, 'Go').args, ['chat', '-q', 'Go', '--format', 'stream-json', '--yolo', '--ignore-rules', '--resume', 'session-a'], 'a resumed Hermes round passes the conversation id');
+  assert.deepEqual(adapters.hermes.parseLine('{"type":"system","subtype":"init","model":"","session_id":""}'), {}, 'an empty pre-binding init names no session');
+  assert.deepEqual(adapters.hermes.parseLine('{"type":"system","subtype":"init","model":"m","session_id":"session-a"}'), { sessionId: 'session-a' });
+  assert.deepEqual(adapters.hermes.parseLine('{"type":"text","text":"hi"}'), { text: 'hi' });
+  assert.deepEqual(adapters.hermes.parseLine('{"type":"result","session_id":"session-b","exit_code":0,"text":"","tokens":{"input":5,"output":6,"total":11,"cache_read":1,"cache_write":2}}'), { sessionId: 'session-b', usage: { input: 5, output: 6, cacheRead: 1, cacheWrite: 2 } }, 'an empty final is omitted but the bound id and tokens still report');
+  assert.deepEqual(adapters.hermes.parseLine('{"type":"result","session_id":"session-c","exit_code":0,"text":"done","tokens":{"input":5,"output":6,"total":11,"cache_read":0,"cache_write":0}}'), { final: 'done', sessionId: 'session-c', usage: { input: 5, output: 6, cacheRead: 0, cacheWrite: 0 } });
 });
 
 test('permission choices and labels load from JSON and saved legacy providers inherit them', () => {
