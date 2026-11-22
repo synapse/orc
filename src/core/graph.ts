@@ -22,7 +22,7 @@ export const VALIDATION_CODES = {
   V13: 'a node cannot connect to itself',
   V14: 'need exactly one Start node',
   V15: 'need at least one End node',
-  V16: 'unknown provider named by Start',
+  V16: 'unknown workflow default provider',
   V17: 'missing skill',
   V18: 'Start cannot have incoming edges',
   V19: 'End cannot have outgoing edges',
@@ -56,6 +56,7 @@ export const VALIDATION_CODES = {
   V47: 'two wires carry the same port into one node',
   V48: 'a published port nothing reads',
   V49: '{{in.<port>}} has no wire carrying that port',
+  V50: 'a mode directive cannot match an incoming loop',
 } as const;
 export type ValidationCode = keyof typeof VALIDATION_CODES;
 
@@ -103,8 +104,9 @@ export function render(text: string, lookup: (path: string) => string | undefine
 export const fullPrompt = (c: { prompt: string; promptHints?: string }) =>
   [c.prompt, c.promptHints].filter((p) => p && p.trim()).join('\n\n');
 
-/** The provider the Start node names, if any. Agents without their own provider inherit it. */
-export const startProvider = (doc: Workflow) => (doc.nodes.find((n) => n.type === 'start')?.config as { provider?: string } | undefined)?.provider;
+/** The workflow default provider; legacy documents may still carry it on Start. */
+export const startProvider = (doc: Workflow) => doc.settings.provider
+  ?? (doc.nodes.find((n) => n.type === 'start')?.config as { provider?: string } | undefined)?.provider;
 
 /**
  * Validate structure + config. Returns the execution order (topological, start first) when valid.
@@ -179,6 +181,14 @@ export function validate(input: unknown, providers: ProviderDef[] = BUILTIN_PROV
     if (!wired && !referenced.has(`nodes.${n.id}.outputs.${port}`))
       issues.push({ code: 'V48', severity: 'warning', nodeId: n.id, message: `"${n.name || n.id}" publishes "${port}" but nothing reads it` });
   }
+  for (const n of doc.nodes) if ('modeDirectives' in n.config && n.config.modeDirectives) {
+    const directives = Object.keys(n.config.modeDirectives);
+    const modes = new Set(doc.edges.filter((e) => e.target === n.id && e.loop && e.targetPort).map((e) => e.targetPort));
+    if (directives.length && !doc.edges.some((e) => e.target === n.id && e.loop))
+      issues.push({ code: 'V50', severity: 'warning', nodeId: n.id, message: `"${n.name || n.id}" has mode directives but no incoming loop` });
+    else if (directives.length > 1) for (const mode of directives) if (mode !== 'revise' && !modes.has(mode))
+      issues.push({ code: 'V50', severity: 'warning', nodeId: n.id, message: `"${n.name || n.id}" has no incoming loop labelled "${mode}"; this directive cannot be selected` });
+  }
 
   const starts = doc.nodes.filter((n) => n.type === 'start');
   if (starts.length !== 1) issues.push({ code: 'V14', severity: 'error', message: `need exactly one Start node (found ${starts.length})` });
@@ -187,7 +197,7 @@ export function validate(input: unknown, providers: ProviderDef[] = BUILTIN_PROV
   const sp = startProvider(doc);
   const executes = (node: WorkflowNode) => !executionNodes || executionNodes.has(node.id);
   const inherits = doc.nodes.some((n) => executes(n) && isAgentType(n.type) && !(n.config as { provider?: string }).provider);
-  if (sp && inherits && !providers.some((p) => p.id === sp)) issues.push({ code: 'V16', severity: 'error', nodeId: doc.nodes.find((n) => n.type === 'start')?.id, message: `Start: unknown provider "${sp}" (add it under Providers)` });
+  if (sp && inherits && !providers.some((p) => p.id === sp)) issues.push({ code: 'V16', severity: 'error', nodeId: doc.nodes.find((n) => n.type === 'start')?.id, message: `Workflow settings: unknown provider "${sp}" (add it under Providers)` });
   for (const n of doc.nodes) {
     const label = n.name || n.id;
     if (executes(n) && runsAgent(n)) for (const id of n.skillIds) {

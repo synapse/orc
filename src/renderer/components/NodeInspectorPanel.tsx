@@ -10,6 +10,9 @@ interface NodeInspectorPanelProps {
   edges: Edge[];
   providers: ProviderDef[];
   defaultProvider: string;
+  defaultModel?: string;
+  defaultEffort?: string;
+  defaultTimeoutMs?: number;
   run: RunRecord | null;
   onCopy: (text: string) => void;
   onChange: (patch: Partial<LibraryEntry>) => void;
@@ -21,7 +24,7 @@ interface NodeInspectorPanelProps {
 }
 
 /** The selected node's inspector, with the ports and loop modes its wires carry. */
-export function NodeInspectorPanel({ node, edges, providers, defaultProvider, run, onCopy, onChange, onRename, onClose, onExport, onDuplicate, onOpenHelp }: NodeInspectorPanelProps) {
+export function NodeInspectorPanel({ node, edges, providers, defaultProvider, defaultModel, defaultEffort, defaultTimeoutMs, run, onCopy, onChange, onRename, onClose, onExport, onDuplicate, onOpenHelp }: NodeInspectorPanelProps) {
   // A loop wire's label names a mode directive; a wire out of an output port marks that port as read.
   const wires: Wire[] = edges.map((edge) => ({
     source: edge.source,
@@ -37,6 +40,9 @@ export function NodeInspectorPanel({ node, edges, providers, defaultProvider, ru
       entry={nodeEntry(node)}
       providers={providers}
       defaultProvider={defaultProvider}
+      defaultModel={defaultModel}
+      defaultEffort={defaultEffort}
+      defaultTimeoutMs={defaultTimeoutMs}
       run={run}
       onCopy={onCopy}
       onChange={onChange}

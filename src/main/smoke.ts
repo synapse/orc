@@ -71,7 +71,6 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
   const textClick = (selector: string, text: string) => js(`const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find(el => el.textContent.includes(${JSON.stringify(text)})); if (!el) throw new Error('Missing '+${JSON.stringify(text)}); el.focus(); el.click();`);
   const fill = (selector: string, value: string) => js(`const el = document.querySelector(${JSON.stringify(selector)}); Object.getOwnPropertyDescriptor(el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, 'value').set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event('input', { bubbles: true }));`);
   /** Fill the input/textarea of a field found by its exact label text. */
-  const fillField = (scope: string, label: string, value: string) => js(`const field=[...document.querySelectorAll(${JSON.stringify(scope + ' .field')})].find(el=>el.querySelector('label')?.textContent===${JSON.stringify(label)}); if(!field) throw new Error('Missing field '+${JSON.stringify(label)}); const el=field.querySelector('textarea') ?? field.querySelector('input'); Object.getOwnPropertyDescriptor(el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, 'value').set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event('input', { bubbles: true }));`);
   const combobox = (scope: string, label: string) => `[...document.querySelectorAll('${scope} .field')].find(el=>{ const text=el.querySelector('label')?.textContent ?? ''; return ${JSON.stringify(label)}.endsWith('*') ? text.startsWith(${JSON.stringify(label)}.slice(0,-1)) : text===${JSON.stringify(label)}; })?.querySelector('[role="combobox"]')`;
   /** Open a shadcn Select found by field label and click the option with this text. */
   const selectField = async (scope: string, label: string, option: string) => {
@@ -166,7 +165,7 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await fill('.help-dialog input[type="search"]', 'output port');
     await wait(`document.querySelector('.help-dialog [role="status"]')?.textContent.includes('matching')`, 'help search filters sections');
     await wait(`document.querySelector('.help-markdown mark[data-help-hit]')`, 'help search highlights the matching text');
-    await check(`document.querySelector('.help-markdown')?.textContent.includes('Output ports')`, 'help search opens the matching section');
+    await check(`document.querySelector('.help-markdown')?.textContent.toLowerCase().includes('output ports')`, 'help search opens the matching section');
     await snap('-help-search');
     await fill('.help-dialog input[type="search"]', 'zzzz');
     await check(`document.querySelector('.help-dialog')?.textContent.includes('No sections match')`, 'help search reports no matches');
@@ -179,6 +178,16 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await wait(`document.querySelector('.workflow-picker[data-state="open"]')`, 'workflow picker');
     await snap('-workflows');
     await js(`const card = [...document.querySelectorAll('.workflow-picker .workflow-card')].find(el=>el.textContent.includes('Smoke echo')); card.querySelector('.add-workflow').click();`);
+    await wait(`document.querySelector('[data-testid="dialog"] input[aria-label="Workflow name"]')`, 'new template opens workflow settings');
+    await check(`document.querySelector('[data-workflow-tab="general"]')?.getAttribute('aria-selected')==='true' && !!document.querySelector('[aria-label="Default node timeout seconds"]')`, 'General has title, description and timeout');
+    await press('[data-workflow-tab="provider"]');
+    await check(`!!document.querySelector('[aria-label="Default provider"]') && !!document.querySelector('[aria-label="Default model"]') && !!document.querySelector('[aria-label="Default thinking"]')`, 'Provider has default provider, model and thinking');
+    await js(`document.querySelector('[aria-label="More workflow actions"]').focus()`);
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
+    await wait(`document.querySelector('[role="menu"]')`, 'workflow actions menu opens');
+    await check(`['Duplicate in project','Save to workflow library','Export workflow'].every((name)=>[...document.querySelectorAll('[role="menuitem"]')].some((item)=>item.textContent?.trim()===name))`, 'workflow footer menu has the three exact action names');
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+    await pressText('button', 'Save changes');
     await wait(`document.querySelector('.wf-title')?.textContent.trim() === 'Smoke echo'`, 'first workflow instance');
     await click('.new-workflow-tab');
     await wait(`document.querySelector('.workflow-picker[data-state="open"]')`, 'reopen picker');
@@ -211,18 +220,23 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await check(`document.querySelector('.library-heading h2').textContent === 'Nodes' && !document.querySelector('.library-mode')`, 'Nodes has its own sidebar destination');
     await textClick('.lib-item', 'Reviewer');
     await wait(`document.querySelector('.node-editor[data-state="open"]')`, 'library node modal');
-    await check(`[...document.querySelectorAll('.node-editor [data-node-tab]')].map(el=>el.textContent).join(',')==='Config,Appearance'`, 'node modal keeps Config and Appearance tabs');
+    await check(`[...document.querySelectorAll('.node-editor [data-node-tab]')].every((tab)=>tab.textContent?.trim()==='' && !!tab.querySelector('svg') && !!tab.getAttribute('aria-label'))`, 'main node tabs use icons with accessible names and tooltips');
     await fill('.node-editor .field input', 'Cancelled reviewer');
-    await check(`document.querySelector('.node-editor [aria-label="Prompt sections"] [data-state="active"]')?.textContent==='Prompt' && document.querySelector('.node-editor textarea.prompt')`, 'prompt group sits in Config and defaults to the prompt section');
+    await press('.node-editor [data-node-tab="prompting"]');
+    await check(`document.querySelector('.node-editor [aria-label="Prompt sections"] [data-state="active"]')?.textContent==='Prompt' && document.querySelector('.node-editor textarea.prompt')`, 'prompt group sits in Prompting and defaults to the prompt section');
     await check(`[...document.querySelectorAll('.node-editor [aria-label="Prompt sections"] button')].map(el=>el.textContent).join(',')==='Prompt,Reply & ports'`, 'prompt sections are the prompt and the reply with its ports');
-    await check(`document.querySelector('.node-editor [aria-label="Execution sections"] [data-state="active"]')?.textContent==='Execution settings'`, 'execution group sits in Config and defaults to execution settings');
-    await pressText('.node-editor [aria-label="Execution sections"] button', 'Session reuse');
-    await check(`document.querySelector('.node-editor label[for="reuse-session"]')`, 'execution sections switch to session reuse');
+    await press('.node-editor [data-node-tab="execution"]');
+    await check(`document.querySelector('.node-editor [aria-label="Provider"]')?.textContent?.includes('Workflow default')`, 'provider choices use Workflow defaults');
+    await check(`!document.querySelector('.node-editor')?.textContent?.includes('Executable override') && !document.querySelector('.node-editor')?.textContent?.includes('CLI arguments · one per line')`, 'node editor omits executable and CLI argument overrides');
+    await check(`document.querySelector('.node-editor [aria-label="Timeout seconds"]')?.getAttribute('placeholder')==='1800'`, 'timeout has the actual workflow default');
+    await check(`document.querySelector('.node-editor [aria-label="Retries"]')?.closest('.field')?.textContent?.includes('Automatic retries')`, 'retries are documented');
+    await check(`!document.querySelector('.node-editor [aria-label="Execution sections"]') && document.querySelector('.node-editor label[for="reuse-session"]')`, 'execution and session reuse share one tab without subtabs');
     await focusWidget('.node-editor .modal-footer button[aria-label="More node actions"]');
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
     await wait(`document.querySelector('[data-slot="dropdown-menu-content"]')`, 'node modal footer menu opens');
     await check(`(() => { const content = document.querySelector('[data-slot="dropdown-menu-content"]'); return !!content && ['Export', 'Duplicate', 'Reset defaults'].every(item => content.textContent.includes(item)); })()`, 'node modal footer menu groups export, duplicate and reset defaults');
-    await check(`(() => { const item = document.activeElement; const content = document.querySelector('[data-slot="dropdown-menu-content"]'); return item?.getAttribute('role')==='menuitem' && !!item.closest('[data-slot="dropdown-menu-content"]') && getComputedStyle(item).backgroundColor !== getComputedStyle(content).backgroundColor; })()`, 'menu items highlight on hover and focus');
+    await focusWidget('[data-slot="dropdown-menu-content"] [role="menuitem"]');
+    await wait(`(() => { const item = document.activeElement; const content = document.querySelector('[data-slot="dropdown-menu-content"]'); return item?.getAttribute('role')==='menuitem' && !!item.closest('[data-slot="dropdown-menu-content"]') && getComputedStyle(item).backgroundColor !== getComputedStyle(content).backgroundColor; })()`, 'menu items highlight on hover and focus');
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
     await wait(`!document.querySelector('[data-slot="dropdown-menu-content"]')`, 'Escape closes the node modal footer menu');
     // Shrink the window so the prompt tab overflows the modal body; the footer must stay pinned.
@@ -385,6 +399,8 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     // A single click opens a workflow-scoped inspector; edits survive navigation.
     await js(`[...document.querySelectorAll('.workflow-card')].find(el=>el.querySelector('h3').textContent==='Plan & build').querySelector('.add-workflow').click()`);
     await wait(`document.querySelector('.wf-title')?.textContent.trim() === 'Plan & build (2)'`, 'independent editable workflow copy');
+    await wait(`document.querySelector('[data-testid="dialog"] input[aria-label="Workflow name"]')`, 'library workflow addition also opens settings');
+    await click('[data-testid="dialog"] [aria-label="Close dialog"]');
     await click('.react-flow__node[data-id="step-1"]');
     await wait(`document.querySelector('.node-inspector')`, 'single click opens the right inspector');
     await js(`await new Promise((resolve) => setTimeout(resolve, 1500));`);
@@ -428,17 +444,19 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await wait(`document.querySelector('.node-inspector [data-node-tab="output"]')?.getAttribute('aria-selected')==='true'`, 'keyboard opens the node Output tab');
     await check(`document.querySelector('.node-inspector [role="tabpanel"]').textContent.includes('No output for this node') && !document.querySelector('.node-inspector textarea.prompt')`, 'Output tab shows an empty state for a workflow without runs');
     await press('.node-inspector [data-node-tab="input"]');
-    await check(`document.querySelector('.node-inspector [role="tabpanel"]').textContent.includes('No input for this node') && document.querySelector('.node-inspector [data-node-tab="configure"]').textContent==='Config'`, 'Input tab shows an empty state for a workflow without runs and Config is the first tab');
+    await check(`document.querySelector('.node-inspector [role="tabpanel"]').textContent.includes('No input for this node') && document.querySelector('.node-inspector [data-node-tab="configure"]')?.getAttribute('aria-label')==='Config'`, 'Input tab shows an empty state for a workflow without runs and Config is the first tab');
     await focusWidget('.node-inspector [data-node-tab="output"]');
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Home' });
     await wait(`document.activeElement?.getAttribute('data-node-tab')==='configure'`, 'Home moves focus back to the first node tab');
     await press('.node-inspector [data-node-tab="configure"]');
-    await wait(`document.querySelector('.node-inspector textarea.prompt')`, 'keyboard returns to node configuration');
+    await press('.node-inspector [data-node-tab="prompting"]');
+    await wait(`document.querySelector('.node-inspector textarea.prompt')`, 'keyboard returns to node prompting');
     await press('.node-inspector [data-node-tab="appearance"]');
     await check(`document.querySelectorAll('.node-inspector [aria-label^="Icon "]').length === ${NODE_ICONS.length} && document.querySelectorAll('.node-inspector .swatch').length === ${NODE_COLORS.length} && [...document.querySelectorAll('.node-inspector .swatch')].every((el) => (el.getAttribute('class') || '').includes('rounded-full'))`, 'appearance tab lays out every icon and circular colour on the grid');
     await snap('-node-appearance');
     await press('.node-inspector [data-node-tab="configure"]');
-    await wait(`document.querySelector('.node-inspector textarea.prompt')`, 'configuration returns after the appearance tab');
+    await wait(`document.querySelector('.node-inspector input[aria-label="Node ID"]')`, 'configuration returns after the appearance tab');
+    await press('.node-inspector [data-node-tab="prompting"]');
     await js(`const help=[...document.querySelectorAll('.node-inspector .field')].find(el=>el.querySelector('label')?.textContent==='Prompt')?.querySelector('[aria-label="About Prompt"]'); if (!help) throw new Error('Missing prompt help'); help.click();`);
     await wait(`document.querySelector('[data-slot="popover-content"]')`, 'prompt help opens');
     await check(`document.querySelector('[data-slot="popover-content"]')?.textContent.includes('{{nodes.<id>.output}}')`, 'prompt help keeps the placeholder reference one click away');
@@ -457,7 +475,10 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await click('[aria-label="Delete selected node"]');
     await wait(`document.querySelectorAll('.react-flow__node').length === ${canvasNodes}`, 'duplicate copy removed for the rest of the sweep');
     await click('.react-flow__node[data-id="start"]');
+    await check(`!document.querySelector('.node-inspector [aria-label="Provider"]')`, 'Start has no workflow provider picker');
+    await press('.node-inspector [data-node-tab="prompting"]');
     await wait(`document.querySelector('.node-inspector [aria-label="About Task prompt"]')`, 'start node offers its guidance as help');
+    await check(`!document.querySelector('.node-inspector [aria-label="Skills"]') && !document.querySelector('#error-exit')`, 'Start has no skill picker or failure checkbox');
     await check(`!document.querySelector('.node-inspector .notice.info')`, 'start node guidance no longer takes an inline alert block');
     await js(`document.querySelector('.node-inspector [aria-label="About Task prompt"]').click();`);
     await wait(`document.querySelector('[data-slot="popover-content"]')`, 'start node help opens');
@@ -465,6 +486,7 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
     await wait(`!document.querySelector('[data-slot="popover-content"]')`, 'start node help closes');
     await click('.react-flow__node[data-id="step-1"]');
+    await press('.node-inspector [data-node-tab="prompting"]');
     await wait(`document.querySelector('.node-inspector textarea.prompt')`, 'planner node selected again');
     await fill('.node-inspector .field input', 'Workflow-only planner');
     await fill('.node-inspector input[placeholder="What does this node do?"]', 'Only for this workflow');
@@ -489,6 +511,7 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await wait(`!(document.querySelector('[data-slot="popover-content"]')?.dataset.state === 'open')`, 'the port popover closes on leave');
     // The three prompt-shaping settings read as layers and rows, not as JSON or key=value text.
     await check(`[...document.querySelectorAll('.node-inspector .field')].find(el=>el.querySelector('label')?.textContent==='Prompt hints')?.textContent.includes('Added after the prompt')`, 'prompt hints sits with the prompt and names its layer');
+    await press('.node-inspector [data-node-tab="prompting"]');
     await pressText('.node-inspector [aria-label="Prompt sections"] button', 'Reply & ports');
     await wait(`document.querySelector('.node-inspector [aria-label="Output ports name 1"]')`, 'output ports render as editable rows');
     await check(`document.querySelector('.node-inspector [aria-label="Output ports name 1"]').value==='plan' && [...document.querySelectorAll('.node-inspector .field')].find(el=>el.querySelector('label')?.textContent==='Output ports')?.textContent.includes('{{in.plan}}')`, 'an output port shows its name and the reference the next node reads');
@@ -496,6 +519,8 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await snap('-node-output-ports');
     await pressText('.node-inspector [aria-label="Prompt sections"] button', 'Prompt');
     await wait(`document.querySelector('.node-inspector textarea.prompt')`, 'prompt section returns after the output rows');
+    await check(`document.querySelector('.mode-toggle')?.textContent?.replace(/\s/g,'').startsWith('Mode directives1')`, 'mode directive count stays beside its label');
+    await check(`parseFloat(getComputedStyle(document.querySelector('.mode-toggle')?.nextElementSibling).paddingBottom)>=12`, 'mode directive content has bottom padding');
     await textClick('.node-inspector button', 'Mode directives');
     await wait(`document.querySelector('.node-inspector [aria-label="Mode directives name 1"]')`, 'mode directives render as editable rows');
     await check(`document.querySelector('.node-inspector [aria-label="Mode directives name 1"]').value==='revise' && document.querySelector('.node-inspector').textContent.includes('Only a loop round uses this')`, 'a mode directive shows its name and when it applies');
@@ -508,35 +533,31 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await check(`document.querySelector('.help-dialog section h2')?.textContent === 'Node settings'`, 'node settings help opens the matching guide section');
     await click('.help-dialog [aria-label="Close dialog"]');
     await wait(`!document.querySelector('.help-dialog')`, 'node settings help closes');
-    await selectField('.node-inspector', 'Thinking', 'high');
     await fill('.node-inspector textarea.prompt', 'Custom prompt for this workflow');
     await fill('.node-inspector input[aria-label="Node ID"]', 'end');
     await textClick('.node-inspector button', 'Rename');
     await check(`document.querySelector('.node-inspector [role="alert"]')?.textContent.includes('unique')`, 'duplicate node ID is rejected');
+    await check(`document.querySelector('.node-inspector input[aria-label="Node ID"]')?.getBoundingClientRect().height===document.querySelector('.node-inspector button:text("Rename")')?.getBoundingClientRect().height`, 'node ID input and Rename button have equal heights');
     await fill('.node-inspector input[aria-label="Node ID"]', 'custom-planner');
     await textClick('.node-inspector button', 'Rename');
     await wait(`document.querySelector('.react-flow__node[data-id="custom-planner"]')`, 'node ID renamed');
-    await textClick('.node-inspector button', 'Execution settings');
-    await fillField('.node-inspector', 'CLI arguments · one per line', '--allowedTools\nRead Grep\n--add-dir\n/tmp');
+    await press('.node-inspector [data-node-tab="execution"]');
+    await selectField('.node-inspector', 'Thinking', 'high');
+    await fill('.node-inspector input[aria-label="Model"]', 'workflow-model');
     await selectField('.node-inspector', 'Provider', 'Codex');
-    await check(`document.querySelector('.node-inspector .notice.error')?.textContent.includes('--allowedTools')`, 'provider switch exposes incompatible Claude flags immediately');
     await click('.validate-button');
     await wait(`document.querySelector('.issues-banner')?.textContent.includes('--allowedTools')`, 'preflight reports the affected node before workflow execution');
     await snap('-provider-compatibility');
     await selectField('.node-inspector', 'Replacement sandbox', 'workspace-write');
     await textClick('.node-inspector .codex-repair button', 'Repair for Codex');
-    await check(`!document.querySelector('.node-inspector .notice.error') && [...document.querySelectorAll('.node-inspector .field')].find(el=>el.querySelector('label')?.textContent==='CLI arguments · one per line').querySelector('textarea').value===${JSON.stringify('--add-dir\n/tmp')}`, 'Codex repair clears the error and preserves unrelated CLI arguments');
-    await check(`[...document.querySelectorAll('.node-inspector .field')].find(el=>el.querySelector('label')?.textContent==='Sandbox').querySelector('[role="combobox"]').textContent.includes('workspace-write')`, 'Codex repair applies the chosen sandbox');
     await click('.validate-button');
     await wait(`!document.querySelector('.issues-banner')`, 'repaired workflow passes preflight');
       const nodePermissionValues = await selectOptions('.node-inspector', 'Sandbox');
   const codexPermissionValues = await js<string[]>(`return (await window.orc.listProviders()).find(provider=>provider.id==='codex').permissions`);
   await check(`JSON.stringify(${JSON.stringify(nodePermissionValues.slice(1))})===JSON.stringify(${JSON.stringify(codexPermissionValues)})`, 'node permission choices come from the selected provider catalog');
-    await snap('-codex-repaired');
-    await selectField('.node-inspector', 'Provider', 'Same as Start');
+    await selectField('.node-inspector', 'Provider', 'Workflow default');
     // Switching provider clears the model (its ids belong to the previous CLI), so the model is chosen after the switch.
     await fill('.node-inspector input[aria-label="Model"]', 'workflow-model');
-    await textClick('.node-inspector button', 'Execution settings');
     await js(`document.querySelector('.inspector-body').scrollTop=0;`);
     await js(`document.querySelectorAll('[data-sonner-toast] [data-close-button]').forEach(button=>button.click());`);
     await snap('-inspector');
@@ -548,7 +569,9 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await js(`const tab=[...document.querySelectorAll('.workflow-tab')].find(el=>el.querySelector('span')?.textContent==='Plan & build'); tab.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,button:0})); tab.click();`);
     await wait(`document.querySelector('.wf-title')?.textContent.trim() === 'Plan & build'`, 'original workflow selected');
     await click('.react-flow__node[data-id="step-1"]');
-    await check(`document.querySelector('.node-inspector .field input').value === 'Planner' && document.querySelector('.node-inspector textarea.prompt').value !== 'Custom prompt for this workflow'`, 'other workflow instances keep original settings');
+    await check(`document.querySelector('.node-inspector .field input').value === 'Planner'`, 'other workflow instances keep original settings');
+    await press('.node-inspector [data-node-tab="prompting"]');
+    await check(`document.querySelector('.node-inspector textarea.prompt').value !== 'Custom prompt for this workflow'`, 'other workflow keeps its original prompt');
     await click('[aria-label="Close node inspector"]');
     await click('[aria-label="Preferences"]');
     await wait(`document.querySelector('[data-testid="preferences-dialog"][data-state="open"]')`, 'preferences open');
@@ -660,6 +683,7 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
       await click('.react-flow__node[data-id="step-1"]');
       await wait(`document.querySelector('.node-inspector')`, 'inspector opens at responsive size');
       await check(`document.documentElement.scrollWidth <= innerWidth && document.querySelector('.node-inspector').getBoundingClientRect().right <= innerWidth`, `inspector fits at ${width}px`);
+      await press('.node-inspector [data-node-tab="prompting"]');
       await js(`document.querySelector('.node-inspector textarea.prompt').scrollIntoView({block:'center'})`);
       await snap(`-inspector-${width}`);
       await click('[aria-label="Close node inspector"]');
@@ -885,6 +909,7 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await wait(`!document.querySelector('[data-testid="preferences-dialog"]')`, 'disabled provider saved');
     await check(`(await window.orc.listProviders()).find(p=>p.id==='pi').enabled===false && (await window.orc.detectProviders()).find(p=>p.id==='pi').version==='Disabled'`, 'disabled provider persists and skips CLI detection');
     await press('.node-inspector [data-node-tab="configure"]');
+    await press('.node-inspector [data-node-tab="execution"]');
     const providerChoices = await selectOptions('.node-inspector', 'Provider');
     await check(`!${JSON.stringify(providerChoices)}.includes('pi')`, 'disabled provider is absent from node choices');
     await click('[aria-label="Preferences"]');

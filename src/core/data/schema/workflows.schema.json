@@ -106,6 +106,16 @@
             "type": "integer",
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991
+          },
+          "provider": {
+            "type": "string",
+            "pattern": "^[\\w-]+$"
+          },
+          "model": {
+            "type": "string"
+          },
+          "effort": {
+            "type": "string"
           }
         }
       },

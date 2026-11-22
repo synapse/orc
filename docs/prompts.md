@@ -19,9 +19,11 @@ routingPrompt       machine-readable verdict / route / vote contract
 - `promptHints` merge after the prompt. They add to the shared rule rather than replace it.
 - Older documents carried a separate `promptPrefix` and `promptSuffix`. Both fields are gone; a document or library
   entry that still has them folds their text into the prompt on load (prefix first, suffix last, blank-line separated).
-- `modeDirectives` add `## Mode: <name>` on a loop round. The mode line is emitted even when the
-  prompt places `{{loop.feedback}}` itself; the automatic `## Feedback from …` block is not, so
-  the payload arrives exactly once.
+- `modeDirectives` add `## Mode: <name>` on every loop round, including role/vote prompts and provider-session
+  resumes. The incoming loop label selects the matching entry; otherwise `revise`, then a single declared entry,
+  is the fallback. The mode line is emitted even when the prompt places `{{loop.feedback}}` itself; the automatic
+  `## Feedback from …` block is not, so the payload arrives exactly once. Loop labels select modes and do not
+  appear as named inputs.
 - `routingPrompt` is the only place the JSON verdict / `ROUTE:` / `BEST:` contract lives. Prompts
   must not restate it.
 

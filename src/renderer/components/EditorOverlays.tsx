@@ -47,6 +47,9 @@ export function EditorOverlays({ catalogs, doc, documentCommands, providerDefs, 
           entry={editing.entry}
           providers={providerDefs}
           defaultProvider={doc.defaultProvider}
+          defaultModel={doc.meta?.settings.model}
+          defaultEffort={doc.meta?.settings.effort}
+          defaultTimeoutMs={doc.meta?.settings.defaultTimeoutMs}
           library={editing.kind.includes('library')}
           allowTypeChange={
             editing.kind === 'new-library'

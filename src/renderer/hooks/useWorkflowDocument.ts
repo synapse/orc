@@ -77,7 +77,8 @@ export function useWorkflowDocument({ project, saveProject, notify, providers, o
     if (workflow) {
       const [flowNodes, flowEdges] = toFlow(workflow);
       const { nodes: _nodes, edges: _edges, ...workflowMeta } = workflow;
-      setMeta(workflowMeta);
+      const legacyProvider = workflow.nodes.find((node) => node.type === 'start')?.config.provider;
+      setMeta({ ...workflowMeta, settings: { ...workflow.settings, provider: workflow.settings.provider ?? legacyProvider } });
       setNodes(flowNodes);
       setEdges(flowEdges);
     } else {
@@ -234,6 +235,6 @@ export function useWorkflowDocument({ project, saveProject, notify, providers, o
     onNodesChange, onEdgesChange, onConnect, setLoopMax, setLoopExhausted,
     selectedNode: nodes.find((node) => node.id === selected),
     selectedEdge: edges.find((edge) => edge.selected),
-    defaultProvider: nodes.find((node) => node.type === 'start')?.data.config.provider || firstEnabledProvider(providers) || '',
+    defaultProvider: meta?.settings.provider || firstEnabledProvider(providers) || '',
   };
 }

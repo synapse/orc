@@ -38,6 +38,7 @@ test('ports wired into a node name their source once, and unlabelled wires are n
     wire('setup', 'review'),
     wire('planner', 'end', 'plan'),
   ];
+  assert.deepEqual(portsInto([wire('diff', 'review', 'revise', true)], 'review'), [], 'loop labels select modes, not named inputs');
   assert.deepEqual(portsInto(wires, 'review'), [
     { port: 'plan', sources: ['planner'] },
     { port: 'diff', sources: ['diff'] },

@@ -190,7 +190,12 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
   /** {{in.<port>}}: what the wires labelled with that port carried in, blank-line separated when several arrive. */
   const inputPort = (id: string, port: string) => forward
     .filter((e) => e.target === id && e.targetPort === port && isLive(e))
-    .map((e) => run.nodes[e.source].outputs?.[port] ?? run.nodes[e.source].outputs?.text ?? '')
+    .map((e) => {
+      const source = run.nodes[e.source];
+      const value = source.outputs?.[port];
+      if (value === undefined && port !== 'text') throw new Error(`"${byId.get(e.source)?.name || e.source}" did not publish the wired output "${port}"`);
+      return value ?? source.outputs?.text ?? '';
+    })
     .join('\n\n');
   /** A node's declared output ports: values the wires into other nodes can name, published on its outputs. */
   const publishPorts = (node: WorkflowNode, outputs: Record<string, string> | undefined) => {
@@ -237,14 +242,13 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
       nr.status = 'running';
       nr.startedAt = new Date().toISOString();
       delete nr.error; delete nr.finishedAt; delete nr.exitCode; delete nr.exit; delete nr.inputs; delete nr.sessionId;
-      // What this node reads by name: {{in.<port>}} resolved once per round, so the inspector shows the values this
-      // round actually saw instead of re-deriving them after the sources moved on.
-      const carried = [...new Set(forward.filter((e) => e.target === id && e.targetPort && isLive(e)).map((e) => e.targetPort!))];
-      if (carried.length) nr.ports = Object.fromEntries(carried.map((port) => [port, inputPort(id, port)]));
-      else delete nr.ports;
       emit({ type: 'node', nodeId: id, status: 'running', attempt: nr.attempt });
       save();
       try {
+        // Resolve named inputs inside the error boundary so a missing wired value fails this node cleanly.
+        const carried = [...new Set(forward.filter((e) => e.target === id && e.targetPort && isLive(e)).map((e) => e.targetPort!))];
+        if (carried.length) nr.ports = Object.fromEntries(carried.map((port) => [port, inputPort(id, port)]));
+        else delete nr.ports;
         const r = await executors[node.type](node as never, {
           doc: snapshot, signal: o.signal, killGraceMs: o.killGraceMs, providers, feedback: feedback[id],
           lookup: nodeLookup(id),
@@ -1006,7 +1010,7 @@ const sessionGone = (stderr: string) =>
 
 async function runAgent(n: AgentNode | ReviewNode | RouterNode | VoteNode, ctx: Ctx, call: AgentCall = {}): Promise<NodeResult> {
   const c = n.config;
-  const resolved = resolveProvider(c, ctx.providers, startProvider(ctx.doc));
+  const resolved = resolveProvider({ ...c, model: c.model ?? ctx.doc.settings.model, effort: c.effort ?? ctx.doc.settings.effort }, ctx.providers, startProvider(ctx.doc));
   const adapter = adapters[resolved.kind];
   const reuse = call.session !== false && c.reuseSession && usesSessions(resolved);
   const prior = reuse ? ctx.session : undefined;
@@ -1022,10 +1026,11 @@ async function runAgent(n: AgentNode | ReviewNode | RouterNode | VoteNode, ctx: 
     const skills = resumeMode && resumeText ? '' : skillPrompt(n, ctx.doc);
     // Loop re-runs get the feedback that sent them back, unless the prompt already places it via {{loop.feedback}}.
     // A node with mode directives also gets "## Mode: <name>" first, so one planner serves PLAN and REVISE.
-    const directive = call.rendered === undefined ? modeDirective(c.modeDirectives, ctx.feedback) : undefined;
-    // The mode line belongs to the round, not to the payload: a prompt that places {{loop.feedback}} itself keeps it.
-    const feedback = call.rendered === undefined && ctx.feedback
-      ? [directive ? `## Mode: ${directive.mode}\n${directive.text}` : '', chosen.includes('loop.feedback') ? '' : `## Feedback from ${ctx.feedback.from} (round ${ctx.feedback.cycle})\n${ctx.feedback.text}`]
+    // Mode belongs to the round, including role/vote prompts and session-resume prompts.
+    const directive = modeDirective(c.modeDirectives, ctx.feedback);
+    // Custom role/vote prompts already render {{loop.feedback}}. Ordinary prompts can place it themselves.
+    const feedback = ctx.feedback
+      ? [directive ? `## Mode: ${directive.mode}\n${directive.text}` : '', call.rendered !== undefined || chosen.includes('loop.feedback') ? '' : `## Feedback from ${ctx.feedback.from} (round ${ctx.feedback.cycle})\n${ctx.feedback.text}`]
         .filter(Boolean).map((block) => `\n\n${block}`).join('')
       : '';
     // ORC_MOCK adds deterministic markers, so a mock CLI can script replies per node, round and role.

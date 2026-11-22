@@ -97,7 +97,7 @@ export function WorkspaceSurface({
         onNewNode: documentCommands.newEntry,
         onDraftAgent,
         onImportNode: () => perform(documentCommands.importNode),
-        onAddWorkflow: (template) => perform(() => documentCommands.addWorkflow(template)),
+        onAddWorkflow: (template) => perform(() => documentCommands.addWorkflow(template, true)),
         onNewWorkflow: () => perform(documentCommands.addBlankWorkflow),
         onImportWorkflow: () => perform(documentCommands.importWorkflow),
       }}
@@ -159,6 +159,9 @@ export function WorkspaceSurface({
       edges={doc.edges}
       providers={providerDefs}
       defaultProvider={doc.defaultProvider}
+      defaultModel={doc.meta?.settings.model}
+      defaultEffort={doc.meta?.settings.effort}
+      defaultTimeoutMs={doc.meta?.settings.defaultTimeoutMs}
       run={runCommands.runOnScreen}
       onCopy={runCommands.copy}
       onChange={doc.updateNode}

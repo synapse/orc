@@ -377,7 +377,11 @@ export const Workflow = z.object({
   skills: z.array(SkillDefinition).refine(skills => new Set(skills.map(s => s.id)).size === skills.length, "Skill IDs must be unique").default([]),
   nodes: z.array(WorkflowNode),
   edges: z.array(WorkflowEdge),
-  settings: z.object({ defaultTimeoutMs: z.number().int().positive().default(30 * 60_000) }).default({ defaultTimeoutMs: 30 * 60_000 }),
+  settings: z.object({
+    defaultTimeoutMs: z.number().int().positive().default(30 * 60_000),
+    // Workflow-wide agent defaults. Legacy Start provider values remain readable for older imports.
+    provider: id.optional(), model: z.string().optional(), effort: z.string().optional(),
+  }).default({ defaultTimeoutMs: 30 * 60_000 }),
 });
 
 export type Workflow = z.infer<typeof Workflow>;

@@ -87,10 +87,10 @@ function NamedOutputs({ run, nodeId, node, onCopy }: { run: RunRecord; nodeId: s
       return <li key={name} className="node-port">
         <div className="flex items-center justify-between gap-2">
           <span className="node-port-name font-mono text-[10px] text-muted-foreground">{name}</span>
-          <Button variant="ghost" size="icon-xs" type="button" aria-label={`Copy ${name} output`} disabled={!value} onClick={() => onCopy(value ?? '')}><Icon name="copy" size={12} /></Button>
+          <Button variant="ghost" size="icon-xs" type="button" aria-label={`Copy ${name} output`} disabled={value === undefined} onClick={() => onCopy(value ?? '')}><Icon name="copy" size={12} /></Button>
         </div>
-        {value
-          ? <div className="scrollbar-thin mt-1 max-h-40 overflow-y-auto rounded-lg border bg-secondary"><pre className="node-port-value p-2 text-[10px]">{value}</pre></div>
+        {value !== undefined
+          ? value ? <div className="scrollbar-thin mt-1 max-h-40 overflow-y-auto rounded-lg border bg-secondary"><pre className="node-port-value p-2 text-[10px]">{value}</pre></div> : <p className="mt-1 text-[10px] text-muted-foreground">Empty value.</p>
           : <p className="mt-1 text-[10px] text-muted-foreground">{pending ? 'Not produced yet.' : 'Declared, but this node published no value for it.'}</p>}
       </li>;
     })}</ul>
