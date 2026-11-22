@@ -202,9 +202,21 @@ export const adapters: Record<AdapterKind, Adapter> = {
   },
 };
 
-/** The default agents inherit when neither they nor Start name one: the first enabled provider, in catalog order.
+/** The default agents inherit when neither they nor Start name one: the first enabled provider, in catalog or user-saved order.
  * None when every provider is disabled — an explicit choice that was later disabled still reports itself as disabled. */
 export const firstEnabledProvider = (providers: ProviderDef[]) => providers.find((p) => p.enabled !== false)?.id;
+
+/** Input: the list with `id` already disabled. If `id` was the first enabled
+ * provider (no enabled provider precedes it), return a new list with that
+ * entry moved immediately after the last enabled provider of the remainder
+ * (end of list when none remain). Otherwise return the input unchanged. */
+export function demoteDisabledProvider(providers: ProviderDef[], id: string): ProviderDef[] {
+  const index = providers.findIndex((p) => p.id === id);
+  if (index === -1 || providers.slice(0, index).some((p) => p.enabled !== false)) return providers;
+  const rest = providers.filter((p) => p.id !== id);
+  const target = rest.map((p) => p.enabled !== false).lastIndexOf(true) + 1 || rest.length;
+  return [...rest.slice(0, target), providers[index], ...rest.slice(target)];
+}
 
 /**
  * Model precedence, highest first: the node's own choice, the provider's first model, the provider's legacy default.

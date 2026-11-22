@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { BUILTIN_PROVIDERS, type ProviderDef } from '../core/schema.ts';
+import { demoteDisabledProvider } from '../core/adapters.ts';
 import { orc, type ProviderInfo } from './api.ts';
 import { GeneralPreferences } from './components/GeneralPreferences.tsx';
 import { Icon } from './components/Icon.tsx';
@@ -30,7 +31,20 @@ export function PreferencesDialog({ providers, status, onClose, onSaved }: Props
   const selected = draft.find((provider) => provider.id === selId);
   const dirty = JSON.stringify(draft) !== JSON.stringify(providers);
 
-  const update = (patch: Partial<ProviderDef>) => setDraft((items) => items.map((provider) => (provider.id === selId ? { ...provider, ...patch } : provider)));
+  const update = (patch: Partial<ProviderDef>) => setDraft((items) => {
+    const next = items.map((provider) => (provider.id === selId ? { ...provider, ...patch } : provider));
+    // Disabling the current default drops it out of the default slot immediately.
+    return patch.enabled === false ? demoteDisabledProvider(next, selId) : next;
+  });
+  const move = (id: string, toIndex: number) => setDraft((items) => {
+    const from = items.findIndex((provider) => provider.id === id);
+    if (from === -1) return items;
+    const to = Math.max(0, Math.min(toIndex, items.length));
+    const next = [...items];
+    const [item] = next.splice(from, 1);
+    next.splice(to > from ? to - 1 : to, 0, item);
+    return next;
+  });
   const add = () => {
     let number = 1;
     while (draft.some((provider) => provider.id === `provider-${number}`)) number++;
@@ -142,6 +156,7 @@ export function PreferencesDialog({ providers, status, onClose, onSaved }: Props
               selectedId={selId}
               info={info}
               onSelect={(id) => { setSelId(id); setError(''); }}
+              onMove={move}
               onAdd={add}
               onRestoreBuiltins={restoreBuiltins}
               removedBuiltinsCount={removedBuiltins.length}

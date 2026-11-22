@@ -947,6 +947,40 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await textClick('.preferences footer button', 'Save providers');
     await wait(`!document.querySelector('[data-testid="preferences-dialog"]')`, 'restored providers saved');
     await check(`(await window.orc.listProviders()).length===6`, 'restored provider definitions persist');
+    // Dragging reorders the provider list; the saved order drives the default; disabling the first demotes it.
+    const dragProvider = (source: string, target: string, below: boolean) => js(`
+      const rows = [...document.querySelectorAll('.providers-body nav li')];
+      const src = rows.find((r) => r.textContent.includes(${JSON.stringify(source)}));
+      const dst = rows.find((r) => r.textContent.includes(${JSON.stringify(target)}));
+      if (!src || !dst) throw new Error('missing provider rows');
+      const transfer = new DataTransfer();
+      src.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: transfer }));
+      const rect = dst.getBoundingClientRect();
+      const y = rect.top + rect.height * ${below ? '0.75' : '0.25'};
+      dst.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: transfer, clientY: y }));
+      dst.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer, clientY: y }));
+    `);
+    const saveProvidersClick = () => js(`const button=[...document.querySelectorAll('.preferences footer button')].find((b) => b.textContent.includes('Save providers')); if (!button) throw new Error('missing Save providers button'); button.click();`);
+    const rowOrder = `[...document.querySelectorAll('.providers-body nav li .pname > span')].map((el) => el.textContent?.trim() ?? '').join(',')`;
+    await click('[aria-label="Preferences"]');
+    await press('#preferences-providers-tab');
+    await dragProvider('Codex', 'Codex', true);
+    await check(`[...document.querySelectorAll('.preferences footer button')].find((b) => b.textContent.includes('Save providers')).disabled===true`, 'dragging a provider onto its own slot leaves Save disabled');
+    await dragProvider('Claude Code', 'Codex', true);
+    await wait(`document.querySelector('.providers-body nav li .pname > span')?.textContent.trim()==='Codex'`, 'dragging the first provider under the second reorders the list');
+    await check(`${rowOrder}==='Codex,Claude Code,Pi,OMP,Hermes,Custom CLI (set per node)'`, 'the reordered provider list keeps every other row in place');
+    await saveProvidersClick();
+    await wait(`!document.querySelector('[data-testid="preferences-dialog"]')`, 'reordered providers saved');
+    await check(`(await window.orc.listProviders()).map((p) => p.id).join(',')==='codex,claude,pi,omp,hermes,custom'`, 'the dragged provider order persists in the store');
+    await click('[aria-label="Preferences"]');
+    await press('#preferences-providers-tab');
+    await check(`${rowOrder}.startsWith('Codex,Claude Code')`, 'the persisted order is shown again after reopening');
+    await textClick('.providers-body nav li button', 'Codex');
+    await click('#provider-enabled');
+    await wait(`${rowOrder}==='Claude Code,Pi,OMP,Hermes,Custom CLI (set per node),Codex'`, 'disabling the first provider demotes it under the last enabled one');
+    await saveProvidersClick();
+    await wait(`!document.querySelector('[data-testid="preferences-dialog"]')`, 'demoted provider order saved');
+    await check(`(await window.orc.listProviders()).map((p) => p.id).join(',')==='claude,pi,omp,hermes,custom,codex' && (await window.orc.listProviders()).find((p) => p.id==='codex').enabled===false`, 'the demoted provider persists under the last enabled one');
     await check(`!document.querySelector('dialog, [popover]') && !document.querySelector('[popover-open]')`, 'no native dialog or popover elements remain');
     // Keyboard shortcuts save and launch; an open dialog suppresses them.
     await renameViaSettings('Keyboard shortcuts');
