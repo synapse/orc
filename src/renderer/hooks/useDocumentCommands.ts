@@ -1,4 +1,4 @@
-import { useState, type Dispatch, type DragEvent, type SetStateAction } from 'react';
+import { useCallback, useState, type Dispatch, type DragEvent, type SetStateAction } from 'react';
 import type { LibraryEntry } from '../../core/library.ts';
 import { instantiateWorkflow, type Project } from '../../core/projects.ts';
 import { isAgentType, type Workflow } from '../../core/schema.ts';
@@ -87,7 +87,7 @@ export function useDocumentCommands({
     });
   };
 
-  const duplicateNode = (node: FNode) => {
+  const duplicateNode = useCallback((node: FNode) => {
     if (!doc.meta) {
       return notify('Add a workflow first', 'info');
     }
@@ -101,7 +101,7 @@ export function useDocumentCommands({
       },
       { x: node.position.x + 40, y: node.position.y + 120 },
     );
-  };
+  }, [doc.meta, doc.insertNode, notify]);
 
   const saveNode = async (entry: LibraryEntry) => {
     if (!editing) {

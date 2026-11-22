@@ -17,3 +17,7 @@ export const statusIcon = (status?: string) => status === 'succeeded' ? 'circle-
 export const formatTime = (value: string | number | Date) => new Date(value).toLocaleTimeString();
 
 export const formatDateTime = (value: string | number | Date) => new Date(value).toLocaleString();
+
+/** Whether a scroller is pinned to its bottom edge (within `threshold` px of it). */
+export const isAtBottom = (scrollTop: number, scrollHeight: number, clientHeight: number, threshold = 24): boolean =>
+  scrollHeight - scrollTop - clientHeight <= threshold;

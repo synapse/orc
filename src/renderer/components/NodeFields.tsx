@@ -96,7 +96,7 @@ const ExecutionFields = ({ draft, config, permissionOptions, defaultTimeoutMs }:
       ...(effectivePermission && !permissionOptions.options.some(([v]) => v === effectivePermission) ? [{ value: effectivePermission, label: `${effectivePermission} (verify for this provider)` }] : []),
       ...permissionOptions.options.map(([v, label]) => ({ value: v, label })),
     ]} /></Field>}
-    <div className="grid gap-3 sm:grid-cols-2"><Field label="Timeout · seconds"><Input aria-label="Timeout seconds" type="number" min={1} step={1} placeholder={String(defaultTimeoutMs / 1000)} value={draft.config.timeoutMs ? draft.config.timeoutMs / 1000 : ''} onChange={(e) => config({ timeoutMs: e.target.value ? Number(e.target.value) * 1000 : undefined })} /></Field>
+    <div className="grid gap-3"><Field label="Timeout · seconds"><Input aria-label="Timeout seconds" type="number" min={1} step={1} placeholder={String(defaultTimeoutMs / 1000)} value={draft.config.timeoutMs ? draft.config.timeoutMs / 1000 : ''} onChange={(e) => config({ timeoutMs: e.target.value ? Number(e.target.value) * 1000 : undefined })} /></Field>
       <Field label="Retries" hint="Automatic retries after a process failure or timeout. 0 disables them; loop rounds are separate."><Input aria-label="Retries" type="number" min={0} max={5} value={draft.config.retries ?? 0} onChange={(e) => config({ retries: Number(e.target.value) })} /></Field></div>
   </>;
 };
@@ -228,7 +228,7 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', def
       </>}
     </> : activeTab === 'execution' ? <>
       {isAgent && <>
-        <div className="grid gap-3 sm:grid-cols-2"><Field label="Provider"><AppSelect ariaLabel="Provider" value={draft.config.provider ?? ''} onValueChange={(value) => config({ provider: value || undefined, model: undefined, permissionMode: undefined })} options={providerOptions(`Workflow default${defaultProvider ? ` (${providers.find((p) => p.id === defaultProvider)?.name ?? defaultProvider})` : ''}`)} /></Field>
+        <div className="grid gap-3"><Field label="Provider"><AppSelect ariaLabel="Provider" value={draft.config.provider ?? ''} onValueChange={(value) => config({ provider: value || undefined, model: undefined, permissionMode: undefined })} options={providerOptions(`Workflow default${defaultProvider ? ` (${providers.find((p) => p.id === defaultProvider)?.name ?? defaultProvider})` : ''}`)} /></Field>
         <Field label="Model"><div className="model-field flex"><Input aria-label="Model" value={draft.config.model ?? ''} list={modelsId} placeholder={defaultModel || provider?.models[0] || 'Provider default'} onChange={(e) => config({ model: e.target.value || undefined })} /><datalist id={modelsId}>{provider?.models.map((m) => <option key={m}>{m}</option>)}</datalist></div></Field></div>
         <Field label="Thinking"><AppSelect ariaLabel="Thinking" value={draft.config.effort ?? ''} onValueChange={(value) => config({ effort: value || undefined })} options={[{ value: '', label: defaultEffort ? `Workflow default (${defaultEffort})` : 'Provider default' }, ...(provider?.efforts ?? []).map((e) => ({ value: e, label: e }))]} /></Field>
         {configurationError && <Alert variant="destructive" className="notice error" role="alert"><AlertDescription>{configurationError}</AlertDescription></Alert>}

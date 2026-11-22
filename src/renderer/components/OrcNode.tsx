@@ -144,7 +144,7 @@ function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
         <div className="node-sockets flex flex-col py-0.5">
           {type !== 'start' && (
             <SocketHint hint="What earlier steps hand over. The prompt reads it as {{input}}.">
-              <button type="button" aria-label="Node input" onClick={(event) => event.stopPropagation()} className="node-socket nodrag nopan relative flex w-full items-center gap-1 px-3 py-0.5 text-left text-[9px] text-muted-foreground">
+              <button type="button" aria-label="Node input" className="node-socket nodrag nopan relative flex w-full items-center gap-1 px-3 py-0.5 text-left text-[9px] text-muted-foreground">
                 <Handle type="target" position={Position.Left} />
                 <span>in</span>
               </button>
@@ -152,7 +152,7 @@ function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
           )}
           {anchors.map((anchor) => (
             <SocketHint key={anchor.handle ?? anchor.label} hint={socketHint(anchor)}>
-              <button type="button" aria-label={`${anchor.label} output`} onClick={(event) => event.stopPropagation()} className="node-socket nodrag nopan relative flex w-full items-center justify-end gap-1 px-3 py-0.5 text-[9px] text-muted-foreground">
+              <button type="button" aria-label={`${anchor.label} output`} className="node-socket nodrag nopan relative flex w-full items-center justify-end gap-1 px-3 py-0.5 text-[9px] text-muted-foreground">
                 <span className={TONE_TEXT[anchor.tone]}>{anchor.label}</span>
                 <Handle type="source" id={anchor.handle} position={Position.Right} className={`h-${anchor.tone}`} />
               </button>

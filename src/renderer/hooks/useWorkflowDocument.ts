@@ -51,16 +51,16 @@ export function useWorkflowDocument({ project, saveProject, notify, providers, o
     orc.setDirty(value);
   }, []);
 
-  const document = () => meta ? toDoc(meta, nodes, edges) as Workflow : null;
+  const document = useCallback(() => meta ? toDoc(meta, nodes, edges) as Workflow : null, [meta, nodes, edges]);
 
-  const currentProject = (): Project | null => {
+  const currentProject = useCallback((): Project | null => {
     const doc = document();
     const current = projectRef.current;
     return current && { ...current, workflows: current.workflows.map((workflow) => doc && workflow.id === doc.id ? doc : workflow) };
-  };
+  }, [document]);
 
   /** Write the canvas back to the project, keeping the save state of edits made while it was saving. */
-  const persist = async () => {
+  const persist = useCallback(async () => {
     if (!dirtyRef.current) return projectRef.current;
     const next = currentProject();
     if (!next) return null;
@@ -68,7 +68,7 @@ export function useWorkflowDocument({ project, saveProject, notify, providers, o
     const saved = await saveProject(next);
     if (version === revision.current) markDirty(false);
     return saved;
-  };
+  }, [currentProject, saveProject, markDirty]);
 
   /** Show a workflow on the canvas, remembering the viewport of the one being left behind. */
   const open = (workflow: Workflow | null, attachLatest = true) => {
@@ -139,17 +139,17 @@ export function useWorkflowDocument({ project, saveProject, notify, providers, o
   };
 
   /** A node type that may appear only once per workflow. */
-  const isDuplicateSingleton = (type: string) => ['start', 'end'].includes(type) && nodes.some((node) => node.type === type);
+  const isDuplicateSingleton = useCallback((type: string) => ['start', 'end'].includes(type) && nodes.some((node) => node.type === type), [nodes]);
 
   /** Insert a workflow node from a library entry at a canvas position. */
-  const insertNode = (entry: LibraryEntry, position: { x: number; y: number }) => {
+  const insertNode = useCallback((entry: LibraryEntry, position: { x: number; y: number }) => {
     if (!meta) return notify('Add a workflow first', 'info');
     if (isDuplicateSingleton(entry.type)) return notify(`This workflow already has a ${entry.type} node`, 'info');
     const data = { skillIds: entry.skillIds ?? [], name: entry.name, description: entry.description, config: entry.config, ui: { icon: entry.icon, color: entry.color } };
     setNodes((items) => [...items.map((node) => ({ ...node, selected: false })), { id: entry.id, type: entry.type, data, position, selected: true }]);
     setSelected(entry.id);
     markDirty();
-  };
+  }, [meta, isDuplicateSingleton, notify, setNodes, markDirty]);
 
   /** Replace the data of an existing node, keeping its position and id. */
   const replaceNode = (nodeId: string, entry: LibraryEntry) => {
@@ -159,10 +159,10 @@ export function useWorkflowDocument({ project, saveProject, notify, providers, o
   };
 
   /** Whether this workflow is still the one on the canvas (an async result may belong to another). */
-  const isCurrent = (workflowId: string) => currentId.current === workflowId;
+  const isCurrent = useCallback((workflowId: string) => currentId.current === workflowId, []);
 
   /** Remember where this workflow was scrolled to, so returning to it keeps its view. */
-  const rememberViewport = (viewport: Viewport) => { if (currentId.current) viewports.current.set(currentId.current, viewport); };
+  const rememberViewport = useCallback((viewport: Viewport) => { if (currentId.current) viewports.current.set(currentId.current, viewport); }, []);
 
   /** A viewport point on the canvas, or the middle of the canvas when no point is given. */
   const canvasPosition = (point?: { x: number; y: number }) => {
@@ -171,8 +171,11 @@ export function useWorkflowDocument({ project, saveProject, notify, providers, o
     return rf.screenToFlowPosition({ x: bounds.x + bounds.width / 2 - 110, y: bounds.y + bounds.height / 2 - 50 });
   };
 
-  const removeNode = (nodeId: string) => void rf.deleteElements({ nodes: [{ id: nodeId }] });
-  const removeEdge = (edgeId: string) => void rf.deleteElements({ edges: [{ id: edgeId }] });
+  // The ReactFlow instance's identity changes per render, but its methods read the store at call time.
+  const rfRef = useRef(rf);
+  rfRef.current = rf;
+  const removeNode = useCallback((nodeId: string) => void rfRef.current.deleteElements({ nodes: [{ id: nodeId }] }), []);
+  const removeEdge = useCallback((edgeId: string) => void rfRef.current.deleteElements({ edges: [{ id: edgeId }] }), []);
 
   const onNodesChange = useCallback((changes: NodeChangeset<FNode>) => {
     if (changes.toArray().every((change) => change.type === 'dimensions')) {
@@ -193,12 +196,12 @@ export function useWorkflowDocument({ project, saveProject, notify, providers, o
   }, [changeEdges, markDirty]);
 
   /** Connect two nodes, detecting a loop when the target already reaches the source. */
-  const onConnect = (connection: Connection) => {
+  const onConnect = useCallback((connection: Connection) => {
     const seen = new Set([connection.target]);
     const stack = [connection.target];
     while (stack.length) {
       const current = stack.pop()!;
-      for (const edge of edges.filter((item) => !item.data?.loop)) {
+      for (const edge of edgesRef.current.filter((item) => !item.data?.loop)) {
         if (edge.source === current && !seen.has(edge.target)) {
           seen.add(edge.target);
           stack.push(edge.target);
@@ -212,7 +215,7 @@ export function useWorkflowDocument({ project, saveProject, notify, providers, o
     setEdges((items) => addEdge(flowEdge({ ...connection, sourceHandle: port ? undefined : handle, targetPort: port, id: `edge-${newId()}`, loop }, port ? [port] : []), items));
     markDirty();
     if (loop) notify('Loop created', 'info', 'Set its maximum rounds on the connection.');
-  };
+  }, [setEdges, markDirty, notify]);
 
   // Stable: RunCtx hands this to every node and edge, so a new identity re-renders the whole canvas.
   const setLoopMax = useCallback((id: string, maxCycles: number) => {
