@@ -173,7 +173,7 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', def
       <div className="min-w-0"><div className="truncate text-sm font-semibold">{draft.name || 'Untitled node'}</div><div className="text-[11px] capitalize text-muted-foreground">{draft.type}{library ? ' · Node library' : ' · Workflow node'}</div></div>
     </div>}
     <Tabs value={activeTab} onValueChange={(value) => setTab(value as SettingsTab)} className="mb-4 w-full">
-      <TabsList aria-label="Node settings" className="w-full">{tabs.map((item) => <Tooltip key={item}><TooltipTrigger asChild><TabsTrigger value={item} id={`${tabsId}-${item}`} data-node-tab={item} aria-label={TAB_LABEL[item]} aria-controls={`${tabsId}-panel`}><Icon name={TAB_ICON[item]} size={16} /></TabsTrigger></TooltipTrigger><TooltipContent side="bottom">{TAB_LABEL[item]}</TooltipContent></Tooltip>)}</TabsList>
+      <TabsList aria-label="Node settings" className="w-full">{tabs.map((item) => <Tooltip key={item}><TooltipTrigger asChild><span className="flex h-full flex-1 items-center"><TabsTrigger value={item} id={`${tabsId}-${item}`} data-node-tab={item} aria-label={TAB_LABEL[item]} aria-controls={`${tabsId}-panel`} className="w-full"><Icon name={TAB_ICON[item]} size={16} /></TabsTrigger></span></TooltipTrigger><TooltipContent side="bottom">{TAB_LABEL[item]}</TooltipContent></Tooltip>)}</TabsList>
     </Tabs>
     <section role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${activeTab}`} tabIndex={0} className="flex flex-col gap-4">
     {activeTab === 'input' ? inputPanel : activeTab === 'output' ? outputPanel : activeTab === 'appearance' ? <>
@@ -229,7 +229,7 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', def
           />
         </CollapsibleContent></Collapsible>}
       </>}
-    </> : activeTab === 'execution' ? <>(
+    </> : activeTab === 'execution' ? <>
       {isAgent && <>
         <div className="grid gap-3 sm:grid-cols-2"><Field label="Provider"><AppSelect ariaLabel="Provider" value={draft.config.provider ?? ''} onValueChange={(value) => config({ provider: value || undefined, model: undefined, permissionMode: undefined })} options={providerOptions(`Workflow default${defaultProvider ? ` (${providers.find((p) => p.id === defaultProvider)?.name ?? defaultProvider})` : ''}`)} /></Field>
         <Field label="Model"><div className="model-field flex"><Input aria-label="Model" value={draft.config.model ?? ''} list={modelsId} placeholder={defaultModel || provider?.models[0] || 'Provider default'} onChange={(e) => config({ model: e.target.value || undefined })} /><datalist id={modelsId}>{provider?.models.map((m) => <option key={m}>{m}</option>)}</datalist></div></Field></div>
