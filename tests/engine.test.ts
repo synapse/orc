@@ -1044,10 +1044,11 @@ test('provider store saves built-in edits and custom providers', () => {
   assert.deepEqual(s.getProviders().map((p) => p.id), ['claude', 'codex', 'pi', 'omp', 'hermes', 'custom']);
   s.saveProviders([...s.getProviders().filter(p => p.id !== 'claude'), { id: 'claude', name: 'Claude', kind: 'codex', command: '/opt/claude', args: [], env: {} }, { id: 'aider', name: 'Aider', kind: 'custom', command: 'aider', args: ['--message', '{{prompt}}'], env: {} }]);
   const ps = s.getProviders();
-  assert.deepEqual(ps.map((p) => p.id), ['claude', 'codex', 'pi', 'omp', 'hermes', 'custom', 'aider']);
-  assert.equal(ps[0].kind, 'claude', 'built-in kind cannot be changed');
-  assert.equal(ps[0].command, '/opt/claude');
-  assert.equal(ps[6].builtin, false);
+  assert.deepEqual(ps.map((p) => p.id), ['codex', 'pi', 'omp', 'hermes', 'custom', 'claude', 'aider'], 'the saved order is kept');
+  const edited = ps.find((p) => p.id === 'claude')!;
+  assert.equal(edited.kind, 'claude', 'built-in kind cannot be changed');
+  assert.equal(edited.command, '/opt/claude');
+  assert.equal(ps[ps.length - 1].builtin, false);
   assert.throws(() => s.saveProviders([{ id: 'x', name: 'a', kind: 'pi' }, { id: 'x', name: 'b', kind: 'pi' }]), /unique/);
 });
 

@@ -96,17 +96,28 @@ export function createStore(dir: string) {
         removed = entries.flatMap(p => 'removed' in p ? [p.id] : []);
         saved = entries.filter((p): p is ProviderDef => !('removed' in p));
       } catch { /* missing or corrupt: fall back to built-ins */ }
+      // Display order is a separate file: an old app never reads it, so a downgrade keeps providers.json valid.
+      let order: string[] = [];
+      try {
+        const ids = readJson(path.join(dir, 'provider-order.json'));
+        if (Array.isArray(ids) && ids.every((id) => typeof id === 'string')) order = ids;
+      } catch { /* no saved order */ }
       const builtins = BUILTIN_PROVIDERS.filter(b => !removed.includes(b.id)).map((b) => {
         const s = saved.find((p) => p.id === b.id);
         return s ? { ...b, ...s, invocation: s.invocation ?? b.invocation, kind: b.kind, builtin: true } : structuredClone(b);
       });
-      return [...builtins, ...saved.filter((p) => !BUILTIN_PROVIDERS.some((b) => b.id === p.id)).map((p) => ({ ...p, builtin: false }))];
+      const list = [...builtins, ...saved.filter((p) => !BUILTIN_PROVIDERS.some((b) => b.id === p.id)).map((p) => ({ ...p, builtin: false }))];
+      const rank = new Map(order.map((id, index) => [id, index]));
+      // Known ids in saved order first; providers with no saved rank (new built-ins) append in catalog order.
+      return [...list.filter((p) => rank.has(p.id)).sort((a, b) => rank.get(a.id)! - rank.get(b.id)!), ...list.filter((p) => !rank.has(p.id))];
     },
     saveProviders: (list: unknown) => {
       const ps = z.array(ProviderDef).parse(list);
       const ids = ps.map((p) => p.id);
       if (new Set(ids).size !== ids.length) throw new Error('provider ids must be unique');
       const removed = BUILTIN_PROVIDERS.filter(b => !ps.some(p => p.id === b.id)).map(b => ({ id: b.id, removed: true }));
+      // Order file first: a failure leaving the old providers.json plus a fresh-but-stale order is always valid.
+      writeJson(path.join(dir, 'provider-order.json'), ids);
       writeJson(path.join(dir, 'providers.json'), [...overridesOf(ps, BUILTIN_PROVIDERS), ...removed]);
     },
 
