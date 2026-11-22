@@ -77,7 +77,7 @@ reports a weak spot without blocking a run.
 | V13 | a node cannot connect to itself |
 | V14 | need exactly one Start node |
 | V15 | need at least one End node |
-| V16 | unknown provider named by Start |
+| V16 | unknown workflow default provider |
 | V17 | missing skill |
 | V18 | Start cannot have incoming edges |
 | V19 | End cannot have outgoing edges |
@@ -111,3 +111,4 @@ reports a weak spot without blocking a run.
 | V47 | two wires carry the same port into one node |
 | V48 | (warning) a published port nothing reads |
 | V49 | `{{in.<port>}}` has no wire carrying that port |
+| V50 | (warning) a mode directive has no incoming loop, or its name cannot be selected |

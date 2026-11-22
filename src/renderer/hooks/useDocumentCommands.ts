@@ -27,6 +27,7 @@ interface DocumentCommandsOptions {
   project: Project | null;
   setBusy: Dispatch<SetStateAction<boolean>>;
   setShowPicker: Dispatch<SetStateAction<boolean>>;
+  onWorkflowAdded?: () => void;
   saveProject: (next: Project) => Promise<Project>;
 }
 
@@ -43,6 +44,7 @@ export function useDocumentCommands({
   project,
   setBusy,
   setShowPicker,
+  onWorkflowAdded,
   saveProject,
 }: DocumentCommandsOptions) {
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -145,7 +147,7 @@ export function useDocumentCommands({
     }
   };
 
-  const addWorkflow = async (template: Workflow) => {
+  const addWorkflow = async (template: Workflow, openSettings = false) => {
     setBusy(true);
 
     try {
@@ -159,6 +161,7 @@ export function useDocumentCommands({
       await saveProject({ ...saved, workflows: [...saved.workflows, instance] });
       doc.open(instance);
       setShowPicker(false);
+      if (openSettings) onWorkflowAdded?.();
       notify(`Added ${instance.name}`, 'success');
     } finally {
       setBusy(false);

@@ -1,4 +1,4 @@
-import { useContext, useState, type ReactNode } from 'react';
+import { useContext, useState } from 'react';
 import { Handle, Position, useNodeConnections, type NodeProps } from '@xyflow/react';
 import { ERROR_EXIT, EXHAUSTED_EXIT, canTakeExhaustedExit, exitsOf, isAgentType, type NodeStatus, type NodeType } from '../../core/schema.ts';
 import { SKILL_DRAG, SkillsContext } from './skills/SkillsContext.tsx';
@@ -11,7 +11,6 @@ import { Elapsed, formatElapsed } from './elapsed.tsx';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
@@ -19,25 +18,13 @@ import { cn } from '@/lib/utils';
 type Anchor = { handle?: string; label: string; tone: 'good' | 'bad' | 'warn' | 'route' | 'port' };
 
 const TONE_TEXT: Record<Anchor['tone'], string> = { good: 'text-success', bad: 'text-destructive', warn: 'text-warning', route: 'text-info', port: 'text-info' };
-/**
- * Hover help for a connection point. A one-line explanation fits a tooltip; an explanation that needs its own line —
- * what an output port publishes, and the reference that reads it — gets a popover that keeps the lines apart.
- */
-function SocketHint({ hint, children }: { hint: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  if (!hint.includes('\n')) return (
+/** Keyboard- and pointer-accessible help for a connection point. */
+function SocketHint({ hint, children }: { hint: string; children: React.ReactNode }) {
+  return (
     <Tooltip>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent side="right" className="max-w-60 text-[11px] leading-normal">{hint}</TooltipContent>
+      <TooltipContent side="right" className="max-w-60 whitespace-pre-line text-[11px] leading-normal">{hint}</TooltipContent>
     </Tooltip>
-  );
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild onPointerEnter={() => setOpen(true)} onPointerLeave={() => setOpen(false)}>{children}</PopoverTrigger>
-      <PopoverContent side="right" className="w-60 p-2 text-[11px] leading-normal" onOpenAutoFocus={(event) => event.preventDefault()} onCloseAutoFocus={(event) => event.preventDefault()}>
-        {hint.split('\n').map((line) => <p key={line}>{line}</p>)}
-      </PopoverContent>
-    </Popover>
   );
 }
 
@@ -68,7 +55,7 @@ function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
   const skillIds = data.skillIds ?? [];
   const referenceOnly = !isAgentType(type);
   const providerId = data.config.provider ?? defaultProvider;
-  // Start's provider is shown as the workflow default; agents without their own resolve to the same one.
+  // Workflow settings own the default provider; agents without an override resolve to it.
   const sub = type === 'start' || isAgentType(type) ? providerNames[providerId] ?? providerId
     : type === 'script' ? data.config.command.split('/').pop()
     : type === 'code' ? data.config.language
@@ -157,18 +144,18 @@ function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
         <div className="node-sockets flex flex-col py-0.5">
           {type !== 'start' && (
             <SocketHint hint="What earlier steps hand over. The prompt reads it as {{input}}.">
-              <div className="node-socket relative flex items-center gap-1 px-3 py-0.5 text-[9px] text-muted-foreground">
+              <button type="button" aria-label="Node input" onClick={(event) => event.stopPropagation()} className="node-socket nodrag nopan relative flex w-full items-center gap-1 px-3 py-0.5 text-left text-[9px] text-muted-foreground">
                 <Handle type="target" position={Position.Left} />
                 <span>in</span>
-              </div>
+              </button>
             </SocketHint>
           )}
           {anchors.map((anchor) => (
             <SocketHint key={anchor.handle ?? anchor.label} hint={socketHint(anchor)}>
-              <div className="node-socket relative flex items-center justify-end gap-1 px-3 py-0.5 text-[9px] text-muted-foreground">
+              <button type="button" aria-label={`${anchor.label} output`} onClick={(event) => event.stopPropagation()} className="node-socket nodrag nopan relative flex w-full items-center justify-end gap-1 px-3 py-0.5 text-[9px] text-muted-foreground">
                 <span className={TONE_TEXT[anchor.tone]}>{anchor.label}</span>
                 <Handle type="source" id={anchor.handle} position={Position.Right} className={`h-${anchor.tone}`} />
-              </div>
+              </button>
             </SocketHint>
           ))}
         </div>

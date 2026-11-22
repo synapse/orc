@@ -113,7 +113,7 @@ export function AppOverlays({
           templates={catalogs.templates}
           busy={busy}
           onClose={() => ui.setPicker(false)}
-          onAdd={(template) => perform(() => documentCommands.addWorkflow(template))}
+          onAdd={(template) => perform(() => documentCommands.addWorkflow(template, true))}
           onNew={() => perform(documentCommands.addBlankWorkflow)}
           onImport={() => perform(documentCommands.importWorkflow)}
         />
@@ -143,6 +143,7 @@ export function AppOverlays({
       {ui.settings && doc.meta && (
         <WorkflowSettings
           meta={doc.meta}
+          providers={providerDefs}
           onClose={() => ui.setSettings(false)}
           onSave={(next) => {
             doc.setMeta(next);

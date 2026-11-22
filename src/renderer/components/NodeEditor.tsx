@@ -12,8 +12,8 @@ export const newNodeEntry = (): LibraryEntry => ({
   id: `node-${crypto.randomUUID().slice(0, 8)}`, name: 'Untitled agent', type: 'agent', icon: 'bot', color: 'teal',
   description: '', config: { prompt: '{{start}}\n\n{{input}}', args: [], retries: 0 }, builtin: false,
 });
-export function NodeEditor({ entry, title, providers, defaultProvider = '', library = false, allowTypeChange = false, onSave, onClose, onDelete, onExport, onReset, onDuplicate }: {
-  entry: LibraryEntry; title: string; providers: ProviderDef[]; defaultProvider?: string; library?: boolean; allowTypeChange?: boolean;
+export function NodeEditor({ entry, title, providers, defaultProvider = '', defaultModel = '', defaultEffort = '', defaultTimeoutMs = 30 * 60_000, library = false, allowTypeChange = false, onSave, onClose, onDelete, onExport, onReset, onDuplicate }: {
+  entry: LibraryEntry; title: string; providers: ProviderDef[]; defaultProvider?: string; defaultModel?: string; defaultEffort?: string; defaultTimeoutMs?: number; library?: boolean; allowTypeChange?: boolean;
   onSave: (entry: LibraryEntry) => Promise<void>; onClose: () => void; onDelete?: () => void; onExport?: (entry: LibraryEntry) => void; onReset?: () => void; onDuplicate?: (entry: LibraryEntry) => void;
 }) {
   const confirm = useConfirm();
@@ -46,6 +46,6 @@ export function NodeEditor({ entry, title, providers, defaultProvider = '', libr
       <span className="flex-1" /><Button variant="outline" size="sm" onClick={close}>Cancel</Button><Button size="sm" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save node'}</Button>
     </>}>
     {error && <p role="alert" className="mb-4 text-xs text-destructive">{error}</p>}
-    <NodeFields draft={draft} update={update} providers={providers} defaultProvider={defaultProvider} library={library} allowTypeChange={allowTypeChange} />
+    <NodeFields draft={draft} update={update} providers={providers} defaultProvider={defaultProvider} defaultModel={defaultModel} defaultEffort={defaultEffort} defaultTimeoutMs={defaultTimeoutMs} library={library} allowTypeChange={allowTypeChange} />
   </Modal>;
 }

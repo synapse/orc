@@ -110,6 +110,7 @@ export function App() {
     project,
     setBusy,
     setShowPicker,
+    onWorkflowAdded: () => setShowSettings(true),
     saveProject,
   });
 

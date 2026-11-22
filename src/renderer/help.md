@@ -16,7 +16,7 @@ A workflow is a graph of nodes and wires. Tabs at the top of the canvas let seve
 - **Save** writes the current graph to the project.
 - **Validate** checks the graph without running it. Errors stop a run; warnings are shown but do not.
 - **Run workflow** asks for any run inputs, then starts the run.
-- **Workflow settings** holds the workflow name, description, and defaults.
+- **Workflow settings** opens after adding a blank workflow or template. **General** holds the name, description, and timeout. **Provider** holds the default provider, model, and thinking level for agents. The footer menu duplicates, saves to the workflow library, or exports the workflow.
 - Unsaved changes show as a dot on the workflow tab.
 
 A template copies its nodes and settings into the workflow. Changing a library node later does not rewrite workflow nodes that already exist; use **Reset defaults** in a node's settings, or add a fresh template instance, to pick up catalog changes. **Requirements first** adds a requirements review before planning, then the usual plan, build and diff-review loops.
@@ -33,17 +33,14 @@ Some nodes publish **output ports**. They appear as named sockets on the card's 
 
 Select a node to open the inspector. The tabs are:
 
-- **Config** — the node's name, description, skills, type-specific settings, and execution settings.
+- **Config** — the node's name, description, skills, and type-specific settings. Start has no skill picker or failure exit.
+- **Prompting** — the Start task, or an agent's prompt, hints, reply template, output ports, routing prompt, roles, and mode directives.
+- **Execution** — provider, model, thinking, permission mode, timeout, retries, and session reuse. Provider, model, and thinking default to **Workflow settings → Provider**. Executable and CLI argument overrides belong in provider settings; older imported node overrides still run.
 - **Appearance** — the icon and colour used on the canvas.
 - **Input** — the input resolved by the selected run, when one is available.
 - **Output** — the saved result of the selected run, including errors and earlier loop rounds.
 
-Inside **Config**, an agent node has two prompt sections:
-
-- **Prompt** — the role instruction, the task, and **Prompt hints**.
-- **Reply & ports** — what the agent hands back: the reply template and any named **Output ports**.
-
-**Execution settings** control the provider, model, thinking level, permission mode, CLI arguments, timeout, and retries. **Session reuse** keeps one provider conversation across loop rounds; the continuation prompt is sent on later rounds. **On failure, take the error exit** lets the run continue through the error socket on the right edge instead of stopping.
+Prompting has **Prompt** and **Reply & ports** sections for agents. Execution settings and session reuse appear together without another tab row. **Retries** automatically retry a failed or timed-out process; 0 disables them, and loop rounds are separate. An empty node timeout shows the workflow's actual default in seconds. **On failure, take the error exit** lets the run continue through the error socket on the right edge instead of stopping.
 
 Node IDs matter: renaming a node updates connections and `{{nodes.<id>.…}}` references in the workflow. An ID must be unique.
 
@@ -56,8 +53,8 @@ A node's prompt is assembled in layers:
 - **Prompt** is the role charter, task, and procedure. Use `{{start}}`, `{{input}}`, and `{{nodes.<id>.output}}` where the step needs them.
 - **Prompt hints** are added after the prompt and before attached skills. Use them when the same node type appears in several places: a reviewer told to check a plan in one workflow, and a reviewer told to check a diff in another. Hints accept the same `{{…}}` references as the prompt.
 - **Output** is the reply template. `{{output}}` is the agent's reply; surrounding text is added to what the next step receives. Empty passes the reply through unchanged.
-- **Output ports** publish named parts of the reply. Each row is a name plus a template (`{{output}}`, or empty to publish the whole reply). Each port is a labelled socket on the node's right edge; drag from it to label a wire, and the next node reads `{{in.<name>}}`. The editor marks a port **Wired** when a wire already carries it. Port names allow letters, digits, `_` and `-`.
-- **Mode directives** shape a loop round. Rows are mode name → instruction. Name a row after the label on a loop wire back into the node, or use `revise` for any other loop round. When the loop sends work back, the round starts with `## Mode: <name>` and the matching instruction, then the feedback text. The first pass sends neither. The editor lists the loop labels it finds and marks which row each one matches.
+- **Output ports** publish named parts of the reply. Each row is a name plus a template (`{{output}}`, or empty to publish the whole reply). Each port is a labelled socket on the node's right edge; drag from it to label a wire, and the next node reads `{{in.<name>}}`. The editor marks a port **Wired** when a wire already carries it. Port names allow letters, digits, `_` and `-`. A wired port that the source does not produce fails the receiving node instead of silently passing the whole reply.
+- **Mode directives** shape a loop round. Rows are mode name → instruction. Name a row after the label on a loop wire back into the node, or use `revise` for any other loop round. A single row is also a fallback. When the loop sends work back, the round starts with `## Mode: <name>` and the matching instruction, then the feedback text. This also applies to role/vote prompts and resumed provider sessions. The first pass sends neither. Loop labels select modes; they do not appear as named inputs.
 
 **Parallel research inside this agent** (fan-out) is an option that adds a block telling the agent to send independent dispatches in one message instead of waiting for them one by one. It is different from a **Parallel** node, which runs whole nodes at once.
 
@@ -152,7 +149,7 @@ If a node fails, **Retry** re-runs it with the saved upstream context instead of
 
 A provider is a CLI that Orc starts for an agent node. Built-in providers are configured in **Preferences → Providers**; custom CLIs can be added there too. A provider defines its command, models, thinking levels, permission modes, arguments, environment, and whether it supports sessions.
 
-A node without its own provider uses the Start node's provider. When Start names none, Orc uses the first enabled provider. Model precedence is: the node's model, then the provider's first model, then its legacy default, then the CLI's own default. Permission mode is the node's choice, then the provider default, then the CLI default.
+A node without its own provider uses the default on **Workflow settings → Provider**. If the workflow names none, Orc uses the first enabled provider. Workflow defaults can also set model and thinking; node choices override them. Otherwise model precedence is the provider's first model, then its legacy default, then the CLI's own default. Permission mode is the node's choice, then the provider's default, then the CLI's choice.
 
 Switching a node's provider clears its model and permission mode when they belong to the previous CLI. The inspector reports an incompatible permission or argument immediately.
 

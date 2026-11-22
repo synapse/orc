@@ -91,10 +91,7 @@
       "args": [],
       "retries": 0,
       "routingPrompt": "When you are done, end your reply with one final JSON block in exactly this shape:\n\n```json\n{ \"issues\": [ { \"severity\": \"critical|major|minor|suggestion\", \"title\": \"short name\", \"detail\": \"what is wrong\", \"location\": \"file:line\" } ], \"summary\": \"one line\", \"checklist\": [ { \"id\": \"R-...\", \"status\": \"met|unmet|na\", \"evidence\": \"how you checked\" } ] }\n```\n\nOnly critical and major issues block the work; report everything else as minor or suggestion. An issue with a missing or unrecognised severity counts as major. Give one checklist entry for every requirement id (R-...) the plan numbers, and an id you leave out counts as unmet.",
-      "output": "{{output}}",
-      "modeDirectives": {
-        "revise": "Re-review only the fix diff and confirm each previous blocking issue against the code. Report only problems the latest changes introduced, and do not reopen a settled decision. Answer in the same sections and format as before."
-      }
+      "output": "{{output}}"
     }
   },
   {

@@ -3,7 +3,7 @@ import { BUILTIN_LIBRARY, type LibraryEntry } from '../../core/library.ts';
 import { CodeLanguages, isAgentType, type ProviderDef, type NodeType } from '../../core/schema.ts';
 import { orc, type WorkflowSummary } from '../api.ts';
 import { TYPE_LABEL } from './workflow-model.ts';
-import { AppSelect, ColorPicker, Field, IconPicker, JsonValue, KV, Lines, NamedValues, Seconds } from '../form.tsx';
+import { AppSelect, ColorPicker, Field, IconPicker, JsonValue, KV, Lines, NamedValues } from '../form.tsx';
 import { providerPermissions } from '../../core/schema.ts';
 import { resolveProvider } from '../../core/adapters.ts';
 import './node-colors.css';
@@ -18,12 +18,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
-type SettingsTab = 'configure' | 'appearance' | 'input' | 'output';
+type SettingsTab = 'configure' | 'prompting' | 'execution' | 'appearance' | 'input' | 'output';
 type PromptSection = 'prompt' | 'output';
-type ExecutionSection = 'execution' | 'reuse';
-const TAB_LABEL: Record<SettingsTab, string> = { configure: 'Config', appearance: 'Appearance', input: 'Input', output: 'Output' };
+const TAB_LABEL: Record<SettingsTab, string> = { configure: 'Config', prompting: 'Prompting', execution: 'Execution', appearance: 'Appearance', input: 'Input', output: 'Output' };
+const TAB_ICON: Record<SettingsTab, string> = { configure: 'settings', prompting: 'messages-square', execution: 'terminal', appearance: 'sparkles', input: 'arrow-down-to-line', output: 'upload' };
 
 /** Small token buttons that append a reference to the adjacent text field. `tucked` pulls the row up under a textarea it follows directly. */
 const TokenInsert = ({ tokens, onInsert, tucked = true }: { tokens: string[]; onInsert: (token: string) => void; tucked?: boolean }) => (
@@ -87,20 +88,16 @@ const SessionReuseFields = ({ draft, config }: FieldProps) => <>
 </>;
 
 /** How the process runs; agent-only fields appear when the node resolves to one. */
-const ExecutionFields = ({ draft, config, provider, permissionOptions }: FieldProps & { provider?: ProviderDef; permissionOptions?: ReturnType<typeof providerPermissions> }) => {
+const ExecutionFields = ({ draft, config, permissionOptions, defaultTimeoutMs }: FieldProps & { permissionOptions?: ReturnType<typeof providerPermissions>; defaultTimeoutMs: number }) => {
   const effectivePermission = draft.config.permissionMode;
   return <>
-    {isAgentType(draft.type) && <>
-      <Field label="Executable override"><Input value={draft.config.command ?? ''} placeholder={provider?.command || (provider?.kind === 'custom' ? '/path/to/agent' : provider?.kind)} onChange={(e) => config({ command: e.target.value || undefined })} /></Field>
-      {!!permissionOptions?.options.length && <Field label={permissionOptions.label}><AppSelect ariaLabel={permissionOptions.label} value={effectivePermission ?? ''} onValueChange={(value) => config({ permissionMode: value || undefined })} options={[
-        { value: '', label: 'Provider default' },
-        ...(effectivePermission && !permissionOptions.options.some(([v]) => v === effectivePermission) ? [{ value: effectivePermission, label: `${effectivePermission} (verify for this provider)` }] : []),
-        ...permissionOptions.options.map(([v, label]) => ({ value: v, label })),
-      ]} /></Field>}
-      <Field label="CLI arguments · one per line" hint={provider?.kind === 'custom' ? 'Replaces the provider’s CLI arguments when set.' : undefined}><Lines value={draft.config.args ?? []} onChange={(args) => config({ args })} /></Field>
-    </>}
-    <div className="grid gap-3 sm:grid-cols-2"><Field label="Timeout · seconds"><Seconds value={draft.config.timeoutMs} onChange={(timeoutMs) => config({ timeoutMs })} /></Field>
-      <Field label="Retries"><Input type="number" min={0} max={5} value={draft.config.retries ?? 0} onChange={(e) => config({ retries: Number(e.target.value) })} /></Field></div>
+    {isAgentType(draft.type) && !!permissionOptions?.options.length && <Field label={permissionOptions.label}><AppSelect ariaLabel={permissionOptions.label} value={effectivePermission ?? ''} onValueChange={(value) => config({ permissionMode: value || undefined })} options={[
+      { value: '', label: 'Provider default' },
+      ...(effectivePermission && !permissionOptions.options.some(([v]) => v === effectivePermission) ? [{ value: effectivePermission, label: `${effectivePermission} (verify for this provider)` }] : []),
+      ...permissionOptions.options.map(([v, label]) => ({ value: v, label })),
+    ]} /></Field>}
+    <div className="grid gap-3 sm:grid-cols-2"><Field label="Timeout · seconds"><Input aria-label="Timeout seconds" type="number" min={1} step={1} placeholder={String(defaultTimeoutMs / 1000)} value={draft.config.timeoutMs ? draft.config.timeoutMs / 1000 : ''} onChange={(e) => config({ timeoutMs: e.target.value ? Number(e.target.value) * 1000 : undefined })} /></Field>
+      <Field label="Retries" hint="Automatic retries after a process failure or timeout. 0 disables them; loop rounds are separate."><Input aria-label="Retries" type="number" min={0} max={5} value={draft.config.retries ?? 0} onChange={(e) => config({ retries: Number(e.target.value) })} /></Field></div>
   </>;
 };
 
@@ -117,24 +114,18 @@ function PromptTabs({ draft, config, wiredPorts }: FieldProps & { wiredPorts?: s
   </Tabs>;
 }
 
-/** Execution group inside Config: how the process runs, plus (for non-vote agents) session reuse across loop rounds. */
-function ExecutionTabs({ draft, config, provider, permissionOptions }: FieldProps & { provider?: ProviderDef; permissionOptions?: ReturnType<typeof providerPermissions> }) {
-  const [section, setSection] = useState<ExecutionSection>('execution');
+/** Execution and session settings share one main tab, without another nested tab list. */
+function ExecutionTabs({ draft, config, permissionOptions, defaultTimeoutMs }: FieldProps & { permissionOptions?: ReturnType<typeof providerPermissions>; defaultTimeoutMs: number }) {
   const offersReuse = isAgentType(draft.type) && draft.type !== 'vote';
-  if (!offersReuse) return <ExecutionFields draft={draft} config={config} provider={provider} permissionOptions={permissionOptions} />;
-  return <Tabs value={section} onValueChange={(value) => setSection(value as ExecutionSection)} className="w-full">
-    <TabsList aria-label="Execution sections">
-      <TabsTrigger value="execution">Execution settings</TabsTrigger>
-      <TabsTrigger value="reuse">Session reuse</TabsTrigger>
-    </TabsList>
-    <TabsContent value="execution" className="flex flex-col gap-3 pt-2"><ExecutionFields draft={draft} config={config} provider={provider} permissionOptions={permissionOptions} /></TabsContent>
-    <TabsContent value="reuse" className="flex flex-col gap-3 pt-2"><SessionReuseFields draft={draft} config={config} /></TabsContent>
-  </Tabs>;
+  return <div className="flex flex-col gap-4">
+    <ExecutionFields draft={draft} config={config} permissionOptions={permissionOptions} defaultTimeoutMs={defaultTimeoutMs} />
+    {offersReuse && <div className="border-t pt-4"><SessionReuseFields draft={draft} config={config} /></div>}
+  </div>;
 }
 
-export function NodeFields({ draft, update, providers, defaultProvider = '', library = false, allowTypeChange = false, idField, compact = false, runPanels, wiredPorts, loopModes }: {
+export function NodeFields({ draft, update, providers, defaultProvider = '', defaultModel = '', defaultEffort = '', defaultTimeoutMs = 30 * 60_000, library = false, allowTypeChange = false, idField, compact = false, runPanels, wiredPorts, loopModes }: {
   draft: LibraryEntry; update: (patch: Partial<LibraryEntry>) => void; providers: ProviderDef[];
-  defaultProvider?: string; library?: boolean; allowTypeChange?: boolean; idField?: ReactNode; compact?: boolean; runPanels?: { input: ReactNode; output: ReactNode };
+  defaultProvider?: string; defaultModel?: string; defaultEffort?: string; defaultTimeoutMs?: number; library?: boolean; allowTypeChange?: boolean; idField?: ReactNode; compact?: boolean; runPanels?: { input: ReactNode; output: ReactNode };
   /** Workflow context: ports a wire carries, and loop return labels a mode can be named after. Absent in the library. */
   wiredPorts?: string[]; loopModes?: string[];
 }) {
@@ -143,7 +134,16 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', lib
   const { input: inputPanel, output: outputPanel } = runPanels ?? {};
   const isAgent = isAgentType(draft.type);
   const runsProcess = isAgent || draft.type === 'script' || draft.type === 'code';
-  const tabs: SettingsTab[] = runPanels ? ['configure', 'appearance', 'input', 'output'] : ['configure', 'appearance'];
+  const hasPrompting = isAgent || draft.type === 'start';
+  const tabs: SettingsTab[] = [
+    'configure',
+    ...(hasPrompting ? ['prompting' as const] : []),
+    ...(runsProcess ? ['execution' as const] : []),
+    'appearance',
+    ...(runPanels ? ['input' as const, 'output' as const] : []),
+  ];
+  // The tab set changes with the node type; fall back when the open tab is gone.
+  const activeTab = tabs.includes(tab) ? tab : 'configure';
   const modelsId = useId();
   const config = (patch: Record<string, unknown>) => update({ config: { ...draft.config, ...patch } });
   const [workflows, setWorkflows] = useState<WorkflowSummary[]>([]);
@@ -172,48 +172,25 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', lib
       <span className={cn('node-icon size-10 rounded-lg', `c-${draft.color}`)}><Icon name={draft.icon} size={22} /></span>
       <div className="min-w-0"><div className="truncate text-sm font-semibold">{draft.name || 'Untitled node'}</div><div className="text-[11px] capitalize text-muted-foreground">{draft.type}{library ? ' · Node library' : ' · Workflow node'}</div></div>
     </div>}
-    <Tabs value={tab} onValueChange={(value) => setTab(value as SettingsTab)} className="mb-4 w-full">
-      <TabsList aria-label="Node settings" className="w-full">{tabs.map((item) => <TabsTrigger key={item} value={item} id={`${tabsId}-${item}`} data-node-tab={item} aria-controls={`${tabsId}-panel`}>{TAB_LABEL[item]}</TabsTrigger>)}</TabsList>
+    <Tabs value={activeTab} onValueChange={(value) => setTab(value as SettingsTab)} className="mb-4 w-full">
+      <TabsList aria-label="Node settings" className="w-full">{tabs.map((item) => <Tooltip key={item}><TooltipTrigger asChild><TabsTrigger value={item} id={`${tabsId}-${item}`} data-node-tab={item} aria-label={TAB_LABEL[item]} aria-controls={`${tabsId}-panel`}><Icon name={TAB_ICON[item]} size={16} /></TabsTrigger></TooltipTrigger><TooltipContent side="bottom">{TAB_LABEL[item]}</TooltipContent></Tooltip>)}</TabsList>
     </Tabs>
-    <section role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${tab}`} tabIndex={0} className="flex flex-col gap-4">
-    {tab === 'input' ? inputPanel : tab === 'output' ? outputPanel : tab === 'appearance' ? <>
+    <section role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${activeTab}`} tabIndex={0} className="flex flex-col gap-4">
+    {activeTab === 'input' ? inputPanel : activeTab === 'output' ? outputPanel : activeTab === 'appearance' ? <>
       <Field label="Icon"><IconPicker value={draft.icon} onChange={(icon) => update({ icon })} /></Field>
       <Field label="Color"><ColorPicker value={draft.color} onChange={(color) => update({ color })} /></Field>
-    </> : <>
-      <div className={cn('grid gap-3', allowTypeChange && 'sm:grid-cols-2')}><Field label="Node name"><Input value={draft.name} onChange={(e) => update({ name: e.target.value })} /></Field>
-        {allowTypeChange && <Field label="Node type"><AppSelect ariaLabel="Node type" value={draft.type} onValueChange={(value) => changeType(value as NodeType)} options={(Object.keys(TYPE_LABEL) as NodeType[]).filter((t) => t !== 'start' && t !== 'end').map((t) => ({ value: t, label: TYPE_LABEL[t] }))} /></Field>}</div>
-      {!library && (idField ?? <Field label="Node ID"><Input readOnly value={draft.id} /></Field>)}
-      <Field label="Description"><Input value={draft.description} onChange={(e) => update({ description: e.target.value })} placeholder="What does this node do?" /></Field>
-      {draft.type !== 'approval' && <SkillAttachments ids={draft.skillIds ?? []} type={draft.type} onChange={skillIds => update({ skillIds })} />}
-      {draft.type === 'review' && <Alert className="notice info"><AlertDescription>The agent returns GOOD or BAD. Connect both exits; connect BAD back to an earlier step to create a bounded review loop.</AlertDescription></Alert>}
-      {draft.type === 'end' && <Alert className="notice info"><AlertDescription>Completes this workflow path. Connect the final step to this node.</AlertDescription></Alert>}
-      {draft.type === 'router' && <Alert className="notice info"><AlertDescription>The agent picks one route and exits through it. Describe in the prompt when to pick each route, and connect every exit.</AlertDescription></Alert>}
-      {draft.type === 'vote' && <Alert className="notice info"><AlertDescription>Runs the prompt several times at once, then a judge call keeps the best answer. Use it for read-only work: parallel runs share the project folder.</AlertDescription></Alert>}
-      {draft.type === 'foreach' && <Alert className="notice info"><AlertDescription>Splits its input into items (a JSON array, or one per line). The <b>each</b> exit runs once per item with <code>{'{{item}}'}</code> and <code>{'{{index}}'}</code>; connect the last step of that branch back here. <b>done</b> runs after the last item, with every result as its output.</AlertDescription></Alert>}
-      {draft.type === 'loop' && <Alert className="notice info"><AlertDescription>Runs the <b>body</b> branch the set number of times and passes the previous round’s result into the next. Connect the branch’s last step back here; <b>done</b> runs once after the last round with that result.</AlertDescription></Alert>}
-      {draft.type === 'parallel' && <Alert className="notice info"><AlertDescription>Passes its input on. The nodes connected to it run at the same time; join them with a Merge.</AlertDescription></Alert>}
-      {draft.type === 'merge' && <Alert className="notice info"><AlertDescription>Waits for every incoming branch and passes on their outputs, each under its node’s name.</AlertDescription></Alert>}
-      {draft.type === 'approval' && <Alert className="notice info"><AlertDescription>The run pauses and opens an approval window with this text in full. Approve passes your response on; Reject sends it back as feedback. Loop the reject exit to have the work redone.</AlertDescription></Alert>}
-      {draft.type === 'router' && <Field label="Routes · one per line" hint="Letters, digits, _ and -. Each becomes an exit."><Lines value={draft.config.routes ?? []} onChange={(routes) => config({ routes })} /></Field>}
-      {draft.type === 'vote' && <Field label="Answers"><Input type="number" min={2} max={5} value={draft.config.count ?? 3} onChange={(e) => config({ count: Number(e.target.value) })} /></Field>}
+    </> : activeTab === 'prompting' ? <>
       {draft.type === 'start' && <>
-        <Field label="Task prompt" help={<>Start holds the task text and passes it on as <code>{'{{start}}'}</code> — no AI runs here. Use <code>{'{{ask:Question}}'}</code> to collect an answer when a run starts; <code>{'{{ask[askName]:Question}}'}</code> saves it for every node as <code>{'{{vars.askName}}'}</code>. Its provider is the default for agents on “Same as Start”.</>}>
+        <Field label="Task prompt" help={<>Start holds the task text and passes it on as <code>{'{{start}}'}</code> — no AI runs here. Use <code>{'{{ask:Question}}'}</code> to collect an answer when a run starts; <code>{'{{ask[askName]:Question}}'}</code> saves it for every node as <code>{'{{vars.askName}}'}</code>.</>}>
           <Textarea className="prompt" rows={10} spellCheck={false} value={draft.config.text ?? ''} onChange={(e) => config({ text: e.target.value })} />
         </Field>
         <TokenInsert tokens={['{{ask:Task}}', '{{ask[task]:Task}}', '{{project.cwd}}']} onInsert={(token) => config({ text: (draft.config.text ?? '') + token })} />
-        <Field label="Provider · default for agents on “Same as Start”"><AppSelect ariaLabel="Provider" value={draft.config.provider ?? ''} onValueChange={(value) => config({ provider: value || undefined, permissionMode: undefined })} options={providerOptions(defaultProvider ? `Default (${providers.find((p) => p.id === defaultProvider)?.name ?? defaultProvider})` : 'Default (none enabled)')} /></Field>
       </>}
       {isAgent && <>
-        <div className="grid gap-3 sm:grid-cols-2"><Field label="Provider"><AppSelect ariaLabel="Provider" value={draft.config.provider ?? ''} onValueChange={(value) => config({ provider: value || undefined, model: undefined, permissionMode: undefined })} options={providerOptions('Same as Start')} /></Field>
-        <Field label="Model"><div className="model-field flex"><Input aria-label="Model" value={draft.config.model ?? ''} list={modelsId} placeholder={provider?.models[0] || 'Provider default'} onChange={(e) => config({ model: e.target.value || undefined })} /><datalist id={modelsId}>{provider?.models.map((m) => <option key={m}>{m}</option>)}</datalist></div></Field></div>
-        <Field label="Thinking"><AppSelect ariaLabel="Thinking" value={draft.config.effort ?? ''} onValueChange={(value) => config({ effort: value || undefined })} options={[
-          { value: '', label: 'Default' },
-          ...(draft.config.effort && !provider?.efforts.includes(draft.config.effort) ? [{ value: draft.config.effort, label: draft.config.effort }] : []),
-          ...(provider?.efforts ?? []).map((e) => ({ value: e, label: e })),
-        ]} /></Field>
-        {configurationError && <Alert variant="destructive" className="notice error" role="alert"><AlertDescription>{configurationError}</AlertDescription></Alert>}
-        {provider?.kind === 'codex' && <CodexSettingsRepair args={draft.config.args ?? []} permissionMode={draft.config.permissionMode} onRepair={config} />}
         <PromptTabs draft={draft} config={config} wiredPorts={wiredPorts} />
+        {library && (draft.type === 'review' || draft.type === 'router' || draft.type === 'vote') && <Collapsible className="advanced rounded-lg border px-3"><CollapsibleTrigger className="advanced-summary group flex w-full items-center justify-between py-2.5 text-left text-sm font-medium">Routing prompt<Icon name="chevron-down" size={14} /></CollapsibleTrigger><CollapsibleContent className="space-y-2 pb-3"><Textarea rows={5} value={draft.config.routingPrompt ?? ''} onChange={(e) => config({ routingPrompt: e.target.value })} />
+          <Alert className="notice warn" role="note"><AlertDescription>Advanced. This text tells the agent how to answer so Orc can pick the exit ({draft.type === 'review' ? 'a final "VERDICT: GOOD" or "VERDICT: BAD" line' : draft.type === 'router' ? 'a final "ROUTE: <name>" line' : 'a final "BEST: <number>" line'}). Changing that format can break this node.</AlertDescription></Alert>
+        </CollapsibleContent></Collapsible>}
         {library && (draft.type === 'review' || draft.type === 'router' || draft.type === 'vote') && <Collapsible className="advanced rounded-lg border px-3"><CollapsibleTrigger className="advanced-summary group flex w-full items-center justify-between py-2.5 text-left text-sm font-medium">Routing prompt<Icon name="chevron-down" size={15} className="text-muted-foreground transition-transform group-data-[state=open]:rotate-180" /></CollapsibleTrigger><CollapsibleContent>
           <Alert className="notice warn" role="note"><AlertDescription>Advanced. This text tells the agent how to answer so Orc can pick the exit ({draft.type === 'review' ? 'a final "VERDICT: GOOD" or "VERDICT: BAD" line' : draft.type === 'router' ? 'a final "ROUTE: <name>" line' : 'a final "BEST: <number>" line'}). Changing that format can break this node.</AlertDescription></Alert>
           <Field label="Routing prompt" hint={draft.type === 'router' ? '{{routes}} becomes the route names.' : draft.type === 'vote' ? '{{request}} is the prompt, {{answers}} the numbered answers, {{count}} how many.' : 'Appended after the prompt.'}>
@@ -225,8 +202,8 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', lib
             <JsonValue rows={6} value={draft.config.roles ?? null} onChange={(roles) => config({ roles: Array.isArray(roles) && roles.length ? roles : undefined })} valid={(v) => v === null || (Array.isArray(v) && v.every((role) => role && typeof role === 'object' && typeof role.key === 'string'))} />
           </Field>
         </CollapsibleContent></Collapsible>}
-        {isAgentType(draft.type) && <Collapsible className="advanced rounded-lg border px-3"><CollapsibleTrigger className="advanced-summary group flex w-full items-center justify-between py-2.5 text-left text-sm font-medium">Mode directives{(draft.config.modeDirectives && Object.keys(draft.config.modeDirectives).length > 0) && <span className="rounded-full bg-secondary px-1.5 text-[10px] font-normal text-muted-foreground">{Object.keys(draft.config.modeDirectives).length}</span>}<Icon name="chevron-down" size={15} className="text-muted-foreground transition-transform group-data-[state=open]:rotate-180" /></CollapsibleTrigger><CollapsibleContent>
-          <Alert className="notice warn" role="note"><AlertDescription>Only a loop round uses this. When a wire loops back into this node, the round starts with <code className="whitespace-nowrap">## Mode: &lt;name&gt;</code> and the matching instruction, followed by the feedback text. The first pass sends neither.</AlertDescription></Alert>
+        {isAgentType(draft.type) && <Collapsible className="advanced rounded-lg border px-3"><CollapsibleTrigger className="mode-toggle advanced-summary group flex w-full items-center justify-start gap-1.5 py-2.5 text-left text-sm font-medium"><span>Mode directives</span>{(draft.config.modeDirectives && Object.keys(draft.config.modeDirectives).length > 0) && <span className="rounded-full bg-secondary px-1.5 text-[10px] font-normal text-muted-foreground">{Object.keys(draft.config.modeDirectives).length}</span>}<Icon name="chevron-down" size={15} className="ml-auto text-muted-foreground transition-transform group-data-[state=open]:rotate-180" /></CollapsibleTrigger><CollapsibleContent className="space-y-3 pb-4">
+          <Alert className="notice warn mb-1" role="note"><AlertDescription>Only a loop round uses this. When a wire loops back into this node, the round starts with <code className="whitespace-nowrap">## Mode: &lt;name&gt;</code> and the matching instruction, followed by the feedback text. The first pass sends neither.</AlertDescription></Alert>
           <NamedValues
             label="Mode directives"
             value={draft.config.modeDirectives ?? {}}
@@ -251,8 +228,34 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', lib
               : <>No loop wire into this node is labelled <code>{mode}</code>; it still applies when it is the only mode.</>}
           />
         </CollapsibleContent></Collapsible>}
-        {isAgentType(draft.type) && check('fan-out', !!draft.config.fanOut, (checked) => config({ fanOut: checked }), ' Parallel research inside this agent', 'Adds a fan-out block: send independent dispatches in one message and never wait for a lane with sleep or polling.')}
       </>}
+    </> : activeTab === 'execution' ? <>(
+      {isAgent && <>
+        <div className="grid gap-3 sm:grid-cols-2"><Field label="Provider"><AppSelect ariaLabel="Provider" value={draft.config.provider ?? ''} onValueChange={(value) => config({ provider: value || undefined, model: undefined, permissionMode: undefined })} options={providerOptions(`Workflow default${defaultProvider ? ` (${providers.find((p) => p.id === defaultProvider)?.name ?? defaultProvider})` : ''}`)} /></Field>
+        <Field label="Model"><div className="model-field flex"><Input aria-label="Model" value={draft.config.model ?? ''} list={modelsId} placeholder={defaultModel || provider?.models[0] || 'Provider default'} onChange={(e) => config({ model: e.target.value || undefined })} /><datalist id={modelsId}>{provider?.models.map((m) => <option key={m}>{m}</option>)}</datalist></div></Field></div>
+        <Field label="Thinking"><AppSelect ariaLabel="Thinking" value={draft.config.effort ?? ''} onValueChange={(value) => config({ effort: value || undefined })} options={[{ value: '', label: defaultEffort ? `Workflow default (${defaultEffort})` : 'Provider default' }, ...(provider?.efforts ?? []).map((e) => ({ value: e, label: e }))]} /></Field>
+        {configurationError && <Alert variant="destructive" className="notice error" role="alert"><AlertDescription>{configurationError}</AlertDescription></Alert>}
+        {provider?.kind === 'codex' && <CodexSettingsRepair args={draft.config.args ?? []} permissionMode={draft.config.permissionMode} onRepair={config} />}
+      </>}
+        {isAgentType(draft.type) && check('fan-out', !!draft.config.fanOut, (checked) => config({ fanOut: checked }), ' Parallel research inside this agent', 'Adds a fan-out block: send independent dispatches in one message and never wait for a lane with sleep or polling.')}
+      <ExecutionTabs draft={draft} config={config} permissionOptions={permissionOptions} defaultTimeoutMs={defaultTimeoutMs} />
+    </> : <div className="contents">
+      <div className={cn('grid gap-3', allowTypeChange && 'sm:grid-cols-2')}><Field label="Node name"><Input value={draft.name} onChange={(e) => update({ name: e.target.value })} /></Field>
+        {allowTypeChange && <Field label="Node type"><AppSelect ariaLabel="Node type" value={draft.type} onValueChange={(value) => changeType(value as NodeType)} options={(Object.keys(TYPE_LABEL) as NodeType[]).filter((t) => t !== 'start' && t !== 'end').map((t) => ({ value: t, label: TYPE_LABEL[t] }))} /></Field>}</div>
+      {!library && (idField ?? <Field label="Node ID"><Input readOnly value={draft.id} /></Field>)}
+      <Field label="Description"><Input value={draft.description} onChange={(e) => update({ description: e.target.value })} placeholder="What does this node do?" /></Field>
+      {draft.type !== 'start' && draft.type !== 'approval' && <SkillAttachments ids={draft.skillIds ?? []} type={draft.type} onChange={skillIds => update({ skillIds })} />}
+      {draft.type === 'review' && <Alert className="notice info"><AlertDescription>The agent returns GOOD or BAD. Connect both exits; connect BAD back to an earlier step to create a bounded review loop.</AlertDescription></Alert>}
+      {draft.type === 'end' && <Alert className="notice info"><AlertDescription>Completes this workflow path. Connect the final step to this node.</AlertDescription></Alert>}
+      {draft.type === 'router' && <Alert className="notice info"><AlertDescription>The agent picks one route and exits through it. Describe in the prompt when to pick each route, and connect every exit.</AlertDescription></Alert>}
+      {draft.type === 'vote' && <Alert className="notice info"><AlertDescription>Runs the prompt several times at once, then a judge call keeps the best answer. Use it for read-only work: parallel runs share the project folder.</AlertDescription></Alert>}
+      {draft.type === 'foreach' && <Alert className="notice info"><AlertDescription>Splits its input into items (a JSON array, or one per line). The <b>each</b> exit runs once per item with <code>{'{{item}}'}</code> and <code>{'{{index}}'}</code>; connect the last step of that branch back here. <b>done</b> runs after the last item, with every result as its output.</AlertDescription></Alert>}
+      {draft.type === 'loop' && <Alert className="notice info"><AlertDescription>Runs the <b>body</b> branch the set number of times and passes the previous round’s result into the next. Connect the branch’s last step back here; <b>done</b> runs once after the last round with that result.</AlertDescription></Alert>}
+      {draft.type === 'parallel' && <Alert className="notice info"><AlertDescription>Passes its input on. The nodes connected to it run at the same time; join them with a Merge.</AlertDescription></Alert>}
+      {draft.type === 'merge' && <Alert className="notice info"><AlertDescription>Waits for every incoming branch and passes on their outputs, each under its node’s name.</AlertDescription></Alert>}
+      {draft.type === 'approval' && <Alert className="notice info"><AlertDescription>The run pauses and opens an approval window with this text in full. Approve passes your response on; Reject sends it back as feedback. Loop the reject exit to have the work redone.</AlertDescription></Alert>}
+      {draft.type === 'router' && <Field label="Routes · one per line" hint="Letters, digits, _ and -. Each becomes an exit."><Lines value={draft.config.routes ?? []} onChange={(routes) => config({ routes })} /></Field>}
+      {draft.type === 'vote' && <Field label="Answers"><Input type="number" min={2} max={5} value={draft.config.count ?? 3} onChange={(e) => config({ count: Number(e.target.value) })} /></Field>}
       {draft.type === 'code' && <>
         <div className="grid gap-3 sm:grid-cols-2"><Field label="Language"><AppSelect ariaLabel="Language" value={draft.config.language} onValueChange={(value) => config({ language: value })} options={CodeLanguages.map((l) => ({ value: l, label: l === 'node' ? 'Node.js' : l === 'python' ? 'Python' : 'Bash' }))} /></Field>
           <Field label="Interpreter"><Input value={draft.config.command ?? ''} placeholder={draft.config.language === 'python' ? 'python3' : draft.config.language} onChange={(e) => config({ command: e.target.value || undefined })} /></Field></div>
@@ -306,9 +309,8 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', lib
         {check('desktop-notification', draft.config.desktop ?? true, (checked) => config({ desktop: checked }), ' Desktop notification')}
         <Field label="Webhook" hint={'Posts {"text": …} (works with Slack incoming webhooks). Use $ENV_VAR to keep the URL out of the workflow file.'}><Input value={draft.config.webhook ?? ''} placeholder="$SLACK_WEBHOOK_URL" onChange={(e) => config({ webhook: e.target.value || undefined })} /></Field>
       </>}
-      {runsProcess && <ExecutionTabs draft={draft} config={config} provider={provider} permissionOptions={permissionOptions} />}
-      {draft.type !== 'end' && check('error-exit', !!draft.config.errorExit, (checked) => config({ errorExit: checked || undefined }), ' On failure, take the error exit instead of stopping the run', 'The node shows as failed, and the run continues through its error exit (the socket on the right edge). {{input}} downstream holds the error.')}
-    </>}
+      {draft.type !== 'end' && draft.type !== 'start' && check('error-exit', !!draft.config.errorExit, (checked) => config({ errorExit: checked || undefined }), ' On failure, take the error exit instead of stopping the run', 'The node shows as failed, and the run continues through its error exit (the socket on the right edge). {{input}} downstream holds the error.')}
+    </div>}
     </section>
   </>;
 }

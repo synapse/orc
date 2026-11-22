@@ -606,6 +606,13 @@ function portFlow(targetArgs: string[]) {
   } as any;
 }
 
+test('mode directives without an incoming loop produce a validation warning', () => {
+  const doc = chain([{ id: 'planner', type: 'agent', position: at, config: { ...ECHO, prompt: 'plan', modeDirectives: { revise: 'Revise it.' } } }]);
+  const issue = validate(doc).issues.find((item) => item.code === 'V50');
+  assert.equal(issue?.severity, 'warning');
+  assert.match(issue?.message ?? '', /no incoming loop/);
+});
+
 test('typed wires: {{in.<port>}} reads its own labelled value while {{input}} still sees both', async () => {
   const doc = portFlow(['echo', 'plan=[{{in.plan}}] review=[{{in.review}}] all=[{{input}}]']);
   assert.deepEqual(validate(doc).issues, []);
@@ -642,6 +649,52 @@ test('a node records the named values it read, and only those', async () => {
   assert.equal(run.status, 'succeeded', run.error ?? '');
   assert.deepEqual(run.nodes.target.ports, { plan: 'the plan', review: 'the review' });
   assert.equal(run.nodes.plan.ports, undefined, 'an unlabelled wire hands its value over as {{input}}, not as a port');
+});
+
+test('a resumed prompt still receives its mode directive and feedback', async () => {
+  const dir = tmp();
+  const counter = path.join(dir, 'count');
+  const fake = path.join(dir, 'cli.mjs');
+  fs.writeFileSync(fake, `import fs from 'node:fs'; let body=''; for await (const chunk of process.stdin) body += chunk; const n = Number(fs.existsSync(${JSON.stringify(counter)}) ? fs.readFileSync(${JSON.stringify(counter)}, 'utf8') : 0) + 1; fs.writeFileSync(${JSON.stringify(counter)}, String(n)); console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: 'session-1' })); console.log(JSON.stringify({ type: 'result', result: n === 1 ? 'first' : body }));`);
+  const doc: any = { schemaVersion: 1, id: 'w', name: 'w', cwd: '.', nodes: [
+    { id: 's', type: 'start', position: at, config: { text: 'go' } },
+    { id: 'p', type: 'agent', position: at, config: { provider: 'custom', command: process.execPath, args: [], prompt: 'Plan {{input}}', resumePrompt: 'Continue the plan', reuseSession: true, modeDirectives: { revise: 'Apply the review.' } } },
+    { id: 'r', type: 'review', position: at, config: { provider: 'reviewer', command: process.execPath, args: [], prompt: 'review' } },
+    { id: 'e', type: 'end', position: at, config: {} },
+  ], edges: [
+    { id: 'a', source: 's', target: 'p' }, { id: 'b', source: 'p', target: 'r' },
+    { id: 'c', source: 'r', target: 'p', sourceHandle: 'bad', loop: { maxCycles: 2, onExhausted: 'fail' } },
+    { id: 'd', source: 'r', target: 'e', sourceHandle: 'good' },
+  ] };
+  const run = await runWorkflow(doc, { runId: 'resume-directive', providers: [
+    { id: 'custom', name: 'Fake', kind: 'claude', builtin: false, command: process.execPath, args: [], models: [], efforts: [], env: {}, invocation: { args: [fake, '{{sessionId}}'] } },
+    { id: 'reviewer', name: 'Reviewer', kind: 'custom', builtin: false, command: process.execPath, args: [], models: [], efforts: [], env: {}, invocation: { args: [FAKE, 'seq', path.join(tmp(), 'review.json'), 'VERDICT: BAD', 'VERDICT: GOOD'] } },
+  ] });
+  assert.equal(run.status, 'succeeded', JSON.stringify(run.nodes));
+  const revised = run.nodes.p;
+  assert.ok(revised, 'the revised round is recorded');
+  assert.equal(revised.inputs?.sessionResumed, true, JSON.stringify(revised.inputs));
+  assert.match(String(revised.inputs?.prompt), /Continue the plan/);
+  assert.match(String(revised.inputs?.prompt), /## Mode: revise\nApply the review\./);
+  assert.match(String(revised.inputs?.prompt), /## Feedback from r/);
+});
+
+test('a wired output that was not produced fails instead of passing the whole reply', async () => {
+  const doc: any = { schemaVersion: 1, id: 'w', name: 'w', cwd: '.', nodes: [
+    { id: 's', type: 'start', position: at, config: { text: 'go' } },
+    script('producer', ['echo', 'wrong=value'], { outputs: ['plan'] }),
+    { id: 'consumer', type: 'agent', position: at, config: { ...ECHO, prompt: '{{in.plan}}' } },
+    { id: 'e', type: 'end', position: at, config: {} },
+  ], edges: [
+    { id: 'a', source: 's', target: 'producer' },
+    { id: 'b', source: 'producer', target: 'consumer', targetPort: 'plan' },
+    { id: 'c', source: 'consumer', target: 'e' },
+  ] };
+  const run = await runWorkflow(doc, { runId: 'missing-port' });
+  assert.equal(run.status, 'failed', JSON.stringify(run.nodes));
+  assert.equal(run.nodes.producer.status, 'succeeded', JSON.stringify(run.nodes));
+  assert.equal(run.nodes.consumer.status, 'failed', JSON.stringify(run.nodes));
+  assert.match(run.nodes.consumer.error ?? '', /producer.*did not publish.*plan/i);
 });
 
 test('each loop round keeps the named value that round saw', async () => {
@@ -1205,7 +1258,7 @@ test('agents without a provider use the Start node provider; their own choice wi
   const r = await runWorkflow(doc, { runId: 'sp1', providers });
   assert.deepEqual([r.nodes.x.outputs!.text, r.nodes.y.outputs!.text], ['from A', 'from B']);
   doc.nodes[0].config.provider = 'gone';
-  assert.match(validate(doc, providers).issues.map((i) => i.message).join(), /Start: unknown provider "gone"/);
+  assert.match(validate(doc, providers).issues.map((i) => i.message).join(), /Workflow settings: unknown provider "gone"/);
 });
 
 test('legacy prefix and suffix prompts fold into the prompt when a document loads', async () => {
@@ -1222,6 +1275,16 @@ test('legacy start prefix and suffix fold into the task text', async () => {
   const r = await runWorkflow(doc, { runId: 'sx1' });
   assert.equal(r.nodes.a.outputs!.text, '[Context: repo X\n\nadd login\n\nKeep it small]');
   assert.equal(r.nodes.start.outputs!.text, 'Context: repo X\n\nadd login\n\nKeep it small');
+});
+
+test('workflow settings provide agent model and thinking defaults, and node choices win', async () => {
+  const settings = { defaultTimeoutMs: 30 * 60_000, provider: 'custom', model: 'workflow-model', effort: 'high' };
+  const inherited = await runWorkflow(chain([{ id: 'a', type: 'agent', position: at, config: { ...ECHO, prompt: 'inherit' } }], { settings }), { runId: 'workflow-defaults' });
+  assert.equal(inherited.nodes.a.inputs?.model, 'workflow-model');
+  assert.equal(inherited.nodes.a.inputs?.effort, 'high');
+  const overridden = await runWorkflow(chain([{ id: 'a', type: 'agent', position: at, config: { ...ECHO, model: 'node-model', effort: 'low', prompt: 'override' } }], { settings }), { runId: 'workflow-overrides' });
+  assert.equal(overridden.nodes.a.inputs?.model, 'node-model');
+  assert.equal(overridden.nodes.a.inputs?.effort, 'low');
 });
 
 test('providers: models list (first = default), reasoning levels per CLI, legacy defaultModel migrates', () => {
