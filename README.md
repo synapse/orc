@@ -180,7 +180,7 @@ as a warning — a port nothing reads.
 Open the sidebar gear to access **Preferences**. **General** offers Light, Dark, and Auto appearance; changes apply immediately and persist on this device. Auto follows system appearance changes while the app is open. **Providers** retains the existing CLI configuration and management tools. Provider drafts stay intact when switching tabs; Save providers commits them and closes Preferences. Interface padding is slightly tighter while text sizes stay unchanged.
 
 ## Providers
-Built-in providers come from the JSON array in `src/core/data/providers.json`. Edit it before starting the source app, or rebuild with `npm run build:app` for the standalone app. Add an entry with a unique `id`; it appears in Preferences and node provider choices. Use `kind: "custom"` for a new CLI whose plain stdout is the answer. Choose `claude`, `codex`, `pi`, or `omp` only for a CLI that speaks that adapter's output format.
+Built-in providers come from the JSON array in `src/core/data/providers.json`. Edit it before starting the source app, or rebuild with `npm run build:app` for the standalone app. Add an entry with a unique `id`; it appears in Preferences and node provider choices. Use `kind: "custom"` for a new CLI whose plain stdout is the answer. Choose `claude`, `codex`, `pi`, `omp`, or `hermes` only for a CLI that speaks that adapter's output format.
 
 Each entry holds `command`, `models` (first = default), `enabled`, `efforts`, `permissions`, `args`, `env`, `useHooks`, `useCliSkills`, and an optional `defaultPermissionMode`. `invocation.args` defines the full ordered argument list, including all built-in flags. Each string is one argument, so spaces inside strings are preserved. For example, add this object to the array:
 
@@ -212,7 +212,7 @@ Invocation placeholders are `{{prompt}}`, `{{model}}`, `{{effort}}`, `{{permissi
 
 Saved in-app overrides take precedence; **Reset to defaults** restores that provider's catalog definition. Saving unchanged built-ins leaves them free to pick up future catalog edits. Older saved provider settings inherit the new invocation template while retaining your existing settings. Output parsers remain in code: adding a different structured streaming format requires an adapter change.
 
-Workflow calls disable automatically discovered CLI skills by default: Claude uses `--disable-slash-commands`, Pi and OMP use `--no-skills`, and Codex uses `-c skills.include_instructions=false -c skills.bundled.enabled=false`. Orc still delivers skills explicitly attached to nodes by appending their instructions to the prompt. In Preferences → Providers, enable **Load this CLI’s discovered skills** to opt back in per provider. This setting is independent of Claude hooks and leaves Custom CLI commands unchanged. These are invocation options; Orc does not edit personal CLI configuration files. Codex's overrides suppress automatic skill instructions/catalog context and bundled skills; they do not prevent the agent from reading a skill file explicitly requested by a prompt.
+Workflow calls disable automatically discovered CLI skills by default: Claude uses `--disable-slash-commands`, Pi and OMP use `--no-skills`, Hermes uses `--ignore-rules`, and Codex uses `-c skills.include_instructions=false -c skills.bundled.enabled=false`. Orc still delivers skills explicitly attached to nodes by appending their instructions to the prompt. In Preferences → Providers, enable **Load this CLI’s discovered skills** to opt back in per provider. This setting is independent of Claude hooks and leaves Custom CLI commands unchanged. These are invocation options; Orc does not edit personal CLI configuration files. Codex's overrides suppress automatic skill instructions/catalog context and bundled skills; they do not prevent the agent from reading a skill file explicitly requested by a prompt.
 
 Skill flags were verified using the installed Claude Code 2.1.96 and Pi 0.80.10 help. Codex CLI 0.137.0 accepts the overrides documented in its [official configuration schema](https://developers.openai.com/codex/config-schema.json); `codex debug prompt-input` confirmed that automatic skill instructions disappear while the supplied task prompt remains.
 
@@ -312,9 +312,12 @@ prompt**, and the provider reloads the conversation from its own session store, 
 results, and instructions it already loaded.
 
 - **Provider support**: Claude Code (`--session-id` on the first round, `--resume` after), Codex (`exec resume <id>`),
-  Pi (`--session-id`, which creates or continues the conversation), and OMP (`--resume <id>` after the first round,
-  which the CLI names). A provider needs `{{sessionId}}` in its invocation template; preflight rejects reuse otherwise.
-  Best-of-N nodes never reuse a session.
+  Pi (`--session-id`, which creates or continues the conversation), OMP (`--resume <id>` after the first round,
+  which the CLI names), and Hermes (`--resume <id>` after the first round; a fresh run reports its session id in
+  the terminal result event). A provider needs `{{sessionId}}` in its invocation template; preflight rejects reuse otherwise.
+  Best-of-N nodes never reuse a session. Hermes freezes model, reasoning effort and working directory into the
+  conversation at creation: later rounds repeat those values but cannot change them, so editing a node's model or
+  effort mid-conversation does not reconfigure it.
 - **Continuation prompt**: what later rounds receive. Usually `{{input}}` plus a short reminder, for example
   "Re-check the same task against its acceptance criteria" and the fixer report. Empty = the full prompt is sent again;
   the session still keeps the loaded context, but the prompt and skill text are paid again.
@@ -327,7 +330,8 @@ results, and instructions it already loaded.
   the per-node token usage in the activity panel.
 - **Stored instructions**: the system prompt and skill text are part of the conversation. Editing them affects the next
   session, not the current one. The provider keeps session files on disk (Claude: `~/.claude/projects`, Codex:
-  `~/.codex/sessions`, Pi: `~/.pi/agent/sessions`, OMP: `~/.omp/agent/sessions`); Orc does not delete them. When reuse
+  `~/.codex/sessions`, Pi: `~/.pi/agent/sessions`, OMP: `~/.omp/agent/sessions`, Hermes: `~/.hermes/sessions`);
+  Orc does not delete them. When reuse
   is off, Pi and OMP still run ephemeral (`--no-session`).
 
 ## CLI contracts (verified on installed versions)
@@ -340,6 +344,7 @@ For nodes or Codex provider defaults carrying Claude tool-list flags or permissi
 | Codex 0.137.0 | `codex exec --json --skip-git-repo-check -c skills.include_instructions=false -c skills.bundled.enabled=false [-m] [--sandbox] <prompt>` (stdin closed) | last `item.completed` / `agent_message` |
 | Pi 0.80.10 | `pi -p -a --mode json --no-session --no-skills [--model] <prompt>` | `message_end` with role assistant |
 | OMP 18.12.6 | `omp -p --auto-approve --mode json --no-session --no-skills [--model] <prompt>` | `message_end` with role assistant (same JSON events as Pi) |
+| Hermes 0.22.5 | `hermes chat -q <prompt> --format stream-json --yolo [--ignore-rules] [--resume <id>] [-m] [--reasoning]` | terminal `result` event (`text`, bound session id, tokens; no cost field) |
 | Custom | executable + arg template; `{{prompt}}` in an arg, else prompt on stdin | trimmed stdout |
 
 ## Safety model

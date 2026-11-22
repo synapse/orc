@@ -935,7 +935,7 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await check(`!(await window.orc.listProviders()).some(p=>p.id==='pi')`, 'removed built-in stays removed after reading the store');
     await click('[aria-label="Preferences"]');
     await press('#preferences-providers-tab');
-    for (let remaining = 4; remaining > 0; remaining--) { await textClick('.providers-body .pane button', 'Remove provider'); await acceptConfirm(); }
+    for (let remaining = 5; remaining > 0; remaining--) { await textClick('.providers-body .pane button', 'Remove provider'); await acceptConfirm(); }
     await check(`document.querySelector('.providers-body .pane').textContent.includes('No providers configured')`, 'removing the last provider shows a usable empty state');
     await textClick('.preferences footer button', 'Save providers');
     await wait(`!document.querySelector('[data-testid="preferences-dialog"]')`, 'empty provider list saved');
@@ -943,10 +943,10 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await click('[aria-label="Preferences"]');
     await press('#preferences-providers-tab');
     await textClick('.providers-body nav button', 'Restore built-in providers');
-    await check(`document.querySelectorAll('.providers-body nav .pname').length===5`, 'removed built-ins can be restored');
+    await check(`document.querySelectorAll('.providers-body nav .pname').length===6`, 'removed built-ins can be restored');
     await textClick('.preferences footer button', 'Save providers');
     await wait(`!document.querySelector('[data-testid="preferences-dialog"]')`, 'restored providers saved');
-    await check(`(await window.orc.listProviders()).length===5`, 'restored provider definitions persist');
+    await check(`(await window.orc.listProviders()).length===6`, 'restored provider definitions persist');
     await check(`!document.querySelector('dialog, [popover]') && !document.querySelector('[popover-open]')`, 'no native dialog or popover elements remain');
     // Keyboard shortcuts save and launch; an open dialog suppresses them.
     await renameViaSettings('Keyboard shortcuts');

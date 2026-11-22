@@ -152,7 +152,8 @@ test('the reviewer charter carries its procedures, adversarial pass and floors',
     assert.ok(text.includes(marker), `the reviewer asks for ${marker}`);
   }
   assert.match(String(reviewer.config.routingPrompt), /\"issues\"/, 'the machine contract still comes from routingPrompt');
-  assert.match(String(reviewer.config.modeDirectives.revise), /fix diff/);
+  // The built-in reviewer carries no mode directives: starter templates loop into their fixer, not back into the
+  // review node, and V50 warns on a directive with no incoming loop.
 });
 
 test('the role review charter is one role per reviewer and never fans out', () => {

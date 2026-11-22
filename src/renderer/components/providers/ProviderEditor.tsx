@@ -17,6 +17,7 @@ const PROMPT_FORM: Record<AdapterKind, string> = {
   codex: 'codex exec … <prompt>',
   pi: 'pi -p … <prompt>',
   omp: 'omp -p … <prompt>',
+  hermes: 'hermes chat -q <prompt>',
   custom: '',
 };
 

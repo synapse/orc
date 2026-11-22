@@ -35,7 +35,7 @@ const SECOND_TEXT = `--- SKILL: ${SECOND.name} ---\n${SECOND.instructions}\n--- 
 /** What every provider receives: task plus both skills in attachment order. */
 const PROMPT = `${TASK}\n\nADDITIONAL INSTRUCTIONS:\n\n${SKILL_TEXT}\n\n${SECOND_TEXT}`;
 
-type ProviderId = 'claude' | 'codex' | 'pi' | 'omp' | 'custom';
+type ProviderId = 'claude' | 'codex' | 'pi' | 'omp' | 'hermes' | 'custom';
 const builtin = (id: ProviderId) => BUILTIN_PROVIDERS.find((p) => p.id === id)!;
 const provider = (id: ProviderId, patch: Partial<ProviderDef> = {}) => ProviderDef.parse({ ...builtin(id), ...patch });
 
@@ -83,6 +83,10 @@ test('default argv for every provider carries both skills in the prompt', posixO
   const omp = await capture('omp-default', provider('omp'));
   assert.deepEqual(omp.argv, ['-p', '--auto-approve', '--mode', 'json', '--no-session', '--no-skills', PROMPT], 'omp: skills stay in the prompt');
   assert.equal(omp.argv.filter((arg) => arg === PROMPT).length, 1, 'omp: the whole prompt is one argument');
+
+  const hermes = await capture('hermes-default', provider('hermes'));
+  assert.deepEqual(hermes.argv, ['chat', '-q', PROMPT, '--format', 'stream-json', '--yolo', '--ignore-rules'], 'hermes: skills stay in the prompt');
+  assert.equal(hermes.argv.filter((arg) => arg === PROMPT).length, 1, 'hermes: the whole prompt is one argument');
 });
 
 test('configured argv keeps model, effort, permissions and extra args around the prompt', posixOnly, async () => {
@@ -97,6 +101,9 @@ test('configured argv keeps model, effort, permissions and extra args around the
 
   const omp = await capture('omp-configured', provider('omp', { useHooks: true, useCliSkills: true }), { model: 'test-model', effort: 'high', permissionMode: '', args: ['--extra', 'value'] });
   assert.deepEqual(omp.argv, ['-p', '--auto-approve', '--mode', 'json', '--no-session', '--model', 'test-model', '--thinking', 'high', '--extra', 'value', PROMPT]);
+
+  const hermes = await capture('hermes-configured', provider('hermes', { useHooks: true, useCliSkills: true }), { model: 'test-model', effort: 'high', permissionMode: '', args: ['--extra', 'value'] });
+  assert.deepEqual(hermes.argv, ['chat', '-q', PROMPT, '--format', 'stream-json', '--yolo', '-m', 'test-model', '--reasoning', 'high', '--extra', 'value']);
 });
 
 test('custom CLI argv can inline the prompt or stream it over stdin', posixOnly, async () => {

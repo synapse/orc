@@ -1006,7 +1006,7 @@ interface AgentCall {
 
 /** The CLI forgot this conversation: cleaned up, a different folder, or a newer session format. */
 const sessionGone = (stderr: string) =>
-  /no conversation|conversation .*not found|session .*not found|unknown session|cannot resume|failed to resume|thread .*not found|no such session/i.test(stderr);
+  /no conversation|conversation .*not found|session .*not found|no session found|unknown session|cannot resume|failed to resume|thread .*not found|no such session/i.test(stderr);
 
 async function runAgent(n: AgentNode | ReviewNode | RouterNode | VoteNode, ctx: Ctx, call: AgentCall = {}): Promise<NodeResult> {
   const c = n.config;

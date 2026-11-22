@@ -5,5 +5,6 @@ export const KIND_LABEL: Record<AdapterKind, string> = {
   codex: 'Codex',
   pi: 'Pi',
   omp: 'OMP',
+  hermes: 'Hermes',
   custom: 'Custom CLI',
 };
