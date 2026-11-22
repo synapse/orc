@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type { Project, ProjectSummary } from '../core/projects.ts';
 import type { ProviderDef } from '../core/schema.ts';
 import { orc, type ProviderInfo } from './api.ts';
@@ -46,18 +46,18 @@ export function App() {
     (error: unknown) => notify('Something went wrong', 'error', errorMessage(error)),
     [notify],
   );
-  const perform = (fn: () => Promise<unknown>) => {
+  const perform = useCallback((fn: () => Promise<unknown>) => {
     void fn().catch(report);
-  };
+  }, [report]);
 
-  const refreshProjects = async () => setProjects(await orc.listProjects());
+  const refreshProjects = useCallback(async () => setProjects(await orc.listProjects()), []);
 
-  const saveProject = async (next: Project) => {
+  const saveProject = useCallback(async (next: Project) => {
     const saved = await orc.saveProject(next);
     setProject(saved);
     await refreshProjects();
     return saved;
-  };
+  }, [refreshProjects]);
 
   const catalogs = useCatalogs({ notify });
 
@@ -151,14 +151,16 @@ export function App() {
     setShowHelp(true);
   };
 
-  const context = buildRunContext({
+  // Every canvas node and edge reads this value; a new identity on event-driven re-renders
+  // re-renders the whole canvas. The deps cover everything buildRunContext reads.
+  const context = useMemo(() => buildRunContext({
     doc,
     monitor,
     providerDefs,
     busy,
     perform,
     retryNode: runCommands.retryNode,
-  });
+  }), [doc.meta, doc.issues, doc.setLoopMax, doc.defaultProvider, monitor.run, monitor.requestApproval, providerDefs, busy, perform, runCommands.retryNode]);
 
   useAppShortcuts({
     canRun: !!doc.meta && !busy,

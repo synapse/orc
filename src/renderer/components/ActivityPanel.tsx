@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RunEvent, RunRecord, Workflow } from '../../core/schema.ts';
 import type { RunSummary } from '../api.ts';
-import { statusIcon } from '../utils/activity.ts';
+import { statusIcon, isAtBottom } from '../utils/activity.ts';
 import './run-states.css';
 import { Icon } from './Icon.tsx';
 import { LiveOutput } from './LiveOutput.tsx';
@@ -23,11 +23,16 @@ export function ActivityPanel({ runs, workflows, run, events, selectedNode, coll
 }) {
   const [tab, setTab] = useState<ActivityTab>('output');
   const [raw, setRaw] = useState(false);
+  // The live tabs follow new output only while the user stays pinned to the bottom; scrolling up pauses the follow.
+  const [stick, setStick] = useState(true);
   const end = useRef<HTMLDivElement>(null);
 
+  // A fresh tab or a new run starts pinned to the bottom, as before.
+  useEffect(() => { setStick(true); }, [tab, run?.id]);
+
   useEffect(() => {
-    if (!collapsed && (tab === 'output' || tab === 'live')) end.current?.scrollIntoView({ block: 'nearest' });
-  }, [events.length, collapsed, tab]);
+    if (!collapsed && stick && (tab === 'output' || tab === 'live')) end.current?.scrollIntoView({ block: 'nearest' });
+  }, [events.length, collapsed, tab, stick]);
 
   const node = selectedNode && run?.nodes[selectedNode];
   const failedNode = run && (run.status === 'failed' || run.status === 'cancelled')
@@ -62,7 +67,10 @@ export function ActivityPanel({ runs, workflows, run, events, selectedNode, coll
         <Button variant="ghost" size="icon-xs" aria-label={collapsed ? 'Expand activity panel' : 'Collapse activity panel'} onClick={onToggle}><Icon name={collapsed ? 'panel-bottom' : 'chevron-down'} size={15} /></Button>
       </header>
       {!collapsed && (
-        <div className="flex min-h-0 flex-1 flex-col">
+        <div className="flex min-h-0 flex-1 flex-col" onScrollCapture={(event) => {
+          // Scroll does not bubble; the capture phase still sees the Radix viewport that scrolled.
+          if (event.target instanceof HTMLElement) setStick(isAtBottom(event.target.scrollTop, event.target.scrollHeight, event.target.clientHeight));
+        }}>
           {tab === 'output' && <OutputTab run={run} events={events} raw={raw} onRawChange={setRaw} onCopy={onCopy} onDownload={onDownload} end={end} />}
           {tab === 'live' && <LiveOutput events={events} end={end} nodeName={(id) => run?.snapshot.nodes.find((snapshotNode) => snapshotNode.id === id)?.name || id} />}
           {tab === 'runs' && <RunsTab runs={runs} workflows={workflows} currentRunId={run?.id} onOpenRun={onOpenRun} onCancel={onCancel} />}

@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { Workflow } from '../../core/schema.ts';
 import { orc } from '../api.ts';
@@ -69,7 +70,7 @@ export function useRunCommands({
     notify('Workflow started', 'info');
   };
 
-  const retryNode = async (nodeId: string) => {
+  const retryNode = useCallback(async (nodeId: string) => {
     const workflow = doc.document();
     const source = monitor.run;
 
@@ -91,7 +92,7 @@ export function useRunCommands({
     } finally {
       setBusy(false);
     }
-  };
+  }, [doc.document, doc.persist, doc.isCurrent, monitor.run, monitor.openRun, notify, setBusy]);
 
   const copy = (text: string) => perform(async () => {
     await navigator.clipboard.writeText(text);
