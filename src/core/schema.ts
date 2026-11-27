@@ -271,6 +271,15 @@ export const ApprovalNode = z.object({
   type: z.literal('approval'),
   config: z.object({ message: z.string().default('{{input}}'), form: ApprovalForm.optional(), errorExit }).prefault({}),
 });
+export type ApprovalNode = z.infer<typeof ApprovalNode>;
+
+/** Plan gate: the person reviews the plan in rendered Markdown, edits it, and approves or rejects; exits "approve" / "reject". */
+export const PlanNode = z.object({
+  ...base,
+  type: z.literal('plan'),
+  config: z.object({ message: z.string().default('{{input}}'), errorExit }).prefault({}),
+});
+export type PlanNode = z.infer<typeof PlanNode>;
 
 /** Runs another saved workflow; every {{ask}} in it is answered with `input`. */
 export const SubworkflowNode = z.object({ ...base, type: z.literal('subworkflow'), config: z.object({ workflowId: z.string(), input: z.string().default('{{input}}'), errorExit }) });
@@ -318,7 +327,7 @@ const foldNodePrompt = (node: unknown) => {
 
 export const WorkflowNode = z.preprocess(
   foldNodePrompt,
-  z.discriminatedUnion('type', [StartNode, EndNode, AgentNode, ReviewNode, ScriptNode, CodeNode, RouterNode, ConditionNode, ForEachNode, LoopNode, ParallelNode, MergeNode, VoteNode, ApprovalNode, SubworkflowNode, TextNode, NotifyNode]),
+  z.discriminatedUnion('type', [StartNode, EndNode, AgentNode, ReviewNode, ScriptNode, CodeNode, RouterNode, ConditionNode, ForEachNode, LoopNode, ParallelNode, MergeNode, VoteNode, ApprovalNode, PlanNode, SubworkflowNode, TextNode, NotifyNode]),
 );
 
 /** The exit a node with errorExit takes when it fails. */
@@ -335,7 +344,7 @@ export function exitsOf(node: { type: string; config?: any }): string[] | undefi
     case 'condition': return ['true', 'false'];
     case 'foreach': return ['each', 'done'];
     case 'loop': return ['body', 'done'];
-    case 'approval': return ['approve', 'reject'];
+    case 'approval': case 'plan': return ['approve', 'reject'];
     case 'script': case 'code': return node.config?.branch ? ['pass', 'fail'] : undefined;
     default: return undefined;
   }
@@ -346,7 +355,7 @@ export function exitsOf(node: { type: string; config?: any }): string[] | undefi
  * has no exhausted exit (a reject loop that runs out fails the run instead of pretending a verdict). A Loop node
  * bounds its own rounds and leaves through "done", so it never exhausts a connection budget.
  */
-export const canTakeExhaustedExit = (node: { type: string; config?: any }) => node.type !== 'approval' && node.type !== 'loop' && !!exitsOf(node);
+export const canTakeExhaustedExit = (node: { type: string; config?: any }) => node.type !== 'approval' && node.type !== 'plan' && node.type !== 'loop' && !!exitsOf(node);
 
 /**
  * A loop edge goes back to an earlier node (or the same node) from a branching exit. Taking it re-runs the target and

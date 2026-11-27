@@ -10,7 +10,7 @@ export const LibraryEntryBase = z.object({
   id: z.string().regex(/^[\w-]+$/),
   skillIds: SkillIds,
   name: z.string().min(1),
-  type: z.enum(['start', 'end', 'agent', 'review', 'script', 'code', 'router', 'condition', 'foreach', 'loop', 'parallel', 'merge', 'vote', 'approval', 'subworkflow', 'text', 'notify']),
+  type: z.enum(['start', 'end', 'agent', 'review', 'script', 'code', 'router', 'condition', 'foreach', 'loop', 'parallel', 'merge', 'vote', 'approval', 'plan', 'subworkflow', 'text', 'notify']),
   icon: z.string().min(1).max(16),
   color: z.enum(NODE_COLORS),
   description: z.string().default(''),

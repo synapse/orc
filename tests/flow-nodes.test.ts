@@ -213,6 +213,61 @@ test('an approval loop that runs out fails; Approval has no exhausted exit', asy
   assert.deepEqual(validate(doc).issues.map((i) => i.code), ['V7', 'V20'], 'an Approval cannot offer the exhausted exit, so its edge leaves a dead end');
 });
 
+test('plan node waits for a decision and passes the edited plan on', async () => {
+  const doc = flow([echo('plan', 'the plan'), { id: 'ok', type: 'plan', position: at }, echo('go', '{{input}}'), echo('stop', 'stopped')],
+    ['start>plan', 'plan>ok', 'ok.approve>go', 'ok.reject>stop', 'go>end', 'stop>end']);
+  assert.deepEqual(validate(doc).issues, []);
+  const seen: { message: string; text: string }[] = [];
+  const run = await runWorkflow(doc, { runId: 'p1', onApproval: async (r) => { seen.push({ message: r.message, text: r.text }); return { approved: true, text: 'revised plan' }; } });
+  assert.deepEqual(seen, [{ message: 'the plan', text: 'the plan' }]);
+  assert.deepEqual([run.nodes.ok.exit, run.nodes.ok.outputs!.text, run.nodes.ok.outputs!.decision, run.nodes.go.status, run.nodes.go.outputs!.text], ['approve', 'revised plan', 'approved', 'succeeded', 'revised plan']);
+  assert.equal(run.nodes.ok.waiting, undefined);
+});
+
+test('a rejected plan node passes the note back as feedback on a loop', async () => {
+  const doc = flow([echo('draft', '{{loop.feedback}}'), { id: 'gate', type: 'plan', position: at, config: { message: 'Review {{input}}' } }],
+    ['start>draft', 'draft>gate', 'gate.approve>end', 'gate.reject~draft']);
+  const decisions = [{ approved: false, note: 'needs work' }, { approved: true }];
+  const run = await runWorkflow(doc, { runId: 'p2', onApproval: async () => decisions.shift()! });
+  assert.equal(run.status, 'succeeded');
+  assert.equal(run.nodes.gate.history?.[0].outputs?.note, 'needs work', 'the note is kept with the rejected round');
+  assert.equal(run.nodes.draft.outputs!.text, 'needs work', 'the loop target receives the note, not the edited payload');
+  assert.equal(run.nodes.gate.outputs!.text, 'needs work');
+});
+
+test('a plan node headless run fails clearly', async () => {
+  const doc = flow([echo('plan', 'the plan'), { id: 'ok', type: 'plan', position: at }, echo('go', 'building'), echo('stop', 'stopped')],
+    ['start>plan', 'plan>ok', 'ok.approve>go', 'ok.reject>stop', 'go>end', 'stop>end']);
+  const headless = await runWorkflow(doc, { runId: 'p3' });
+  assert.match(headless.nodes.ok.error!, /approve/);
+});
+
+test('a plan loop that runs out fails; Plan has no exhausted exit', async () => {
+  const doc = flow([echo('draft', 'draft'), { id: 'gate', type: 'plan', position: at }],
+    ['start>draft', 'draft>gate', 'gate.approve>end', 'gate.reject~draft']);
+  doc.edges.find((e: any) => e.id === 'e3')!.loop = { maxCycles: 1, onExhausted: 'exit' };
+  const run = await runWorkflow(doc, { runId: 'p4', onApproval: async () => ({ approved: false, note: 'no' }) });
+  assert.equal(run.status, 'failed');
+  assert.match(run.nodes.gate.error!, /exhausted after 1 round/);
+  assert.doesNotMatch(run.nodes.gate.error!, /connect the "exhausted" exit/, 'a Plan cannot offer that exit');
+  doc.nodes.push({ id: 'giveup', type: 'text', position: at, config: { template: 'gave up' } });
+  doc.edges.push({ id: 'gx', source: 'gate', target: 'giveup', sourceHandle: 'exhausted' } as any);
+  assert.deepEqual(validate(doc).issues.map((i) => i.code), ['V7', 'V20'], 'a Plan cannot offer the exhausted exit, so its edge leaves a dead end');
+});
+
+test('a plan node writes its artifact when an artifact directory is set', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orc-plan-artifacts-'));
+  try {
+    const doc = flow([echo('plan', 'the plan'), { id: 'ok', type: 'plan', position: at }, echo('go', 'building'), echo('stop', 'stopped')],
+      ['start>plan', 'plan>ok', 'ok.approve>go', 'ok.reject>stop', 'go>end', 'stop>end']);
+    const run = await runWorkflow(doc, { runId: 'p5', artifactDir: dir, onApproval: async () => ({ approved: true, text: 'approved plan' }) });
+    assert.equal(run.status, 'succeeded', run.error ?? '');
+    const md = fs.readFileSync(path.join(dir, 'ok.md'), 'utf8');
+    assert.match(md, /## Output/);
+    assert.match(md, /approved plan/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('sub-workflow answers its asks with the input and returns its last output', async () => {
   const child = {
     schemaVersion: 1, id: 'child', name: 'child',
@@ -229,7 +284,7 @@ test('sub-workflow answers its asks with the input and returns its last output',
 });
 
 test('every built-in node in the library is valid', () => {
-  assert.ok(['loop', 'code', 'router', 'condition', 'foreach', 'parallel', 'merge', 'vote', 'approval', 'subworkflow', 'text', 'notify'].every((t) => BUILTIN_LIBRARY.some((e) => e.type === t)));
+  assert.ok(['loop', 'code', 'router', 'condition', 'foreach', 'parallel', 'merge', 'vote', 'approval', 'plan', 'subworkflow', 'text', 'notify'].every((t) => BUILTIN_LIBRARY.some((e) => e.type === t)));
 });
 
 test('routing prompts come from the node, else from nodes.json', async () => {

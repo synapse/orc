@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import {
-  AgentNode, ApprovalNode, CodeNode, ConditionNode, EndNode, ForEachNode, LoopNode, MergeNode,
+  AgentNode, ApprovalNode, CodeNode, ConditionNode, EndNode, ForEachNode, LoopNode, MergeNode, PlanNode,
   NotifyNode, ParallelNode, ProviderDef, ReviewNode, RouterNode, ScriptNode, StartNode, SubworkflowNode, TextNode,
   VoteNode,
 } from '../src/core/schema.ts';
@@ -28,6 +28,7 @@ const NODE_CONFIGS: [label: string, schema: z.ZodType][] = [
   ['Parallel node config (type: "parallel")', ParallelNode.shape.config],
   ['Merge node config (type: "merge")', MergeNode.shape.config],
   ['Approval node config (type: "approval")', ApprovalNode.shape.config],
+  ['Plan node config (type: "plan")', PlanNode.shape.config],
   ['Sub-workflow node config (type: "subworkflow")', SubworkflowNode.shape.config],
   ['Text node config (type: "text")', TextNode.shape.config],
   ['Notify node config (type: "notify")', NotifyNode.shape.config],

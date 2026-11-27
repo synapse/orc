@@ -24,7 +24,7 @@ function SocketHint({ hint, children }: { hint: string; children: React.ReactNod
   return (
     <Tooltip>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent side="right" className="max-w-60 whitespace-pre-line text-[11px] leading-normal">{hint}</TooltipContent>
+      <TooltipContent side="top" className="max-w-60 whitespace-pre-line text-[11px] leading-normal">{hint}</TooltipContent>
     </Tooltip>
   );
 }
@@ -146,20 +146,20 @@ function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
       {(type !== 'start' || anchors.length > 0) && (
         <div className="node-sockets flex flex-col py-0.5">
           {type !== 'start' && (
-            <SocketHint hint="What earlier steps hand over. The prompt reads it as {{input}}.">
-              <button type="button" aria-label="Node input" className="node-socket nodrag nopan relative flex w-full items-center gap-1 px-3 py-0.5 text-left text-[9px] text-muted-foreground">
-                <Handle type="target" position={Position.Left} />
-                <span>in</span>
-              </button>
-            </SocketHint>
+            <div className="node-socket nodrag nopan relative flex w-full items-center gap-1 px-3 py-0.5 text-left text-[9px] text-muted-foreground">
+              <SocketHint hint="What earlier steps hand over. The prompt reads it as {{input}}.">
+                <Handle type="target" position={Position.Left} tabIndex={0} aria-label="Node input" />
+              </SocketHint>
+              <span>in</span>
+            </div>
           )}
           {anchors.map((anchor) => (
-            <SocketHint key={anchor.handle ?? anchor.label} hint={socketHint(anchor)}>
-              <button type="button" aria-label={`${anchor.label} output`} className="node-socket nodrag nopan relative flex w-full items-center justify-end gap-1 px-3 py-0.5 text-[9px] text-muted-foreground">
-                <span className={TONE_TEXT[anchor.tone]}>{anchor.label}</span>
-                <Handle type="source" id={anchor.handle} position={Position.Right} className={`h-${anchor.tone}`} />
-              </button>
-            </SocketHint>
+            <div key={anchor.handle ?? anchor.label} className="node-socket nodrag nopan relative flex w-full items-center justify-end gap-1 px-3 py-0.5 text-[9px] text-muted-foreground">
+              <span className={TONE_TEXT[anchor.tone]}>{anchor.label}</span>
+              <SocketHint hint={socketHint(anchor)}>
+                <Handle type="source" id={anchor.handle} position={Position.Right} className={`h-${anchor.tone}`} tabIndex={0} aria-label={`${anchor.label} output`} />
+              </SocketHint>
+            </div>
           ))}
         </div>
       )}

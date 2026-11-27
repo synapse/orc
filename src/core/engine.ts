@@ -6,7 +6,7 @@ import { fillAsks, findAsks } from './asks.ts';
 import { adapters, resolveProvider, usesSessions } from './adapters.ts';
 import { fullPrompt, render, startProvider, validate } from './graph.ts';
 import { runProcess, type ProcResult } from './process.ts';
-import type { EventBody, NodeRun, RunEvent, NodeStatus, RunRecord, RunStatus, WorkflowNode, Workflow, AgentNode, ReviewNode, RouterNode, VoteNode, ScriptNode, CodeNode, ProviderDef, TokenUsage, ApprovalForm } from './schema.ts';
+import type { EventBody, NodeRun, RunEvent, NodeStatus, RunRecord, RunStatus, WorkflowNode, Workflow, AgentNode, ReviewNode, RouterNode, VoteNode, ScriptNode, CodeNode, ProviderDef, TokenUsage, ApprovalForm, ApprovalNode, PlanNode } from './schema.ts';
 import { BUILTIN_PROVIDERS, ERROR_EXIT, EXHAUSTED_EXIT, canTakeExhaustedExit, exitsOf } from './schema.ts';
 import { addUsage, addUsageByProvider, estimateUsage, formatUsage } from './usage.ts';
 import { BUILTIN_LIBRARY } from './library.ts';
@@ -125,7 +125,7 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
   const save = () => o.onUpdate?.(run);
   const byId = new Map(snapshot.nodes.map((n) => [n.id, n]));
   // Artifacts are a readable copy of the run, not a second source of truth: a disk error never fails the run.
-  const artifactTypes = new Set<WorkflowNode['type']>(['start', 'agent', 'review', 'router', 'vote', 'script', 'code', 'approval', 'subworkflow', 'text']);
+  const artifactTypes = new Set<WorkflowNode['type']>(['start', 'agent', 'review', 'router', 'vote', 'script', 'code', 'approval', 'plan', 'subworkflow', 'text']);
   const writeManifest = () => {
     if (!o.artifactDir) return;
     try {
@@ -490,7 +490,7 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
           cycles[direct.id] = done + 1;
           edgeCounts[direct.id] = (edgeCounts[direct.id] ?? 0) + 1;
           // A rejected approval loops back with the reviewer's note, not just the text it passed on.
-          const note = byId.get(id)!.type === 'approval' && nr.exit === 'reject' ? nr.outputs?.note?.trim() : '';
+          const note = ['approval', 'plan'].includes(byId.get(id)!.type) && nr.exit === 'reject' ? nr.outputs?.note?.trim() : '';
           // Rounds count per loop target, not per connection: a body leaving through two exits (good and bad) still
           // advances one round per pass, so the head's own round budget stays right.
           const round = (feedback[direct.target]?.cycle ?? 0) + 1;
@@ -561,6 +561,35 @@ function checkProc(p: ProcResult, inputs: Record<string, unknown>, outputs: Reco
 const resolveCwd = (ctx: Ctx) => ctx.doc.cwd || process.cwd();
 
 type Executor<N extends WorkflowNode> = (node: N, ctx: Ctx) => Promise<NodeResult>;
+
+/** The approval gate: shared by the Approval and Plan nodes — waits, then the edited response or reject note goes on. */
+const planGate: Executor<ApprovalNode | PlanNode> = async (n, ctx) => {
+  const message = render(n.config.message, ctx.lookup);
+  const input = ctx.lookup('input') ?? '';
+  const form = 'form' in n.config ? n.config.form : undefined;
+  // Prefilled answers: a field with defaultFrom starts from a rendered reference instead of nothing. A note is shown
+  // but never answered, so it carries no value.
+  const values = form ? Object.fromEntries(form.fields.filter((f) => f.type !== 'note').map((f) => [f.key, f.defaultFrom?.trim() ? render(f.defaultFrom, ctx.lookup) : ''])) : {};
+  const inputs = { message, ...(form ? { form: values } : {}) };
+  ctx.setInputs(inputs);
+  const d = await ctx.approve(message, input, form ? { title: form.title, fields: form.fields, values } : undefined);
+  // The dialog's response is a template too, so a person can use {{input}} or {{nodes.<id>.output}}.
+  const text = d.text === undefined ? input : render(d.text, ctx.lookup);
+  const note = d.note === undefined ? '' : render(d.note, ctx.lookup).trim();
+  const outputs: Record<string, string> = { text, note, decision: d.approved ? 'approved' : 'rejected' };
+  // A rejection is not a continuation: only an approval has to carry complete answers.
+  if (form && d.approved) {
+    const answers = d.form ?? {};
+    const problems = validateFormAnswers(form, answers);
+    if (problems.length) fail(`the answer is incomplete: ${problems.join('; ')}`, { inputs, outputs, exitCode: null, exit: 'approve' });
+    // Publish only visible, answered fields: a hidden field cannot leak a prefilled value.
+    outputs.form = JSON.stringify(Object.fromEntries(form.fields
+      .filter((field) => field.type !== 'note' && formFieldVisible(field, answers))
+      .map((field) => [field.key, answers[field.key]])));
+  }
+  return { inputs, outputs, exitCode: null, exit: d.approved ? 'approve' : 'reject' };
+};
+
 
 const executors: { [T in WorkflowNode['type']]: Executor<Extract<WorkflowNode, { type: T }>> } = {
   // Start runs no AI: its task text ({{ask:Question}} answers were filled in before the run) is the {{start}} value
@@ -737,32 +766,9 @@ const executors: { [T in WorkflowNode['type']]: Executor<Extract<WorkflowNode, {
     return { inputs: { ...runs[0].inputs, answers: runs.length }, outputs: { text: runs[k - 1].outputs.text, choice: String(k), answers: candidates, judge: judge.outputs.text }, exitCode: 0, usage, providerUsage };
   },
 
-  approval: async (n, ctx) => {
-    const message = render(n.config.message, ctx.lookup);
-    const input = ctx.lookup('input') ?? '';
-    const form = n.config.form;
-    // Prefilled answers: a field with defaultFrom starts from a rendered reference instead of nothing. A note is shown
-    // but never answered, so it carries no value.
-    const values = form ? Object.fromEntries(form.fields.filter((f) => f.type !== 'note').map((f) => [f.key, f.defaultFrom?.trim() ? render(f.defaultFrom, ctx.lookup) : ''])) : {};
-    const inputs = { message, ...(form ? { form: values } : {}) };
-    ctx.setInputs(inputs);
-    const d = await ctx.approve(message, input, form ? { title: form.title, fields: form.fields, values } : undefined);
-    // The dialog's response is a template too, so a person can use {{input}} or {{nodes.<id>.output}}.
-    const text = d.text === undefined ? input : render(d.text, ctx.lookup);
-    const note = d.note === undefined ? '' : render(d.note, ctx.lookup).trim();
-    const outputs: Record<string, string> = { text, note, decision: d.approved ? 'approved' : 'rejected' };
-    // A rejection is not a continuation: only an approval has to carry complete answers.
-    if (form && d.approved) {
-      const answers = d.form ?? {};
-      const problems = validateFormAnswers(form, answers);
-      if (problems.length) fail(`the answer is incomplete: ${problems.join('; ')}`, { inputs, outputs, exitCode: null, exit: 'approve' });
-      // Publish only visible, answered fields: a hidden field cannot leak a prefilled value.
-      outputs.form = JSON.stringify(Object.fromEntries(form.fields
-        .filter((field) => field.type !== 'note' && formFieldVisible(field, answers))
-        .map((field) => [field.key, answers[field.key]])));
-    }
-    return { inputs, outputs, exitCode: null, exit: d.approved ? 'approve' : 'reject' };
-  },
+  // Approval and Plan share the same gate: wait for a person, pass the edited response on or send the note back.
+  approval: planGate,
+  plan: planGate,
 
   subworkflow: async (n, ctx) => {
     const none = { inputs: {}, outputs: {} };

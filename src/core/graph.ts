@@ -83,7 +83,7 @@ export function refsOf(node: WorkflowNode): string[] {
     : node.type === 'code' ? [...node.config.args, ...Object.values(node.config.env)] // the code itself is never templated
     : node.type === 'condition' ? [node.config.value]
     : node.type === 'foreach' ? [node.config.items]
-    : node.type === 'approval' ? [node.config.message]
+    : node.type === 'approval' || node.type === 'plan' ? [node.config.message]
     : node.type === 'subworkflow' ? [node.config.input]
     : node.type === 'text' ? [node.config.template]
     : node.type === 'notify' ? [node.config.title, node.config.message]
@@ -154,8 +154,8 @@ export function validate(input: unknown, providers: ProviderDef[] = BUILTIN_PROV
     if (isError && !(src.config as { errorExit?: boolean }).errorExit) issues.push({ code: 'V5', severity: 'error', edgeId: e.id, nodeId: e.source, message: `"${srcLabel}" has no error exit (turn on "On failure, take the error exit")` });
     if (isError && e.loop) issues.push({ code: 'V6', severity: 'error', edgeId: e.id, nodeId: e.source, message: 'an error exit can\'t loop back (use Retries to try a node again)' });
     const isExhausted = e.sourceHandle === EXHAUSTED_EXIT;
-    if (isExhausted && !canTakeExhaustedExit(src)) issues.push({ code: 'V7', severity: 'error', edgeId: e.id, nodeId: e.source, message: src.type === 'approval'
-      ? `"${srcLabel}" has no exhausted exit (an Approval only ends in approve or reject)`
+    if (isExhausted && !canTakeExhaustedExit(src)) issues.push({ code: 'V7', severity: 'error', edgeId: e.id, nodeId: e.source, message: src.type === 'approval' || src.type === 'plan'
+      ? `"${srcLabel}" has no exhausted exit (an Approval or Plan only ends in approve or reject)`
       : src.type === 'loop' ? `"${srcLabel}" has no exhausted exit (it reaches "done" after its own rounds)`
       : `"${srcLabel}" has no exhausted exit (only Review, Router and other routing nodes take one)` });
     if (isExhausted && e.loop) issues.push({ code: 'V8', severity: 'error', edgeId: e.id, nodeId: e.source, message: 'the exhausted exit can\'t loop back; connect it to the work that runs when the loop gives up' });
