@@ -74,7 +74,7 @@ Node outputs, resolved inputs, and stdout/stderr are saved with each run; logs a
 
 Correct the failed node’s configuration in its inspector, then choose **Retry node** on the canvas or in Node details, or **Retry failed node** in the activity header. Retry saves your edits and starts a fresh process at that node. It reuses completed steps’ saved outputs (including the original task and run inputs) and continues downstream. Reused nodes are labelled **Saved output reused**. Each retry creates a separate run linked to its source, keeping the original failure, outputs, and logs intact. Cancelled nodes can also be retried.
 
-Retry uses current settings for the selected node, later steps, and any earlier steps that a loop can repeat. Completed steps reuse their original saved outputs, and the original task and run inputs stay intact. Execution settings on steps that cannot run again do not block retry. Current provider definitions are used. New runs save original `{{ask:Title}}` answers and their `{{vars.name}}` values for retry; questions without saved answers must be replaced with their values in the inspector or supplied in a fresh run. Changing node IDs/types, connections, loop limits, or the project folder requires a new full run. Missing saved outputs also prevent reuse. New runs save loop feedback and round counts for retry; older runs that already traversed a loop without that checkpoint require a fresh run. Retry restores workflow context, rather than the agent’s internal conversation or filesystem state.
+Retry uses current settings for the selected node, later steps, and any earlier steps that a loop can repeat. Completed steps reuse their original saved outputs, and the original task and run inputs stay intact. Execution settings on steps that cannot run again do not block retry. Current provider definitions are used. New runs save original `{{ask:Title}}` answers and their `{{vars.name}}` values for retry; questions without saved answers must be replaced with their values in the inspector or supplied in a fresh run. Changing node IDs/types, connections, loop limits, or the project folder requires a new full run. Missing saved outputs also prevent reuse. New runs save loop feedback and round counts for retry; older runs that already traversed a loop without that checkpoint require a fresh run. Retry restores workflow context, rather than the agent’s filesystem state. A node that reuses a provider session resumes the conversation the failed attempt ran in (the failed attempt counts as the first round of that conversation); if the provider no longer knows the conversation, the retry falls back to a fresh one.
 
 Connections use horizontal/vertical legs with rounded corners, directional arrowheads, and strokes that remain visible when zoomed out. Loop returns use an overhead lane; branches between rows use the gap between nodes. Verdict labels, loop budgets, selection, and deletion stay on the connections.
 
@@ -323,7 +323,8 @@ results, and instructions it already loaded.
   the session still keeps the loaded context, but the prompt and skill text are paid again.
 - **Rounds per session** (default 5): after that many rounds the node starts a fresh conversation. A resumed round that
   the provider no longer knows (session cleaned up, project folder changed, newer CLI format) falls back to a fresh
-  session for that round. A failed round drops its conversation; **Retry node** reruns in a fresh session.
+  session for that round. An in-run retry after a failed round starts fresh, but **Retry node** (a new run) resumes
+  the conversation the failed round ran in, and falls back to a fresh session if the provider no longer knows it.
 - **Cost**: the provider re-sends the conversation on every later round, mostly as cached input. That is usually
   cheaper than re-exploring the project, but a long conversation can cost more than a small fresh prompt, especially
   when the provider's cache expires between rounds. Keep the loop budget and the session round cap modest and compare
@@ -351,8 +352,16 @@ For nodes or Codex provider defaults carrying Claude tool-list flags or permissi
 Agents and scripts run with **your** user permissions — the orchestrator is not a sandbox. Choose permission
 modes per node; the run dialog shows execution details before launching. No shell is used: args are argv entries.
 Each node runs in its own process group; cancel/timeout sends SIGTERM to the group, SIGKILL after 3 s
-(Windows: `taskkill /T /F`). Quitting the app cancels active runs and waits for them to record final state;
-runs left `running` by a crash are marked failed on next start.
+(Windows: `taskkill /T /F`). **Stop** a running node to send SIGTERM to just that node's group; the run then pauses at that node
+(the scheduler waits for **Start again**), which reruns it in place as a fresh attempt (a stopped approval-wait node
+asks its approval again). Quitting the app cancels active runs and waits for them to record final state; runs left
+`running` by a crash are marked failed on next start.
+
+A run that is still in flight picks up saved edits before a node starts: the node's `config`, plus the workflow's
+`settings`, `runVars`, and `skills`. The structure (nodes, edges, order) and working directory stay frozen on the
+start-of-run snapshot, and an edit that fails validation is skipped entirely, so a broken change never half-applies.
+A failed node that reuses a provider session records the conversation it ran in; **Retry node** resumes that
+conversation in a new run, and falls back to a fresh session if the provider no longer knows it.
 
 Data lives in `~/Library/Application Support/orc/data` (`projects/<id>.json`, `workflows/*.json` for library templates, `runs/<id>.json`, `runs/<id>.events.jsonl`, `library.json`, and `skills.json`).
 
@@ -363,4 +372,4 @@ Playwright e2e (the `smoke` script covers the launch + IPC path).
 
 ### App icon
 
-The connected-node app mark has editable source in `src/renderer/public/orc.svg`. Electron uses `assets/icons/orc.png` (1024px) for its Dock/window icon; Windows ICO and macOS ICNS variants are also included. The same SVG appears in the titlebar and favicon. Run `npm run icons` to regenerate the native files with the existing Electron runtime; macOS ICNS generation uses the system `iconutil` command.
+The connected-node app mark — the single source for the icon and the logo in the app — is `assets/icons/orc.svg`. The renderer uses it for the titlebar logo and favicon; Electron uses the generated `assets/icons/orc.png` (1024px) for its Dock/window icon, with `orc.ico` and `orc.icns` alongside it. Run `npm run icons` to regenerate the native files from the SVG with the existing Electron runtime; macOS ICNS generation uses the system `iconutil` command.

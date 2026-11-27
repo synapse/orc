@@ -41,7 +41,7 @@ const store = createStore(path.join(app.getPath('userData'), 'data'));
 if (process.env.ORC_SMOKE) seedSmoke(store);
 store.recoverStaleRuns();
 
-const active = new Map<string, { ac: AbortController; done: Promise<unknown>; retryOf?: string }>();
+const active = new Map<string, { ac: AbortController; done: Promise<unknown>; retryOf?: string; nodes: Map<string, AbortController> }>();
 let win: BrowserWindow | undefined;
 const downloads = new AbortController();
 const updates = new UpdateManager({
@@ -229,25 +229,42 @@ handle('providers:test', ProviderDef, (def) => detect(def));
 function startRun(doc: unknown, e: IpcMainInvokeEvent, retry?: RunOptions['retry']) {
   const runId = randomUUID();
   const ac = new AbortController();
+  // F1: live Stop handles per node. A local map (not read back through `active`) because the first node
+  // registers its controller synchronously, before `active.set` below has run.
+  const nodes = new Map<string, AbortController>();
   const send = (ch: string, v: unknown) => { if (!e.sender.isDestroyed()) e.sender.send(ch, v); };
+  // F2: the run re-reads the saved workflow before each node, so live config edits reach not-yet-run nodes.
+  const workflowId = (doc as { id?: string } | undefined)?.id;
   const done = runWorkflow(bundleSkills(doc, store.getSkills()), {
     runId, retry,
     signal: ac.signal,
     artifactDir: store.artifactDir(runId),
     providers: store.getProviders(),
+    liveDoc: workflowId ? () => { try { return bundleSkills(store.getWorkflow(workflowId), store.getSkills()); } catch { return undefined; } } : undefined,
     onEvent: (ev) => { store.appendEvent(ev); send('run:event', ev); },
     onUpdate: (r) => { store.saveRun(r); send('run:update', r); },
     onApproval: ({ runId: id, nodeId }) => new Promise((resolve) => {
       const key = `${id}/${nodeId}`;
       approvals.set(key, resolve);
-      ac.signal.addEventListener('abort', () => approvals.delete(key), { once: true });
+      // Settle on abort too, so a run that ends mid-wait leaves no promise pending forever. The engine has
+      // already rejected its await via the abort signal, so this resolve is a no-op — it just releases the slot.
+      ac.signal.addEventListener('abort', () => { approvals.delete(key); resolve({ approved: false }); }, { once: true });
+    }),
+    // F1: Stop one node (abort its attempt) and "Start again" (release its pause). Mirrors the approvals pattern.
+    onNodeAbort: (nodeId, abort) => { if (abort) nodes.set(nodeId, abort); else nodes.delete(nodeId); },
+    onNodeStopped: (nodeId) => new Promise((resolve) => {
+      const key = `${runId}/${nodeId}`;
+      nodeStops.set(key, resolve);
+      // As with approvals: settle on abort so a run that ends mid-pause leaves no promise pending forever.
+      // The engine's await was already rejected via the abort signal; this resolve is a no-op that releases the slot.
+      ac.signal.addEventListener('abort', () => { nodeStops.delete(key); resolve(); }, { once: true });
     }),
     loadWorkflow: (id) => bundleSkills(store.getWorkflow(id), store.getSkills()),
     notify: ({ title, message }) => { if (Notification.isSupported()) new Notification({ title, body: message.slice(0, 300) }).show(); },
   })
     .catch((err) => send('run:event', { type: 'run', runId, seq: -1, ts: new Date().toISOString(), status: 'failed', error: String(err.message ?? err) }))
     .finally(() => active.delete(runId));
-  active.set(runId, { ac, done, retryOf: retry?.run.id });
+  active.set(runId, { ac, done, retryOf: retry?.run.id, nodes });
   return runId;
 }
 handle('run:start', z.unknown(), (doc, e) => startRun(doc, e));
@@ -265,6 +282,8 @@ handle('run:retry', z.object({ runId: z.string().uuid(), nodeId: Id, workflow: W
 handle('run:cancel', z.string().uuid(), (id) => active.get(id)?.ac.abort());
 /** Approval nodes: the run waits until the person decides in the approval window. */
 const approvals = new Map<string, (d: { approved: boolean; note?: string; text?: string; form?: Record<string, unknown> }) => void>();
+/** F1: stopped nodes: the run waits until the human picks "Start again" (or the run is aborted). */
+const nodeStops = new Map<string, () => void>();
 handle('run:approve', z.object({
   runId: z.string().uuid(), nodeId: Id, approved: z.boolean(),
   note: z.string().max(20_000).optional(), text: z.string().optional(),
@@ -275,6 +294,22 @@ handle('run:approve', z.object({
   if (!resolve) throw new Error('This step is no longer waiting for approval.');
   approvals.delete(key);
   resolve({ approved, note, text, ...(form ? { form } : {}) });
+});
+// F1: Stop one running node in place (not the whole run). A double stop is a no-op error, never a double kill.
+handle('run:stop-node', z.object({ runId: z.string().uuid(), nodeId: Id }), ({ runId, nodeId }) => {
+  const entry = active.get(runId);
+  if (!entry) throw new Error('This run is not active.');
+  const controller = entry.nodes.get(nodeId);
+  if (!controller) throw new Error('That node is not running.');
+  controller.abort();
+});
+// F1: "Start again" on a stopped node — releases the engine's pause so it re-runs just as a first start.
+handle('run:restart-node', z.object({ runId: z.string().uuid(), nodeId: Id }), ({ runId, nodeId }) => {
+  const key = `${runId}/${nodeId}`;
+  const resolve = nodeStops.get(key);
+  if (!resolve) throw new Error('That node is not stopped.');
+  nodeStops.delete(key);
+  resolve();
 });
 handle('run:list', Id.optional(), (wfId) => store.listRuns(wfId));
 handle('run:artifacts', z.string().uuid(), (id) => store.listArtifacts(id));

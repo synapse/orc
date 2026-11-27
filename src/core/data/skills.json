@@ -258,5 +258,15 @@
     "builtin": true,
     "source": "agent-skills@0.6.16/skills/using-agent-skills/SKILL.md",
     "instructionsFile": "using-agent-skills.md"
+  },
+  {
+    "id": "skill-devils-advocate",
+    "name": "Devil's advocate",
+    "description": "Independently confirms or refutes the findings of an earlier review, from a fresh context, against the actual code. Use after any code review (human, bot or agent) and before acting on it. Use when review comments may be wrong, overstated, already fixed or out of scope, when a proposed fix may itself be wrong, or when you need evidence-backed verdicts instead of opinions. Works on any language, stack or repository.",
+    "icon": "user-check",
+    "color": "red",
+    "builtin": true,
+    "source": "local/devils-advocate/SKILL.md",
+    "instructionsFile": "devils-advocate.md"
   }
 ]

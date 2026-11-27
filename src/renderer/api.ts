@@ -43,6 +43,8 @@ export interface OrcApi {
   retryRun(request: { runId: string; nodeId: string; workflow: Workflow }): Promise<string>;
   cancelRun(id: string): Promise<void>;
   approveRun(decision: { runId: string; nodeId: string; approved: boolean; note?: string; text?: string; form?: Record<string, string | number | boolean | string[]> }): Promise<void>;
+  stopNode(request: { runId: string; nodeId: string }): Promise<void>;
+  restartNode(request: { runId: string; nodeId: string }): Promise<void>;
   listRuns(workflowId?: string): Promise<RunSummary[]>;
   getRun(id: string): Promise<{ run: RunRecord; events: RunEvent[] }>;
   listArtifacts(runId: string): Promise<ArtifactFile[]>;

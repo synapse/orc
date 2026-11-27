@@ -207,7 +207,10 @@ export function createStore(dir: string) {
           r.status = 'failed';
           r.error = 'application exited while the run was active';
           r.finishedAt = new Date().toISOString();
-          for (const n of Object.values(r.nodes)) if (n.status === 'running' || n.status === 'pending') n.status = 'cancelled';
+          for (const n of Object.values(r.nodes)) {
+            if (n.status === 'running' || n.status === 'pending') n.status = 'cancelled';
+            delete n.waiting; // a dead run can't hold a live approval or a "Start again" pause — clear it so no dead-end button survives
+          }
           writeJson(file, r);
         } catch { /* unreadable run file, leave it */ }
       }

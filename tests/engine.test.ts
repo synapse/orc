@@ -330,9 +330,16 @@ test('store round-trips workflows and recovers stale runs', async () => {
   const run = await runWorkflow(w, { runId: 'r8', onUpdate: s.saveRun, onEvent: s.appendEvent });
   assert.equal(s.getRun('r8').status, 'succeeded');
   assert.ok(s.getEvents('r8').length > 4);
-  s.saveRun({ ...run, id: 'r9', status: 'running', startedAt: new Date(Date.now() + 1000).toISOString() });
+  // A crash can kill the app while a node is mid-wait (an approval, or a "Start again" pause) — recovery must clear it.
+  const stale = { ...run, id: 'r9', status: 'running' as const, startedAt: new Date(Date.now() + 1000).toISOString(), nodes: Object.fromEntries(Object.entries(run.nodes).map(([id, n]) => [id, { ...n }])) };
+  for (const n of Object.values(stale.nodes)) { n.status = 'running'; n.waiting = { message: 'waiting on a person', text: '', kind: 'approval' }; }
+  s.saveRun(stale);
   s.recoverStaleRuns();
   assert.equal(s.getRun('r9').status, 'failed');
+  for (const n of Object.values(s.getRun('r9').nodes)) {
+    assert.equal(n.status, 'cancelled', 'a stale running node ends cancelled');
+    assert.equal(n.waiting, undefined, 'a stale run keeps no waiting state');
+  }
   const [summary] = s.listWorkflows();
   assert.deepEqual([summary.id, summary.nodeCount, summary.lastRun?.status], ['wf', 3, 'failed'], 'library shows latest run');
 });
@@ -1300,6 +1307,264 @@ test('workflow settings provide agent model and thinking defaults, and node choi
   const overridden = await runWorkflow(chain([{ id: 'a', type: 'agent', position: at, config: { ...ECHO, model: 'node-model', effort: 'low', prompt: 'override' } }], { settings }), { runId: 'workflow-overrides' });
   assert.equal(overridden.nodes.a.inputs?.model, 'node-model');
   assert.equal(overridden.nodes.a.inputs?.effort, 'low');
+});
+
+test('F2: a not-yet-run node picks up a live workflow settings edit', async () => {
+  // `a` has its own timeout so it always succeeds; `b` relies on settings.defaultTimeoutMs, which
+  // starts too short for b's sleep. Raising it mid-run (after a starts, before b starts) lets b finish —
+  // proving the live document reached a node that had not run yet.
+  const doc = chain([
+    script('a', ['sleep', '800'], { timeoutMs: 2000 }),
+    script('b', ['sleep', '1000']),
+  ], { settings: { defaultTimeoutMs: 400 } });
+  let live = JSON.parse(JSON.stringify(doc));
+  const run = runWorkflow(doc, { runId: 'f2-settings', liveDoc: () => live, killGraceMs: 200 });
+  setTimeout(() => { live = { ...live, settings: { defaultTimeoutMs: 5000 } }; }, 400);
+  const r = await run;
+  assert.equal(r.status, 'succeeded', `raised timeout should reach node b; got ${r.status} (${r.nodes.b.error ?? ''})`);
+  assert.equal(r.nodes.b.outputs!.text, 'slept');
+});
+
+test('F2: a not-yet-run node picks up a live node config edit', async () => {
+  const doc = chain([
+    script('a', ['sleep', '800'], { timeoutMs: 2000 }),
+    script('b', ['echo', 'original']),
+  ]);
+  let live = JSON.parse(JSON.stringify(doc));
+  const run = runWorkflow(doc, { runId: 'f2-node', liveDoc: () => live });
+  setTimeout(() => {
+    live = { ...live, nodes: live.nodes.map((n: any) => n.id === 'b' ? { ...n, config: { ...n.config, args: [FAKE, 'echo', 'LIVE EDITED'] } } : n) };
+  }, 400);
+  const r = await run;
+  assert.equal(r.status, 'succeeded');
+  assert.equal(r.nodes.b.outputs!.text, 'LIVE EDITED', 'the edited config should run, not the start-of-run one');
+});
+
+test('F2: an invalid live doc skips all merges and the run keeps the start-of-run config', async () => {
+  const doc = chain([
+    script('a', ['sleep', '800'], { timeoutMs: 2000 }),
+    script('b', ['echo', 'original']),
+  ]);
+  let live = JSON.parse(JSON.stringify(doc));
+  const run = runWorkflow(doc, { runId: 'f2-invalid', liveDoc: () => live });
+  setTimeout(() => {
+    const broken = { ...live, nodes: live.nodes.map((n: any) => n.id === 'b' ? { ...n, config: { ...n.config, args: [FAKE, 'echo', 'SHOULD NOT APPLY'] } } : n) };
+    // A second edit breaks the document (unknown node ref) so validation fails and every merge is skipped.
+    (broken.nodes as any[]).forEach((n) => { if (n.id === 'a') n.config.args = [FAKE, 'echo', '{{nodes.missing.outputs.text}}']; });
+    live = broken;
+  }, 400);
+  const r = await run;
+  assert.equal(r.status, 'succeeded');
+  assert.equal(r.nodes.b.outputs!.text, 'original', 'a broken live doc must not half-apply the edit');
+});
+
+// ---- F1: per-node Stop + "Start again" (driven directly through RunOptions) ----
+
+/** Poll until `cond()` is true or the timeout elapses. */
+async function waitUntil(cond: () => boolean, timeoutMs = 5000, stepMs = 10): Promise<void> {
+  const start = Date.now();
+  while (!cond()) {
+    if (Date.now() - start > timeoutMs) throw new Error('waitUntil timed out');
+    await new Promise((r) => setTimeout(r, stepMs));
+  }
+}
+
+test('F1: stop a running node pauses it; "Start again" re-runs it and the run succeeds', async () => {
+  const doc = chain([
+    script('a', ['sleep', '2000']),
+    script('b', ['echo', 'after']),
+  ]);
+  let stopA: AbortController | undefined;
+  let restart: (() => void) | undefined;
+  let aSpawned = false;
+  let paused: { status?: string; kind?: string; runStatus?: string } | undefined;
+  const p = runWorkflow(doc, {
+    runId: 'f1-stop-restart',
+    killGraceMs: 100,
+    onNodeAbort: (nodeId, abort) => { if (nodeId === 'a' && abort) stopA = abort; },
+    onNodeStopped: (nodeId) => {
+      assert.equal(nodeId, 'a');
+      return new Promise<void>((resolve) => { restart = resolve; });
+    },
+    onUpdate: (r) => {
+      if (r.nodes['a']?.pid) aSpawned = true;
+      if (r.nodes['a']?.waiting?.kind === 'stopped') paused = { status: r.nodes['a']!.status, kind: r.nodes['a']!.waiting!.kind, runStatus: r.status };
+    },
+  });
+  // Wait for the process to actually spawn (abort listener attached), then stop it mid-run.
+  await waitUntil(() => aSpawned);
+  stopA!.abort();
+  await waitUntil(() => restart !== undefined);
+  // While paused: the node is stopped-and-waiting, and the run is still in flight.
+  assert.equal(paused?.status, 'cancelled', 'the stopped attempt is recorded as cancelled');
+  assert.equal(paused?.kind, 'stopped', 'the waiting marker says "stopped"');
+  assert.equal(paused?.runStatus, 'running', 'the run is paused, not ended, while the node waits');
+  // The person picks "Start again".
+  restart!();
+  const r = await p;
+  assert.equal(r.status, 'succeeded');
+  assert.equal(r.nodes.a.attempt, 2, 'the restarted node gets a fresh attempt');
+  assert.equal(r.nodes.a.outputs!.text, 'slept', 'the restarted attempt produced its own output');
+  assert.equal(r.nodes.b.outputs!.text, 'after', 'downstream nodes ran after the restart');
+  assert.equal(r.nodes.a.waiting, undefined, 'the stopped marker is cleared once the node moves on');
+});
+
+test('F1: stop a node, then Stop the run ends it cancelled with the node cancelled', async () => {
+  const doc = chain([
+    script('a', ['sleep', '2000']),
+    script('b', ['echo', 'after']),
+  ]);
+  const ac = new AbortController();
+  let stopA: AbortController | undefined;
+  let restart: (() => void) | undefined;
+  const p = runWorkflow(doc, {
+    runId: 'f1-stop-run',
+    signal: ac.signal,
+    killGraceMs: 100,
+    onNodeAbort: (nodeId, abort) => { if (nodeId === 'a' && abort) stopA = abort; },
+    onNodeStopped: (nodeId) => {
+      assert.equal(nodeId, 'a');
+      return new Promise<void>((resolve) => { restart = resolve; });
+    },
+  });
+  await waitUntil(() => stopA !== undefined);
+  // Give the spawn a moment so the abort lands on a live process, then stop the node.
+  await new Promise((r) => setTimeout(r, 150));
+  stopA!.abort();
+  // The node is now paused; instead of restarting, the person Stops the whole run.
+  await waitUntil(() => restart !== undefined);
+  ac.abort();
+  const r = await p;
+  assert.equal(r.status, 'cancelled');
+  assert.equal(r.nodes.a.status, 'cancelled');
+  assert.equal(r.nodes.a.waiting, undefined, 'the stopped marker is cleared when the run ends');
+  assert.equal(r.nodes.b.status, 'cancelled', 'a node not yet run is cancelled, not skipped');
+});
+
+test('F1: the node stop handle is registered when an attempt starts and cleared when it settles', async () => {
+  const doc = chain([script('a', ['echo', 'x'])]);
+  const calls: Array<{ nodeId: string; has: boolean }> = [];
+  const r = await runWorkflow(doc, {
+    runId: 'f1-handle-lifecycle',
+    onNodeAbort: (nodeId, abort) => { calls.push({ nodeId, has: !!abort }); },
+  });
+  assert.equal(r.status, 'succeeded');
+  assert.deepEqual(
+    calls.filter((c) => c.nodeId === 'a'),
+    [
+      { nodeId: 'a', has: true },  // attempt starts → main stores a Stop handle
+      { nodeId: 'a', has: false }, // attempt settles → the handle no longer applies ("not running")
+    ],
+  );
+});
+
+test('F1: stopping an approval-wait node pauses it; "Start again" asks the approval again', async () => {
+  const doc = {
+    schemaVersion: 1, id: 'wf', name: 'test',
+    nodes: [
+      { id: 'start', type: 'start', position: at, config: { inputs: { topic: 'auth' } } },
+      { id: 'ask', type: 'approval', position: at, config: { message: 'OK to proceed?' } },
+      { id: 'end', type: 'end', position: at },
+    ],
+    edges: [
+      { id: 'e1', source: 'start', target: 'ask' },
+      { id: 'e2', source: 'ask', sourceHandle: 'approve', target: 'end' },
+      { id: 'e3', source: 'ask', sourceHandle: 'reject', target: 'end' },
+    ],
+  };
+  let approvalCalls = 0;
+  let answerApproval: ((a: { approved: boolean }) => void) | undefined;
+  let stopAsk: AbortController | undefined;
+  let restart: (() => void) | undefined;
+  const p = runWorkflow(doc, {
+    runId: 'f1-approval-stop',
+    onApproval: () => {
+      approvalCalls++;
+      return new Promise((resolve) => { answerApproval = resolve; });
+    },
+    onNodeAbort: (nodeId, abort) => { if (nodeId === 'ask' && abort) stopAsk = abort; },
+    onNodeStopped: (nodeId) => {
+      assert.equal(nodeId, 'ask');
+      return new Promise<void>((resolve) => { restart = resolve; });
+    },
+  });
+  // The first attempt reaches its approval wait.
+  await waitUntil(() => approvalCalls >= 1);
+  // Stop the node while it is waiting on a person.
+  stopAsk!.abort();
+  await waitUntil(() => restart !== undefined);
+  // "Start again" re-runs the node → it asks the approval a second time.
+  restart!();
+  await waitUntil(() => approvalCalls >= 2);
+  // This time the person approves.
+  answerApproval!({ approved: true });
+  const r = await p;
+  assert.equal(r.status, 'succeeded');
+  assert.equal(approvalCalls, 2, 'the approval is asked once per attempt, not once per run');
+  assert.equal(r.nodes.ask.attempt, 2);
+  assert.equal(r.nodes.ask.outputs!.decision, 'approved');
+});
+
+// ---- F3: retrying a failed node resumes its provider conversation ----
+
+/** A single reuseSession agent whose CLI names the conversation it runs in, then fails its first call. */
+function sessionFailFlow(counter: string) {
+  const provider = ProviderDef.parse({
+    id: 'fake-session', name: 'Fake session', kind: 'claude', command: process.execPath,
+    invocation: { args: ['{{args}}', { when: 'sessionStart', args: ['--session-id', '{{sessionId}}'] }, { when: 'sessionResume', args: ['--resume', '{{sessionId}}'] }, '{{prompt}}'] },
+  });
+  const doc = chain([{
+    id: 'agent', type: 'agent', position: at, config: {
+      provider: 'fake-session', args: [FAKE, 'session-fail', counter],
+      prompt: 'Do the work.', reuseSession: true,
+    },
+  }]);
+  return { doc, provider };
+}
+
+test('F3: retrying a failed session node resumes the conversation it ran in', async () => {
+  const dir = tmp();
+  try {
+    const { doc, provider } = sessionFailFlow(path.join(dir, 'calls'));
+    // First run: the agent names its session, then fails.
+    const first = await runWorkflow(doc, { runId: 'f3-first', providers: [...BUILTIN_PROVIDERS, provider] });
+    assert.equal(first.status, 'failed', first.error ?? '');
+    assert.equal(first.nodes.agent.status, 'failed');
+    const sessionId = first.nodes.agent.sessionId;
+    assert.ok(sessionId, 'the failed attempt recorded the conversation it ran in');
+    assert.equal(fs.readFileSync(path.join(dir, 'calls'), 'utf8'), '1', 'one (failed) call in the first run');
+    // Retry the failed node: it must resume that same conversation.
+    const second = await runWorkflow(doc, { runId: 'f3-second', providers: [...BUILTIN_PROVIDERS, provider], retry: { run: first, nodeId: 'agent' } });
+    assert.equal(second.status, 'succeeded', second.error ?? '');
+    assert.equal(second.nodes.agent.status, 'succeeded');
+    const cmd = (second.nodes.agent.inputs!.command as string[]).join(' ');
+    assert.match(cmd, /--resume/, 'the retry resumes a conversation, not a fresh one');
+    assert.match(cmd, new RegExp(`--resume ${sessionId}\\b`), `the retry resumes the recorded session: ${cmd}`);
+    assert.doesNotMatch(cmd, /--session-id/, 'a resume must not also start a new conversation');
+    assert.equal(second.nodes.agent.inputs!.sessionResumed, true);
+    assert.equal(second.nodes.agent.sessionId, sessionId);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('F3: a retry whose resume fails falls back to a fresh session and still succeeds', async () => {
+  const dir = tmp();
+  try {
+    const counter = path.join(dir, 'calls');
+    const { doc, provider } = sessionFailFlow(counter);
+    const first = await runWorkflow(doc, { runId: 'f3-fb-first', providers: [...BUILTIN_PROVIDERS, provider] });
+    assert.equal(first.status, 'failed', first.error ?? '');
+    const sessionId = first.nodes.agent.sessionId;
+    assert.ok(sessionId, 'the failed attempt recorded the conversation it ran in');
+    // The provider dropped the conversation before the retry.
+    const second = await withEnv({ ORC_FAKE_NEVER_RESUME: '1' }, () =>
+      runWorkflow(doc, { runId: 'f3-fb-second', providers: [...BUILTIN_PROVIDERS, provider], retry: { run: first, nodeId: 'agent' } }));
+    assert.equal(second.status, 'succeeded', second.error ?? '');
+    assert.equal(fs.readFileSync(counter, 'utf8'), '3', 'failed fresh call, failed resume, fresh fallback');
+    const finalId = second.nodes.agent.sessionId;
+    assert.ok(finalId, 'the fallback named a new conversation');
+    assert.notEqual(finalId, sessionId, 'the fallback starts a new conversation');
+    assert.match((second.nodes.agent.inputs!.command as string[]).join(' '), /--session-id/, 'the fallback starts a session');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('providers: models list (first = default), reasoning levels per CLI, legacy defaultModel migrates', () => {

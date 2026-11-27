@@ -22,6 +22,16 @@ export interface RunOptions {
   providers?: ProviderDef[]; // default: built-ins only
   /** Approval nodes wait on this; without it they fail (headless runs that can't ask anyone). */
   onApproval?: (req: { runId: string; nodeId: string; message: string; text: string; form?: ApprovalWaiting }) => Promise<ApprovalAnswer>;
+  /**
+   * F1: per-node Stop. Called with a node's attempt controller when it starts running, `undefined`
+   * when the attempt settles. Main stores these on the run's active entry so a Stop can abort one node.
+   */
+  onNodeAbort?: (nodeId: string, abort: AbortController | undefined) => void;
+  /**
+   * F1: after a node attempt is stopped, the node pauses here until the human picks "Start again"
+   * (resolves) or the run is aborted (rejects → run ends cancelled). Mirrors the approval-wait pattern.
+   */
+  onNodeStopped?: (nodeId: string) => Promise<void>;
   /** Sub-workflow nodes load saved workflows through this. */
   loadWorkflow?: (id: string) => unknown;
   parents?: string[]; // workflow ids of the enclosing sub-workflow runs (recursion guard)
@@ -29,6 +39,13 @@ export interface RunOptions {
   notify?: (n: { title: string; message: string }) => void;
   /** Best-effort per-run folder: one Markdown file per producing node plus manifest.json. */
   artifactDir?: string;
+  /**
+   * F2: live config. Return the current saved document (with its skills) so a not-yet-run node picks up
+   * edits to its `config` and the workflow's `settings`/`runVars`/`skills`. Structure — nodes, edges,
+   * types, order, `cwd`, providers — stays frozen on the start-of-run snapshot. `undefined` = nothing to
+   * merge. A document that fails validation is skipped entirely, so a broken edit never half-applies.
+   */
+  liveDoc?: () => unknown;
 }
 
 type ForEachState = NonNullable<NonNullable<RunRecord['loopState']>['foreach']>[string];
@@ -152,8 +169,14 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
     );
   };
   const sessions = (run.loopState!.sessions ??= {});
-  // A retry reruns these nodes; their earlier conversations belong to the failed attempt.
-  if (retry) for (const nodeId of retry.executionNodes) delete sessions[nodeId];
+  // A retry reruns these nodes. A node that keeps its conversation (reuseSession) resumes the session the failed
+  // attempt ran in — recorded as NodeRun.sessionId even on failure — so the new round starts with its context
+  // already loaded; the others start fresh, as before.
+  if (retry) for (const nodeId of retry.executionNodes) {
+    const sessionId = o.retry!.run.nodes[nodeId]?.sessionId;
+    if (sessionId) sessions[nodeId] = { id: sessionId, rounds: 1 };
+    else delete sessions[nodeId];
+  }
   const startNode = snapshot.nodes.find((n) => n.type === 'start')!;
   const startCfg = startNode.config as { inputs: Record<string, string> };
   const startOut = () => run.nodes[startNode.id].outputs?.text ?? ''; // Start's task text, always available as {{start}}
@@ -231,12 +254,39 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
     : p === 'item' || p === 'index' ? loopItem(id, p) : lookup(p);
   };
 
+  /**
+   * F2: live config. Pull the current saved document and merge its editable fields into this run's
+   * snapshot — each node's `config` (re-resolving its skills) plus the workflow's `settings`, `runVars`,
+   * and `skills`. Structure (nodes, edges, types, order, `cwd`, providers) stays frozen on the snapshot.
+   * A live document that fails validation is skipped entirely, so a broken edit never half-applies.
+   */
+  const applyLiveConfig = () => {
+    if (!o.liveDoc) return;
+    let live: unknown;
+    try { live = o.liveDoc(); } catch { return; }
+    if (!live) return;
+    const { issues, doc: liveDoc } = validate(live, providers);
+    if (!liveDoc || issues.some((issue) => issue.severity === 'error')) return;
+    snapshot.settings = liveDoc.settings;
+    snapshot.runVars = liveDoc.runVars;
+    snapshot.skills = liveDoc.skills;
+    const liveById = new Map(liveDoc.nodes.map((n) => [n.id, n]));
+    for (const node of snapshot.nodes) {
+      const liveNode = liveById.get(node.id);
+      // Record accuracy: this rewrites every node's config from the live document, including nodes
+      // that already ran — their recorded attempt used the config they started with, which the
+      // snapshot does not separately preserve (downstream retries compare structure only).
+      if (liveNode && liveNode.type === node.type) node.config = liveNode.config;
+      // Re-resolve from the FRESH snapshot.skills, deliberately not nodeSkills(): on a later attempt
+      // node.resolvedSkills is already populated and nodeSkills() would prefer it over the live skills.
+      node.resolvedSkills = structuredClone(node.skillIds.flatMap((skillId) => snapshot.skills.find((s) => s.id === skillId) ?? []));
+    }
+  };
+
   /** Run one node (with its retries) and record the result on its NodeRun. */
   const execute = async (id: string) => {
     const node = byId.get(id)!;
     const nr = run.nodes[id];
-    const reuse = 'reuseSession' in node.config && node.config.reuseSession;
-    const maxAttempts = 1 + ('retries' in node.config ? node.config.retries : 0);
     while (true) {
       nr.attempt++;
       nr.status = 'running';
@@ -244,13 +294,21 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
       delete nr.error; delete nr.finishedAt; delete nr.exitCode; delete nr.exit; delete nr.inputs; delete nr.sessionId;
       emit({ type: 'node', nodeId: id, status: 'running', attempt: nr.attempt });
       save();
+      applyLiveConfig(); // F2: a not-yet-run node picks up config/settings/runVars/skills edits made since the run started
+      // F2: the node's own config is live too — its retry budget and session-reuse flag are read after the merge.
+      const reuse = 'reuseSession' in node.config && node.config.reuseSession;
+      const maxAttempts = 1 + ('retries' in node.config ? node.config.retries : 0);
+      // F1: this attempt's Stop handle, combined with the run signal so a Stop aborts only this node.
+      const nodeAbort = new AbortController();
+      o.onNodeAbort?.(id, nodeAbort);
+      const attemptSignal = o.signal ? AbortSignal.any([o.signal, nodeAbort.signal]) : nodeAbort.signal;
       try {
         // Resolve named inputs inside the error boundary so a missing wired value fails this node cleanly.
         const carried = [...new Set(forward.filter((e) => e.target === id && e.targetPort && isLive(e)).map((e) => e.targetPort!))];
         if (carried.length) nr.ports = Object.fromEntries(carried.map((port) => [port, inputPort(id, port)]));
         else delete nr.ports;
         const r = await executors[node.type](node as never, {
-          doc: snapshot, signal: o.signal, killGraceMs: o.killGraceMs, providers, feedback: feedback[id],
+          doc: snapshot, signal: attemptSignal, killGraceMs: o.killGraceMs, providers, feedback: feedback[id],
           lookup: nodeLookup(id),
           emit, setPid: (pid) => { nr.pid = pid; save(); },
           setInputs: (inputs) => { nr.inputs = inputs; save(); },
@@ -264,11 +322,11 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
             if (!o.onApproval) throw new Error('this step waits for a person to approve it; run the workflow from the app');
             nr.waiting = { message, text, ...(form ? { form } : {}) }; save();
             o.notify?.({ title: `Approval needed: ${node.name || id}`, message });
-            try { return await untilAborted(o.onApproval({ runId: run.id, nodeId: id, message, text, ...(form ? { form } : {}) }), o.signal); }
+            try { return await untilAborted(o.onApproval({ runId: run.id, nodeId: id, message, text, ...(form ? { form } : {}) }), attemptSignal); }
             finally { delete nr.waiting; save(); }
           },
           runChild: (doc) => runWorkflow(doc, {
-            runId: `${run.id}-${id}`, signal: o.signal, killGraceMs: o.killGraceMs, providers, loadWorkflow: o.loadWorkflow, notify: o.notify,
+            runId: `${run.id}-${id}`, signal: attemptSignal, killGraceMs: o.killGraceMs, providers, loadWorkflow: o.loadWorkflow, notify: o.notify,
             ...(o.artifactDir ? { artifactDir: path.join(o.artifactDir, `sub-${id}`) } : {}),
             // Approvals inside the child surface on this node, so the person sees them on the canvas they're watching.
             onApproval: o.onApproval && (async (req) => {
@@ -306,11 +364,29 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
         if (attemptProviderUsage) nr.providerUsage = addUsageByProvider(nr.providerUsage, attemptProviderUsage);
         delete sessions[id]; // never continue a conversation whose round failed
         nr.status = err.cancelled ? 'cancelled' : 'failed';
+      } finally {
+        o.onNodeAbort?.(id, undefined); // F1: the attempt has settled; its Stop handle no longer applies
       }
       nr.finishedAt = new Date().toISOString();
-      writeArtifacts(node, nr);
+      // F1: a node the human stopped pauses before it can produce a result — don't write an artifact for
+      // an attempt whose output is discarded; the restart overwrites the file (or the run ends without one).
+      const pausesForStop = nr.status === 'cancelled' && !o.signal?.aborted && !!o.onNodeStopped;
+      if (!pausesForStop) writeArtifacts(node, nr);
       emit({ type: 'node', nodeId: id, status: nr.status, attempt: nr.attempt, error: nr.error });
       save();
+      // F1: a node the human stopped (not a run abort) pauses for "Start again" before the loop decides.
+      if (nr.status === 'cancelled' && !o.signal?.aborted && o.onNodeStopped) {
+        nr.waiting = { message: `${node.name || id} was stopped`, text: '', kind: 'stopped' };
+        save();
+        o.notify?.({ title: `${node.name || id} stopped`, message: 'Start again to run it, or Stop the run to end it.' });
+        let restarted = false;
+        try {
+          await untilAborted(o.onNodeStopped(id), o.signal);
+          restarted = true;
+        } catch { /* the run was aborted instead → fall through and end cancelled */ }
+        finally { delete nr.waiting; save(); }
+        if (restarted) continue; // another attempt, just as it would start the first time
+      }
       if (nr.status !== 'failed' || nr.attempt >= maxAttempts || o.signal?.aborted) break;
     }
   };
@@ -472,8 +548,9 @@ function fail(message: string, result: Partial<NodeResult>, cancelled = false): 
   throw Object.assign(new Error(message), { result, cancelled });
 }
 
-function checkProc(p: ProcResult, inputs: Record<string, unknown>, outputs: Record<string, string>, timeoutMs: number, usage?: TokenUsage, providerUsage?: Record<string, TokenUsage>) {
-  const result = { inputs, outputs, exitCode: p.exitCode, ...(usage ? { usage } : {}), ...(providerUsage ? { providerUsage } : {}) };
+function checkProc(p: ProcResult, inputs: Record<string, unknown>, outputs: Record<string, string>, timeoutMs: number, usage?: TokenUsage, providerUsage?: Record<string, TokenUsage>, sessionId?: string) {
+  // sessionId rides the failure result so a failed attempt records the conversation it ran in (F3 retry-resume).
+  const result = { inputs, outputs, exitCode: p.exitCode, ...(usage ? { usage } : {}), ...(providerUsage ? { providerUsage } : {}), ...(sessionId ? { sessionId } : {}) };
   if (p.cancelled) fail('cancelled', result, true);
   if (p.timedOut) fail(`timed out after ${timeoutMs} ms`, result);
   if (p.error) fail(p.error, result);
@@ -1080,7 +1157,7 @@ async function runAgent(n: AgentNode | ReviewNode | RouterNode | VoteNode, ctx: 
   // Custom CLIs have no usage protocol, and a crash can arrive before the final usage event: estimate from what we have.
   const usage = spent ?? estimateUsage(String(inputs.prompt ?? ''), outputs.text);
   const providerUsage = { [resolved.def.id]: usage };
-  checkProc(p, inputs, outputs, timeoutMs, usage, providerUsage);
+  checkProc(p, inputs, outputs, timeoutMs, usage, providerUsage, ranIn);
   // The Output template shapes what the next step receives: {{output}} is the raw reply, other refs resolve as usual.
   const shaped = c.output?.trim() ? render(c.output, (ref) => ref === 'output' ? outputs.text : ctx.lookup(ref)) : outputs.text;
   return { inputs, outputs: { ...outputs, text: shaped }, exitCode: p.exitCode, usage, providerUsage, ...(ranIn ? { sessionId: ranIn } : {}) };
