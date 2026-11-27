@@ -19,7 +19,7 @@ A workflow is a graph of nodes and wires. Tabs at the top of the canvas let seve
 - **Workflow settings** opens after adding a blank workflow or template. **General** holds the name, description, and timeout. **Provider** holds the default provider, model, and thinking level for agents. The footer menu duplicates, saves to the workflow library, or exports the workflow.
 - Unsaved changes show as a dot on the workflow tab.
 
-A template copies its nodes and settings into the workflow. Changing a library node later does not rewrite workflow nodes that already exist; use **Reset defaults** in a node's settings, or add a fresh template instance, to pick up catalog changes. **Requirements first** adds a requirements review before planning, then the usual plan, build and diff-review loops.
+A template copies its nodes and settings into the workflow. Changing a library node later does not rewrite workflow nodes that already exist; use **Reset defaults** in a node's settings, or add a fresh template instance, to pick up catalog changes. **Requirements first** adds a requirements review before planning, then the usual plan, build and diff-review loops. **Factory** runs the factory pipeline end to end: specify, review the spec, build, gate on the project's checks, review the implementation and pause at a human approval; revision loops are bounded, failing on exhaustion.
 
 ## Nodes & libraries
 
