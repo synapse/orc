@@ -12,9 +12,8 @@ const NAV_ITEMS = [
   { id: 'projects', label: 'Projects', icon: 'folder-open' },
 ] as const;
 
-export function NavRail({ mode, libraryHidden, onSelectMode, onOpenPreferences, onOpenHelp }: {
+export function NavRail({ mode, onSelectMode, onOpenPreferences, onOpenHelp }: {
   mode: WorkspaceMode;
-  libraryHidden: boolean;
   onSelectMode: (mode: WorkspaceMode) => void;
   onOpenPreferences: () => void;
   onOpenHelp: () => void;
@@ -22,7 +21,7 @@ export function NavRail({ mode, libraryHidden, onSelectMode, onOpenPreferences, 
   return (
     <nav className="nav-rail flex w-14 flex-col items-center gap-2 border-r bg-card py-3.5 max-[960px]:w-12" aria-label="Workspace navigation">
       {NAV_ITEMS.map((item) => {
-        const active = mode === item.id && !libraryHidden;
+        const active = mode === item.id;
         return (
           <Tooltip key={item.id}>
             <TooltipTrigger asChild>

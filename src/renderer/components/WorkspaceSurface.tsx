@@ -188,7 +188,7 @@ export function WorkspaceSurface({
       inspector={inspector}
       onSelectMode={(nextMode) => {
         onModeChange(nextMode);
-        panels.setLibraryHidden(false);
+        panels.setLibraryCollapsed(false);
       }}
       onOpenPreferences={onOpenPreferences}
       onOpenHelp={() => openHelp()}

@@ -64,6 +64,70 @@ function toolText(name: unknown, args: unknown): string {
 
 const keyFor = (nodeId: string, messageId: string, index: number, kind: LiveKind) => `${nodeId}\u0000${messageId}\u0000${index}\u0000${kind}`;
 
+/** A block the Live tab renders: a chat message, a thinking block, a group of consecutive tool calls, or a flat error/log. */
+export interface LiveGroup {
+  key: string;
+  kind: 'chat' | 'thinking' | 'tools' | 'flat';
+  entries: LiveEntry[];
+}
+
+/**
+ * Group entries into display blocks:
+ * - consecutive tool calls (code) gather into one `tools` group
+ * - chat (text) and thinking stay as their own blocks and always break a tools group
+ * - error/log lines stay flat and also break the group
+ * A tools group also breaks when the node changes.
+ */
+export function liveGroups(entries: LiveEntry[]): LiveGroup[] {
+  const groups: LiveGroup[] = [];
+  let pending: LiveEntry[] = [];
+  let pendingNodeId: string | undefined;
+
+  const flushTools = () => {
+    if (!pending.length) return;
+    groups.push({ key: pending[0].key, kind: 'tools', entries: pending });
+    pending = [];
+    pendingNodeId = undefined;
+  };
+
+  for (const entry of entries) {
+    if (entry.kind === 'code' && (!pending.length || pendingNodeId === entry.nodeId)) {
+      pending.push(entry);
+      pendingNodeId = entry.nodeId;
+      continue;
+    }
+    flushTools();
+    if (entry.kind === 'code') {
+      // A tool call whose node differs from the pending group starts its own group.
+      groups.push({ key: entry.key, kind: 'tools', entries: [entry] });
+      continue;
+    }
+    if (entry.kind === 'text') {
+      groups.push({ key: entry.key, kind: 'chat', entries: [entry] });
+      continue;
+    }
+    if (entry.kind === 'thinking') {
+      groups.push({ key: entry.key, kind: 'thinking', entries: [entry] });
+      continue;
+    }
+    groups.push({ key: entry.key, kind: 'flat', entries: [entry] });
+  }
+  flushTools();
+  return groups;
+}
+
+/** `<nodeName>/<lang>/<label>` header for a group, with no provider or mode prefix. */
+export function liveGroupHeader(nodeName: string, group: LiveGroup): string {
+  if (group.kind === 'flat') {
+    const entry = group.entries[0];
+    return `${nodeName}/${entry.kind}/${entry.kind === 'error' ? 'Error' : 'Log'}`;
+  }
+  if (group.kind === 'chat') return `${nodeName}/text/Agent`;
+  if (group.kind === 'thinking') return `${nodeName}/thinking/Thinking`;
+  const lang = group.entries.find((entry) => entry.language)?.language ?? 'tools';
+  return `${nodeName}/${lang}/Tools`;
+}
+
 export interface MessagePart { code: boolean; text: string; language?: string }
 
 /** Split a message into prose and fenced code, including a fence that is still streaming. */
