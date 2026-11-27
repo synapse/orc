@@ -104,6 +104,8 @@ matching Orc feature).
 
 A template prompt must never repeat a catalog prompt verbatim; a test rejects it.
 
+The Factory template is the one place the spec-review and implementation-review loops are explicit: the review either loops back to the builder (bounded, on a `bad` exit) or fails on exhaustion, so a run never reaches the human gate with unresolved findings. The gate is the built-in `project-tests` node; its fixer keeps the test-output prompt, like every fixer fed by a failing check.
+
 The Release & commit template is the one place the `release-notes` / `final-report` / `git-commit` nodes are wired together: a pre-commit review gates the run, the notes and report are written after the review, and the commit subjects itself from the first line of the report.
 
 ## Saved workflows keep their copies

@@ -576,6 +576,213 @@
   },
   {
     "schemaVersion": 1,
+    "id": "template-factory",
+    "name": "Factory",
+    "description": "Specify, build, gate on the project's checks and review, ending at a human approval; revision loops are bounded.",
+    "nodes": [
+      {
+        "templateId": "start",
+        "id": "start",
+        "position": {
+          "x": 0,
+          "y": 160
+        }
+      },
+      {
+        "templateId": "planner",
+        "id": "spec",
+        "name": "Specification",
+        "position": {
+          "x": 300,
+          "y": 160
+        },
+        "skillIds": [
+          "skill-spec-driven-development"
+        ],
+        "config": {
+          "promptHints": "This is a specification, not a task checklist: keep it short and concrete, name the files, and map each acceptance criterion to an observable check. The review may ask for a fuller contract."
+        }
+      },
+      {
+        "templateId": "reviewer",
+        "id": "spec-review",
+        "name": "Specification review",
+        "position": {
+          "x": 600,
+          "y": 160
+        },
+        "skillIds": [
+          "skill-code-review-and-quality"
+        ],
+        "config": {
+          "promptHints": "This is a plan review of the specification: judge scope, feasibility and testability before any code is written. Every acceptance criterion must be observable and testable; report missing or untestable items as issues."
+        }
+      },
+      {
+        "templateId": "implementer",
+        "id": "implement",
+        "name": "Implement & test",
+        "position": {
+          "x": 900,
+          "y": 160
+        },
+        "skillIds": [
+          "skill-incremental-implementation",
+          "skill-test-driven-development"
+        ],
+        "config": {
+          "promptHints": "The specification above is the plan: keep changes minimal and focused, and verify what you change."
+        }
+      },
+      {
+        "templateId": "project-tests",
+        "id": "gate",
+        "name": "Run checks",
+        "position": {
+          "x": 1200,
+          "y": 160
+        }
+      },
+      {
+        "templateId": "fixer",
+        "id": "fix",
+        "name": "Fix failing checks",
+        "position": {
+          "x": 1200,
+          "y": 380
+        },
+        "config": {
+          "prompt": "The project's checks are failing. Find the cause and fix the code; change a check only if the check itself is broken. Then summarise what you changed.\n\nTask:\n{{start}}\n\nCheck output:\n{{input}}"
+        }
+      },
+      {
+        "templateId": "reviewer",
+        "id": "review",
+        "name": "Implementation review",
+        "position": {
+          "x": 1500,
+          "y": 160
+        },
+        "skillIds": [
+          "skill-code-review-and-quality"
+        ],
+        "config": {
+          "promptHints": "This is a diff review of the implementation against the specification. Every acceptance criterion must be met or its gap explained."
+        }
+      },
+      {
+        "templateId": "approval",
+        "id": "approval",
+        "name": "Approval",
+        "position": {
+          "x": 1800,
+          "y": 160
+        },
+        "config": {
+          "message": "Factory run complete: the build passed the gate. Approve to finish the run, or reject with a note to send it back to the builder.\n\n{{input}}"
+        }
+      },
+      {
+        "templateId": "end",
+        "id": "end",
+        "position": {
+          "x": 2100,
+          "y": 160
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "source": "start",
+        "target": "spec"
+      },
+      {
+        "id": "e1",
+        "source": "spec",
+        "target": "spec-review"
+      },
+      {
+        "id": "e2",
+        "source": "spec-review",
+        "target": "spec",
+        "sourceHandle": "bad",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e3",
+        "source": "spec-review",
+        "target": "implement",
+        "sourceHandle": "good"
+      },
+      {
+        "id": "e4",
+        "source": "implement",
+        "target": "gate"
+      },
+      {
+        "id": "e5",
+        "source": "gate",
+        "target": "review",
+        "sourceHandle": "pass"
+      },
+      {
+        "id": "e6",
+        "source": "gate",
+        "target": "fix",
+        "sourceHandle": "fail"
+      },
+      {
+        "id": "e7",
+        "source": "fix",
+        "target": "gate",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e8",
+        "source": "review",
+        "target": "implement",
+        "sourceHandle": "bad",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e9",
+        "source": "review",
+        "target": "approval",
+        "sourceHandle": "good"
+      },
+      {
+        "id": "e11",
+        "source": "approval",
+        "target": "end",
+        "sourceHandle": "approve"
+      },
+      {
+        "id": "e12",
+        "source": "approval",
+        "target": "implement",
+        "sourceHandle": "reject",
+        "loop": {
+          "maxCycles": 2,
+          "onExhausted": "fail"
+        }
+      }
+    ],
+    "settings": {
+      "defaultTimeoutMs": 1800000
+    }
+  },
+  {
+    "schemaVersion": 1,
     "id": "template-review",
     "name": "Parallel code review",
     "description": "Three reviewers check correctness, security and simplicity at the same time; blocking findings get fixed and re-checked.",
