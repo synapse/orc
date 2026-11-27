@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { WORKFLOW_TEMPLATES } from '../src/core/catalogs.ts';
 import { runWorkflow } from '../src/core/engine.ts';
+import { validate } from '../src/core/graph.ts';
 import type { Workflow } from '../src/core/schema.ts';
 
 const FAKE = path.join(import.meta.dirname, 'fixtures/fake-cli.mjs');
@@ -107,5 +108,60 @@ test('a loop into the implementer delivers the review once, without a duplicated
     const second = String(implementer.inputs!.prompt);
     assert.equal(second.split('## Feedback from Implementation review').length - 1, 1, 'the review arrives once');
     assert.doesNotMatch(second, /## Mode:/, 'this node declares no mode directive');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('every workflow template loads, validates and has only resolvable references', () => {
+  const skills = new Set(WORKFLOW_TEMPLATES.flatMap((w) => w.skills.map((s) => s.id)));
+  for (const template of WORKFLOW_TEMPLATES) {
+    const issues = validate(template).issues;
+    assert.deepEqual(issues, [], `${template.id}: ${issues.map((i) => i.message).join('; ')}`);
+    const nodeIds = new Set(template.nodes.map((n) => n.id));
+    assert.ok(nodeIds.has('start'), `${template.id} has a start node`);
+    assert.ok(nodeIds.has('end'), `${template.id} has an end node`);
+    for (const node of template.nodes) {
+      // Every skill a node attaches resolves to a skill bundled in the template.
+      for (const id of node.skillIds ?? []) assert.ok(skills.has(id), `${template.id}/${node.id} → ${id} is not bundled`);
+    }
+    for (const edge of template.edges) {
+      assert.ok(nodeIds.has(edge.source), `${template.id} edge ${edge.id} has an unknown source`);
+      assert.ok(nodeIds.has(edge.target), `${template.id} edge ${edge.id} has an unknown target`);
+    }
+    // The unique ids the graph relies on are the same across start/end references.
+    assert.equal(nodeIds.size, template.nodes.length, `${template.id} has duplicate node ids`);
+  }
+});
+
+test('Release & commit: a clean review writes the notes and report, then commits', async () => {
+  const run = await runWorkflow(fake('template-release', {
+    review: 'VERDICT: GOOD',
+    notes: '# Release notes — Foo\n\n## Added\n- x',
+    report: '# Final report — Foo\n\n## Verdict\ndone',
+  }), { runId: 't-release' });
+  assert.equal(run.status, 'succeeded', run.error ?? '');
+  assert.equal(run.nodes.review.outputs!.verdict, 'good');
+  assert.match(String(run.nodes.notes.outputs!.text), /# Release notes — Foo/);
+  assert.match(String(run.nodes.report.outputs!.text), /# Final report — Foo/);
+  assert.equal(run.nodes.commit.status, 'succeeded');
+  assert.equal(run.nodes.commit.outputs!.text ?? '', 'ran commit');
+});
+
+test('Security & hardening audit: a confirmed finding is fixed and re-verified before the run ends', async () => {
+  const doc = fake('template-security', {});
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orc-security-'));
+  try {
+    doc.cwd = dir;
+    for (const node of doc.nodes) {
+      if (node.type === 'end' || node.type === 'script' || node.type === 'code') continue;
+      const args = node.id === 'review' ? [FAKE, 'seq', path.join(dir, 'review'), 'VERDICT: BAD', 'VERDICT: GOOD']
+        : node.id === 'fix' ? [FAKE, 'echo', 'fixed']
+        : [FAKE, 'stdin'];
+      Object.assign(node.config, { provider: 'custom', command: process.execPath, args });
+    }
+    const run = await runWorkflow(doc, { runId: 't-security' });
+    assert.equal(run.status, 'succeeded', run.error ?? '');
+    assert.equal(run.nodes.fix.history!.length, 1, 'the fixer ran once');
+    assert.equal(run.nodes.review.history!.length, 1, 'the review ran twice');
+    assert.equal(run.nodes.notify.status, 'succeeded');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

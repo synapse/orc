@@ -73,7 +73,13 @@ The prompts are written in Orc's voice; the named source only informs the doctri
 | `role-review` | role-review sections + workspace reviewer (union, no collapse) | prompt, roles |
 | `fixer` | implementer (fix mode) + severity floors | prompt |
 | `manual-tests` | manual tests checklist | prompt |
+| `release-notes` | manual-tests (read-only authoring) + changelog discipline | prompt |
+| `final-report` | manual-tests (read-only authoring) + run-summary discipline | prompt |
+| `git-commit` | `git-checkpoint` (code) | code |
+| `python-script`, `bash-script`, `node-script` | escape hatch for project-specific scripts | code |
 | `agent`, `best-of-n` | base pipeline instruction | prompt (optional polish) |
+
+The `tests` and `tests-gate` script entries were removed as duplicates of `project-tests`; `python-script`, `bash-script` and `node-script` remain as documented escape hatches and are not wired into templates.
 
 Not ported, with reasons: requirements refiner (the Clarifier plus the Requirements first template cover the gate),
 manual web-UI testing (no provider-independent browser contract), architect / workspace / memory / deck / promo (no
@@ -97,6 +103,8 @@ matching Orc feature).
   a review.
 
 A template prompt must never repeat a catalog prompt verbatim; a test rejects it.
+
+The Release & commit template is the one place the `release-notes` / `final-report` / `git-commit` nodes are wired together: a pre-commit review gates the run, the notes and report are written after the review, and the commit subjects itself from the first line of the report.
 
 ## Saved workflows keep their copies
 
