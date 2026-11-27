@@ -27,10 +27,11 @@ export function WorkflowToolbar({ meta, dirty, busy, currentRunning, onOpenSetti
       </Tooltip>
       <Button variant="outline" size="sm" onClick={onSave} disabled={busy} title="Save project · ⌘S"><Icon name={dirty ? 'save' : 'check'} size={14} />{dirty ? 'Save' : 'Saved'}</Button>
       <Button variant="outline" size="sm" className="validate-button max-[1180px]:hidden" onClick={onValidate}><Icon name="shield-check" size={14} />Validate</Button>
-      {currentRunning && (
-        <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" aria-label="Cancel workflow run" onClick={onCancel}><Icon name="square" size={13} />Stop</Button>
+      {currentRunning ? (
+        <Button size="sm" variant="destructive" className="stop-button px-3.5" aria-label="Stop workflow run" onClick={onCancel} title="Stop workflow · ⌘Enter"><Icon name="square" size={13} />Stop workflow</Button>
+      ) : (
+        <Button size="sm" className="run-button px-3.5" disabled={busy} onClick={onRun} title="Run workflows · ⌘Enter"><Icon name="play" size={14} />Run workflow</Button>
       )}
-      <Button size="sm" className="run-button px-3.5" disabled={busy} onClick={onRun} title="Run workflows · ⌘Enter"><Icon name="play" size={14} />Run workflow</Button>
     </div>
   );
 }
