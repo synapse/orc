@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { RunEvent, RunRecord, Workflow } from '../../core/schema.ts';
 import type { RunSummary } from '../api.ts';
 import { statusIcon, isAtBottom } from '../utils/activity.ts';
+import { retryTargetNodeId } from '../../core/retry-visibility.ts';
 import './run-states.css';
 import { Icon } from './Icon.tsx';
 import { LiveOutput } from './LiveOutput.tsx';
@@ -36,9 +37,7 @@ export function ActivityPanel({ runs, workflows, run, events, selectedNode, coll
   }, [events.length, collapsed, tab, stick]);
 
   const node = selectedNode && run?.nodes[selectedNode];
-  const failedNode = run && (run.status === 'failed' || run.status === 'cancelled')
-    ? Object.keys(run.nodes).find((id) => ['failed', 'cancelled'].includes(run.nodes[id].status))
-    : undefined;
+  const failedNode = retryTargetNodeId(run);
   // F1: a node the human stopped pauses the run; the header offers to start it again.
   const stoppedNode = run && run.status === 'running'
     ? Object.keys(run.nodes).find((id) => run.nodes[id].waiting?.kind === 'stopped')

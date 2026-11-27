@@ -1,6 +1,7 @@
 import { useContext, useState } from 'react';
 import { Handle, Position, useNodeConnections, type NodeProps } from '@xyflow/react';
 import { ERROR_EXIT, EXHAUSTED_EXIT, canTakeExhaustedExit, exitsOf, isAgentType, type NodeStatus, type NodeType } from '../../core/schema.ts';
+import { retryableNode } from '../../core/retry-visibility.ts';
 import { SKILL_DRAG, SkillsContext } from './skills/SkillsContext.tsx';
 import { Icon } from './Icon.tsx';
 import { RunCtx } from './RunContext.tsx';
@@ -88,7 +89,7 @@ function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
   // F1: a node the human stopped keeps its internal 'cancelled' status but pauses for "Start again", so the card says "Stopped".
   const stopped = run?.waiting?.kind === 'stopped';
   const description = data.description?.trim();
-  const retryable = (status === 'failed' || status === 'cancelled') && !stopped && !!onRetry;
+  const retryable = retryableNode(run) && !!onRetry;
   const hasFooter = skillIds.length > 0 || !!status || !!run?.reusedFromRunId || (!status && issues.has(id)) || (!!waiting && !!onReviewApproval) || retryable;
 
   return (
