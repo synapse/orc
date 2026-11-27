@@ -8,15 +8,18 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
 
-export function NodeDetailsTab({ run, selectedNode, node, failedNode, retryDisabled, onRetry, onCopy }: {
+export function NodeDetailsTab({ run, selectedNode, node, failedNode, retryDisabled, onRetry, onCopy, onStopNode, onRestartNode }: {
   run: RunRecord | null;
   selectedNode: string | null;
   node: NodeRun | undefined;
   failedNode?: string;
   retryDisabled: boolean;
   onRetry: (nodeId: string) => void;
+  onStopNode: (nodeId: string) => void;
+  onRestartNode: (nodeId: string) => void;
   onCopy: (text: string) => void;
 }) {
+  const stopped = node?.waiting?.kind === 'stopped';
   return (
     <ScrollArea className="min-h-0 flex-1">
       <div className="node-run-details px-4 pt-3 pb-4 text-xs">
@@ -27,7 +30,7 @@ export function NodeDetailsTab({ run, selectedNode, node, failedNode, retryDisab
         ) : (
           <>
             <strong className="font-medium">
-              {run?.snapshot.nodes.find((snapshotNode) => snapshotNode.id === selectedNode)?.name || selectedNode} · <span className={cn(`st-${node.status}`)}>{node.status}</span> · attempt {node.attempt}
+              {run?.snapshot.nodes.find((snapshotNode) => snapshotNode.id === selectedNode)?.name || selectedNode} · <span className={cn(stopped ? 'st-stopped' : `st-${node.status}`)}>{stopped ? 'stopped' : node.status}</span> · attempt {node.attempt}
             </strong>
             {node.usage && <p className="node-usage mt-1 text-[11px] text-muted-foreground">{formatUsage(node.usage)}</p>}
             {node.sessionId && <p className="mt-1 text-[11px] text-muted-foreground">Provider session {node.sessionId.slice(0, 8)}{node.inputs?.sessionResumed ? ' · continued' : ''}</p>}
@@ -37,6 +40,18 @@ export function NodeDetailsTab({ run, selectedNode, node, failedNode, retryDisab
               <div className="retry-node-details mt-2">
                 <Button variant="outline" size="sm" disabled={retryDisabled} onClick={() => onRetry(failedNode)}><Icon name="refresh-cw" size={13} /> Retry node</Button>
                 <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">Reuses the saved outputs of completed steps. This node and any later steps use their current settings; steps repeated by a loop do too. Creates a new run and preserves this history.</p>
+              </div>
+            )}
+            {node.status === 'running' && (
+              <div className="node-stop mt-2">
+                <Button variant="outline" size="sm" onClick={() => onStopNode(selectedNode!)}><Icon name="square" size={13} /> Stop</Button>
+                <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">Stops this node in place and pauses it, so you can start it again without restarting the whole run.</p>
+              </div>
+            )}
+            {stopped && (
+              <div className="node-restart mt-2">
+                <Button size="sm" onClick={() => onRestartNode(selectedNode!)}><Icon name="play" size={13} /> Start again</Button>
+                <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">Stopped. Start it again to run it with its current settings, or Stop the run to end it.</p>
               </div>
             )}
             {node.outputs && (

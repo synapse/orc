@@ -94,6 +94,29 @@ export function useRunCommands({
     }
   }, [doc.document, doc.persist, doc.isCurrent, monitor.run, monitor.openRun, notify, setBusy]);
 
+  const stopNode = useCallback(async (nodeId: string) => {
+    const source = monitor.run;
+    if (!source) throw new Error('There is no active run to stop.');
+    setBusy(true);
+    try {
+      await orc.stopNode({ runId: source.id, nodeId });
+    } finally {
+      setBusy(false);
+    }
+  }, [monitor.run, setBusy]);
+
+  const restartNode = useCallback(async (nodeId: string) => {
+    const source = monitor.run;
+    if (!source) throw new Error('There is no active run to restart.');
+    setBusy(true);
+    try {
+      await orc.restartNode({ runId: source.id, nodeId });
+      notify('Node restarted', 'info', 'It is running again with its current settings.');
+    } finally {
+      setBusy(false);
+    }
+  }, [monitor.run, notify, setBusy]);
+
   const copy = (text: string) => perform(async () => {
     await navigator.clipboard.writeText(text);
     notify('Copied to clipboard', 'success');
@@ -114,6 +137,8 @@ export function useRunCommands({
     prepareRun,
     launch,
     retryNode,
+    stopNode,
+    restartNode,
     copy,
     downloadLogs,
   };

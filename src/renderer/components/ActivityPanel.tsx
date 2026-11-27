@@ -16,9 +16,10 @@ import { cn } from '@/lib/utils';
 
 type ActivityTab = 'output' | 'live' | 'runs' | 'node' | 'files';
 
-export function ActivityPanel({ runs, workflows, run, events, selectedNode, collapsed, onToggle, onOpenRun, onCancel, onCopy, onDownload, onRetry, retryDisabled }: {
+export function ActivityPanel({ runs, workflows, run, events, selectedNode, collapsed, onToggle, onOpenRun, onCancel, onCopy, onDownload, onRetry, retryDisabled, onStopNode, onRestartNode }: {
   runs: RunSummary[]; workflows: Workflow[]; run: RunRecord | null; events: RunEvent[]; selectedNode: string | null;
   onRetry: (nodeId: string) => void; retryDisabled: boolean;
+  onStopNode: (nodeId: string) => void; onRestartNode: (nodeId: string) => void;
   collapsed: boolean; onToggle: () => void; onOpenRun: (id: string) => void; onCancel: (id: string) => void; onCopy: (text: string) => void; onDownload: (text: string) => void;
 }) {
   const [tab, setTab] = useState<ActivityTab>('output');
@@ -37,6 +38,10 @@ export function ActivityPanel({ runs, workflows, run, events, selectedNode, coll
   const node = selectedNode && run?.nodes[selectedNode];
   const failedNode = run && (run.status === 'failed' || run.status === 'cancelled')
     ? Object.keys(run.nodes).find((id) => ['failed', 'cancelled'].includes(run.nodes[id].status))
+    : undefined;
+  // F1: a node the human stopped pauses the run; the header offers to start it again.
+  const stoppedNode = run && run.status === 'running'
+    ? Object.keys(run.nodes).find((id) => run.nodes[id].waiting?.kind === 'stopped')
     : undefined;
 
   return (
@@ -64,6 +69,11 @@ export function ActivityPanel({ runs, workflows, run, events, selectedNode, coll
             <Icon name="refresh-cw" size={12} /><span className="max-[600px]:hidden">Retry failed node</span>
           </Button>
         )}
+        {stoppedNode && (
+          <Button variant="outline" size="sm" className="restart-stopped-node h-7 max-[600px]:h-6 max-[600px]:min-h-0 max-[600px]:px-1" onClick={() => onRestartNode(stoppedNode)} title={`Start ${run?.snapshot.nodes.find((snapshotNode) => snapshotNode.id === stoppedNode)?.name || stoppedNode} again, or Stop the run to end it`} aria-label="Restart stopped node">
+            <Icon name="play" size={12} /><span className="max-[600px]:hidden">Restart {run?.snapshot.nodes.find((snapshotNode) => snapshotNode.id === stoppedNode)?.name || stoppedNode}</span>
+          </Button>
+        )}
         <Button variant="ghost" size="icon-xs" aria-label={collapsed ? 'Expand activity panel' : 'Collapse activity panel'} onClick={onToggle}><Icon name={collapsed ? 'panel-bottom' : 'chevron-down'} size={15} /></Button>
       </header>
       {!collapsed && (
@@ -74,7 +84,7 @@ export function ActivityPanel({ runs, workflows, run, events, selectedNode, coll
           {tab === 'output' && <OutputTab run={run} events={events} raw={raw} onRawChange={setRaw} onCopy={onCopy} onDownload={onDownload} end={end} />}
           {tab === 'live' && <LiveOutput events={events} end={end} nodeName={(id) => run?.snapshot.nodes.find((snapshotNode) => snapshotNode.id === id)?.name || id} />}
           {tab === 'runs' && <RunsTab runs={runs} workflows={workflows} currentRunId={run?.id} onOpenRun={onOpenRun} onCancel={onCancel} />}
-          {tab === 'node' && <NodeDetailsTab run={run} selectedNode={selectedNode} node={node || undefined} failedNode={failedNode} retryDisabled={retryDisabled} onRetry={onRetry} onCopy={onCopy} />}
+          {tab === 'node' && <NodeDetailsTab run={run} selectedNode={selectedNode} node={node || undefined} failedNode={failedNode} retryDisabled={retryDisabled} onRetry={onRetry} onStopNode={onStopNode} onRestartNode={onRestartNode} onCopy={onCopy} />}
           {tab === 'files' && <ArtifactsTab run={run} />}
         </div>
       )}

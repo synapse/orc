@@ -41,6 +41,8 @@ contextBridge.exposeInMainWorld('orc', {
   retryRun: invoke('run:retry'),
   cancelRun: invoke('run:cancel'),
   approveRun: invoke('run:approve'),
+  stopNode: invoke('run:stop-node'),
+  restartNode: invoke('run:restart-node'),
   listRuns: invoke('run:list'),
   getRun: invoke('run:get'),
   listArtifacts: invoke('run:artifacts'),

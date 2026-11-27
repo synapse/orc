@@ -122,7 +122,7 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
   };
   try {
     await wait(`document.querySelector('.wf-title') && document.querySelector('.wf-title').textContent.trim()`, 'workspace initial load');
-    await check(`(await window.orc.getBuiltinCatalog()).nodes.length===${BUILTIN_LIBRARY.length} && (await window.orc.getBuiltinCatalog()).skills.length===26 && (await window.orc.getBuiltinCatalog()).workflows.length===11`, 'built-in JSON catalogs and Markdown skill instructions load through the main process');
+    await check(`(await window.orc.getBuiltinCatalog()).nodes.length===${BUILTIN_LIBRARY.length} && (await window.orc.getBuiltinCatalog()).skills.length===27 && (await window.orc.getBuiltinCatalog()).workflows.length===12`, 'built-in JSON catalogs and Markdown skill instructions load through the main process');
     await snap('');
     await check(`document.querySelector('.running-workflows-trigger').textContent.includes('0 running workflows') && !document.querySelector('.local-indicator') && !document.querySelector('.titlebar [aria-label="Manage providers"]')`, 'header shows the global running-workflows button');
     await click('.running-workflows-trigger');
@@ -193,6 +193,11 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await wait(`document.querySelector('.workflow-picker[data-state="open"]')`, 'reopen picker');
     await js(`const card = [...document.querySelectorAll('.workflow-picker .workflow-card')].find(el=>el.textContent.includes('Smoke echo')); card.querySelector('.add-workflow').click();`);
     await wait(`document.querySelector('.wf-title')?.textContent.trim() === 'Smoke echo (2)'`, 'second instance');
+    // Adding a template also opens its settings (onWorkflowAdded); the instance was already committed on add,
+    // so Cancel is safe. Close it or its modal focus scope keeps stealing focus from the canvas below.
+    await wait(`document.querySelector('[data-testid="dialog"] input[aria-label="Workflow name"]')`, 'second instance opens workflow settings');
+    await pressText('[data-testid="dialog"] button', 'Cancel');
+    await wait(`!document.querySelector('[data-testid="dialog"][data-state="open"]')`, 'workflow settings closes after cancel');
     await check(`document.querySelectorAll('.workflow-tab').length === 2`, 'same workflow added twice');
     await check(`(() => { const list = document.querySelector('[aria-label="Project workflows"]'); const strip = list.parentElement; const add = document.querySelector('.new-workflow-tab'); const style = getComputedStyle(strip); return style.overflowX === 'auto' && style.overflowY === 'hidden' && Math.abs(strip.clientHeight - list.getBoundingClientRect().height) <= 1 && !strip.contains(add); })()`, 'workflow tabs scroll horizontally only, keep their content height, and Add workflow stays pinned');
     await check(`(() => { const tab = document.querySelector('.workflow-tab[aria-selected="true"]'); const panel = tab && document.getElementById(tab.getAttribute('aria-controls') ?? ''); return !!panel && panel.getAttribute('role') === 'tabpanel' && panel.getAttribute('aria-labelledby') === tab.id && !!panel.querySelector('[data-testid="canvas-drop"]'); })()`, 'the selected workflow tab controls the canvas tab panel');
@@ -247,13 +252,17 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await textClick('.node-editor .modal-footer button', 'Cancel');
     await acceptConfirm();
     await check(`!(await window.orc.getLibrary()).some(n=>n.name==='Cancelled reviewer')`, 'cancelled node draft is discarded');
+    await wait(`!document.querySelector('.node-editor[data-state="open"]')`, 'node modal closes after cancel');
     // Keyboard resizing updates and persists both splitters. The shadcn Resizable handles report
     // percentage progress; the pixel contract lives in the on-screen width and localStorage keys.
-    await js(`document.querySelector('[aria-label="Resize library panel"]').focus()`);
+    // Keyboard events need the window to own OS focus; the smoke can run while another app is frontmost.
+    app.focus({ steal: true });
+    win.focus();
+    await focusWidget('[aria-label="Resize library panel"]');
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Right' });
     await wait(`Math.abs(document.querySelector('[data-panel-id="orc-library"]').getBoundingClientRect().width - 320) <= 2`, 'keyboard resize');
     await check(`localStorage.getItem('orc-library-width') === '320'`, 'panel resize persists');
-    await js(`document.querySelector('[aria-label="Resize activity panel"]').focus()`);
+    await focusWidget('[aria-label="Resize activity panel"]');
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Up' });
     await wait(`Math.abs(document.querySelector('[data-panel-id="orc-activity-panel"]').getBoundingClientRect().height - 240) <= 2`, 'activity panel resizes with the keyboard');
     await check(`localStorage.getItem('orc-activity-height') === '240'`, 'activity height persists under orc-activity-height');
@@ -280,7 +289,7 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await check(`(await window.orc.getLibrary()).length === ${BUILTIN_LIBRARY.length} && !!(await window.orc.getLibrary()).find(entry=>entry.id==='tests')`, 'dropping never mutates the library');
     await click('[aria-label="Close node inspector"]');
     await click('.nav-rail [aria-label="Skills library"]');
-    await check(`document.querySelectorAll('.library-skill').length === 26`, '26 independent skills render in their own library');
+    await check(`document.querySelectorAll('.library-skill').length === 27`, '27 independent skills render in their own library');
     await textClick('.lib-item', 'Frontend UI engineering');
     await wait(`document.querySelector('.skill-editor[data-state="open"]')`, 'skill editor');
     await snap('-skill-editor');
@@ -488,6 +497,7 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await click('.react-flow__node[data-id="step-1"]');
     await press('.node-inspector [data-node-tab="prompting"]');
     await wait(`document.querySelector('.node-inspector textarea.prompt')`, 'planner node selected again');
+    await press('.node-inspector [data-node-tab="configure"]');
     await fill('.node-inspector .field input', 'Workflow-only planner');
     await fill('.node-inspector input[placeholder="What does this node do?"]', 'Only for this workflow');
     await check(`!!document.querySelector('.react-flow__node[data-id="step-1"] .node-info') && !document.querySelector('.node-description') && ![...document.querySelectorAll('.node-footer')].some(el=>/Click to configure|Task & inputs/.test(el.textContent))`, 'the header info button carries the description instead of a body block');
@@ -506,12 +516,14 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await hoverSocket('in', 'pointerout');
     await wait(`!(document.querySelector('[data-slot="tooltip-content"]')?.dataset.state === 'open')`, 'the socket tooltip closes on leave');
     await hoverSocket('plan', 'pointerover');
-    await wait(`document.querySelector('[data-slot="popover-content"]')?.textContent.includes('{{in.plan}}')`, 'hovering an output port opens a popover with its reference');
+    // Radix tooltips open on pointermove, not pointerover; port hints have rendered as tooltips (not popovers) since 4fbbfa7.
+    await hoverSocket('plan', 'pointermove');
+    await wait(`[...document.querySelectorAll('[data-slot="tooltip-content"]')].some(el=>el.textContent.includes('{{in.plan}}'))`, 'hovering an output port explains the reference that reads it');
     await hoverSocket('plan', 'pointerout');
-    await wait(`!(document.querySelector('[data-slot="popover-content"]')?.dataset.state === 'open')`, 'the port popover closes on leave');
+    await wait(`!(document.querySelector('[data-slot="tooltip-content"]')?.dataset.state === 'open')`, 'the port tooltip closes on leave');
     // The three prompt-shaping settings read as layers and rows, not as JSON or key=value text.
-    await check(`[...document.querySelectorAll('.node-inspector .field')].find(el=>el.querySelector('label')?.textContent==='Prompt hints')?.textContent.includes('Added after the prompt')`, 'prompt hints sits with the prompt and names its layer');
     await press('.node-inspector [data-node-tab="prompting"]');
+    await check(`[...document.querySelectorAll('.node-inspector .field')].find(el=>el.querySelector('label')?.textContent==='Prompt hints')?.textContent.includes('Added after the prompt')`, 'prompt hints sits with the prompt and names its layer');
     await pressText('.node-inspector [aria-label="Prompt sections"] button', 'Reply & ports');
     await wait(`document.querySelector('.node-inspector [aria-label="Output ports name 1"]')`, 'output ports render as editable rows');
     await check(`document.querySelector('.node-inspector [aria-label="Output ports name 1"]').value==='plan' && [...document.querySelectorAll('.node-inspector .field')].find(el=>el.querySelector('label')?.textContent==='Output ports')?.textContent.includes('{{in.plan}}')`, 'an output port shows its name and the reference the next node reads');
@@ -519,7 +531,7 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await snap('-node-output-ports');
     await pressText('.node-inspector [aria-label="Prompt sections"] button', 'Prompt');
     await wait(`document.querySelector('.node-inspector textarea.prompt')`, 'prompt section returns after the output rows');
-    await check(`document.querySelector('.mode-toggle')?.textContent?.replace(/\s/g,'').startsWith('Mode directives1')`, 'mode directive count stays beside its label');
+    await wait(`document.querySelector('.mode-toggle')?.textContent?.replace(/\\s/g,'').startsWith('Modedirectives1')`, 'mode directive count settles beside its label');
     await check(`parseFloat(getComputedStyle(document.querySelector('.mode-toggle')?.nextElementSibling).paddingBottom)>=12`, 'mode directive content has bottom padding');
     await textClick('.node-inspector button', 'Mode directives');
     await wait(`document.querySelector('.node-inspector [aria-label="Mode directives name 1"]')`, 'mode directives render as editable rows');
@@ -534,6 +546,7 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await click('.help-dialog [aria-label="Close dialog"]');
     await wait(`!document.querySelector('.help-dialog')`, 'node settings help closes');
     await fill('.node-inspector textarea.prompt', 'Custom prompt for this workflow');
+    await press('.node-inspector [data-node-tab="configure"]');
     await fill('.node-inspector input[aria-label="Node ID"]', 'end');
     await textClick('.node-inspector button', 'Rename');
     await check(`document.querySelector('.node-inspector [role="alert"]')?.textContent.includes('unique')`, 'duplicate node ID is rejected');

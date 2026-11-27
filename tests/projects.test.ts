@@ -48,7 +48,7 @@ test('starter workflow recipes have connected graphs and resolvable templates', 
 
 test('bundled skills retain complete source instructions independently of task context', () => {
   const source = process.env.AGENT_SKILLS_DIR;
-  assert.equal(BUILTIN_SKILLS.length, 26);
+  assert.equal(BUILTIN_SKILLS.length, 27);
   assert.ok(!BUILTIN_LIBRARY.some(node => node.id.startsWith('skill-')));
   const pluginSkills = BUILTIN_SKILLS.filter(skill => skillManifest.skills.some(entry => entry.id === skill.id));
   assert.equal(pluginSkills.length, skillManifest.skills.length, 'every plugin skill is bundled');
@@ -75,6 +75,12 @@ test('starter workflows gate planning and implementation with bounded review fee
       const bad = template.edges.find((e) => e.source === review.id && e.sourceHandle === 'bad');
       assert.ok(good && !good.loop, review.name);
       assert.ok(bad, review.name);
+      if (template.id === 'devils-advocate-demo') {
+        // The verify-only template is read-only (no fixer can loop back): its bad exit is the terminal verdict, not a bounded loop.
+        assert.ok(!template.edges.some(e => e.target === bad.target && e.loop), review.name);
+        assert.notEqual(template.nodes.find((n) => n.id === bad.target)?.type, 'start');
+        continue;
+      }
       const back = bad.loop ? bad : template.edges.find(e => e.source === bad.target && e.target === review.id && e.loop);
       assert.ok(back?.loop && back.loop.maxCycles <= (template.id === 'template-build' ? 20 : 3) && back.loop.onExhausted === 'fail', review.name);
       assert.notEqual(template.nodes.find((n) => n.id === bad.target)?.type, 'start');

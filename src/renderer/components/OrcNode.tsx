@@ -85,8 +85,10 @@ function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
     run?.history?.length ? `round ${run.history.length + 1}` : '',
   ].filter(Boolean).join(' · ');
   const waiting = run ? approvalWaiting(run) : undefined;
+  // F1: a node the human stopped keeps its internal 'cancelled' status but pauses for "Start again", so the card says "Stopped".
+  const stopped = run?.waiting?.kind === 'stopped';
   const description = data.description?.trim();
-  const retryable = (status === 'failed' || status === 'cancelled') && !!onRetry;
+  const retryable = (status === 'failed' || status === 'cancelled') && !stopped && !!onRetry;
   const hasFooter = skillIds.length > 0 || !!status || !!run?.reusedFromRunId || (!status && issues.has(id)) || (!!waiting && !!onReviewApproval) || retryable;
 
   return (
@@ -120,7 +122,7 @@ function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
         status === 'succeeded' && 'border-success/60',
         status === 'failed' && 'border-destructive/60',
       )}
-      aria-label={`${type} node ${data.name || id}${status ? `, ${STATUS[status].label}` : ''}${issues.has(id) ? ', has problems' : ''}`}
+      aria-label={`${type} node ${data.name || id}${status ? `, ${stopped ? 'Stopped' : STATUS[status].label}` : ''}${issues.has(id) ? ', has problems' : ''}`}
     >
       <div className="node-header flex items-center gap-1.5 px-2.5 py-1">
         <Icon name={data.ui?.icon ?? KIND[type]} size={12} className="shrink-0 text-(--nc)" />
@@ -185,9 +187,10 @@ function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
           )}
           {(status || run?.reusedFromRunId || (!status && issues.has(id))) && (
             <div className="node-status flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] text-muted-foreground">
-              {status && <span className={cn('inline-flex items-center gap-1', STATUS_TEXT[status])}>
-                <span className={status === 'running' ? 'inline-block animate-spin' : ''}>{STATUS[status].icon}</span>{STATUS[status].label}
-              </span>}
+              {status && (stopped ? <span className="inline-flex items-center gap-1 text-warning"><span>⏸</span>Stopped</span>
+                : <span className={cn('inline-flex items-center gap-1', STATUS_TEXT[status])}>
+                  <span className={status === 'running' ? 'inline-block animate-spin' : ''}>{STATUS[status].icon}</span>{STATUS[status].label}
+                </span>)}
               {elapsed && <span className="tabular-nums">{elapsed}</span>}
               {details && <span>{details}</span>}
               {run?.reusedFromRunId && <span className="node-reused inline-flex items-center gap-1"><Icon name="copy" size={10} />Saved output reused</span>}

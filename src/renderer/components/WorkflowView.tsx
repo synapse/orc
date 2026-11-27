@@ -27,6 +27,8 @@ interface WorkflowViewProps {
   onCopy: (text: string) => void;
   onDownload: (text: string) => void;
   onRetryNode: (nodeId: string) => void;
+  onStopNode: (nodeId: string) => void;
+  onRestartNode: (nodeId: string) => void;
 }
 
 /** The canvas and the activity panel, wired to the open workflow and its run. */
@@ -48,6 +50,8 @@ export function WorkflowView({
   onCopy,
   onDownload,
   onRetryNode,
+  onStopNode,
+  onRestartNode,
 }: WorkflowViewProps) {
   const meta = doc.meta;
   const projectRuns = monitor.runs.filter((item) => project?.workflows.some((workflow) => workflow.id === item.workflowId));
@@ -101,6 +105,8 @@ export function WorkflowView({
       onDownload={onDownload}
       onRetry={onRetryNode}
       retryDisabled={busy || monitor.run?.workflowId !== meta?.id}
+      onStopNode={onStopNode}
+      onRestartNode={onRestartNode}
     />
   );
 

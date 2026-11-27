@@ -123,6 +123,8 @@ export function WorkspaceSurface({
       onCopy={runCommands.copy}
       onDownload={runCommands.downloadLogs}
       onRetryNode={(nodeId) => perform(() => runCommands.retryNode(nodeId))}
+      onStopNode={(nodeId) => perform(() => runCommands.stopNode(nodeId))}
+      onRestartNode={(nodeId) => perform(() => runCommands.restartNode(nodeId))}
     />
   );
 

@@ -140,7 +140,9 @@ export const toDoc = (meta: Meta, nodes: FNode[], edges: Edge[]) => ({
 /** Runs saved before the approval payload existed stored only the message. */
 export const approvalWaiting = (nodeRun: NodeRun): NonNullable<NodeRun['waiting']> | undefined => {
   const waiting = nodeRun.waiting as NonNullable<NodeRun['waiting']> | string | undefined;
-  return typeof waiting === 'string' ? { message: waiting, text: waiting } : waiting;
+  if (typeof waiting === 'string') return { message: waiting, text: waiting };
+  if (waiting?.kind === 'stopped') return undefined; // F1: a stopped node is not an approval; the UI offers "Start again" instead
+  return waiting;
 };
 
 /** A canvas node as the node editor and inspector expect it. */

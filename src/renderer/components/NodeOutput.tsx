@@ -25,13 +25,16 @@ const inputText = (value: unknown): string => typeof value === 'string' ? value
   : String(value);
 
 /** Run header shared by the input and output panels; appends a live elapsed time while the node runs. */
-const RunHeader = ({ run, node }: { run: RunRecord; node: NodeRun }) => <>
+const RunHeader = ({ run, node }: { run: RunRecord; node: NodeRun }) => {
+  const stopped = node.waiting?.kind === 'stopped';
+  return <>
   <div className="flex flex-wrap items-center justify-between gap-2">
-    <span className={cn('status-label inline-flex items-center gap-1 font-sans text-[10px] capitalize', `st-${node.status}`)}>{node.status}{node.status === 'running' && node.startedAt ? <> · <Elapsed since={node.startedAt} /></> : ''}</span>
+    <span className={cn('status-label inline-flex items-center gap-1 font-sans text-[10px] capitalize', stopped ? 'st-stopped' : `st-${node.status}`)}>{stopped ? 'stopped' : node.status}{node.status === 'running' && node.startedAt ? <> · <Elapsed since={node.startedAt} /></> : ''}</span>
     <span className="font-sans text-[10px] text-muted-foreground">{new Date(run.startedAt).toLocaleString()}</span>
   </div>
   <p className="font-sans text-[10px] text-muted-foreground">{run.snapshot.name} · Run {run.id.slice(0, 8)}</p>
 </>;
+};
 
 /** The blocking issues a review published, when this run has them (older runs have none). */
 function blockingIssues(outputs: Record<string, string> | undefined) {
@@ -50,7 +53,8 @@ export function NodeOutput({ run, nodeId, onCopy }: { run: RunRecord | null; nod
       <EmptyDescription>{run ? 'This node is not present in the selected run.' : 'Run this workflow or select a previous run in Run history.'}</EmptyDescription></EmptyHeader>
   </Empty>;
   const text = node.outputs?.text ?? '';
-  const empty = node.status === 'running' ? 'Running… output will appear when this node finishes.' : node.status === 'pending' ? 'This node has not run yet.' : node.status === 'skipped' ? 'This node was skipped.' : 'This node produced no text output.';
+  const stopped = node.waiting?.kind === 'stopped';
+  const empty = node.status === 'running' ? 'Running… output will appear when this node finishes.' : node.status === 'pending' ? 'This node has not run yet.' : node.status === 'skipped' ? 'This node was skipped.' : stopped ? 'Stopped. Start it again from Node details to run it with its current settings.' : 'This node produced no text output.';
   return <div className="inspector-output min-w-0 text-[11px]">
     <RunHeader run={run} node={node} />
     {node.reusedFromRunId && <p className="font-sans text-[10px] text-muted-foreground">Saved output reused from the previous run.</p>}

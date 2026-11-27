@@ -4,3 +4,5 @@ build/
 release/
 .DS_Store
 .playwright-cli/
+src-tauri/target/
+src-tauri/resources/

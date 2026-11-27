@@ -424,7 +424,8 @@ export interface NodeRun {
   finishedAt?: string;
   exit?: string; // branching nodes: exit actually taken (differs from verdict when an exhausted loop continues)
   // Approval: dialog text, the payload sent on when it decides, and — with a form — its fields and prefilled answers.
-  waiting?: { message: string; text: string; form?: { title: string; fields: ApprovalForm['fields']; values: Record<string, string> } };
+  // kind: 'stopped' marks a node the human stopped (F1) — the UI offers "Start again"; absent = approval (backward compatible).
+  waiting?: { message: string; text: string; kind?: 'approval' | 'stopped'; form?: { title: string; fields: ApprovalForm['fields']; values: Record<string, string> } };
   history?: Omit<NodeRun, 'history'>[]; // earlier loop iterations, oldest first
 }
 

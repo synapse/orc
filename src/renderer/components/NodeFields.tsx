@@ -228,10 +228,11 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', def
       </>}
     </> : activeTab === 'execution' ? <>
       {isAgent && <>
-        <div className="grid gap-3"><Field label="Provider"><AppSelect ariaLabel="Provider" value={draft.config.provider ?? ''} onValueChange={(value) => config({ provider: value || undefined, model: undefined, permissionMode: undefined })} options={providerOptions(`Workflow default${defaultProvider ? ` (${providers.find((p) => p.id === defaultProvider)?.name ?? defaultProvider})` : ''}`)} /></Field>
+        <div className="grid gap-3"><Field label="Provider"><AppSelect ariaLabel="Provider" value={draft.config.provider ?? ''} onValueChange={(value) => config({ provider: value || undefined, model: undefined, permissionMode: undefined, command: undefined })} options={providerOptions(`Workflow default${defaultProvider ? ` (${providers.find((p) => p.id === defaultProvider)?.name ?? defaultProvider})` : ''}`)} /></Field>
         <Field label="Model"><div className="model-field flex"><Input aria-label="Model" value={draft.config.model ?? ''} list={modelsId} placeholder={defaultModel || provider?.models[0] || 'Provider default'} onChange={(e) => config({ model: e.target.value || undefined })} /><datalist id={modelsId}>{provider?.models.map((m) => <option key={m}>{m}</option>)}</datalist></div></Field></div>
         <Field label="Thinking"><AppSelect ariaLabel="Thinking" value={draft.config.effort ?? ''} onValueChange={(value) => config({ effort: value || undefined })} options={[{ value: '', label: defaultEffort ? `Workflow default (${defaultEffort})` : 'Provider default' }, ...(provider?.efforts ?? []).map((e) => ({ value: e, label: e }))]} /></Field>
         {configurationError && <Alert variant="destructive" className="notice error" role="alert"><AlertDescription>{configurationError}</AlertDescription></Alert>}
+        {/* Repair only ever renders on stale/imported data: the live repair path is Preferences → Providers → Extra arguments (no node-args field exists on agent nodes). */}
         {provider?.kind === 'codex' && <CodexSettingsRepair args={draft.config.args ?? []} permissionMode={draft.config.permissionMode} onRepair={config} />}
       </>}
         {isAgentType(draft.type) && check('fan-out', !!draft.config.fanOut, (checked) => config({ fanOut: checked }), ' Parallel research inside this agent', 'Adds a fan-out block: send independent dispatches in one message and never wait for a lane with sleep or polling.')}
@@ -242,6 +243,7 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', def
       {!library && (idField ?? <Field label="Node ID"><Input readOnly value={draft.id} /></Field>)}
       <Field label="Description"><Input value={draft.description} onChange={(e) => update({ description: e.target.value })} placeholder="What does this node do?" /></Field>
       {draft.type !== 'start' && draft.type !== 'approval' && <SkillAttachments ids={draft.skillIds ?? []} type={draft.type} onChange={skillIds => update({ skillIds })} />}
+      {isAgent && provider?.kind === 'custom' && <Field label="Command" hint={<>The custom CLI this node runs. The provider “Custom CLI (set per node)” carries no command of its own, so each node sets its own.</>}><Input value={draft.config.command ?? ''} placeholder="/path/to/agent" onChange={(e) => config({ command: e.target.value || undefined })} /></Field>}
       {draft.type === 'review' && <Alert className="notice info"><AlertDescription>The agent returns GOOD or BAD. Connect both exits; connect BAD back to an earlier step to create a bounded review loop.</AlertDescription></Alert>}
       {draft.type === 'end' && <Alert className="notice info"><AlertDescription>Completes this workflow path. Connect the final step to this node.</AlertDescription></Alert>}
       {draft.type === 'router' && <Alert className="notice info"><AlertDescription>The agent picks one route and exits through it. Describe in the prompt when to pick each route, and connect every exit.</AlertDescription></Alert>}

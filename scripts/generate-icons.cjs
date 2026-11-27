@@ -10,7 +10,7 @@ app.whenReady().then(async () => {
   fs.mkdirSync(output, { recursive: true });
   const win = new BrowserWindow({ width: 1024, height: 1024, useContentSize: true, show: true, opacity: 0, focusable: false, skipTaskbar: true, frame: false, transparent: true,
     webPreferences: { backgroundThrottling: false, nodeIntegration: false, contextIsolation: true, sandbox: true } });
-  await win.loadFile(path.join(root, 'src/renderer/public/orc.svg'));
+  await win.loadFile(path.join(root, 'assets/icons/orc.svg'));
   await win.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
   const image = (await win.webContents.capturePage()).resize({ width: 1024, height: 1024 });
   fs.writeFileSync(path.join(output, 'orc.png'), image.toPNG());

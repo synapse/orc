@@ -12,6 +12,8 @@
 //   session <counterfile>  Claude-style init + result; verdicts from ORC_FAKE_VERDICTS. With
 //                          ORC_FAKE_NEVER_RESUME it fails every --resume (missing conversation);
 //                          ORC_FAKE_RESUME_ERROR overrides the stderr wording of that failure.
+//   session-fail <counter> like "session", but the first call fails after naming its conversation;
+//                          a --resume is honoured unless ORC_FAKE_NEVER_RESUME drops the conversation.
 //
 // Set ORC_CAPTURE_ARGV=<file> to record the exact argv a provider CLI would receive
 // (everything after this script) and exit 0 without running a mode.
@@ -71,6 +73,22 @@ switch (mode) {
     const verdict = verdicts[n] ?? verdicts[verdicts.length - 1];
     console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: id }));
     console.log(JSON.stringify({ type: 'result', subtype: 'success', result: `call ${n + 1}\nVERDICT: ${verdict}`, usage: { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } }));
+    break;
+  }
+  case 'session-fail': { // session-fail <counterfile>: like "session", but the first call fails after naming its
+    // conversation; a --resume is honoured unless ORC_FAKE_NEVER_RESUME says the provider dropped it.
+    const n = fs.existsSync(arg) ? Number(fs.readFileSync(arg, 'utf8')) : 0;
+    fs.writeFileSync(arg, String(n + 1));
+    const argv = process.argv.slice(2);
+    const start = argv.indexOf('--session-id'), resume = argv.indexOf('--resume');
+    if (resume >= 0 && process.env.ORC_FAKE_NEVER_RESUME) {
+      console.error(process.env.ORC_FAKE_RESUME_ERROR ?? `No conversation found with session ID: ${argv[resume + 1]}`);
+      process.exit(1);
+    }
+    const id = start >= 0 ? argv[start + 1] : resume >= 0 ? argv[resume + 1] : 'fresh';
+    console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: id }));
+    if (n === 0) { console.error('first round fails'); process.exit(1); }
+    console.log(JSON.stringify({ type: 'result', subtype: 'success', result: `round ${n + 1}`, usage: { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } }));
     break;
   }
   default: console.error('unknown mode'); process.exit(64);
