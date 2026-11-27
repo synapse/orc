@@ -10,5 +10,22 @@ export default defineConfig({
   resolve: {
     alias: { '@': path.resolve(import.meta.dirname, 'src/renderer') },
   },
-  build: { outDir: '../../dist', emptyOutDir: true },
+  build: {
+    outDir: '../../dist',
+    emptyOutDir: true,
+    rollupOptions: {
+      onwarn(warning, defaultHandler) {
+        // react-compiler-runtime ships a "use no memo" directive for the
+        // compiler toolchain; this prebuilt file is never recompiled, so the
+        // directive is not needed in the bundle. Silence just this warning.
+        if (
+          warning.code === 'MODULE_LEVEL_DIRECTIVE' &&
+          warning.id?.includes('react-compiler-runtime')
+        ) {
+          return;
+        }
+        defaultHandler(warning);
+      },
+    },
+  },
 });

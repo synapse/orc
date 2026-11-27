@@ -1841,6 +1841,1247 @@
   },
   {
     "schemaVersion": 1,
+    "id": "template-preship",
+    "name": "Pre-ship check",
+    "description": "A manual checklist goes out, the project's tests gate the change, and an independent review must pass before the run reports ready.",
+    "nodes": [
+      {
+        "templateId": "start",
+        "id": "start",
+        "position": {
+          "x": 0,
+          "y": 160
+        }
+      },
+      {
+        "templateId": "manual-tests",
+        "id": "manual-tests",
+        "position": {
+          "x": 300,
+          "y": 160
+        },
+        "name": "Manual checklist"
+      },
+      {
+        "templateId": "project-tests",
+        "id": "tests",
+        "position": {
+          "x": 600,
+          "y": 160
+        },
+        "name": "Run tests"
+      },
+      {
+        "templateId": "reviewer",
+        "id": "review",
+        "position": {
+          "x": 900,
+          "y": 160
+        },
+        "name": "Pre-ship review",
+        "skillIds": [
+          "skill-shipping-and-launch",
+          "skill-code-review-and-quality"
+        ],
+        "config": {
+          "promptHints": "This is a pre-ship diff review of the whole change: judge it against the task and the acceptance criteria, not just the strongest file. Confirm every test and checklist the task promised actually ran. Do not re-litigate the test gate; judge the diff."
+        }
+      },
+      {
+        "templateId": "notify",
+        "id": "notify",
+        "position": {
+          "x": 1200,
+          "y": 160
+        },
+        "name": "Notify: ready",
+        "config": {
+          "title": "Pre-ship check passed",
+          "message": "The ship is ready.\n\nManual checklist:\n{{nodes.manual-tests.output}}\n\nTests:\n{{nodes.tests.output}}\n\nReview:\n{{nodes.review.output}}"
+        }
+      },
+      {
+        "templateId": "end",
+        "id": "end",
+        "position": {
+          "x": 1500,
+          "y": 160
+        }
+      },
+      {
+        "templateId": "fixer",
+        "id": "test-fixer",
+        "position": {
+          "x": 600,
+          "y": 380
+        },
+        "name": "Fix failing tests",
+        "config": {
+          "prompt": "The project's tests are failing. Find the cause and fix the code; change a test only if the test itself is wrong. Then summarise what you changed.\n\nTask:\n{{start}}\n\nTest output:\n{{input}}"
+        }
+      },
+      {
+        "templateId": "fixer",
+        "id": "fix",
+        "position": {
+          "x": 900,
+          "y": 380
+        },
+        "name": "Fix findings",
+        "config": {
+          "prompt": "The pre-ship review found blocking issues. Fix them in the code; change a test only if the test itself is wrong. Then summarise what you changed.\n\nTask:\n{{start}}\n\nBlocking findings:\n{{input}}"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "source": "start",
+        "target": "manual-tests"
+      },
+      {
+        "id": "e1",
+        "source": "manual-tests",
+        "target": "tests"
+      },
+      {
+        "id": "e2",
+        "source": "tests",
+        "target": "test-fixer",
+        "sourceHandle": "fail"
+      },
+      {
+        "id": "e3",
+        "source": "test-fixer",
+        "target": "tests",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e4",
+        "source": "tests",
+        "target": "review",
+        "sourceHandle": "pass"
+      },
+      {
+        "id": "e5",
+        "source": "review",
+        "target": "fix",
+        "sourceHandle": "bad"
+      },
+      {
+        "id": "e6",
+        "source": "fix",
+        "target": "review",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e7",
+        "source": "review",
+        "target": "notify",
+        "sourceHandle": "good"
+      },
+      {
+        "id": "e8",
+        "source": "notify",
+        "target": "end"
+      }
+    ],
+    "settings": {
+      "defaultTimeoutMs": 1800000
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "id": "template-security",
+    "name": "Security & hardening audit",
+    "description": "An independent security-focused review hunts real vulnerabilities; confirmed findings are fixed and re-checked before the run ends.",
+    "nodes": [
+      {
+        "templateId": "start",
+        "id": "start",
+        "position": {
+          "x": 0,
+          "y": 160
+        }
+      },
+      {
+        "templateId": "reviewer",
+        "id": "review",
+        "position": {
+          "x": 300,
+          "y": 160
+        },
+        "name": "Security review",
+        "skillIds": [
+          "skill-security-and-hardening"
+        ],
+        "config": {
+          "promptHints": "This is a security-focused review of the change: check inputs, trust boundaries, authentication and authorization, secrets, data exposure and new dependencies. Cite file:line for every finding."
+        }
+      },
+      {
+        "templateId": "fixer",
+        "id": "fix",
+        "position": {
+          "x": 600,
+          "y": 160
+        },
+        "name": "Fix findings",
+        "skillIds": [
+          "skill-security-and-hardening"
+        ],
+        "config": {
+          "prompt": "The security review found blocking issues. Fix them in the code; change a test only if the test itself is wrong. Then summarise what you changed.\n\nTask:\n{{start}}\n\nBlocking findings:\n{{input}}"
+        }
+      },
+      {
+        "templateId": "notify",
+        "id": "notify",
+        "position": {
+          "x": 900,
+          "y": 160
+        },
+        "name": "Notify: clean",
+        "config": {
+          "title": "Security audit passed",
+          "message": "The change passed the security audit.\n\nReview:\n{{nodes.review.output}}"
+        }
+      },
+      {
+        "templateId": "end",
+        "id": "end",
+        "position": {
+          "x": 1200,
+          "y": 160
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "source": "start",
+        "target": "review"
+      },
+      {
+        "id": "e1",
+        "source": "review",
+        "target": "fix",
+        "sourceHandle": "bad"
+      },
+      {
+        "id": "e2",
+        "source": "fix",
+        "target": "review",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e3",
+        "source": "review",
+        "target": "notify",
+        "sourceHandle": "good"
+      },
+      {
+        "id": "e4",
+        "source": "notify",
+        "target": "end"
+      }
+    ],
+    "settings": {
+      "defaultTimeoutMs": 1800000
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "id": "template-refactor",
+    "name": "Refactor & simplify",
+    "description": "Plan a small, behavior-preserving refactor, implement it, and prove it with the project's tests and a final review.",
+    "nodes": [
+      {
+        "templateId": "start",
+        "id": "start",
+        "position": {
+          "x": 0,
+          "y": 160
+        }
+      },
+      {
+        "templateId": "planner",
+        "id": "plan",
+        "position": {
+          "x": 300,
+          "y": 160
+        },
+        "name": "Plan the refactor",
+        "skillIds": [
+          "skill-code-simplification"
+        ],
+        "config": {
+          "promptHints": "This is a refactor, not a feature: small, mechanical and behavior-preserving. Ground every file in the real project. Do not add new functionality or speculative abstractions."
+        }
+      },
+      {
+        "templateId": "reviewer",
+        "id": "plan-review",
+        "position": {
+          "x": 600,
+          "y": 160
+        },
+        "name": "Plan review",
+        "skillIds": [
+          "skill-code-review-and-quality"
+        ],
+        "config": {
+          "promptHints": "This is a plan review of the refactor: check that the changes are small and behavior-preserving, the files are real, and the plan names the before/after behavior."
+        }
+      },
+      {
+        "templateId": "implementer",
+        "id": "implement",
+        "position": {
+          "x": 900,
+          "y": 160
+        },
+        "name": "Implement the refactor",
+        "skillIds": [
+          "skill-code-simplification"
+        ],
+        "config": {
+          "promptHints": "The plan above is binding. Make the smallest change that implements it, step by step. Do not add new behavior."
+        }
+      },
+      {
+        "templateId": "project-tests",
+        "id": "tests",
+        "position": {
+          "x": 1200,
+          "y": 160
+        },
+        "name": "Run tests"
+      },
+      {
+        "templateId": "reviewer",
+        "id": "review",
+        "position": {
+          "x": 1500,
+          "y": 160
+        },
+        "name": "Refactor review",
+        "skillIds": [
+          "skill-code-review-and-quality"
+        ],
+        "config": {
+          "promptHints": "This is a diff review of the refactor: check that behavior is unchanged (nothing is removed or added beyond the refactor), the diff is minimal, and the tests actually cover the refactor."
+        }
+      },
+      {
+        "templateId": "end",
+        "id": "end",
+        "position": {
+          "x": 1800,
+          "y": 160
+        }
+      },
+      {
+        "templateId": "fixer",
+        "id": "fix-test",
+        "position": {
+          "x": 1200,
+          "y": 380
+        },
+        "name": "Fix failing tests",
+        "config": {
+          "prompt": "The project's tests are failing. Find the cause and fix the code; change a test only if the test itself is wrong. Then summarise what you changed.\n\nTask:\n{{start}}\n\nTest output:\n{{input}}"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "source": "start",
+        "target": "plan"
+      },
+      {
+        "id": "e1",
+        "source": "plan",
+        "target": "plan-review"
+      },
+      {
+        "id": "e2",
+        "source": "plan-review",
+        "target": "plan",
+        "sourceHandle": "bad",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e3",
+        "source": "plan-review",
+        "target": "implement",
+        "sourceHandle": "good"
+      },
+      {
+        "id": "e4",
+        "source": "implement",
+        "target": "tests"
+      },
+      {
+        "id": "e5",
+        "source": "tests",
+        "target": "fix-test",
+        "sourceHandle": "fail"
+      },
+      {
+        "id": "e6",
+        "source": "fix-test",
+        "target": "tests",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e7",
+        "source": "tests",
+        "target": "review",
+        "sourceHandle": "pass"
+      },
+      {
+        "id": "e8",
+        "source": "review",
+        "target": "implement",
+        "sourceHandle": "bad",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e9",
+        "source": "review",
+        "target": "end",
+        "sourceHandle": "good"
+      }
+    ],
+    "settings": {
+      "defaultTimeoutMs": 1800000
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "id": "template-migration",
+    "name": "Migration & deprecation",
+    "description": "Plan a phased migration that keeps callers working, implement it, and prove it with the project's tests and a review.",
+    "nodes": [
+      {
+        "templateId": "start",
+        "id": "start",
+        "position": {
+          "x": 0,
+          "y": 160
+        }
+      },
+      {
+        "templateId": "planner",
+        "id": "plan",
+        "position": {
+          "x": 300,
+          "y": 160
+        },
+        "name": "Plan the migration",
+        "skillIds": [
+          "skill-deprecation-and-migration"
+        ],
+        "config": {
+          "promptHints": "This is a migration/deprecation: enumerate the current-state callers and the target state, plan a sequence that keeps things working at every step, and name the removal window."
+        }
+      },
+      {
+        "templateId": "reviewer",
+        "id": "plan-review",
+        "position": {
+          "x": 600,
+          "y": 160
+        },
+        "name": "Plan review",
+        "skillIds": [
+          "skill-code-review-and-quality"
+        ],
+        "config": {
+          "promptHints": "This is a plan review of the migration: check that every caller is accounted for, the sequence keeps things working at each step, and the removal window is honest."
+        }
+      },
+      {
+        "templateId": "implementer",
+        "id": "implement",
+        "position": {
+          "x": 900,
+          "y": 160
+        },
+        "name": "Implement the migration",
+        "skillIds": [
+          "skill-deprecation-and-migration"
+        ],
+        "config": {
+          "promptHints": "The plan above is binding. Apply it in the planned order; leave deprecated names in place where the plan keeps them."
+        }
+      },
+      {
+        "templateId": "project-tests",
+        "id": "tests",
+        "position": {
+          "x": 1200,
+          "y": 160
+        },
+        "name": "Run tests"
+      },
+      {
+        "templateId": "reviewer",
+        "id": "review",
+        "position": {
+          "x": 1500,
+          "y": 160
+        },
+        "name": "Migration review",
+        "skillIds": [
+          "skill-code-review-and-quality"
+        ],
+        "config": {
+          "promptHints": "This is a diff review of the migration: check that no caller was silently left behind, deprecated behavior is still reachable where the plan keeps it, and the tests cover the migration."
+        }
+      },
+      {
+        "templateId": "end",
+        "id": "end",
+        "position": {
+          "x": 1800,
+          "y": 160
+        }
+      },
+      {
+        "templateId": "fixer",
+        "id": "fix-test",
+        "position": {
+          "x": 1200,
+          "y": 380
+        },
+        "name": "Fix failing tests",
+        "config": {
+          "prompt": "The project's tests are failing. Find the cause and fix the code; change a test only if the test itself is wrong. Then summarise what you changed.\n\nTask:\n{{start}}\n\nTest output:\n{{input}}"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "source": "start",
+        "target": "plan"
+      },
+      {
+        "id": "e1",
+        "source": "plan",
+        "target": "plan-review"
+      },
+      {
+        "id": "e2",
+        "source": "plan-review",
+        "target": "plan",
+        "sourceHandle": "bad",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e3",
+        "source": "plan-review",
+        "target": "implement",
+        "sourceHandle": "good"
+      },
+      {
+        "id": "e4",
+        "source": "implement",
+        "target": "tests"
+      },
+      {
+        "id": "e5",
+        "source": "tests",
+        "target": "fix-test",
+        "sourceHandle": "fail"
+      },
+      {
+        "id": "e6",
+        "source": "fix-test",
+        "target": "tests",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e7",
+        "source": "tests",
+        "target": "review",
+        "sourceHandle": "pass"
+      },
+      {
+        "id": "e8",
+        "source": "review",
+        "target": "implement",
+        "sourceHandle": "bad",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e9",
+        "source": "review",
+        "target": "end",
+        "sourceHandle": "good"
+      }
+    ],
+    "settings": {
+      "defaultTimeoutMs": 1800000
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "id": "template-verify",
+    "name": "Double-check / verify",
+    "description": "A first review, then an independent devil's-advocate pass against the code; confirmed issues are fixed and re-verified before the run ends.",
+    "nodes": [
+      {
+        "templateId": "start",
+        "id": "start",
+        "position": {
+          "x": 0,
+          "y": 160
+        }
+      },
+      {
+        "templateId": "reviewer",
+        "id": "review",
+        "position": {
+          "x": 300,
+          "y": 160
+        },
+        "name": "Review",
+        "skillIds": [
+          "skill-code-review-and-quality"
+        ],
+        "config": {
+          "promptHints": "This is an implementation review of the change: judge correctness, tests and code quality against the task. Report every finding as CONFIRMED / PARTIAL / REFUTED / UNVERIFIABLE with a file:line for each."
+        }
+      },
+      {
+        "templateId": "devils-advocate",
+        "id": "verify",
+        "position": {
+          "x": 600,
+          "y": 160
+        },
+        "name": "Devil's advocate",
+        "config": {
+          "promptHints": "Verify the first review's findings against the actual code: confirm or refute each one; a CONFIRMED blocking finding blocks the run."
+        }
+      },
+      {
+        "templateId": "notify",
+        "id": "notify",
+        "position": {
+          "x": 900,
+          "y": 160
+        },
+        "name": "Notify: clean",
+        "config": {
+          "title": "Double-check passed",
+          "message": "The devil's advocate verified the change and the review passed.\n\nFirst review:\n{{nodes.review.output}}\n\nVerification:\n{{nodes.verify.output}}"
+        }
+      },
+      {
+        "templateId": "end",
+        "id": "end",
+        "position": {
+          "x": 1200,
+          "y": 160
+        }
+      },
+      {
+        "templateId": "fixer",
+        "id": "fix",
+        "position": {
+          "x": 300,
+          "y": 380
+        },
+        "name": "Fix findings",
+        "config": {
+          "prompt": "The review found blocking issues. Fix them in the code; change a test only if the test itself is wrong. Then summarise what you changed.\n\nTask:\n{{start}}\n\nBlocking findings:\n{{input}}"
+        }
+      },
+      {
+        "templateId": "fixer",
+        "id": "fix2",
+        "position": {
+          "x": 600,
+          "y": 380
+        },
+        "name": "Fix confirmed findings",
+        "config": {
+          "prompt": "The devil's advocate confirmed issues with the change. Fix them; change a test only if the test itself is wrong. Then summarise what you changed.\n\nTask:\n{{start}}\n\nConfirmed findings:\n{{input}}"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "source": "start",
+        "target": "review"
+      },
+      {
+        "id": "e1",
+        "source": "review",
+        "target": "verify",
+        "sourceHandle": "good"
+      },
+      {
+        "id": "e2",
+        "source": "review",
+        "target": "fix",
+        "sourceHandle": "bad"
+      },
+      {
+        "id": "e3",
+        "source": "fix",
+        "target": "review",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e4",
+        "source": "verify",
+        "target": "fix2",
+        "sourceHandle": "bad"
+      },
+      {
+        "id": "e5",
+        "source": "fix2",
+        "target": "verify",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e6",
+        "source": "verify",
+        "target": "notify",
+        "sourceHandle": "good"
+      },
+      {
+        "id": "e7",
+        "source": "notify",
+        "target": "end"
+      }
+    ],
+    "settings": {
+      "defaultTimeoutMs": 1800000
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "id": "template-cicd",
+    "name": "CI/CD setup",
+    "description": "Plan a minimal pipeline, implement it, and prove it with the project's tests and a review of the config.",
+    "nodes": [
+      {
+        "templateId": "start",
+        "id": "start",
+        "position": {
+          "x": 0,
+          "y": 160
+        }
+      },
+      {
+        "templateId": "planner",
+        "id": "plan",
+        "position": {
+          "x": 300,
+          "y": 160
+        },
+        "name": "Plan the pipeline",
+        "skillIds": [
+          "skill-ci-cd-and-automation"
+        ],
+        "config": {
+          "promptHints": "This is a CI/CD setup: enumerate the provider, the gates that run, the artifacts to build and publish, and the failure modes. Keep it minimal — one pipeline, one gate set."
+        }
+      },
+      {
+        "templateId": "reviewer",
+        "id": "plan-review",
+        "position": {
+          "x": 600,
+          "y": 160
+        },
+        "name": "Plan review",
+        "skillIds": [
+          "skill-code-review-and-quality"
+        ],
+        "config": {
+          "promptHints": "This is a plan review of the CI/CD setup: check that the pipeline steps run the project's actual commands, the gates actually gate, and nothing is published or deployed without evidence."
+        }
+      },
+      {
+        "templateId": "implementer",
+        "id": "implement",
+        "position": {
+          "x": 900,
+          "y": 160
+        },
+        "name": "Implement the pipeline",
+        "skillIds": [
+          "skill-ci-cd-and-automation"
+        ],
+        "config": {
+          "promptHints": "The plan above is binding. Change the pipeline config in the repo; do not change anything else."
+        }
+      },
+      {
+        "templateId": "project-tests",
+        "id": "tests",
+        "position": {
+          "x": 1200,
+          "y": 160
+        },
+        "name": "Run tests"
+      },
+      {
+        "templateId": "reviewer",
+        "id": "review",
+        "position": {
+          "x": 1500,
+          "y": 160
+        },
+        "name": "Pipeline review",
+        "skillIds": [
+          "skill-code-review-and-quality"
+        ],
+        "config": {
+          "promptHints": "This is a diff review of the pipeline config: check that the gates run real commands, the artifacts and secrets are handled safely, and nothing runs unverified."
+        }
+      },
+      {
+        "templateId": "end",
+        "id": "end",
+        "position": {
+          "x": 1800,
+          "y": 160
+        }
+      },
+      {
+        "templateId": "fixer",
+        "id": "fix-test",
+        "position": {
+          "x": 1200,
+          "y": 380
+        },
+        "name": "Fix failing tests",
+        "config": {
+          "prompt": "The project's tests are failing. Find the cause and fix the code; change a test only if the test itself is wrong. Then summarise what you changed.\n\nTask:\n{{start}}\n\nTest output:\n{{input}}"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "source": "start",
+        "target": "plan"
+      },
+      {
+        "id": "e1",
+        "source": "plan",
+        "target": "plan-review"
+      },
+      {
+        "id": "e2",
+        "source": "plan-review",
+        "target": "plan",
+        "sourceHandle": "bad",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e3",
+        "source": "plan-review",
+        "target": "implement",
+        "sourceHandle": "good"
+      },
+      {
+        "id": "e4",
+        "source": "implement",
+        "target": "tests"
+      },
+      {
+        "id": "e5",
+        "source": "tests",
+        "target": "fix-test",
+        "sourceHandle": "fail"
+      },
+      {
+        "id": "e6",
+        "source": "fix-test",
+        "target": "tests",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e7",
+        "source": "tests",
+        "target": "review",
+        "sourceHandle": "pass"
+      },
+      {
+        "id": "e8",
+        "source": "review",
+        "target": "implement",
+        "sourceHandle": "bad",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e9",
+        "source": "review",
+        "target": "end",
+        "sourceHandle": "good"
+      }
+    ],
+    "settings": {
+      "defaultTimeoutMs": 1800000
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "id": "template-performance",
+    "name": "Performance",
+    "description": "Ground a performance change in a measurement, plan and implement it, then prove it with the project's tests and a review.",
+    "nodes": [
+      {
+        "templateId": "start",
+        "id": "start",
+        "position": {
+          "x": 0,
+          "y": 160
+        }
+      },
+      {
+        "templateId": "planner",
+        "id": "plan",
+        "position": {
+          "x": 300,
+          "y": 160
+        },
+        "name": "Plan the change",
+        "skillIds": [
+          "skill-performance-optimization"
+        ],
+        "config": {
+          "promptHints": "This is a performance change: name the bottleneck, the measurement that shows it (a concrete command or benchmark), the expected improvement, and the change you would make. Do not guess at numbers."
+        }
+      },
+      {
+        "templateId": "reviewer",
+        "id": "plan-review",
+        "position": {
+          "x": 600,
+          "y": 160
+        },
+        "name": "Plan review",
+        "skillIds": [
+          "skill-code-review-and-quality"
+        ],
+        "config": {
+          "promptHints": "This is a plan review of the performance change: check that the bottleneck and the measurement are grounded, and that the change is minimal and reversible."
+        }
+      },
+      {
+        "templateId": "implementer",
+        "id": "implement",
+        "position": {
+          "x": 900,
+          "y": 160
+        },
+        "name": "Implement the change",
+        "skillIds": [
+          "skill-performance-optimization"
+        ],
+        "config": {
+          "promptHints": "The plan above is binding. Apply the smallest change that improves the measured bottleneck; do not rewrite unrelated code."
+        }
+      },
+      {
+        "templateId": "project-tests",
+        "id": "tests",
+        "position": {
+          "x": 1200,
+          "y": 160
+        },
+        "name": "Run tests"
+      },
+      {
+        "templateId": "reviewer",
+        "id": "review",
+        "position": {
+          "x": 1500,
+          "y": 160
+        },
+        "name": "Performance review",
+        "skillIds": [
+          "skill-code-review-and-quality"
+        ],
+        "config": {
+          "promptHints": "This is a diff review of the performance change: check that the change is minimal and targets the measured bottleneck, and that the tests still pass. Flag any unverified claim."
+        }
+      },
+      {
+        "templateId": "end",
+        "id": "end",
+        "position": {
+          "x": 1800,
+          "y": 160
+        }
+      },
+      {
+        "templateId": "fixer",
+        "id": "fix-test",
+        "position": {
+          "x": 1200,
+          "y": 380
+        },
+        "name": "Fix failing tests",
+        "config": {
+          "prompt": "The project's tests are failing. Find the cause and fix the code; change a test only if the test itself is wrong. Then summarise what you changed.\n\nTask:\n{{start}}\n\nTest output:\n{{input}}"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "source": "start",
+        "target": "plan"
+      },
+      {
+        "id": "e1",
+        "source": "plan",
+        "target": "plan-review"
+      },
+      {
+        "id": "e2",
+        "source": "plan-review",
+        "target": "plan",
+        "sourceHandle": "bad",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e3",
+        "source": "plan-review",
+        "target": "implement",
+        "sourceHandle": "good"
+      },
+      {
+        "id": "e4",
+        "source": "implement",
+        "target": "tests"
+      },
+      {
+        "id": "e5",
+        "source": "tests",
+        "target": "fix-test",
+        "sourceHandle": "fail"
+      },
+      {
+        "id": "e6",
+        "source": "fix-test",
+        "target": "tests",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e7",
+        "source": "tests",
+        "target": "review",
+        "sourceHandle": "pass"
+      },
+      {
+        "id": "e8",
+        "source": "review",
+        "target": "implement",
+        "sourceHandle": "bad",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e9",
+        "source": "review",
+        "target": "end",
+        "sourceHandle": "good"
+      }
+    ],
+    "settings": {
+      "defaultTimeoutMs": 1800000
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "id": "template-release",
+    "name": "Release & commit",
+    "description": "A pre-commit review gates the release; the notes and the closing report are written, then the change is committed with a short subject.",
+    "nodes": [
+      {
+        "templateId": "start",
+        "id": "start",
+        "position": {
+          "x": 0,
+          "y": 160
+        }
+      },
+      {
+        "templateId": "reviewer",
+        "id": "review",
+        "position": {
+          "x": 300,
+          "y": 160
+        },
+        "name": "Pre-commit review",
+        "skillIds": [
+          "skill-code-review-and-quality"
+        ],
+        "config": {
+          "promptHints": "This is a pre-commit review of the change: judge it against the task and the diff. Blocking findings stop the release; do not re-litigate the test gate."
+        }
+      },
+      {
+        "templateId": "release-notes",
+        "id": "notes",
+        "position": {
+          "x": 600,
+          "y": 160
+        },
+        "name": "Release notes"
+      },
+      {
+        "templateId": "final-report",
+        "id": "report",
+        "position": {
+          "x": 900,
+          "y": 160
+        },
+        "name": "Final report"
+      },
+      {
+        "templateId": "git-commit",
+        "id": "commit",
+        "position": {
+          "x": 1200,
+          "y": 160
+        },
+        "name": "Commit"
+      },
+      {
+        "templateId": "end",
+        "id": "end",
+        "position": {
+          "x": 1500,
+          "y": 160
+        }
+      },
+      {
+        "templateId": "fixer",
+        "id": "fix",
+        "position": {
+          "x": 300,
+          "y": 380
+        },
+        "name": "Fix findings",
+        "config": {
+          "prompt": "The pre-commit review found blocking issues. Fix them in the code; change a test only if the test itself is wrong. Then summarise what you changed.\n\nTask:\n{{start}}\n\nBlocking findings:\n{{input}}"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "source": "start",
+        "target": "review"
+      },
+      {
+        "id": "e1",
+        "source": "review",
+        "target": "notes",
+        "sourceHandle": "good"
+      },
+      {
+        "id": "e2",
+        "source": "review",
+        "target": "fix",
+        "sourceHandle": "bad"
+      },
+      {
+        "id": "e3",
+        "source": "fix",
+        "target": "review",
+        "loop": {
+          "maxCycles": 3,
+          "onExhausted": "fail"
+        }
+      },
+      {
+        "id": "e4",
+        "source": "notes",
+        "target": "report"
+      },
+      {
+        "id": "e5",
+        "source": "report",
+        "target": "commit"
+      },
+      {
+        "id": "e6",
+        "source": "commit",
+        "target": "end"
+      }
+    ],
+    "settings": {
+      "defaultTimeoutMs": 1800000
+    }
+  },
+  {
+    "schemaVersion": 1,
     "id": "template-blank",
     "name": "Blank workflow",
     "description": "Start with a brief and connect your own agents and tools.",
