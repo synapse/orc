@@ -209,13 +209,15 @@ export function AppOverlays({
           return null;
         }
 
+        const node = monitor.run.snapshot.nodes.find((node) => node.id === waiting.id);
         return (
           <ApprovalDialog
             key={monitor.approvalKey(approval)}
-            nodeName={monitor.run.snapshot.nodes.find((node) => node.id === waiting.id)?.name || waiting.id}
+            nodeName={node?.name || waiting.id}
             message={waiting.message}
             defaultText={waiting.text}
             form={waiting.form}
+            markdown={node?.type === 'plan'}
             onDecide={monitor.decideApproval}
             onClose={monitor.closeApproval}
           />

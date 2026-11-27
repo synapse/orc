@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { planPaneText, renderMarkdown } from '../markdown.ts';
 import { Modal } from './Modal.tsx';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -6,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { AppSelect } from '../form.tsx';
+import './markdown.css';
 
 export interface ApprovalDecision { approved: boolean; note?: string; text?: string; form?: Record<string, string | number | boolean | string[]> }
 type FormSpec = NonNullable<NonNullable<import('../../core/schema.ts').NodeRun['waiting']>['form']>;
@@ -93,15 +95,18 @@ function FormFields({ form, values, setValue, disabled }: {
 }
 
 /** Full approval message in a scrollable pane, the form to fill in, and one response field for either decision. */
-export function ApprovalDialog({ nodeName, message, defaultText, form, onDecide, onClose }: {
-  nodeName: string; message: string; defaultText: string; form?: FormSpec;
+export function ApprovalDialog({ nodeName, message, defaultText, form, markdown, onDecide, onClose }: {
+  nodeName: string; message: string; defaultText: string; form?: FormSpec; markdown?: boolean;
   onDecide: (decision: ApprovalDecision) => Promise<void>;
   onClose: () => void;
 }) {
   const [text, setText] = useState(defaultText);
+  const [view, setView] = useState<'rendered' | 'edit'>('rendered');
   const [answers, setAnswers] = useState<Record<string, Answer>>(() => Object.fromEntries(
     (form?.fields ?? []).filter((field) => field.type !== 'note').map((field) => [field.key, coerce(field, form?.values[field.key] ?? '')]),
   ));
+  // The rendered pane shows the message framing (e.g. "Review this plan: <plan>") until the user edits the text.
+  const markdownDocument = planPaneText(text, defaultText, message);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
 
@@ -128,8 +133,23 @@ export function ApprovalDialog({ nodeName, message, defaultText, form, onDecide,
       <Button variant="outline" size="sm" onClick={() => void decide(false)} disabled={pending}>Reject</Button>
       <Button size="sm" className="primary" onClick={() => void decide(true)} disabled={pending}>{pending ? 'Saving…' : 'Approve'}</Button>
     </>}>
-    <div className="approval-message scrollbar-thin mb-4 max-h-[min(46dvh,420px)] max-[600px]:max-h-[34dvh] overflow-y-auto rounded-lg border bg-secondary" role="document" aria-label="Approval text" tabIndex={0} data-autofocus>
-      <div className="whitespace-pre-wrap p-3.5 font-mono text-xs leading-[1.7] wrap-break-word">{message || 'This step has no message.'}</div>
+    {markdown && (
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="text-xs text-muted-foreground">Plan</span>
+        <div className="flex overflow-hidden rounded-md border border-border text-xs" role="group" aria-label="Plan view">
+          <button type="button" className={`px-2 py-1 transition-colors ${view === 'rendered' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-secondary'}`} aria-pressed={view === 'rendered'} onClick={() => setView('rendered')}>Rendered</button>
+          <button type="button" className={`px-2 py-1 transition-colors ${view === 'edit' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-secondary'}`} aria-pressed={view === 'edit'} onClick={() => setView('edit')}>Edit</button>
+        </div>
+      </div>
+    )}
+    <div className="approval-message scrollbar-thin mb-4 max-h-[min(46dvh,420px)] max-[600px]:max-h-[34dvh] overflow-y-auto rounded-lg border bg-secondary" role="document" aria-label={markdown ? 'Plan text' : 'Approval text'} tabIndex={0} data-autofocus>
+      {markdown ? (
+        view === 'rendered'
+          ? <div className="markdown-body p-3.5 text-sm" dangerouslySetInnerHTML={{ __html: renderMarkdown(markdownDocument) }} />
+          : <div className="whitespace-pre-wrap p-3.5 font-mono text-xs leading-[1.7] wrap-break-word">{text || 'This step has no message.'}</div>
+      ) : (
+        <div className="whitespace-pre-wrap p-3.5 font-mono text-xs leading-[1.7] wrap-break-word">{message || 'This step has no message.'}</div>
+      )}
     </div>
     {error && <p className="mb-3 text-xs text-destructive" role="alert">{error}</p>}
     {form && <FormFields form={form} values={answers} setValue={setValue} disabled={pending} />}

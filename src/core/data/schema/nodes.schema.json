@@ -37,6 +37,7 @@
           "merge",
           "vote",
           "approval",
+          "plan",
           "subworkflow",
           "text",
           "notify"
@@ -880,6 +881,20 @@
                 "required": [
                   "fields"
                 ]
+              },
+              "errorExit": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "title": "Plan node config (type: \"plan\")",
+            "default": {},
+            "type": "object",
+            "properties": {
+              "message": {
+                "default": "{{input}}",
+                "type": "string"
               },
               "errorExit": {
                 "type": "boolean"

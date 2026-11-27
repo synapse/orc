@@ -218,6 +218,20 @@ export function demoteDisabledProvider(providers: ProviderDef[], id: string): Pr
   return [...rest.slice(0, target), providers[index], ...rest.slice(target)];
 }
 
+/** Move `id` to the indicated absolute index in the pre-removal list (the drop mapping in ProviderList reports the
+ * insertion slot relative to the rows as shown, dragged item included). The index is adjusted for the removal:
+ * slots after the dragged row shift down by one in the post-removal list. Out-of-range indexes clamp to the list
+ * bounds; unknown ids return the input unchanged. The input list is never mutated. */
+export function moveProvider(providers: ProviderDef[], id: string, toIndex: number): ProviderDef[] {
+  const from = providers.findIndex((p) => p.id === id);
+  if (from === -1) return providers;
+  const to = Math.max(0, Math.min(toIndex, providers.length));
+  const next = [...providers];
+  const [item] = next.splice(from, 1);
+  next.splice(to > from ? to - 1 : to, 0, item);
+  return next;
+}
+
 /**
  * Model precedence, highest first: the node's own choice, the provider's first model, the provider's legacy default.
  * Nothing anywhere means the CLI's own default.

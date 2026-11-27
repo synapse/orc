@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createStore } from '../src/core/store.ts';
 import { BUILTIN_PROVIDERS, ProviderDef, Workflow } from '../src/core/schema.ts';
-import { demoteDisabledProvider, resolveProvider } from '../src/core/adapters.ts';
+import { demoteDisabledProvider, moveProvider, resolveProvider } from '../src/core/adapters.ts';
 import { validate } from '../src/core/graph.ts';
 import { runWorkflow } from '../src/core/engine.ts';
 import { WORKFLOW_TEMPLATES } from '../src/core/catalogs.ts';
@@ -141,4 +141,42 @@ test('legacy provider overrides stay enabled and retain the remaining built-ins'
     assert.equal(resolveProvider(config, providers).command, '/opt/my-claude');
     assert.equal(ProviderDef.parse({ id: 'old', name: 'Old', kind: 'custom' }).enabled === false, false);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('moveProvider reorders to the indicated absolute index, matching the drop mapping', () => {
+  const list = [
+    ProviderDef.parse({ id: 'a', name: 'A', kind: 'custom', command: 'cat' }),
+    ProviderDef.parse({ id: 'b', name: 'B', kind: 'custom', command: 'cat' }),
+    ProviderDef.parse({ id: 'c', name: 'C', kind: 'custom', command: 'cat' }),
+  ];
+  const ids = (providers: ProviderDef[]) => providers.map((p) => p.id);
+  assert.deepEqual(ids(moveProvider(list, 'a', 2)), ['b', 'a', 'c'], 'drag a below row 1 (the drop mapping passes toIndex=2)');
+  assert.deepEqual(ids(moveProvider(list, 'c', 0)), ['c', 'a', 'b'], 'drop above the first row');
+  assert.deepEqual(ids(moveProvider(list, 'a', 3)), ['b', 'c', 'a'], 'append past the end lands at the end');
+  assert.deepEqual(ids(moveProvider(list, 'b', 3)), ['a', 'c', 'b'], 'mid-list drop below the last row');
+});
+
+test('moveProvider is a no-op for the self slot, unknown id and clamps out-of-range indexes', () => {
+  const list = [
+    ProviderDef.parse({ id: 'a', name: 'A', kind: 'custom', command: 'cat' }),
+    ProviderDef.parse({ id: 'b', name: 'B', kind: 'custom', command: 'cat' }),
+    ProviderDef.parse({ id: 'c', name: 'C', kind: 'custom', command: 'cat' }),
+  ];
+  const ids = (providers: ProviderDef[]) => providers.map((p) => p.id);
+  assert.deepEqual(ids(moveProvider(list, 'b', 1)), ['a', 'b', 'c'], 'dropping above the item’s own row leaves the order unchanged');
+  assert.deepEqual(ids(moveProvider(list, 'b', 2)), ['a', 'b', 'c'], 'dropping below the item’s own row leaves the order unchanged');
+  assert.equal(moveProvider(list, 'ghost', 0), list, 'an unknown id returns the same list');
+  assert.deepEqual(ids(moveProvider(list, 'c', -1)), ['c', 'a', 'b'], 'a negative index clamps to the top');
+  assert.deepEqual(ids(moveProvider(list, 'a', 99)), ['b', 'c', 'a'], 'an index past the end clamps to the last slot');
+});
+
+test('moveProvider does not mutate its input', () => {
+  const list = [
+    ProviderDef.parse({ id: 'a', name: 'A', kind: 'custom', command: 'cat' }),
+    ProviderDef.parse({ id: 'b', name: 'B', kind: 'custom', command: 'cat' }),
+    ProviderDef.parse({ id: 'c', name: 'C', kind: 'custom', command: 'cat' }),
+  ];
+  const snapshot = structuredClone(list);
+  moveProvider(list, 'a', 2);
+  assert.deepEqual(list, snapshot);
 });

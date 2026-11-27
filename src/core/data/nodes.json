@@ -323,6 +323,18 @@
     }
   },
   {
+    "id": "plan",
+    "name": "Plan review",
+    "type": "plan",
+    "icon": "list-checks",
+    "color": "orange",
+    "description": "Pauses until you review and approve a plan.",
+    "config": {
+      "message": "{{input}}",
+      "output": "{{output}}"
+    }
+  },
+  {
     "id": "subworkflow",
     "name": "Sub-workflow",
     "type": "subworkflow",
