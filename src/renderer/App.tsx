@@ -162,10 +162,16 @@ export function App() {
     retryNode: runCommands.retryNode,
   }), [doc.meta, doc.issues, doc.setLoopMax, doc.defaultProvider, monitor.run, monitor.requestApproval, providerDefs, busy, perform, runCommands.retryNode]);
 
+  const currentRunning = monitor.runs.find((item) => item.workflowId === doc.meta?.id && item.status === 'running');
+
   useAppShortcuts({
-    canRun: !!doc.meta && !busy,
+    canRun: !!doc.meta && !busy && !currentRunning,
     onSave: () => perform(documentCommands.save),
     onRun: () => perform(runCommands.prepareRun),
+    canStop: !!currentRunning,
+    onStop: () => {
+      if (currentRunning) perform(() => orc.cancelRun(currentRunning.id));
+    },
   });
 
   return (
