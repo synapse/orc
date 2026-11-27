@@ -122,7 +122,7 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
   };
   try {
     await wait(`document.querySelector('.wf-title') && document.querySelector('.wf-title').textContent.trim()`, 'workspace initial load');
-    await check(`(await window.orc.getBuiltinCatalog()).nodes.length===${BUILTIN_LIBRARY.length} && (await window.orc.getBuiltinCatalog()).skills.length===27 && (await window.orc.getBuiltinCatalog()).workflows.length===12`, 'built-in JSON catalogs and Markdown skill instructions load through the main process');
+    await check(`(await window.orc.getBuiltinCatalog()).nodes.length===${BUILTIN_LIBRARY.length} && (await window.orc.getBuiltinCatalog()).skills.length===27 && (await window.orc.getBuiltinCatalog()).workflows.length===${WORKFLOW_TEMPLATES.length}`, 'built-in JSON catalogs and Markdown skill instructions load through the main process');
     await snap('');
     await check(`document.querySelector('.running-workflows-trigger').textContent.includes('0 running workflows') && !document.querySelector('.local-indicator') && !document.querySelector('.titlebar [aria-label="Manage providers"]')`, 'header shows the global running-workflows button');
     await click('.running-workflows-trigger');
@@ -274,19 +274,34 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await check(`!!document.querySelector('.canvas') && document.querySelector('.canvas').isConnected && document.querySelector('.react-flow__viewport').style.transform === window.__vpBeforeToggle`, 'collapsing the library keeps the canvas mounted with its viewport unchanged');
     await click('[data-testid="library-toggle"]');
     await wait(`Math.abs(document.querySelector('[data-panel-id="orc-library"]').getBoundingClientRect().width - 320) <= 2`, 'titlebar toggle restores the library pane at its persisted width');
+    // With the sidebar closed, clicking Node/Workflows/Skill must reopen it.
+    for (const label of ['Workflows', 'Skills library', 'Nodes library']) {
+      await click('[data-testid="library-toggle"]');
+      await wait(`Math.abs(document.querySelector('[data-panel-id="orc-library"]').getBoundingClientRect().width) < 1`, `collapse library before ${label}`);
+      await click(`.nav-rail [aria-label="${label}"]`);
+      await wait(`document.querySelector('[data-panel-id="orc-library"]').getBoundingClientRect().width > 1`, `${label} reopens the sidebar from the nav rail`);
+    }
+    // With the sidebar closed, the active sidebar item stays shown.
+    const activeBefore = await js<string | null>(`const el = document.querySelector('.nav-rail button[aria-pressed="true"]'); return el ? el.getAttribute('aria-label') : null;`);
+    if (!activeBefore) throw new Error('expected an active sidebar item before collapsing');
+    await click('[data-testid="library-toggle"]');
+    await wait(`Math.abs(document.querySelector('[data-panel-id="orc-library"]').getBoundingClientRect().width) < 1`, 'collapse library for the active-item pin');
+    await check(`document.querySelector('.nav-rail button[aria-pressed="true"]')?.getAttribute('aria-label') === ${JSON.stringify(activeBefore)}`, `${activeBefore} stays active while the sidebar is closed`);
+    await click('[data-testid="library-toggle"]');
+    await wait(`Math.abs(document.querySelector('[data-panel-id="orc-library"]').getBoundingClientRect().width - 320) <= 2`, 'sidebar restored after the active-item pin');
     // Dragging inserts the node immediately: selected, dirty, and with no editor modal.
     const dropLibraryNode = (entryId: string) => js(`const transfer = new DataTransfer(); transfer.setData('application/orc-lib',${JSON.stringify(entryId)}); const canvas=document.querySelector('.canvas'), r=canvas.getBoundingClientRect(); canvas.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer,clientX:r.x+200,clientY:r.y+200}));`);
-    await dropLibraryNode('tests');
+    await dropLibraryNode('project-tests');
     await wait(`document.querySelectorAll('.react-flow__node').length === 4`, 'drag inserts a node immediately');
     await check(`!document.querySelector('.node-editor[data-state="open"]')`, 'drag does not open the node editor');
     await check(`document.querySelector('.node-inspector') && [...document.querySelectorAll('.react-flow__node')].some(node=>node.classList.contains('selected'))`, 'dropped node is selected and opens the inspector');
     await check(`(() => { const shadowFree = (v) => v === 'none' || v.split(/,(?![^(]*\\))/).every(seg => /rgba\\(0, 0, 0, 0\\)/.test(seg) || seg.includes('#0000')); const cards = [...document.querySelectorAll('.react-flow__node:not(.selected) .node')]; return cards.length > 0 && cards.every(n => shadowFree(getComputedStyle(n).boxShadow)); })()`, 'canvas nodes render without a box shadow');
     await check(`(() => { const sel=document.querySelector('.react-flow__node.selected .node'); if(!sel) return false; const cs=getComputedStyle(sel); const dark=document.documentElement.classList.contains('dark'); return cs.getPropertyValue('--node-selection').trim()===(dark ? '#a1a1a1' : '#737373') && cs.borderColor !== 'rgb(0, 0, 0)' && cs.borderColor !== 'rgb(10, 10, 10)'; })()`, 'selected node border uses the theme-appropriate gray selection token, not black');
     await check(`document.querySelector('.canvas-toolbar button[title^="Save project"]')?.textContent.trim() === 'Save'`, 'dropped node marks the workflow dirty');
-    await dropLibraryNode('tests');
+    await dropLibraryNode('project-tests');
     await wait(`document.querySelectorAll('.react-flow__node').length === 5`, 'a second drag inserts another node');
     await check(`(() => { const ids=[...document.querySelectorAll('.react-flow__node')].map(node=>node.getAttribute('data-id')); return ids.length===5 && new Set(ids).size===5; })()`, 'repeated drops create independent node ids');
-    await check(`(await window.orc.getLibrary()).length === ${BUILTIN_LIBRARY.length} && !!(await window.orc.getLibrary()).find(entry=>entry.id==='tests')`, 'dropping never mutates the library');
+    await check(`(await window.orc.getLibrary()).length === ${BUILTIN_LIBRARY.length} && !!(await window.orc.getLibrary()).find(entry=>entry.id==='project-tests')`, 'dropping never mutates the library');
     await click('[aria-label="Close node inspector"]');
     await click('.nav-rail [aria-label="Skills library"]');
     await check(`document.querySelectorAll('.library-skill').length === 27`, '27 independent skills render in their own library');
@@ -550,7 +565,7 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await fill('.node-inspector input[aria-label="Node ID"]', 'end');
     await textClick('.node-inspector button', 'Rename');
     await check(`document.querySelector('.node-inspector [role="alert"]')?.textContent.includes('unique')`, 'duplicate node ID is rejected');
-    await check(`document.querySelector('.node-inspector input[aria-label="Node ID"]')?.getBoundingClientRect().height===document.querySelector('.node-inspector button:text("Rename")')?.getBoundingClientRect().height`, 'node ID input and Rename button have equal heights');
+    await check(`(() => { const input = document.querySelector('.node-inspector input[aria-label="Node ID"]'); const button = [...document.querySelectorAll('.node-inspector button')].find(b => b.textContent.trim() === 'Rename'); return input && button && input.getBoundingClientRect().height === button.getBoundingClientRect().height; })()`, 'node ID input and Rename button have equal heights');
     await fill('.node-inspector input[aria-label="Node ID"]', 'custom-planner');
     await textClick('.node-inspector button', 'Rename');
     await wait(`document.querySelector('.react-flow__node[data-id="custom-planner"]')`, 'node ID renamed');

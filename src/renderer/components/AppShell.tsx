@@ -41,7 +41,6 @@ export function AppShell({ panels, project, running, busy, loading, mode, librar
       <div className="relative flex min-h-0 min-w-0 flex-1">
         <NavRail
           mode={mode}
-          libraryHidden={libraryHidden}
           onSelectMode={onSelectMode}
           onOpenPreferences={onOpenPreferences}
           onOpenHelp={onOpenHelp}

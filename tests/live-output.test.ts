@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { liveEntries, messageParts } from '../src/renderer/live.ts';
 import type { RunEvent } from '../src/core/schema.ts';
@@ -98,4 +99,98 @@ test('empty replacement blocks do not blank an existing message', () => {
   ]);
   assert.equal(entries.length, 1);
   assert.equal(entries[0].text, 'kept');
+});
+
+// ---- Step 1: grouping + header helpers ----
+import { liveGroups, liveGroupHeader } from '../src/renderer/live.ts';
+
+const entry = (kind: string, text: string, extra: Record<string, unknown> = {}) => ({
+  key: `${kind}-${text}`, nodeId: 'review', kind: kind as 'text' | 'thinking' | 'code' | 'log' | 'error', text, ts: '2026-11-19T10:00:00Z', ...extra,
+});
+
+test('chat stays a standalone block and thinking stays separate from tools', () => {
+  const entries = [
+    entry('text', 'hi there'),
+    entry('thinking', 'hmm'),
+    entry('code', '$ ls', { language: 'bash' }),
+    entry('code', '$ cat a.ts', { language: 'bash' }),
+    entry('thinking', 'let me check'),
+    entry('code', '$ npm test', { language: 'bash' }),
+    entry('code', '$ npm run build', { language: 'bash' }),
+    entry('text', 'done'),
+  ];
+  const groups = liveGroups(entries);
+  assert.deepEqual(groups.map((group) => group.kind), ['chat', 'thinking', 'tools', 'thinking', 'tools', 'chat']);
+  assert.deepEqual(groups[2].entries.map((e) => e.text), ['$ ls', '$ cat a.ts']);
+  assert.deepEqual(groups[4].entries.map((e) => e.text), ['$ npm test', '$ npm run build']);
+  // The thinking blocks stay separate from the tool groups, not merged under their dropdowns.
+  assert.equal(groups[1].kind, 'thinking');
+  assert.equal(groups[1].entries.length, 1);
+  assert.equal(groups[3].kind, 'thinking');
+});
+
+test('consecutive tool calls gather under one group; a new thinking or chat splits it', () => {
+  const entries = [
+    entry('code', '$ ls', { language: 'bash' }),
+    entry('code', '$ cat a.ts', { language: 'bash' }),
+    entry('code', '$ grep -n foo a.ts', { language: 'bash' }),
+  ];
+  const groups = liveGroups(entries);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].kind, 'tools');
+  assert.deepEqual(groups[0].entries.map((e) => e.text), ['$ ls', '$ cat a.ts', '$ grep -n foo a.ts']);
+
+  const split = liveGroups([
+    entry('code', '$ ls', { language: 'bash' }),
+    entry('thinking', 'hmm'),
+    entry('code', '$ cat a.ts', { language: 'bash' }),
+  ]);
+  assert.deepEqual(split.map((g) => g.kind), ['tools', 'thinking', 'tools']);
+});
+
+test('a tools group breaks when the node changes', () => {
+  const groups = liveGroups([
+    entry('code', '$ ls', { language: 'bash', nodeId: 'one' }),
+    entry('code', '$ cat a.ts', { language: 'bash', nodeId: 'two' }),
+  ]);
+  assert.deepEqual(groups.map((g) => g.kind), ['tools', 'tools']);
+});
+
+test('error and log entries stay flat and break the open tools group', () => {
+  const entries = [
+    entry('code', '$ ls', { language: 'bash' }),
+    entry('error', 'boom'),
+    entry('log', 'note'),
+    entry('code', '$ cat a.ts', { language: 'bash' }),
+  ];
+  const groups = liveGroups(entries);
+  assert.deepEqual(groups.map((g) => g.kind), ['tools', 'flat', 'flat', 'tools']);
+  assert.equal(groups[1].entries[0].kind, 'error');
+  assert.equal(groups[2].entries[0].kind, 'log');
+});
+
+test('render-group-header-format pins <nodeName>/<lang>/<label> with no Specification prefix', () => {
+  const chat = liveGroupHeader('review', { key: 'g', kind: 'chat', entries: [entry('text', 'ok')] });
+  const thinking = liveGroupHeader('review', { key: 'g', kind: 'thinking', entries: [entry('thinking', 'hmm')] });
+  const tools = liveGroupHeader('review', { key: 'g', kind: 'tools', entries: [entry('code', '$ ls', { language: 'bash' }), entry('code', '$ cat a.ts', { language: 'bash' })] });
+  const toolsJson = liveGroupHeader('review', { key: 'g', kind: 'tools', entries: [entry('code', 'Read\n{"file_path":"a.ts"}', { language: 'json' })] });
+  const err = liveGroupHeader('review', { key: 'g', kind: 'flat', entries: [entry('error', 'boom')] });
+  const log = liveGroupHeader('review', { key: 'g', kind: 'flat', entries: [entry('log', 'info')] });
+  assert.equal(chat, 'review/text/Agent');
+  assert.equal(thinking, 'review/thinking/Thinking');
+  assert.equal(tools, 'review/bash/Tools');
+  assert.equal(toolsJson, 'review/json/Tools');
+  assert.equal(err, 'review/error/Error');
+  assert.equal(log, 'review/log/Log');
+  for (const h of [chat, thinking, tools, err]) assert.ok(!h.includes('Specification'));
+});
+
+test('live-output-contained-and-padded pins the wrapper class', () => {
+  // Covers: R-4
+  const source = readFileSync(new URL('../src/renderer/components/LiveOutput.tsx', import.meta.url), 'utf8');
+  const match = source.match(/className="live-output[^"]*"/);
+  assert.ok(match, 'wrapper div with live-output class not found');
+  assert.match(match[0], /max-w-full/);
+  assert.match(match[0], /min-w-0/);
+  assert.match(match[0], /px-3/);
 });
