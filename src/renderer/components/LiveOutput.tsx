@@ -142,6 +142,9 @@ function FlatView({ group, nodeName }: { group: LiveGroup; nodeName: string }) {
   </div>;
 }
 
+/** Only the newest messages render; the rest stay in the capped event ring (shared with the Output tab). */
+const VISIBLE_GROUPS = 100;
+
 export function LiveOutput({ events, nodeName, end }: {
   events: RunEvent[];
   nodeName: (nodeId: string) => string;
@@ -149,9 +152,12 @@ export function LiveOutput({ events, nodeName, end }: {
 }) {
   const entries = useMemo(() => liveEntries(events), [events]);
   const groups = useMemo(() => liveGroups(entries), [entries]);
+  const hidden = Math.max(0, groups.length - VISIBLE_GROUPS);
+  const visible = hidden ? groups.slice(hidden) : groups;
   return <ScrollArea className="min-h-0 min-w-0 flex-1" role="log" aria-label="Live agent output">
     <div className="live-output max-w-full min-w-0 px-3 pb-3 pt-2">
-      {groups.length ? groups.map((group) => <div key={group.key} className="mb-2 min-w-0 last:mb-0">
+      {hidden ? <div className="pb-2 text-[9px] italic text-muted-foreground">{hidden} earlier message{hidden === 1 ? '' : 's'} hidden — the newest {VISIBLE_GROUPS} are shown</div> : null}
+      {visible.length ? visible.map((group) => <div key={group.key} className="mb-2 min-w-0 last:mb-0">
         {group.kind === 'tools'
           ? <ToolsGroupView group={group} nodeName={nodeName(group.entries[0].nodeId)} />
           : group.kind === 'chat'

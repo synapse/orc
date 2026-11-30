@@ -1,4 +1,4 @@
-import { useContext, useState } from 'react';
+import { memo, useContext, useState } from 'react';
 import { Handle, Position, useNodeConnections, type NodeProps } from '@xyflow/react';
 import { ERROR_EXIT, EXHAUSTED_EXIT, canTakeExhaustedExit, exitsOf, isAgentType, type NodeStatus, type NodeType } from '../../core/schema.ts';
 import { retryableNode } from '../../core/retry-visibility.ts';
@@ -223,4 +223,5 @@ function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
   );
 }
 
-export const nodeTypes = Object.fromEntries(Object.keys(KIND).map((type) => [type, OrcNode])) as Record<NodeType, typeof OrcNode>;
+const MemoizedOrcNode = memo(OrcNode);
+export const nodeTypes = Object.fromEntries(Object.keys(KIND).map((type) => [type, MemoizedOrcNode])) as Record<NodeType, typeof MemoizedOrcNode>;

@@ -1,13 +1,17 @@
 import type { RefObject } from 'react';
 import type { RunEvent, RunRecord } from '../../../core/schema.ts';
-import { eventText } from '../../utils/activity.ts';
-import { formatTime } from '../../utils/activity.ts';
+import { MAX_EVENTS } from '../../eventLog.ts';
+import { eventText, formatTime } from '../../utils/activity.ts';
 import { Icon } from '../Icon.tsx';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
+
+/** Rows are capped at the newest slice so a long run never renders a thousand lines per flush;
+ * copy/download still cover the retained events (up to MAX_EVENTS), computed on click. */
+const VISIBLE_ROWS = 200;
 
 export function OutputTab({ run, events, raw, onRawChange, onCopy, onDownload, end }: {
   run: RunRecord | null;
@@ -19,7 +23,9 @@ export function OutputTab({ run, events, raw, onRawChange, onCopy, onDownload, e
   end: RefObject<HTMLDivElement | null>;
 }) {
   const shown = events.filter((event) => raw ? event.type === 'stdout' || event.type === 'stderr' : event.type !== 'stdout');
-  const text = shown.map(eventText).join('\n');
+  const hidden = Math.max(0, shown.length - VISIBLE_ROWS);
+  const visible = hidden ? shown.slice(hidden) : shown;
+  const fullText = () => shown.map(eventText).join('\n');
 
   return (
     <>
@@ -32,12 +38,13 @@ export function OutputTab({ run, events, raw, onRawChange, onCopy, onDownload, e
         <Label className="flex cursor-pointer items-center gap-1.5 text-[10px]">
           <Checkbox aria-label="Raw logs" checked={raw} onCheckedChange={(value) => onRawChange(value === true)} /> Raw logs
         </Label>
-        <Button variant="ghost" size="icon-xs" title="Copy output" aria-label="Copy output" disabled={!shown.length} onClick={() => onCopy(text)}><Icon name="copy" size={13} /></Button>
-        <Button variant="ghost" size="icon-xs" title="Save output to file" aria-label="Save output to file" disabled={!shown.length} onClick={() => onDownload(text)}><Icon name="download" size={13} /></Button>
+        <Button variant="ghost" size="icon-xs" title="Copy output" aria-label="Copy output" disabled={!shown.length} onClick={() => onCopy(fullText())}><Icon name="copy" size={13} /></Button>
+        <Button variant="ghost" size="icon-xs" title="Save output to file" aria-label="Save output to file" disabled={!shown.length} onClick={() => onDownload(fullText())}><Icon name="download" size={13} /></Button>
       </div>
       <ScrollArea className="min-h-0 flex-1" role="log" aria-label="Run output">
         <div className="px-4 pb-3 pt-1 font-mono text-[10px] leading-[1.8]">
-          {shown.length ? shown.map((event, index) => (
+          {hidden ? <div className="pb-2 text-[9px] italic text-muted-foreground">{hidden} earlier event{hidden === 1 ? '' : 's'} hidden — copy or save saves the retained events (newest {MAX_EVENTS})</div> : null}
+          {visible.length ? visible.map((event, index) => (
             <div key={`${event.runId}-${event.seq}-${index}`} className={cn('flex items-start gap-4', event.type === 'stderr' && 'text-warning', ('status' in event) && event.status === 'succeeded' && 'text-success', ('status' in event) && event.status === 'failed' && 'text-destructive')}>
               <time className="min-w-17.5 shrink-0 text-[9px] whitespace-nowrap text-muted-foreground">{formatTime(event.ts)}</time>
               <span className="min-w-0 whitespace-pre-wrap wrap-break-word">{eventText(event)}</span>

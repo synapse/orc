@@ -217,7 +217,7 @@ export function useWorkflowDocument({ project, saveProject, notify, providers, o
     if (loop) notify('Loop created', 'info', 'Set its maximum rounds on the connection.');
   }, [setEdges, markDirty, notify]);
 
-  // Stable: RunCtx hands this to every node and edge, so a new identity re-renders the whole canvas.
+  // Stable: the canvas reads this through RunCtx, so a new identity re-renders the whole canvas.
   const setLoopMax = useCallback((id: string, maxCycles: number) => {
     const previous = (edgesRef.current.find((edge) => edge.id === id)?.data as { loop?: Loop } | undefined)?.loop?.maxCycles;
     if (previous !== undefined && previous <= LOOP_COST_WARNING_AT && maxCycles > LOOP_COST_WARNING_AT)

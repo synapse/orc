@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { RunEvent, RunRecord, Workflow } from '../../core/schema.ts';
+import type { RunRecord, Workflow } from '../../core/schema.ts';
 import type { RunSummary } from '../api.ts';
 import { statusIcon, isAtBottom } from '../utils/activity.ts';
 import { retryTargetNodeId } from '../../core/retry-visibility.ts';
@@ -14,11 +14,12 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
+import { useEventLogEvents } from '../eventLog.ts';
 
 type ActivityTab = 'output' | 'live' | 'runs' | 'node' | 'files';
 
-export function ActivityPanel({ runs, workflows, run, events, selectedNode, collapsed, onToggle, onOpenRun, onCancel, onCopy, onDownload, onRetry, retryDisabled, onStopNode, onRestartNode }: {
-  runs: RunSummary[]; workflows: Workflow[]; run: RunRecord | null; events: RunEvent[]; selectedNode: string | null;
+export function ActivityPanel({ runs, workflows, run, selectedNode, collapsed, onToggle, onOpenRun, onCancel, onCopy, onDownload, onRetry, retryDisabled, onStopNode, onRestartNode }: {
+  runs: RunSummary[]; workflows: Workflow[]; run: RunRecord | null; selectedNode: string | null;
   onRetry: (nodeId: string) => void; retryDisabled: boolean;
   onStopNode: (nodeId: string) => void; onRestartNode: (nodeId: string) => void;
   collapsed: boolean; onToggle: () => void; onOpenRun: (id: string) => void; onCancel: (id: string) => void; onCopy: (text: string) => void; onDownload: (text: string) => void;
@@ -28,13 +29,27 @@ export function ActivityPanel({ runs, workflows, run, events, selectedNode, coll
   // The live tabs follow new output only while the user stays pinned to the bottom; scrolling up pauses the follow.
   const [stick, setStick] = useState(true);
   const end = useRef<HTMLDivElement>(null);
+  // The latest capped events for the focused run; re-renders only this panel, at most once per flush.
+  const events = useEventLogEvents();
+  const lastScroll = useRef(0);
 
   // A fresh tab or a new run starts pinned to the bottom, as before.
   useEffect(() => { setStick(true); }, [tab, run?.id]);
 
+  // Follow the tail, throttled to 250ms so a fast stream never forces a layout per incoming
+  // event; a trailing scroll lands the tail even after the stream settles.
+  const scrollNow = () => {
+    lastScroll.current = Date.now();
+    end.current?.scrollIntoView({ block: 'nearest' });
+  };
   useEffect(() => {
-    if (!collapsed && stick && (tab === 'output' || tab === 'live')) end.current?.scrollIntoView({ block: 'nearest' });
-  }, [events.length, collapsed, tab, stick]);
+    if (!collapsed && stick && (tab === 'output' || tab === 'live')) {
+      const since = Date.now() - lastScroll.current;
+      if (since >= 250) { scrollNow(); return; }
+      const timer = setTimeout(scrollNow, 250 - since);
+      return () => clearTimeout(timer);
+    }
+  }, [events, collapsed, tab, stick]);
 
   const node = selectedNode && run?.nodes[selectedNode];
   const failedNode = retryTargetNodeId(run);
