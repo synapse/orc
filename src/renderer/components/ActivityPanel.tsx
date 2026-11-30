@@ -96,7 +96,7 @@ export function ActivityPanel({ runs, workflows, run, selectedNode, collapsed, o
           if (event.target instanceof HTMLElement) setStick(isAtBottom(event.target.scrollTop, event.target.scrollHeight, event.target.clientHeight));
         }}>
           {tab === 'output' && <OutputTab run={run} events={events} raw={raw} onRawChange={setRaw} onCopy={onCopy} onDownload={onDownload} end={end} />}
-          {tab === 'live' && <LiveOutput events={events} end={end} nodeName={(id) => run?.snapshot.nodes.find((snapshotNode) => snapshotNode.id === id)?.name || id} />}
+          {tab === 'live' && <LiveOutput events={events} end={end} />}
           {tab === 'runs' && <RunsTab runs={runs} workflows={workflows} currentRunId={run?.id} onOpenRun={onOpenRun} onCancel={onCancel} />}
           {tab === 'node' && <NodeDetailsTab run={run} selectedNode={selectedNode} node={node || undefined} failedNode={failedNode} retryDisabled={retryDisabled} onRetry={onRetry} onStopNode={onStopNode} onRestartNode={onRestartNode} onCopy={onCopy} />}
           {tab === 'files' && <ArtifactsTab run={run} />}

@@ -169,20 +169,20 @@ test('error and log entries stay flat and break the open tools group', () => {
   assert.equal(groups[2].entries[0].kind, 'log');
 });
 
-test('render-group-header-format pins <nodeName>/<lang>/<label> with no Specification prefix', () => {
-  const chat = liveGroupHeader('review', { key: 'g', kind: 'chat', entries: [entry('text', 'ok')] });
-  const thinking = liveGroupHeader('review', { key: 'g', kind: 'thinking', entries: [entry('thinking', 'hmm')] });
-  const tools = liveGroupHeader('review', { key: 'g', kind: 'tools', entries: [entry('code', '$ ls', { language: 'bash' }), entry('code', '$ cat a.ts', { language: 'bash' })] });
-  const toolsJson = liveGroupHeader('review', { key: 'g', kind: 'tools', entries: [entry('code', 'Read\n{"file_path":"a.ts"}', { language: 'json' })] });
-  const err = liveGroupHeader('review', { key: 'g', kind: 'flat', entries: [entry('error', 'boom')] });
-  const log = liveGroupHeader('review', { key: 'g', kind: 'flat', entries: [entry('log', 'info')] });
-  assert.equal(chat, 'review/text/Agent');
-  assert.equal(thinking, 'review/thinking/Thinking');
-  assert.equal(tools, 'review/bash/Tools');
-  assert.equal(toolsJson, 'review/json/Tools');
-  assert.equal(err, 'review/error/Error');
-  assert.equal(log, 'review/log/Log');
-  for (const h of [chat, thinking, tools, err]) assert.ok(!h.includes('Specification'));
+test('render-group-header-format pins the kind-only label', () => {
+  const chat = liveGroupHeader({ key: 'g', kind: 'chat', entries: [entry('text', 'ok')] });
+  const thinking = liveGroupHeader({ key: 'g', kind: 'thinking', entries: [entry('thinking', 'hmm')] });
+  const tools = liveGroupHeader({ key: 'g', kind: 'tools', entries: [entry('code', '$ ls', { language: 'bash' }), entry('code', '$ cat a.ts', { language: 'bash' })] });
+  const toolsJson = liveGroupHeader({ key: 'g', kind: 'tools', entries: [entry('code', 'Read\n{"file_path":"a.ts"}', { language: 'json' })] });
+  const err = liveGroupHeader({ key: 'g', kind: 'flat', entries: [entry('error', 'boom')] });
+  const log = liveGroupHeader({ key: 'g', kind: 'flat', entries: [entry('log', 'info')] });
+  assert.equal(chat, 'Agent');
+  assert.equal(thinking, 'Thinking');
+  assert.equal(tools, 'Tools');
+  assert.equal(toolsJson, 'Tools');
+  assert.equal(err, 'Error');
+  assert.equal(log, 'Log');
+  for (const h of [chat, thinking, tools, toolsJson, err, log]) assert.ok(!h.includes('/'));
 });
 
 test('live-output-contained-and-padded pins the wrapper class', () => {
@@ -193,4 +193,126 @@ test('live-output-contained-and-padded pins the wrapper class', () => {
   assert.match(match[0], /max-w-full/);
   assert.match(match[0], /min-w-0/);
   assert.match(match[0], /px-3/);
+  assert.match(match[0], /overflow-hidden/);
+});
+
+// ---- Step 1: example stream grouping ----
+const piMessage = (id: string, content: unknown[]) => json({ type: 'message_start', message: { id, role: 'assistant', content } });
+const piTool = (id: string, toolName: string, args: unknown) => json({ type: 'tool_execution_start', toolCallId: id, toolName, args });
+
+test('live-output-example-stream-groups renders the 11-event example as [thinking, tools(3), chat, tools(2), thinking, tools(2), chat]', () => {
+  const events = [
+    stdout(piMessage('m1', [{ type: 'thinking', thinking: 'I need to inspect the project.' }])),
+    stdout(piTool('t1', 'read_file', { path: 'src/a.ts' })),
+    stdout(piTool('t2', 'list_directory', { path: 'src' })),
+    stdout(piTool('t3', 'search_code', { pattern: 'liveGroups' })),
+    stdout(piMessage('m2', [{ type: 'text', text: 'I found the relevant files.' }])),
+    stdout(piTool('t4', 'edit_file', { path: 'src/a.ts' })),
+    stdout(piTool('t5', 'run_tests', { command: 'npm test' })),
+    stdout(piMessage('m3', [{ type: 'thinking', thinking: 'The tests failed. Let me investigate.' }])),
+    stdout(piTool('t6', 'read_file', { path: 'src/a.ts' })),
+    stdout(piTool('t7', 'edit_file', { path: 'src/a.ts' })),
+    stdout(piMessage('m4', [{ type: 'text', text: 'The issue is fixed.' }])),
+  ];
+  const groups = liveGroups(liveEntries(events));
+  assert.deepEqual(groups.map((g) => g.kind), ['thinking', 'tools', 'chat', 'tools', 'thinking', 'tools', 'chat']);
+  assert.equal(groups[1].entries.length, 3);
+  assert.equal(groups[3].entries.length, 2);
+  assert.equal(groups[5].entries.length, 2);
+  assert.equal(groups[0].entries[0].text, 'I need to inspect the project.');
+  assert.equal(groups[2].entries[0].text, 'I found the relevant files.');
+  assert.equal(groups[4].entries[0].text, 'The tests failed. Let me investigate.');
+  assert.equal(groups[6].entries[0].text, 'The issue is fixed.');
+});
+
+test('split-after-thinking-and-chat-create-new-groups', () => {
+  const afterThinking = liveGroups([
+    entry('code', '$ ls', { language: 'bash' }),
+    entry('thinking', 'hmm'),
+    entry('code', '$ cat a.ts', { language: 'bash' }),
+  ]);
+  assert.deepEqual(afterThinking.map((g) => g.kind), ['tools', 'thinking', 'tools']);
+  const afterChat = liveGroups([
+    entry('code', '$ ls', { language: 'bash' }),
+    entry('text', 'done'),
+    entry('code', '$ cat a.ts', { language: 'bash' }),
+  ]);
+  assert.deepEqual(afterChat.map((g) => g.kind), ['tools', 'chat', 'tools']);
+});
+
+test('entries-keep-chronological-order', () => {
+  const events = [
+    stdout(piMessage('m1', [{ type: 'thinking', thinking: 'first' }])),
+    stdout(piTool('t1', 'read_file', { path: 'a.ts' })),
+    stdout(piMessage('m2', [{ type: 'text', text: 'middle' }])),
+    stdout(piTool('t2', 'edit_file', { path: 'a.ts' })),
+    stderr('last'),
+  ];
+  const entries = liveEntries(events);
+  assert.deepEqual(entries.map((e) => e.kind), ['thinking', 'code', 'text', 'code', 'error']);
+  assert.deepEqual(entries.map((e) => e.text.split('\n')[0]), ['first', 'read_file', 'middle', 'edit_file', 'last']);
+});
+
+// ---- Step 3: streaming updates never duplicate entries ----
+test('claude-streaming-tool-updates-do-not-duplicate', () => {
+  const delta = (partial: string) => json({ type: 'stream_event', event: { type: 'content_block_delta', index: 3, delta: { type: 'input_json_delta', partial_json: partial } } });
+  const events = [
+    stdout(json({ type: 'stream_event', event: { type: 'message_start', message: { id: 'm1' } } })),
+    stdout(delta('{"name":"edit_file","path":"a')),
+    stdout(delta('.ts"}')),
+  ];
+  const entries = liveEntries(events);
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].kind, 'code');
+  assert.equal(entries[0].text, '{"name":"edit_file","path":"a.ts"}');
+});
+
+test('pi-tool-updates-replace-in-place', () => {
+  const events = [
+    stdout(json({ type: 'tool_execution_start', toolCallId: 't1', toolName: 'read_file', args: { path: 'a.ts' } })),
+    stdout(json({ type: 'tool_execution_update', toolCallId: 't1', result: 'file contents' })),
+    stdout(json({ type: 'tool_execution_end', toolCallId: 't1', result: 'file contents\ndone' })),
+  ];
+  const entries = liveEntries(events);
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].kind, 'code');
+  assert.match(entries[0].text, /read_file/);
+  assert.match(entries[0].text, /file contents\ndone/);
+});
+
+test('live-output-input-not-mutated', () => {
+  const events = [
+    stdout(piMessage('m1', [{ type: 'thinking', thinking: 'hmm' }])),
+    stdout(piTool('t1', 'read_file', { path: 'a.ts' })),
+    stderr('warning'),
+  ];
+  const snapshot = JSON.parse(JSON.stringify(events));
+  liveEntries(events);
+  assert.deepEqual(events, snapshot);
+});
+
+// ---- Step 4: layout pins ----
+test('live-output-no-horizontal-overflow pins wrapper, article, and header-span classes', () => {
+  const source = readFileSync(new URL('../src/renderer/components/LiveOutput.tsx', import.meta.url), 'utf8');
+  const wrapper = source.match(/className="live-output([^"]*)"/)?.[1] ?? '';
+  assert.match(wrapper, /max-w-full/);
+  assert.match(wrapper, /min-w-0/);
+  assert.match(wrapper, /overflow-hidden/);
+  const article = source.match(/<article className="([^"]*)">/)?.[1] ?? '';
+  assert.match(article, /min-w-0/);
+  assert.match(article, /overflow-hidden/);
+  const headerSpan = source.match(/<span className="[^"]*flex-1[^"]*">\{header\}/g) ?? [];
+  const groupSpan = source.match(/<span className="[^"]*flex-1[^"]*truncate[^"]*">\{liveGroupHeader/g) ?? [];
+  assert.equal(headerSpan.length, 1, 'HeaderRow span must carry flex-1');
+  assert.equal(groupSpan.length, 2, 'ToolsGroupView and FlatView spans must carry flex-1');
+});
+
+test('live-output-tool-views-collapsed-by-default', () => {
+  const source = readFileSync(new URL('../src/renderer/components/LiveOutput.tsx', import.meta.url), 'utf8');
+  const toolItem = source.match(/function ToolItemView[\s\S]*?\n}\n/)?.[0] ?? '';
+  const toolsGroup = source.match(/function ToolsGroupView[\s\S]*?\n}\n/)?.[0] ?? '';
+  assert.ok(toolItem, 'ToolItemView body not found');
+  assert.ok(toolsGroup, 'ToolsGroupView body not found');
+  assert.ok(!toolItem.includes('defaultOpen'), 'ToolItemView must not be default-open');
+  assert.ok(!toolsGroup.includes('defaultOpen'), 'ToolsGroupView must not be default-open');
 });
