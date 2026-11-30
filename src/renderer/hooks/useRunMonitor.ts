@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { NodeRun, RunEvent, RunRecord } from '../../core/schema.ts';
+import type { NodeRun, RunRecord } from '../../core/schema.ts';
 import { orc, type RunSummary } from '../api.ts';
 import type { ApprovalDecision } from '../components/ApprovalDialog.tsx';
 import type { Notify } from '../components/Notifications.tsx';
 import { approvalWaiting } from '../components/workflow-model.ts';
+import { eventLog } from '../eventLog.ts';
 
 export type WaitingApproval = { id: string; attempt: number; message: string; text: string; form?: NonNullable<NodeRun['waiting']>['form'] };
 
@@ -18,7 +19,6 @@ export function useRunMonitor({ notify, workflowId, projectNameOf, onReveal }: {
 }) {
   const [runs, setRuns] = useState<RunSummary[]>([]);
   const [run, setRun] = useState<RunRecord | null>(null);
-  const [events, setEvents] = useState<RunEvent[]>([]);
   const [approval, setApproval] = useState<{ runId: string; nodeId: string; attempt: number } | null>(null);
   const focusRun = useRef<string | null>(null);
   const pendingWorkflow = useRef<string | null>(null);
@@ -27,10 +27,11 @@ export function useRunMonitor({ notify, workflowId, projectNameOf, onReveal }: {
 
   const openRun = useCallback(async (id: string) => {
     focusRun.current = id;
+    eventLog.setFocus(id);
     const result = await orc.getRun(id);
     if (focusRun.current !== id) return; // another run was opened while this one loaded
     setRun(result.run);
-    setEvents(result.events.slice(-5000));
+    eventLog.seed(result.events);
     onReveal();
   }, [onReveal]);
 
@@ -40,7 +41,7 @@ export function useRunMonitor({ notify, workflowId, projectNameOf, onReveal }: {
   /** Clear the screen for another workflow: its runs and approvals are not this workflow's. */
   const reset = useCallback(() => {
     setRun(null);
-    setEvents([]);
+    eventLog.setFocus(null);
     setApproval(null);
     focusRun.current = null;
   }, []);
@@ -48,7 +49,7 @@ export function useRunMonitor({ notify, workflowId, projectNameOf, onReveal }: {
   /** Arm the next run of this workflow so its first update focuses it, before the id is known. */
   const beginRun = useCallback((id: string) => {
     pendingWorkflow.current = id;
-    setEvents([]);
+    eventLog.setFocus(null);
     setRun(null);
   }, []);
 
@@ -56,17 +57,20 @@ export function useRunMonitor({ notify, workflowId, projectNameOf, onReveal }: {
   const abandonRun = useCallback(() => { pendingWorkflow.current = null; }, []);
 
   useEffect(() => {
-    const offEvent = orc.onRunEvent((event) => {
-      if (event.runId === focusRun.current) setEvents((current) => [...current.slice(-4999), event]);
-      if (event.type === 'run' && event.status === 'failed' && event.seq === -1) {
-        pendingWorkflow.current = null;
-        notify('Workflow could not start', 'error', event.error);
+    const offEvent = orc.onRunEvent((batch) => {
+      eventLog.push(batch);
+      for (const event of batch) {
+        if (event.type === 'run' && event.status === 'failed' && event.seq === -1) {
+          pendingWorkflow.current = null;
+          notify('Workflow could not start', 'error', event.error);
+        }
       }
     });
     const offUpdate = orc.onRunUpdate((record) => {
       setRuns((previous) => [{ id: record.id, workflowId: record.workflowId, status: record.status, startedAt: record.startedAt, finishedAt: record.finishedAt, error: record.error }, ...previous.filter((item) => item.id !== record.id)]);
       if (pendingWorkflow.current === record.workflowId) {
         focusRun.current = record.id;
+        eventLog.setFocus(record.id);
         pendingWorkflow.current = null;
       }
       if (record.id === focusRun.current) setRun(record);
@@ -120,7 +124,7 @@ export function useRunMonitor({ notify, workflowId, projectNameOf, onReveal }: {
   }, [approval, waitingApprovals, run]);
 
   return {
-    runs, run, events, approval, waitingApprovals, approvalKey, hydrateRuns,
+    runs, run, approval, waitingApprovals, approvalKey, hydrateRuns,
     openRun, reset, beginRun, abandonRun, decideApproval, closeApproval, requestApproval,
   };
 }

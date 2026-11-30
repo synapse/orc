@@ -51,7 +51,8 @@ export interface OrcApi {
   openArtifact(request: { runId: string; name: string }): Promise<void>;
   revealArtifacts(runId: string): Promise<void>;
   exportLogs(request: { name: string; text: string }): Promise<boolean>;
-  onRunEvent(cb: (e: RunEvent) => void): () => void;
+  /** Called with one batch of events per ~100ms flush. */
+  onRunEvent(cb: (events: RunEvent[]) => void): () => void;
   onRunUpdate(cb: (r: RunRecord) => void): () => void;
   setDirty(v: boolean): void;
 }

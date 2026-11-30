@@ -16,7 +16,7 @@ import { BUILTIN_LIBRARY, LibraryEntry } from '../core/library.ts';
 import { exportNodeDocument, importNodeDocument, exportSkillMarkdown, importSkillMarkdown, skillFilename } from '../core/sharing.ts';
 import { bundleSkills, importSkills } from '../core/skills.ts';
 import { runProcess } from '../core/process.ts';
-import { ProviderDef, SkillDefinition, Workflow } from '../core/schema.ts';
+import { ProviderDef, SkillDefinition, Workflow, type RunEvent } from '../core/schema.ts';
 import { createStore } from '../core/store.ts';
 import { Project } from '../core/projects.ts';
 import { seedSmoke, runSmoke } from './smoke.ts';
@@ -233,6 +233,25 @@ function startRun(doc: unknown, e: IpcMainInvokeEvent, retry?: RunOptions['retry
   // registers its controller synchronously, before `active.set` below has run.
   const nodes = new Map<string, AbortController>();
   const send = (ch: string, v: unknown) => { if (!e.sender.isDestroyed()) e.sender.send(ch, v); };
+  // Events arrive per line — batch them into one IPC message every 100ms (and immediately for
+  // terminal run events, which must not lag the UI) so the renderer is not woken by every line. The store keeps
+  // appending one file line per event; only the IPC channel is batched.
+  let eventBatch: RunEvent[] = [];
+  let flushTimer: ReturnType<typeof setTimeout> | null = null;
+  const flushEventBatch = () => {
+    if (flushTimer !== null) { clearTimeout(flushTimer); flushTimer = null; }
+    if (!eventBatch.length) return;
+    const batch = eventBatch;
+    eventBatch = [];
+    send('run:event', batch);
+  };
+  const enqueueEvent = (ev: RunEvent) => {
+    eventBatch.push(ev);
+    // Terminal run events (and a big enough batch) flush immediately so the UI never shows the run as still going.
+    if (ev.type === 'run' && ev.status !== 'running') { flushEventBatch(); return; }
+    if (eventBatch.length >= 100) { flushEventBatch(); return; }
+    if (flushTimer === null) flushTimer = setTimeout(flushEventBatch, 100);
+  };
   // F2: the run re-reads the saved workflow before each node, so live config edits reach not-yet-run nodes.
   const workflowId = (doc as { id?: string } | undefined)?.id;
   const done = runWorkflow(bundleSkills(doc, store.getSkills()), {
@@ -241,7 +260,7 @@ function startRun(doc: unknown, e: IpcMainInvokeEvent, retry?: RunOptions['retry
     artifactDir: store.artifactDir(runId),
     providers: store.getProviders(),
     liveDoc: workflowId ? () => { try { return bundleSkills(store.getWorkflow(workflowId), store.getSkills()); } catch { return undefined; } } : undefined,
-    onEvent: (ev) => { store.appendEvent(ev); send('run:event', ev); },
+    onEvent: (ev) => { store.appendEvent(ev); enqueueEvent(ev); },
     onUpdate: (r) => { store.saveRun(r); send('run:update', r); },
     onApproval: ({ runId: id, nodeId }) => new Promise((resolve) => {
       const key = `${id}/${nodeId}`;
@@ -262,8 +281,8 @@ function startRun(doc: unknown, e: IpcMainInvokeEvent, retry?: RunOptions['retry
     loadWorkflow: (id) => bundleSkills(store.getWorkflow(id), store.getSkills()),
     notify: ({ title, message }) => { if (Notification.isSupported()) new Notification({ title, body: message.slice(0, 300) }).show(); },
   })
-    .catch((err) => send('run:event', { type: 'run', runId, seq: -1, ts: new Date().toISOString(), status: 'failed', error: String(err.message ?? err) }))
-    .finally(() => active.delete(runId));
+    .catch((err) => { enqueueEvent({ type: 'run', runId, seq: -1, ts: new Date().toISOString(), status: 'failed', error: String(err.message ?? err) }); })  // terminal events flush immediately
+    .finally(() => { flushEventBatch(); active.delete(runId); });
   active.set(runId, { ac, done, retryOf: retry?.run.id, nodes });
   return runId;
 }

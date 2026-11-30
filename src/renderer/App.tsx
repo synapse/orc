@@ -151,8 +151,8 @@ export function App() {
     setShowHelp(true);
   };
 
-  // Every canvas node and edge reads this value; a new identity on event-driven re-renders
-  // re-renders the whole canvas. The deps cover everything buildRunContext reads.
+  // Events no longer flow through React (they live in the module-level event log), so the
+  // canvas only re-renders when the run record itself changes — a run update, not a stream of lines.
   const context = useMemo(() => buildRunContext({
     doc,
     monitor,

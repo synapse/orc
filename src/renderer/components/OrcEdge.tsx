@@ -1,5 +1,5 @@
-import { useContext } from 'react';
-import { BaseEdge, EdgeLabelRenderer, useNodesStore, useReactFlow, type EdgeProps } from '@xyflow/react';
+import { memo, useContext, useCallback } from 'react';
+import { BaseEdge, EdgeLabelRenderer, useNodesStore, useReactFlow, type EdgeProps, type NodesStore } from '@xyflow/react';
 import { getConnectionPath } from './connection-path.ts';
 import { RunCtx } from './RunContext.tsx';
 import './OrcEdge.css';
@@ -10,20 +10,22 @@ import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
 /** Edge with its verdict label; the × to remove it appears while the edge is selected. */
-function OrcEdge({ id, sourceX, sourceY, targetX, targetY, target, sourcePosition, targetPosition, label, selected, markerEnd, style, data }: EdgeProps) {
+const MemoizedOrcEdge = memo(function OrcEdge({ id, sourceX, sourceY, targetX, targetY, target, sourcePosition, targetPosition, label, selected, markerEnd, style, data }: EdgeProps) {
   const { deleteElements } = useReactFlow();
   const loop = (data as { loop?: Loop } | undefined)?.loop;
-  const top = useNodesStore((state) => {
+  const topSelector = useCallback((state: NodesStore) => {
     let y = Math.min(sourceY, targetY);
     for (const node of state.nodeLookup.values()) {
       const position = node.internals.positionAbsolute;
       if (position.x <= Math.max(sourceX, targetX) + 48 && position.x + (node.measured.width ?? 0) >= Math.min(sourceX, targetX) - 48) y = Math.min(y, position.y);
     }
     return y;
-  });
+  }, [sourceX, targetX, sourceY, targetY]);
+  const top = useNodesStore(topSelector);
   const [path, x, y] = getConnectionPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, loop: !!loop, top });
   // A For each and a Loop node hold their own round budget, so the connection's max would be a second, ignored number.
-  const selfBounded = useNodesStore((state) => state.nodeLookup.get(target)?.type === 'foreach' || state.nodeLookup.get(target)?.type === 'loop');
+  const selfBoundedSelector = useCallback((state: NodesStore) => state.nodeLookup.get(target)?.type === 'foreach' || state.nodeLookup.get(target)?.type === 'loop', [target]);
+  const selfBounded = useNodesStore(selfBoundedSelector);
   const { edgeCounts, setLoopMax } = useContext(RunCtx);
   const count = edgeCounts[id];
   const tone = exitTone(label as string);
@@ -59,6 +61,6 @@ function OrcEdge({ id, sourceX, sourceY, targetX, targetY, target, sourcePositio
       </EdgeLabelRenderer>
     </>
   );
-}
+});
 
-export const edgeTypes = { orc: OrcEdge };
+export const edgeTypes = { orc: MemoizedOrcEdge };
