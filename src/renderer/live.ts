@@ -116,16 +116,15 @@ export function liveGroups(entries: LiveEntry[]): LiveGroup[] {
   return groups;
 }
 
-/** `<nodeName>/<lang>/<label>` header for a group, with no provider or mode prefix. */
-export function liveGroupHeader(nodeName: string, group: LiveGroup): string {
+/** Just the kind label for a group header: "Thinking", "Agent", "Tools", "Log", "Error". */
+export function liveGroupHeader(group: LiveGroup): string {
   if (group.kind === 'flat') {
     const entry = group.entries[0];
-    return `${nodeName}/${entry.kind}/${entry.kind === 'error' ? 'Error' : 'Log'}`;
+    return entry.kind === 'error' ? 'Error' : 'Log';
   }
-  if (group.kind === 'chat') return `${nodeName}/text/Agent`;
-  if (group.kind === 'thinking') return `${nodeName}/thinking/Thinking`;
-  const lang = group.entries.find((entry) => entry.language)?.language ?? 'tools';
-  return `${nodeName}/${lang}/Tools`;
+  if (group.kind === 'chat') return 'Agent';
+  if (group.kind === 'thinking') return 'Thinking';
+  return 'Tools';
 }
 
 export interface MessagePart { code: boolean; text: string; language?: string }

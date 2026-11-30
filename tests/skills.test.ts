@@ -20,7 +20,7 @@ const workflow = () => Workflow.parse({ schemaVersion: 1, id: 'wf', name: 'Skill
 ], edges: [{ id: 'a', source: 'start', target: 'agent' }, { id: 'b', source: 'agent', target: 'end' }], skills: [skill(), skill('t', 'Second skill')] });
 
 test('skills are independent of executable nodes; attachments reject duplicates', () => {
-  assert.equal(BUILTIN_SKILLS.length, 27);
+  assert.equal(BUILTIN_SKILLS.length, 25);
   assert.ok(!BUILTIN_LIBRARY.some(n => n.id.startsWith('skill-')));
   const doc = workflow();
   assert.deepEqual(doc.nodes[1].skillIds, ['s', 't']);

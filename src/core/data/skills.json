@@ -56,7 +56,7 @@
     "icon": "ruler",
     "color": "slate",
     "builtin": true,
-    "source": "agent-skills@0.6.16/skills/constraint-driven-development/SKILL.md",
+    "source": "local/constraint-driven-development/SKILL.md",
     "instructionsFile": "constraint-driven-development.md"
   },
   {
@@ -136,7 +136,7 @@
     "icon": "lightbulb",
     "color": "slate",
     "builtin": true,
-    "source": "agent-skills@0.6.16/skills/idea-refine/SKILL.md",
+    "source": "local/idea-refine/SKILL.md",
     "instructionsFile": "idea-refine.md"
   },
   {
@@ -148,16 +148,6 @@
     "builtin": true,
     "source": "agent-skills@0.6.16/skills/incremental-implementation/SKILL.md",
     "instructionsFile": "incremental-implementation.md"
-  },
-  {
-    "id": "skill-interview-me",
-    "name": "Interview me",
-    "description": "Extracts what the user actually wants instead of what they think they should want. Achieves this through one-question-at-a-time interview until ~95% confidence about the underlying intent. Use when an ask is underspecified (\"build me X\" without \"for whom\" or \"why now\"), when the user explicitly invokes (\"interview me\", \"grill me\", \"are we sure?\", \"stress-test my thinking\"), or when you catch yourself silently filling in ambiguous requirements before any plan, spec, or code exists.",
-    "icon": "messages-square",
-    "color": "slate",
-    "builtin": true,
-    "source": "agent-skills@0.6.16/skills/interview-me/SKILL.md",
-    "instructionsFile": "interview-me.md"
   },
   {
     "id": "skill-observability-and-instrumentation",
@@ -248,16 +238,6 @@
     "builtin": true,
     "source": "agent-skills@0.6.16/skills/test-driven-development/SKILL.md",
     "instructionsFile": "test-driven-development.md"
-  },
-  {
-    "id": "skill-using-agent-skills",
-    "name": "Using agent skills",
-    "description": "Discovers and invokes agent skills. Use when starting a session, or when you need to decide which skill or workflow applies to the piece of work at hand. This is the meta-skill that governs how all other skills are discovered and invoked.",
-    "icon": "compass",
-    "color": "slate",
-    "builtin": true,
-    "source": "agent-skills@0.6.16/skills/using-agent-skills/SKILL.md",
-    "instructionsFile": "using-agent-skills.md"
   },
   {
     "id": "skill-devils-advocate",

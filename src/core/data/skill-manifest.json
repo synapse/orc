@@ -28,11 +28,6 @@
       "sha256": "e13b433345e6bf425c3625442ac1b3507b371c18d7ea3e3db822da7a7f742a29"
     },
     {
-      "id": "skill-constraint-driven-development",
-      "source": "skills/constraint-driven-development/SKILL.md",
-      "sha256": "4b8934e4026745ae663dbe80150230f2bbcdbb3dec49a6fbcaef23e07f34b22a"
-    },
-    {
       "id": "skill-context-engineering",
       "source": "skills/context-engineering/SKILL.md",
       "sha256": "5ee2929d3aded01587aa24fc9907693c8820f87f807ea0c52a263af718b62d0b"
@@ -68,19 +63,9 @@
       "sha256": "d77c955f57cfafde73efb7641ed9a478ffaa0f61c0f31bd9fe87317702f1b60d"
     },
     {
-      "id": "skill-idea-refine",
-      "source": "skills/idea-refine/SKILL.md",
-      "sha256": "c226c1cd369bef2671073f5fd1f4108731691f725ef28f8c8c01d247c214d0c3"
-    },
-    {
       "id": "skill-incremental-implementation",
       "source": "skills/incremental-implementation/SKILL.md",
       "sha256": "df66536610071727feae1ca95f3c391c248ad828041750ccd3699cce763aa00b"
-    },
-    {
-      "id": "skill-interview-me",
-      "source": "skills/interview-me/SKILL.md",
-      "sha256": "ace4b675999bb504593d572e0f73f3d7e803ad6fddf318445598c82c11939db2"
     },
     {
       "id": "skill-observability-and-instrumentation",
@@ -121,11 +106,6 @@
       "id": "skill-test-driven-development",
       "source": "skills/test-driven-development/SKILL.md",
       "sha256": "24ff76db6227bd74075381f16a5830add333439968f23c3f73987fac2290fe2a"
-    },
-    {
-      "id": "skill-using-agent-skills",
-      "source": "skills/using-agent-skills/SKILL.md",
-      "sha256": "30787ef2c77bf1a4729fffed0f6523ba6fcbe81bdc436b36371b78c21394d3c3"
     }
   ]
 }
