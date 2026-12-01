@@ -21,6 +21,41 @@ const overridesOf = <T extends { id: string; builtin: boolean }>(entries: T[], d
 
 const RemovedProvider = z.object({ id: z.string().regex(/^[\w-]+$/), removed: z.literal(true) });
 
+/** One run's summary, as the index caches it. Safe to trust for listings only; the full record lives in the run file. */
+interface RunIndexEntry { id: string; workflowId: string; status: RunRecord['status']; startedAt: string; finishedAt?: string; error?: string }
+
+/** Events the renderer ever keeps (mirrors the cap in src/renderer/eventLog.ts); the events tail stops here. */
+const MAX_EVENTS = 5000;
+
+const TAIL_CHUNK = 2 * 1024 * 1024;
+
+/** Read a byte range of a file as a string (byte offsets, so the buffer is not a full-file load). */
+const readChunk = (file: string, start: number, end: number): string => {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const length = end - start;
+    const buffer = Buffer.alloc(length);
+    fs.readSync(fd, buffer, 0, length, start);
+    return buffer.toString('utf8');
+  } finally { fs.closeSync(fd); }
+};
+
+/** The last `wanted` complete lines of a file, walking backwards in chunks instead of loading the whole file. */
+const tailLines = (file: string, size: number, wanted: number): string[] => {
+  if (size <= TAIL_CHUNK) return fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).slice(-wanted);
+  const chunks: string[] = [];
+  let pos = size;
+  for (;;) {
+    const start = Math.max(0, pos - TAIL_CHUNK);
+    chunks.unshift(readChunk(file, start, pos));
+    if (start === 0) return chunks.join('').split('\n').filter(Boolean).slice(-wanted);
+    pos = start;
+    const lines = chunks.join('').split('\n');
+    // The first line is a fragment glued across the chunk boundary — drop it unless it is the file's start.
+    if (lines.length - 1 >= wanted) return lines.slice(1).filter(Boolean).slice(-wanted);
+  }
+};
+
 export function createStore(dir: string) {
   const wfDir = path.join(dir, 'workflows');
   const runDir = path.join(dir, 'runs');
@@ -39,6 +74,68 @@ export function createStore(dir: string) {
   };
   const jsonFiles = (d: string) => fs.readdirSync(d).filter((f) => f.endsWith('.json'));
 
+  // ── Run index: the expensive part of every list operation is parsing every run file (hundreds of MB).
+  // A small sibling index caches each run's summary; it is validated lazily against the runs directory
+  // (names and mtime) and rebuilt by scanning only when missing or stale. Writes keep it current.
+  const indexFile = path.join(dir, 'runs-index.json');
+  let indexCache: { mtimeMs: number; entries: RunIndexEntry[] } | null = null;
+
+  const rebuildIndex = (): RunIndexEntry[] => {
+    const entries: RunIndexEntry[] = [];
+    for (const f of jsonFiles(runDir)) {
+      try {
+        const r: RunRecord = readJson(path.join(runDir, f));
+        entries.push({ id: r.id, workflowId: r.workflowId, status: r.status, startedAt: r.startedAt, finishedAt: r.finishedAt, error: r.error });
+      } catch { /* skip unreadable run */ }
+    }
+    return entries;
+  };
+
+  const loadPersistedIndex = (): RunIndexEntry[] | null => {
+    try {
+      const loaded = JSON.parse(fs.readFileSync(indexFile, 'utf8'));
+      if (Array.isArray(loaded)) return loaded;
+    } catch { /* no persisted index */ }
+    return null;
+  };
+
+  const ensureIndex = (): RunIndexEntry[] => {
+    // First use: re-load the persisted index, so startup does not re-parse every run file per launch.
+    if (!indexCache) {
+      const persisted = loadPersistedIndex();
+      indexCache = persisted
+        ? { mtimeMs: fs.statSync(indexFile).mtimeMs, entries: persisted }
+        : { mtimeMs: fs.statSync(runDir).mtimeMs, entries: rebuildIndex() };
+    }
+    const stat = fs.statSync(runDir);
+    if (indexCache.mtimeMs >= stat.mtimeMs) {
+      const ids = new Set(indexCache.entries.map((entry) => entry.id));
+      const files = jsonFiles(runDir).map((f) => f.slice(0, -'.json'.length));
+      if (ids.size === files.length && files.every((f) => ids.has(f))) return indexCache.entries;
+    }
+    // Stale or unavailable: re-scan the runs directory and cache the result.
+    const entries = rebuildIndex();
+    indexCache = { mtimeMs: fs.statSync(runDir).mtimeMs, entries };
+    try { writeJson(indexFile, entries); } catch { /* the index is a cache; a write failure just means a slower rebuild */ }
+    return entries;
+  };
+
+  const rememberEntry = (entry: RunIndexEntry) => {
+    // Patch the cache directly: the run-file write that triggered this bumps the runs directory
+    // mtime, so gating on it here would force a full rebuild on every save.
+    if (!indexCache) {
+      const persisted = loadPersistedIndex();
+      indexCache = persisted
+        ? { mtimeMs: fs.statSync(indexFile).mtimeMs, entries: persisted }
+        : { mtimeMs: fs.statSync(runDir).mtimeMs, entries: rebuildIndex() };
+    }
+    const entries = [...indexCache.entries.filter((item) => item.id !== entry.id), entry];
+    try { writeJson(indexFile, entries); } catch { /* cache write is best-effort */ }
+    // A crash between a run-file write and the index write still forces a rebuild on the next
+    // launch (the directory mtime stays ahead of the persisted index).
+    indexCache = { mtimeMs: fs.statSync(runDir).mtimeMs, entries };
+  };
+
   return {
     listProjects: (): ProjectSummary[] => jsonFiles(projectDir).flatMap((f) => {
       try {
@@ -56,14 +153,11 @@ export function createStore(dir: string) {
     },
     /** Library view: summary + last run per workflow, most recently edited first. */
     listWorkflows: (): WorkflowSummary[] => {
-      // ponytail: reads every run file per listing; index runs by workflow when history gets large.
+      // The index carries each run's summary, so a listing is a small read instead of a scan of every run file.
       const lastRun = new Map<string, { status: RunRecord['status']; startedAt: string }>();
-      for (const f of jsonFiles(runDir)) {
-        try {
-          const r: RunRecord = readJson(path.join(runDir, f));
-          const prev = lastRun.get(r.workflowId);
-          if (!prev || prev.startedAt < r.startedAt) lastRun.set(r.workflowId, { status: r.status, startedAt: r.startedAt });
-        } catch { /* skip unreadable run */ }
+      for (const r of ensureIndex()) {
+        const prev = lastRun.get(r.workflowId);
+        if (!prev || prev.startedAt < r.startedAt) lastRun.set(r.workflowId, { status: r.status, startedAt: r.startedAt });
       }
       return jsonFiles(wfDir).flatMap((f) => {
         try {
@@ -159,7 +253,10 @@ export function createStore(dir: string) {
       return mergeLibrary(entries);
     },
 
-    saveRun: (r: RunRecord) => writeJson(path.join(runDir, `${safe(r.id)}.json`), r),
+    saveRun: (r: RunRecord) => {
+      writeJson(path.join(runDir, `${safe(r.id)}.json`), r);
+      rememberEntry({ id: r.id, workflowId: r.workflowId, status: r.status, startedAt: r.startedAt, finishedAt: r.finishedAt, error: r.error });
+    },
     /** Per-run artifacts live beside the run JSON; the engine writes them best-effort. */
     artifactDir: (id: string) => { const d = path.join(runDir, safe(id)); fs.mkdirSync(d, { recursive: true }); return d; },
     listArtifacts: (id: string): ArtifactFile[] => {
@@ -182,28 +279,26 @@ export function createStore(dir: string) {
     },
     appendEvent: (e: RunEvent) => fs.appendFileSync(path.join(runDir, `${safe(e.runId)}.events.jsonl`), JSON.stringify(e) + '\n'),
     getRun: (id: string): RunRecord => readJson(path.join(runDir, `${safe(id)}.json`)),
+    // The renderer keeps the newest MAX_EVENTS events only, so the full tail is never loaded.
     getEvents: (id: string): RunEvent[] => {
       const f = path.join(runDir, `${safe(id)}.events.jsonl`);
-      return fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
+      if (!fs.existsSync(f)) return [];
+      const stat = fs.statSync(f);
+      return tailLines(f, stat.size, MAX_EVENTS).map((line) => JSON.parse(line));
     },
     listRuns: (workflowId?: string) =>
-      jsonFiles(runDir)
-        .flatMap((f) => {
-          try {
-            const r: RunRecord = readJson(path.join(runDir, f));
-            return !workflowId || r.workflowId === workflowId
-              ? [{ id: r.id, workflowId: r.workflowId, status: r.status, startedAt: r.startedAt, finishedAt: r.finishedAt, error: r.error }]
-              : [];
-          } catch { return []; }
-        })
+      ensureIndex()
+        .filter((r) => !workflowId || r.workflowId === workflowId)
         .sort((a, b) => b.startedAt.localeCompare(a.startedAt)),
-    /** Runs left "running" by a crash or kill: mark them failed on startup. */
+    /** Runs left "running" by a crash or kill: mark them failed on startup. Only genuinely running
+     *  runs are read — everything else comes from the index, never from a full-file parse. */
     recoverStaleRuns: () => {
-      for (const f of jsonFiles(runDir)) {
-        const file = path.join(runDir, f);
+      for (const summary of ensureIndex()) {
+        if (summary.status !== 'running') continue;
+        const file = path.join(runDir, `${safe(summary.id)}.json`);
         try {
           const r: RunRecord = readJson(file);
-          if (r.status !== 'running') continue;
+          if (r.status !== 'running') continue; // the index may lag the file — the file wins
           r.status = 'failed';
           r.error = 'application exited while the run was active';
           r.finishedAt = new Date().toISOString();
@@ -212,6 +307,7 @@ export function createStore(dir: string) {
             delete n.waiting; // a dead run can't hold a live approval or a "Start again" pause — clear it so no dead-end button survives
           }
           writeJson(file, r);
+          rememberEntry({ id: r.id, workflowId: r.workflowId, status: r.status, startedAt: r.startedAt, finishedAt: r.finishedAt, error: r.error });
         } catch { /* unreadable run file, leave it */ }
       }
     },
