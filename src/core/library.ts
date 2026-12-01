@@ -26,7 +26,7 @@ export type LibraryEntry = Omit<z.infer<typeof LibraryEntry>, 'skillIds'> & { co
 
 /** Lucide SVG icon names shared by the library and the renderer. */
 export const NODE_ICONS = ['play', 'flag', 'compass', 'hammer', 'scan-eye', 'wrench', 'messages-square', 'flask-conical', 'file-text', 'search', 'brain', 'rocket', 'package', 'bug', 'lightbulb', 'list-checks', 'shield-check', 'lock-keyhole', 'activity', 'globe', 'folder', 'settings', 'sparkles', 'bot', 'braces', 'workflow', 'layers', 'gauge', 'route', 'blocks', 'book-open', 'ruler', 'git-branch', 'panels-top-left', 'list-filter', 'file-search', 'file-code', 'terminal', 'split', 'merge', 'repeat', 'refresh-cw', 'user-check', 'git-fork', 'trophy', 'bell', 'history', 'type',
-  'clock', 'calendar', 'mail', 'link', 'download', 'eye', 'star', 'zap', 'cpu', 'database', 'server', 'code', 'target', 'filter', 'shuffle', 'scale', 'puzzle', 'camera', 'megaphone', 'chart-bar', 'circle-help'];
+  'clock', 'calendar', 'mail', 'link', 'download', 'eye', 'star', 'zap', 'cpu', 'database', 'server', 'code', 'target', 'filter', 'shuffle', 'scale', 'puzzle', 'camera', 'megaphone', 'chart-bar', 'circle-help', 'wand-sparkles'];
 
 /**
  * What every agent node in the catalog is told about its reply: the next step receives only that text. Declared once

@@ -1,6 +1,78 @@
-# Orc — visual orchestrator for CLI agents
+<div align="center">
 
-Draw a graph of agent (Claude Code, Codex, Pi, any CLI) and script nodes, run it locally, inspect every step.
+# Orc
+
+**Visual orchestrator for CLI agents**
+
+Draw a graph of agent (Claude Code, Codex, Pi, OMP, Hermes, or any CLI) and script nodes, run it locally, and inspect every step.
+
+![GitHub stars](https://img.shields.io/github/stars/synapse/orc?style=flat-square&color=yellow)
+![GitHub issues](https://img.shields.io/github/issues/synapse/orc?style=flat-square&color=red)
+![GitHub pull requests](https://img.shields.io/github/issues-pr/synapse/orc?style=flat-square&color=green)
+</div>
+
+## Introduction
+
+Orc turns multi-step agent work into a visual, inspectable workflow. You draw a graph of agent nodes (Claude Code, Codex, Pi, OMP, Hermes, or any CLI), script nodes, control-flow nodes, and deterministic checks — then run it in your own project folder and watch every step, token, and artifact land where you expect.
+
+It is built for developers who already work with CLI coding agents and want one place to compose, run, retry, and audit agent pipelines instead of chaining one-shot CLI calls by hand.
+
+- **Local-first**: workflows run locally against your filesystem; agent CLIs are spawned as subprocesses with no sandboxing by Orc (you choose permission modes per node).
+- **Inspectable**: every node's prompt, input, output, errors, and token usage is saved with the run; artifacts are written as Markdown next to the run record.
+- **Portable**: workflows, skills, and nodes are plain JSON/Markdown — exportable, importable, and runnable headless.
+- **No invented infrastructure**: Orc orchestrates the CLIs you already have; it does not host them, manage accounts, or send your data anywhere.
+
+## Table of Contents
+
+- [Introduction](#introduction)
+- [Screenshots](#screenshots)
+- [Getting started](#getting-started)
+- [Project structure](#project-structure)
+- [Project workspace](#project-workspace)
+- [Approval nodes](#approval-nodes)
+- [Run artifacts](#run-artifacts)
+- [Retrying a failed node](#retrying-a-failed-node)
+- [Workflow library](#workflow-library)
+- [Drafting an agent](#drafting-an-agent)
+- [Nodes and skills](#nodes-and-skills)
+- [Editing built-in catalogs](#editing-built-in-catalogs)
+- [Script and code outputs](#script-and-code-outputs)
+- [Prompt layers, hints and fan-out](#prompt-layers-hints-and-fan-out)
+- [Data passing](#data-passing)
+- [Preferences](#preferences)
+- [Providers](#providers)
+- [Review node](#review-node)
+- [Design Quality Gate](#design-quality-gate)
+- [Loop node](#loop-node)
+- [Loop rounds and the exhausted exit](#loop-rounds-and-the-exhausted-exit)
+- [Role review](#role-review)
+- [Mode directives](#mode-directives)
+- [Session reuse across loop rounds](#session-reuse-across-loop-rounds)
+- [CLI contracts](#cli-contracts-verified-on-installed-versions)
+- [Safety model](#safety-model)
+- [Development](#development)
+- [Testing](#testing)
+- [Contributing](#contributing)
+- [Support and community](#support-and-community)
+- [Sponsorship](#sponsorship)
+- [License](#license)
+- [Acknowledgements](#acknowledgements)
+- [Deliberately not built yet](#deliberately-not-built-yet)
+
+## Screenshots
+
+Screenshots are not included yet. Place PNG files under `docs/images/screenshots/` with the expected filenames and this section will render them:
+
+| Expected file | What it shows |
+|---|---|
+| `docs/images/screenshots/main-interface.png` | Main canvas: nodes connected, sidebar library, activity panel, node inspector |
+| `docs/images/screenshots/workflow-editor.png` | Workflow settings / node configuration inspector |
+| `docs/images/screenshots/agent-execution.png` | Live run: activity panel with per-node status and outputs |
+| `docs/images/screenshots/approval-dialog.png` | Approval node dialog with answer form |
+
+Once the images exist, replace this table with four `![caption](docs/images/screenshots/<file>)` embeds and delete the placeholder table. See `docs/images/screenshots/README.md` for the replacement steps.
+
+## Getting started
 
 ```sh
 npm install
@@ -20,7 +92,7 @@ Requires Node ≥ 24 for development and packaging. Development runs TypeScript 
 
 `npm run build:app` writes the standalone app to `release/Orc-<platform>-<arch>/`. On Apple Silicon macOS, open `release/Orc-darwin-arm64/Orc.app` (or move it to Applications). It includes Electron and its runtime dependencies, so end users do not need Node or this checkout. Agent CLIs such as Claude Code, Codex, and Pi must still be installed and authenticated. The first packaging run downloads the matching Electron runtime; subsequent builds use its cache. macOS builds are signed locally with an ad-hoc signature; distribution signing and notarization are separate release steps.
 
-## Layout
+## Project structure
 
 See [Desktop releases and updates](docs/DESKTOP.md) for release previews,
 publishing requirements, installation, and automatic update downloads.
@@ -37,6 +109,24 @@ overrides; screens compose shadcn primitives from `src/renderer/components/ui/`.
 `npx shadcn@latest add <component>` (`components.json` maps `@/` to `src/renderer`). The renderer
 is typechecked with `tsconfig.renderer.json` (bundler resolution) while the main process keeps
 `nodenext`.
+
+### Tree
+
+```text
+orc/
+├── src/
+│   ├── core/        # Engine, no UI deps: schema, graph, engine, process, adapters, store, skills, quality gate
+│   ├── main/        # Electron main process (validated IPC) + sandboxed preload
+│   ├── renderer/    # React Flow UI (screens, components, styles)
+│   └── cli.ts       # Headless runner (`node src/cli.ts <workflow.json>`)
+├── tests/           # node:test suites (engine, catalogs, protocol, release tooling, UI behavior)
+├── examples/        # Example workflows (Plan-build.json, plan-implement.json)
+├── scripts/         # Dev/build/release tooling (dev.mjs, build-app.mjs, release.ts, ...)
+├── docs/            # Supporting docs (DESKTOP.md, prompts.md, validation.md, ...)
+├── assets/icons/    # App icon sources (orc.svg + generated native files)
+├── tasks/           # Active planning documents (not published)
+└── .github/         # Issue templates and PR template
+```
 
 **Help & docs** at the bottom of the sidebar opens a searchable in-app guide built from
 `src/renderer/help.md`. The node inspector has its own help button that opens the guide at **Node
@@ -389,6 +479,63 @@ A failed node that reuses a provider session records the conversation it ran in;
 conversation in a new run, and falls back to a fresh session if the provider no longer knows it.
 
 Data lives in `~/Library/Application Support/orc/data` (`projects/<id>.json`, `workflows/*.json` for library templates, `runs/<id>.json`, `runs/<id>.events.jsonl`, `library.json`, and `skills.json`).
+
+## Development
+
+Prerequisites: Node.js ≥ 24, npm. The app runs TypeScript directly in development; standalone builds compile and bundle it.
+
+```sh
+npm install          # install dependencies
+npm run dev          # Vite + Electron with HMR
+npm run typecheck    # tsc (main) + tsc (renderer)
+npm test             # engine and behavior tests (node:test)
+npm run check        # typecheck + tests + production renderer build
+```
+
+There is no lint or formatter configured — match the surrounding style. Do not commit `dist/`, `build/`, `release/`, or `node_modules/`; they are gitignored.
+
+## Testing
+
+- `npm test` — `node --test tests/*.test.ts`; currently 394 tests across engine, CLI invocation/argv, catalogs, protocol, retry, quality gate, release tooling, and renderer behavior. The engine runs against a deterministic `tests/fixtures/fake-cli.mjs` stand-in CLI (`ORC_MOCK` scripts replies per node, `ORC_CAPTURE_ARGV` records the exact argv received).
+- `npm run check` — the full gate: typecheck + tests + production build. Run this before opening a PR.
+- `npm run smoke` — launches the app, screenshots it, runs a workflow through IPC, and exits (launch + IPC path only; no full browser e2e).
+
+Known limitation: no Playwright/browser e2e suite; UI behavior is covered by behavior tests and the smoke script, not real-browser tests.
+
+## Contributing
+
+Contributions are welcome — small, focused pull requests with a clear motivation and impact note are the most useful. See [CONTRIBUTING.md](CONTRIBUTING.md) for the setup, conventions, testing requirements, and PR process.
+
+## Support and community
+
+- Bug reports and feature requests: [GitHub Issues](https://github.com/synapse/orc/issues)
+- Pull requests: [GitHub Pull Requests](https://github.com/synapse/orc/pulls)
+- Security reports: see [SECURITY.md](SECURITY.md) — please do not open public issues for vulnerabilities
+
+## Sponsorship
+
+If you find this project useful, consider supporting its continued development. Your support helps cover development time, maintenance, infrastructure, and new features.
+
+TODO: MAINTAINER INPUT REQUIRED — replace the `REPLACE_WITH_USERNAME` placeholder below with the real Buy Me a Coffee username before publishing.
+
+[![Buy Me a Coffee](https://cdn.buymeacoffee.com/badge_dot.svg)](https://buymeacoffee.com/REPLACE_WITH_USERNAME)
+
+## License
+
+TODO: MAINTAINER INPUT REQUIRED — no `LICENSE` file exists in this repository yet. The intended license has not been selected; do not assume one. Add a license file (and a matching badge) before distributing the project publicly.
+
+## Acknowledgements
+
+Orc is built on and inspired by:
+
+- [React](https://react.dev) 19 and [React Flow](https://reactflow.dev) (`@xyflow/react`) for the canvas
+- [Tailwind CSS](https://tailwindcss.com) v4 and [shadcn/ui](https://ui.shadcn.com) (built on Radix UI primitives) for the interface
+- [zod](https://zod.dev) for workflow, node, and protocol validation
+- [Electron](https://www.electronjs.org) and [Vite](https://vitejs.dev) for the shell and build
+- [marked](https://marked.js.org) for rendering Markdown in the in-app guide
+- The CLI coding agent ecosystem it orchestrates: Claude Code, Codex, Pi, OMP, Hermes, and custom CLIs
+
+Contributors: none listed yet — this section will be updated as the project grows.
 
 ## Deliberately not built yet
 SQLite (JSON files until history needs search), pause/resume,

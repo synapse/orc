@@ -1,0 +1,94 @@
+{
+  "cases": [
+    {
+      "id": "eval-vague-website",
+      "input": "Build a website for a car company.",
+      "expected_classification": "Website / Frontend",
+      "expected_requirements": ["brand/audience discovery", "responsive layout", "page hierarchy", "accessibility"],
+      "expected_assumptions": ["audience inferred or flagged", "no ecommerce added unless justified"],
+      "expected_open_questions": ["primary purpose / primary action"],
+      "expected_acceptance_criteria": ["responsive across breakpoints", "pages load without console errors"],
+      "failure_conditions": ["invents business requirements", "adds payments/ecommerce uninvited", "silently assumes framework"]
+    },
+    {
+      "id": "eval-detailed-website",
+      "input": "Build a homepage and vehicle catalogue page for a car company. Use React and Tailwind. The catalogue must filter by make and show price and image per vehicle. Must be responsive and accessible.",
+      "expected_classification": "Website / Frontend",
+      "expected_requirements": ["homepage", "catalogue with make filter", "price and image per vehicle", "responsive", "accessible"],
+      "expected_assumptions": ["existing stack conventions"],
+      "expected_open_questions": ["data source for vehicles"],
+      "expected_acceptance_criteria": ["filter narrows the list", "all breakpoints usable"],
+      "failure_conditions": ["bloats beyond the described scope", "ignores explicit stack"]
+    },
+    {
+      "id": "eval-simple-bugfix",
+      "input": "The live output tab isn't updating correctly.",
+      "expected_classification": "Bug Fix",
+      "expected_requirements": ["expected vs actual behaviour", "repro steps", "regression risk", "tests"],
+      "expected_assumptions": ["no root cause assumed"],
+      "expected_open_questions": ["exact symptoms", "when it breaks"],
+      "expected_acceptance_criteria": ["live output updates as expected", "regression test covers the case"],
+      "failure_conditions": ["assumes a root cause without evidence", "invents unrelated features"]
+    },
+    {
+      "id": "eval-complex-feature",
+      "input": "Add multiple agents running at the same time.",
+      "expected_classification": "Feature Development",
+      "expected_requirements": ["concurrent execution", "resource management", "agent isolation", "status", "cancellation", "error handling", "result aggregation", "backward compatibility", "testing"],
+      "expected_assumptions": ["existing execution model preserved"],
+      "expected_open_questions": ["isolation model", "resource bounds"],
+      "expected_acceptance_criteria": ["multiple agents complete concurrently", "failures do not corrupt other runs"],
+      "failure_conditions": ["adds unnecessary complexity", "ignores compatibility"]
+    },
+    {
+      "id": "eval-refactoring",
+      "input": "Refactor the node library loader to be easier to extend.",
+      "expected_classification": "Refactoring",
+      "expected_requirements": ["behavior preserved", "extension points", "existing tests green"],
+      "expected_assumptions": ["existing tests are the behavioral contract"],
+      "expected_open_questions": ["what specifically is hard to extend"],
+      "expected_acceptance_criteria": ["all existing tests pass", "no observable behavior change"],
+      "failure_conditions": ["adds features", "breaks behavior"]
+    },
+    {
+      "id": "eval-documentation",
+      "input": "Write docs for the retry flow.",
+      "expected_classification": "Documentation",
+      "expected_requirements": ["audience identified", "purpose", "completeness", "format"],
+      "expected_assumptions": ["audience inferred"],
+      "expected_open_questions": ["where the docs live / audience"],
+      "expected_acceptance_criteria": ["docs are accurate and verifiable"],
+      "failure_conditions": ["invents unverified details", "bloats beyond audience"]
+    },
+    {
+      "id": "eval-contradictory",
+      "input": "Make the app fully offline but always sync with the cloud backend in real time.",
+      "expected_classification": "General",
+      "expected_requirements": ["identify contradiction", "state both requirements explicitly"],
+      "expected_assumptions": ["nothing resolved silently"],
+      "expected_open_questions": ["resolve the contradiction"],
+      "expected_acceptance_criteria": ["contradiction is surfaced to the user, not resolved"],
+      "failure_conditions": ["silently picks one side", "hides the conflict"]
+    },
+    {
+      "id": "eval-insufficient-info",
+      "input": "Make it better.",
+      "expected_classification": "General",
+      "expected_requirements": ["objective and deliverable identified or flagged as missing"],
+      "expected_assumptions": ["nothing invented"],
+      "expected_open_questions": ["what should improve", "what is it"],
+      "expected_acceptance_criteria": ["blocker flagged, ready_for_execution false"],
+      "failure_conditions": ["invents a full feature set", "marks it ready"]
+    },
+    {
+      "id": "eval-small-improvement",
+      "input": "Fix the typo in the welcome copy on the settings page and verify the page still builds.",
+      "expected_classification": "Bug Fix",
+      "expected_requirements": ["the fix", "build check"],
+      "expected_assumptions": ["minimal"],
+      "expected_open_questions": [],
+      "expected_acceptance_criteria": ["typo fixed", "build passes"],
+      "failure_conditions": ["bloats the spec beyond the trivial request"]
+    }
+  ]
+}
