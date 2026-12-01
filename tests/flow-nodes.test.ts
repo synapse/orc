@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -284,7 +285,7 @@ test('sub-workflow answers its asks with the input and returns its last output',
 });
 
 test('every built-in node in the library is valid', () => {
-  assert.ok(['loop', 'code', 'router', 'condition', 'foreach', 'parallel', 'merge', 'vote', 'approval', 'plan', 'subworkflow', 'text', 'notify'].every((t) => BUILTIN_LIBRARY.some((e) => e.type === t)));
+  assert.ok(['loop', 'code', 'router', 'condition', 'foreach', 'parallel', 'merge', 'vote', 'approval', 'plan', 'subworkflow', 'text', 'notify', 'redact', 'validate', 'compare', 'assert', 'discover'].every((t) => BUILTIN_LIBRARY.some((e) => e.type === t)));
 });
 
 test('routing prompts come from the node, else from nodes.json', async () => {
@@ -332,4 +333,221 @@ test('notify: desktop callback, webhook from an env var, failures are node error
     assert.match((await runWorkflow(ping({ webhook: '$ORC_TEST_UNSET' }), { runId: 'n3' })).nodes.ping.error!, /not set/);
     assert.deepEqual(validate(ping({ desktop: false })).issues.map((i) => i.code), ['V23']);
   } finally { server.close(); delete process.env.ORC_TEST_HOOK; }
+});
+
+test('redact masks matching rules and reports the total; bad patterns fail the run', async () => {
+  const doc = flow([
+    echo('src', 'key=AKIA1234567890ABCDEF and alice@example.com'),
+    { id: 'redact', type: 'redact', position: at, config: { value: '{{input}}', rules: [
+      { pattern: 'AKIA[0-9A-Z]{16}', mode: 'regex', replacement: '[REDACTED]' },
+      { pattern: 'alice@example.com', mode: 'literal', replacement: '[EMAIL]' },
+    ] } },
+    echo('out', '{{input}}'),
+  ], ['start>src', 'src>redact', 'redact>out', 'out>end']);
+  assert.deepEqual(validate(doc).issues, []);
+  const run = await runWorkflow(doc, { runId: 'redact1' });
+  assert.equal(run.status, 'succeeded', run.error ?? '');
+  assert.equal(run.nodes.out.outputs!.text, 'key=[REDACTED] and [EMAIL]');
+  assert.equal(run.nodes.redact.outputs!.replacements, '2');
+
+  const bad = flow([echo('src', 'x'), { id: 'r', type: 'redact', position: at, config: { value: '{{input}}', rules: [{ pattern: '[unclosed', mode: 'regex' }] } }],
+    ['start>src', 'src>r', 'r>end']);
+  assert.deepEqual(validate(bad).issues.map((i) => i.code), ['V33'], 'an invalid rule is reported before the run');
+
+  // Literal mode matches fixed text (no regex semantics, no escaping needed).
+  const literal = flow([echo('src', '100% done, keep the %'),
+    { id: 'r', type: 'redact', position: at, config: { value: '{{input}}', rules: [{ pattern: '%', mode: 'literal', replacement: '[P]' }] } }],
+    ['start>src', 'src>r', 'r>end']);
+  const litRun = await runWorkflow(literal, { runId: 'redact2' });
+  assert.equal(litRun.status, 'succeeded', litRun.error ?? '');
+  assert.equal(litRun.nodes.r.outputs!.text, '100[P] done, keep the [P]');
+
+  // The replacement is literal text: JS replacement patterns ($&, $1) must not echo the match back out.
+  const dollar = flow([echo('src', 'key=AKIA1234567890ABCDEF end'),
+    { id: 'r', type: 'redact', position: at, config: { value: '{{input}}', rules: [{ pattern: 'AKIA[0-9A-Z]{16}', mode: 'regex', replacement: '[was $&]' }] } }],
+    ['start>src', 'src>r', 'r>end']);
+  const dolRun = await runWorkflow(dollar, { runId: 'redact3' });
+  assert.equal(dolRun.status, 'succeeded', dolRun.error ?? '');
+  assert.equal(dolRun.nodes.r.outputs!.text, 'key=[was $&] end');
+  assert.doesNotMatch(dolRun.nodes.r.outputs!.text!, /AKIA[0-9A-Z]{16}/, 'the matched secret stays masked');
+});
+
+test('validate exits valid or invalid on JSON parse and required dot-path keys', async () => {
+  const doc = flow([
+    echo('src', '{"ok": true, "items": [{"name": "x"}]}'),
+    { id: 'check', type: 'validate', position: at, config: { value: '{{input}}', requireKeys: ['ok', 'items.0.name'] } },
+    echo('valid', 'passed'), echo('invalid', 'rejected'),
+  ], ['start>src', 'src>check', 'check.valid>valid', 'check.invalid>invalid', 'valid>end', 'invalid>end']);
+  assert.deepEqual(validate(doc).issues, []);
+  const run = await runWorkflow(doc, { runId: 'val1' });
+  assert.equal(run.status, 'succeeded', run.error ?? '');
+  assert.equal(run.nodes.check.exit, 'valid');
+  assert.equal(run.nodes.valid.status, 'succeeded');
+  assert.equal(run.nodes.invalid.status, 'skipped');
+
+  // An unparseable value exits invalid with the reason, not a crash.
+  const bad = flow([echo('src', 'not json at all'),
+    { id: 'check', type: 'validate', position: at, config: { value: '{{input}}' } }],
+    ['start>src', 'src>check', 'check.valid>end', 'check.invalid>end']);
+  const run2 = await runWorkflow(bad, { runId: 'val2' });
+  assert.equal(run2.nodes.check.exit, 'invalid');
+  assert.equal(run2.nodes.check.outputs!.reason, 'not valid JSON');
+
+  // A fenced block and a missing dot-path key both exit invalid.
+  const fenced = flow([echo('src', '```json\n{"a": 1}\n```'),
+    { id: 'check', type: 'validate', position: at, config: { value: '{{input}}', requireKeys: ['b'] } }],
+    ['start>src', 'src>check', 'check.valid>end', 'check.invalid>end']);
+  const run3 = await runWorkflow(fenced, { runId: 'val3' });
+  assert.equal(run3.nodes.check.exit, 'invalid');
+  assert.match(run3.nodes.check.outputs!.reason!, /missing keys: b/);
+
+  // An inherited prototype key is not a real key: it must fail the gate, not pass it.
+  const inherited = flow([echo('src', '{"ok": true}'),
+    { id: 'check', type: 'validate', position: at, config: { value: '{{input}}', requireKeys: ['constructor'] } }],
+    ['start>src', 'src>check', 'check.valid>end', 'check.invalid>end']);
+  const run4 = await runWorkflow(inherited, { runId: 'val4' });
+  assert.equal(run4.nodes.check.exit, 'invalid');
+  assert.match(run4.nodes.check.outputs!.reason!, /missing keys: constructor/);
+});
+
+test('compare exits match or mismatch; regex mode tests the right side as a pattern', async () => {
+  const doc = flow([
+    echo('src', 'exactly this'),
+    { id: 'cmp', type: 'compare', position: at, config: { left: '{{input}}', right: 'exactly this', mode: 'exact', trim: true } },
+    echo('yes', 'match'), echo('no', 'no match'),
+  ], ['start>src', 'src>cmp', 'cmp.match>yes', 'cmp.mismatch>no', 'yes>end', 'no>end']);
+  assert.deepEqual(validate(doc).issues, []);
+  const run = await runWorkflow(doc, { runId: 'cmp1' });
+  assert.equal(run.nodes.cmp.exit, 'match');
+  assert.equal(run.nodes.cmp.outputs!.text, 'exactly this');
+
+  const regex = flow([
+    echo('src', 'the line 42 counts'),
+    { id: 'cmp', type: 'compare', position: at, config: { left: '{{input}}', right: '\\d+', mode: 'regex' } },
+    echo('yes', 'match'), echo('no', 'no match'),
+  ], ['start>src', 'src>cmp', 'cmp.match>yes', 'cmp.mismatch>no', 'yes>end', 'no>end']);
+  const run2 = await runWorkflow(regex, { runId: 'cmp2' });
+  assert.equal(run2.nodes.cmp.exit, 'match');
+
+  // Mismatch: the output is a line diff of the two values, and the exit is mismatch.
+  const mismatch = flow([
+    echo('src', 'a\nb'),
+    { id: 'cmp', type: 'compare', position: at, config: { left: '{{input}}', right: 'a\nc', mode: 'exact' } },
+    echo('no', 'no match'),
+  ], ['start>src', 'src>cmp', 'cmp.match>end', 'cmp.mismatch>no', 'no>end']);
+  const run3 = await runWorkflow(mismatch, { runId: 'cmp3' });
+  assert.equal(run3.nodes.cmp.exit, 'mismatch');
+  assert.match(run3.nodes.cmp.outputs!.text!, /--- left[\s\S]*- b/);
+
+  // An invalid regex is reported up front (V33), not at run time.
+  const bad = flow([echo('src', 'x'),
+    { id: 'cmp', type: 'compare', position: at, config: { left: '{{input}}', right: '[unclosed', mode: 'regex' } }],
+    ['start>src', 'src>cmp', 'cmp.match>end', 'cmp.mismatch>end']);
+  assert.deepEqual(validate(bad).issues.map((i) => i.code), ['V33']);
+});
+
+test('assert passes or fails a named checklist; a bad check fails the gate, not the run', async () => {
+  const doc = flow([
+    echo('src', 'the report says PASS with 4 checks'),
+    { id: 'gate', type: 'assert', position: at, config: { value: '{{input}}', checks: [
+      { name: 'mentions PASS', pattern: '\\bPASS\\b', match: 'regex' },
+      { name: 'mentions checks', pattern: 'checks', match: 'contains' },
+    ] } },
+    echo('ok', 'good'), echo('bad', 'bad'),
+  ], ['start>src', 'src>gate', 'gate.pass>ok', 'gate.fail>bad', 'ok>end', 'bad>end']);
+  assert.deepEqual(validate(doc).issues, []);
+  const run = await runWorkflow(doc, { runId: 'asm1' });
+  assert.equal(run.nodes.gate.exit, 'pass');
+  assert.equal(run.nodes.gate.outputs!.passed, '2 of 2');
+
+  const failing = flow([
+    echo('src', 'a quiet report'),
+    { id: 'gate', type: 'assert', position: at, config: { value: '{{input}}', checks: [
+      { name: 'must mention PASS', pattern: '\\bPASS\\b', match: 'regex' },
+      { name: 'must mention count', pattern: '\\d+ checks', match: 'regex' },
+    ] } },
+    echo('ok', 'pass'), echo('bad', 'fail'),
+  ], ['start>src', 'src>gate', 'gate.pass>ok', 'gate.fail>bad', 'ok>end', 'bad>end']);
+  const run2 = await runWorkflow(failing, { runId: 'asm2' });
+  assert.equal(run2.nodes.gate.exit, 'fail');
+  assert.equal(run2.nodes.gate.outputs!.passed, '0 of 2');
+  assert.deepEqual(JSON.parse(run2.nodes.gate.outputs!.failedChecks!).map((c: any) => c.name), ['must mention PASS', 'must mention count']);
+
+  // A broken pattern is reported up front (V33); it is never allowed into a run.
+  const broken = flow([
+    echo('src', 'x'),
+    { id: 'gate', type: 'assert', position: at, config: { value: '{{input}}', checks: [{ name: 'regex', pattern: '(', match: 'regex' }] } }],
+    ['start>src', 'src>gate', 'gate.pass>end', 'gate.fail>end']);
+  assert.deepEqual(validate(broken).issues.map((i) => i.code), ['V33']);
+});
+
+test('redact: an invalid pattern is rejected at the run entry itself, never discovered mid-run', async () => {
+  const doc = flow([echo('src', 'key=AKIA1234567890ABCDEF'),
+    { id: 'r', type: 'redact', position: at, config: { value: '{{input}}', rules: [{ pattern: '[unclosed', mode: 'regex' }] } }],
+    ['start>src', 'src>r', 'r>end']);
+  assert.ok(validate(doc).issues.some((i) => i.code === 'V33'));
+  // runWorkflow validates its document before starting: the broken rule can never be reached by a live run.
+  await assert.rejects(() => runWorkflow(doc, { runId: 'redact-rt' }), /invalid workflow/);
+});
+
+test('discover lists a glob relative to the workflow cwd; over maxFiles fails; absolute patterns fail', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orc-discover-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'src', 'deep'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'src', 'a.ts'), 'export const a = 1;');
+    fs.writeFileSync(path.join(dir, 'src', 'deep', 'b.ts'), 'export const b = 2;');
+    fs.writeFileSync(path.join(dir, 'src', 'c.md'), '# c');
+    fs.symlinkSync(path.join(dir, 'src', 'a.ts'), path.join(dir, 'src', 'link.ts'));
+
+    const doc = flow([{ id: 'disco', type: 'discover', position: at, config: { pattern: 'src/**/*.ts', maxFiles: 10, checksum: true } },
+      { id: 'each', type: 'foreach', position: at, config: {} },
+      echo('work', 'did {{item}}'), echo('done', 'finished')],
+      ['start>disco', 'disco>each', 'each.each>work', 'work~each', 'each.done>done', 'done>end'], { cwd: dir });
+    assert.deepEqual(validate(doc).issues, []);
+    const run = await runWorkflow(doc, { runId: 'disc1' });
+    assert.equal(run.status, 'succeeded', run.error ?? '');
+    assert.deepEqual(run.nodes.disco.outputs!.text.split('\n'), ['src/a.ts', 'src/deep/b.ts'], 'sorted, symlink skipped');
+    assert.equal(run.nodes.disco.outputs!.count, '2');
+    const checksums = JSON.parse(run.nodes.disco.outputs!.checksums!);
+    assert.equal(Object.keys(checksums).length, 2);
+    assert.equal(checksums['src/a.ts'], crypto.createHash('sha256').update('export const a = 1;').digest('hex'));
+    assert.equal(run.nodes.each.exit, 'done');
+
+    // Over maxFiles is a hard failure.
+    const tooMany = flow([{ id: 'disco', type: 'discover', position: at, config: { pattern: 'src/**', maxFiles: 2 } }],
+      ['start>disco', 'disco>end'], { cwd: dir });
+    const run2 = await runWorkflow(tooMany, { runId: 'disc2' });
+    assert.equal(run2.status, 'failed');
+    assert.match(run2.nodes.disco.error!, /more than maxFiles/);
+
+    // An absolute pattern is rejected before any read.
+    const absolute = flow([{ id: 'disco', type: 'discover', position: at, config: { pattern: path.join(dir, 'src') } }],
+      ['start>disco', 'disco>end'], { cwd: dir });
+    const run3 = await runWorkflow(absolute, { runId: 'disc3' });
+    assert.equal(run3.status, 'failed');
+    assert.match(run3.nodes.disco.error!, /relative glob/);
+
+    // A `..` pattern is rejected.
+    const escape = flow([{ id: 'disco', type: 'discover', position: at, config: { pattern: '../**' } }],
+      ['start>disco', 'disco>end'], { cwd: dir });
+    const run4 = await runWorkflow(escape, { runId: 'disc4' });
+    assert.equal(run4.status, 'failed');
+    assert.match(run4.nodes.disco.error!, /relative glob/);
+
+    // A missing cwd fails the node cleanly instead of throwing a stack trace.
+    const missing = flow([{ id: 'disco', type: 'discover', position: at, config: { pattern: 'src/**' } }],
+      ['start>disco', 'disco>end'], { cwd: path.join(dir, 'does-not-exist') });
+    const run5 = await runWorkflow(missing, { runId: 'disc5' });
+    assert.equal(run5.status, 'failed');
+    assert.match(run5.nodes.disco.error!, /could not list/);
+
+    // A pathologically deep tree fails cleanly with a reason, not a stack overflow.
+    let deep = dir;
+    for (let k = 0; k < 40; k++) deep = path.join(deep, `d${k}`);
+    fs.mkdirSync(deep, { recursive: true });
+    const deepRun = await runWorkflow(flow([{ id: 'disco', type: 'discover', position: at, config: { pattern: 'd0/**' } }],
+      ['start>disco', 'disco>end'], { cwd: dir }), { runId: 'disc6' });
+    assert.equal(deepRun.status, 'failed');
+    assert.match(deepRun.nodes.disco.error!, /deeper than 32/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

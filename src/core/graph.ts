@@ -87,6 +87,10 @@ export function refsOf(node: WorkflowNode): string[] {
     : node.type === 'subworkflow' ? [node.config.input]
     : node.type === 'text' ? [node.config.template]
     : node.type === 'notify' ? [node.config.title, node.config.message]
+    : node.type === 'redact' ? [node.config.value]
+    : node.type === 'validate' ? [node.config.value]
+    : node.type === 'compare' ? [node.config.left, node.config.right]
+    : node.type === 'assert' ? [node.config.value]
     : [];
   return texts.flatMap((t) => [...t.matchAll(REF)].map((m) => m[1]));
 }
@@ -228,6 +232,19 @@ export function validate(input: unknown, providers: ProviderDef[] = BUILTIN_PROV
     if (n.type === 'condition') {
       if (!n.config.pattern) issues.push({ code: 'V32', severity: 'error', nodeId: n.id, message: `"${label}" needs a pattern` });
       else if (n.config.match === 'regex') try { new RegExp(n.config.pattern); } catch (e) { issues.push({ code: 'V33', severity: 'error', nodeId: n.id, message: `"${label}": ${(e as Error).message}` }); }
+    }
+    // The new deterministic gates reuse V33 for their regex-mode patterns; a run that would die on a bad pattern
+    // is reported up front, never at the first regex.
+    if (n.type === 'redact') for (const rule of n.config.rules) {
+      if (rule.mode !== 'regex') continue;
+      try { new RegExp(rule.pattern); } catch (e) { issues.push({ code: 'V33', severity: 'error', nodeId: n.id, message: `"${label}": ${(e as Error).message}` }); }
+    }
+    if (n.type === 'assert') for (const check of n.config.checks) {
+      if (check.match !== 'regex') continue;
+      try { new RegExp(check.pattern); } catch (e) { issues.push({ code: 'V33', severity: 'error', nodeId: n.id, message: `"${label}": ${(e as Error).message}` }); }
+    }
+    if (n.type === 'compare' && n.config.mode === 'regex') {
+      try { new RegExp(n.config.right); } catch (e) { issues.push({ code: 'V33', severity: 'error', nodeId: n.id, message: `"${label}": ${(e as Error).message}` }); }
     }
     if (n.type === 'subworkflow' && !n.config.workflowId) issues.push({ code: 'V34', severity: 'error', nodeId: n.id, message: `"${label}" needs a workflow to run` });
     if (n.type === 'subworkflow' && n.config.workflowId === doc.id) issues.push({ code: 'V35', severity: 'error', nodeId: n.id, message: `"${label}" can't run the workflow it belongs to` });

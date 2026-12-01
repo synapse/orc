@@ -374,6 +374,103 @@
     }
   },
   {
+    "id": "redact",
+    "name": "Redact",
+    "type": "redact",
+    "icon": "shield-check",
+    "color": "amber",
+    "description": "Rewrites text deterministically: masks each rule's pattern (regex or literal) in the input before the next step sees it. No agent.",
+    "config": {
+      "value": "{{input}}",
+      "rules": [
+        {
+          "pattern": "AKIA[0-9A-Z]{16}",
+          "mode": "regex",
+          "replacement": "[redacted]"
+        },
+        {
+          "pattern": "gh[pousr]_[A-Za-z0-9_]{20,}",
+          "mode": "regex",
+          "replacement": "[redacted]"
+        },
+        {
+          "pattern": "sk-[A-Za-z0-9_-]{16,}",
+          "mode": "regex",
+          "replacement": "[redacted]"
+        },
+        {
+          "pattern": "Bearer\\s+[A-Za-z0-9._-]{16,}",
+          "mode": "regex",
+          "replacement": "[redacted]"
+        },
+        {
+          "pattern": "[\\w.-]+@[\\w-]+\\.[\\w.-]+",
+          "mode": "regex",
+          "replacement": "[redacted]"
+        }
+      ]
+    }
+  },
+  {
+    "id": "validate",
+    "name": "Validate",
+    "type": "validate",
+    "icon": "target",
+    "color": "cyan",
+    "description": "Checks the input parses as JSON (optionally requiring dot-path keys) and exits valid or invalid. No agent.",
+    "config": {
+      "value": "{{input}}",
+      "requireKeys": []
+    }
+  },
+  {
+    "id": "compare",
+    "name": "Compare",
+    "type": "compare",
+    "icon": "scale",
+    "color": "purple",
+    "description": "Compares two rendered values and exits match or mismatch; on mismatch the output is a line diff of the two. No agent.",
+    "config": {
+      "left": "{{input}}",
+      "right": "",
+      "mode": "exact",
+      "ignoreCase": false,
+      "trim": true
+    }
+  },
+  {
+    "id": "assert",
+    "name": "Assert",
+    "type": "assert",
+    "icon": "list-checks",
+    "color": "green",
+    "description": "A named checklist of regex/contains checks against the input; exits pass or fail. No agent.",
+    "config": {
+      "value": "{{input}}",
+      "ignoreCase": true,
+      "checks": [
+        {
+          "name": "output is non-empty",
+          "pattern": "\\S",
+          "match": "regex"
+        }
+      ]
+    }
+  },
+  {
+    "id": "discover",
+    "name": "Discover",
+    "type": "discover",
+    "icon": "file-search",
+    "color": "blue",
+    "description": "Lists files matching a relative glob (read-only, from the project folder) and publishes the sorted list for For each. No agent.",
+    "config": {
+      "pattern": "src/**",
+      "maxFiles": 100,
+      "checksum": true
+    }
+  },
+  {
     "id": "project-tests",
     "name": "Project tests gate",
     "type": "code",

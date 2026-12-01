@@ -35,6 +35,11 @@ export const TYPE_LABEL: Record<NodeType, string> = {
   subworkflow: 'Sub-workflow',
   text: 'Text',
   notify: 'Notify',
+  redact: 'Redact',
+  validate: 'Validate',
+  compare: 'Compare',
+  assert: 'Assert',
+  discover: 'Discover',
 };
 
 export const KIND: Record<NodeType, string> = {
@@ -56,6 +61,11 @@ export const KIND: Record<NodeType, string> = {
   subworkflow: 'workflow',
   text: 'type',
   notify: 'bell',
+  redact: 'shield-check',
+  validate: 'target',
+  compare: 'scale',
+  assert: 'list-checks',
+  discover: 'file-search',
 };
 
 /** Short id for a new node, edge, or workflow. */
@@ -84,8 +94,8 @@ export const toFlow = (workflow: Workflow): [FNode[], Edge[]] => {
 
 /** Exits show their name on the edge; positive/negative ones are coloured like a Review's good/bad. */
 export const exitTone = (handle?: string | null): 'good' | 'bad' | 'warn' | 'route' | undefined => !handle ? undefined
-  : ['good', 'pass', 'true', 'approve', 'done'].includes(handle) ? 'good'
-  : ['bad', 'fail', 'false', 'reject', 'error'].includes(handle) ? 'bad'
+  : ['good', 'pass', 'true', 'approve', 'done', 'valid', 'match'].includes(handle) ? 'good'
+  : ['bad', 'fail', 'false', 'reject', 'error', 'invalid', 'mismatch'].includes(handle) ? 'bad'
   : handle === EXHAUSTED_EXIT ? 'warn'
   : 'route';
 

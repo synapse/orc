@@ -32,9 +32,18 @@ export const Text = ({ value, onChange, ...p }: { value?: string; onChange: (v: 
   <Input value={value ?? ''} onChange={(e) => onChange(e.target.value || undefined)} {...p} />
 );
 
-export const Lines = ({ value, onChange, rows = 3, id }: { value: string[]; onChange: (v: string[]) => void; rows?: number; id?: string }) => (
-  <Textarea id={id} rows={rows} value={value.join('\n')} onChange={(e) => onChange(e.target.value.split('\n'))} spellCheck={false} />
-);
+export const Lines = ({ value, onChange, rows = 3, id }: { value: string[]; onChange: (v: string[]) => void; rows?: number; id?: string }) => {
+  const [text, setText] = useState(() => value.join('\n')); // local text so partial lines survive typing
+  const committed = useRef(value.join('\n'));
+  // An outside change (reset defaults, a type switch) replaces the text; this component's own commits do not.
+  useEffect(() => {
+    const next = value.join('\n');
+    if (next === committed.current) return;
+    committed.current = next;
+    setText(next);
+  }, [value]);
+  return <Textarea id={id} rows={rows} value={text} spellCheck={false} onChange={(e) => { const t = e.target.value; setText(t); committed.current = t; onChange(t.split('\n')); }} />;
+};
 
 const kvText = (r: Record<string, string>) => Object.entries(r).map(([k, v]) => `${k}=${v}`).join('\n');
 const parseKv = (s: string) => Object.fromEntries(s.split('\n').filter((l) => l.includes('=')).map((l) => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1)]));

@@ -310,6 +310,43 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', def
         {check('desktop-notification', draft.config.desktop ?? true, (checked) => config({ desktop: checked }), ' Desktop notification')}
         <Field label="Webhook" hint={'Posts {"text": …} (works with Slack incoming webhooks). Use $ENV_VAR to keep the URL out of the workflow file.'}><Input value={draft.config.webhook ?? ''} placeholder="$SLACK_WEBHOOK_URL" onChange={(e) => config({ webhook: e.target.value || undefined })} /></Field>
       </>}
+      {draft.type === 'redact' && <>
+        <Alert className="notice info"><AlertDescription>Rewrites text deterministically: every rule's pattern is replaced with its replacement. Rules that do not parse stop the run. Non-branching; its output passes on unchanged.</AlertDescription></Alert>
+        <Field label="Value" hint="Usually {{input}}: the text to transform."><Input value={draft.config.value ?? '{{input}}'} onChange={(e) => config({ value: e.target.value || undefined })} /></Field>
+        <Field label="Rules" help={<>A JSON array of <code>{'{"pattern","mode","replacement"}'}</code>. <code>mode</code> is <code>regex</code> (default) or <code>literal</code> (the pattern is matched as fixed text). <code>replacement</code> defaults to <code>[redacted]</code>. Up to 20 rules; a rule that does not parse fails the run.</>}>
+          <JsonValue rows={8} value={draft.config.rules ?? null} onChange={(rules) => config({ rules: Array.isArray(rules) && rules.length ? rules : undefined })} valid={(v) => Array.isArray(v) && v.length >= 1 && v.length <= 20 && v.every((r) => r && typeof r === 'object' && typeof r.pattern === 'string' && r.pattern.length >= 1 && (r.mode === undefined || r.mode === 'regex' || r.mode === 'literal') && (r.replacement === undefined || typeof r.replacement === 'string'))} />
+        </Field>
+      </>}
+      {draft.type === 'validate' && <>
+        <Alert className="notice info"><AlertDescription>Parses the rendered value as JSON; optionally requires dot-path keys (e.g. <code>items.0.name</code>) to exist. Exits <b>valid</b> or <b>invalid</b> and publishes the reason.</AlertDescription></Alert>
+        <Field label="Value" hint="Usually {{input}}: the JSON under test. A ```json fence is tolerated."><Input value={draft.config.value ?? '{{input}}'} onChange={(e) => config({ value: e.target.value || undefined })} /></Field>
+        <Field label="Required keys · one dot-path per line" hint="Keys that must exist, e.g. summary, items.0.name. Empty: any parseable JSON passes."><Lines rows={3} value={draft.config.requireKeys ?? []} onChange={(keys) => config({ requireKeys: keys.map((k) => k.trim()).filter(Boolean) })} /></Field>
+      </>}
+      {draft.type === 'compare' && <>
+        <Alert className="notice info"><AlertDescription>Compares two rendered values and exits <b>match</b> or <b>mismatch</b>. On mismatch the output becomes a line diff of the two values. In regex mode the right side is a pattern to test against the left.</AlertDescription></Alert>
+        <Field label="Left" hint="Usually {{input}}: the value under test."><Input value={draft.config.left ?? '{{input}}'} onChange={(e) => config({ left: e.target.value || undefined })} /></Field>
+        <Field label="Right" hint={draft.config.mode === 'regex' ? 'A regular expression pattern to test against the left side.' : 'The expected value.'}><Input value={draft.config.right ?? ''} onChange={(e) => config({ right: e.target.value || undefined })} /></Field>
+        <Field label="Mode"><AppSelect ariaLabel="Mode" value={draft.config.mode ?? 'exact'} onValueChange={(value) => config({ mode: value })} options={[{ value: 'exact', label: 'Exact' }, { value: 'contains', label: 'Contains' }, { value: 'regex', label: 'Regular expression' }]} /></Field>
+        <div className="flex flex-wrap items-center gap-4">
+          {check('trim', draft.config.trim ?? true, (checked) => config({ trim: checked }), ' Trim')}
+          {check('ignore-case-compare', !!draft.config.ignoreCase, (checked) => config({ ignoreCase: checked }), ' Ignore case')}
+        </div>
+      </>}
+      {draft.type === 'assert' && <>
+        <Alert className="notice info"><AlertDescription>A named checklist of checks against the rendered value. Exits <b>pass</b> when every check holds, <b>fail</b> otherwise; the output and <code>failedChecks</code> say which checks failed.</AlertDescription></Alert>
+        <Field label="Value" hint="Usually {{input}}: the text under test."><Input value={draft.config.value ?? '{{input}}'} onChange={(e) => config({ value: e.target.value || undefined })} /></Field>
+        {check('ignore-case-assert', draft.config.ignoreCase ?? true, (checked) => config({ ignoreCase: checked }), ' Ignore case')}
+        <Field label="Checks" help={<>A JSON array of <code>{'{"name","pattern","match"}'}</code>. <code>match</code> is <code>regex</code> (default) or <code>contains</code> (the pattern is matched as fixed text). Up to 20 checks.</>}>
+          <JsonValue rows={8} value={draft.config.checks ?? null} onChange={(checks) => config({ checks: Array.isArray(checks) && checks.length ? checks : undefined })} valid={(v) => Array.isArray(v) && v.length >= 1 && v.length <= 20 && v.every((c) => c && typeof c === 'object' && typeof c.name === 'string' && c.name.trim().length >= 1 && typeof c.pattern === 'string' && c.pattern.length >= 1 && (c.match === undefined || c.match === 'regex' || c.match === 'contains'))} />
+        </Field>
+      </>}
+      {draft.type === 'discover' && <>
+        <Alert className="notice info"><AlertDescription>Lists files matching a relative glob, read-only, from the workflow's project folder. Symlinks are skipped. Over <b>maxFiles</b> is a hard failure. The output is the sorted file list, one per line — feed it to a For each.</AlertDescription></Alert>
+        <Field label="Pattern" help={<>A relative glob, e.g. <code>{'src/**/*.ts'}</code>. <code>*</code> covers one path segment, <code>**</code> any depth, <code>?</code> one character. Must not be absolute or contain <code>..</code>.</>}><Input value={draft.config.pattern ?? ''} placeholder="src/**" onChange={(e) => config({ pattern: e.target.value || undefined })} /></Field>
+        <div className="grid gap-3 sm:grid-cols-2"><Field label="Maximum files"><Input type="number" min={1} max={500} value={draft.config.maxFiles ?? 100} onChange={(e) => config({ maxFiles: e.target.value ? Number(e.target.value) : undefined })} /></Field>
+          <div className="flex items-end">{check('checksum', draft.config.checksum ?? true, (checked) => config({ checksum: checked }), ' Publish sha256 checksums', 'The output also carries a checksums map (path → sha256) in JSON form.')}</div>
+        </div>
+      </>}
       {draft.type !== 'end' && draft.type !== 'start' && check('error-exit', !!draft.config.errorExit, (checked) => config({ errorExit: checked || undefined }), ' On failure, take the error exit instead of stopping the run', 'The node shows as failed, and the run continues through its error exit (the socket on the right edge). {{input}} downstream holds the error.')}
     </div>}
     </section>

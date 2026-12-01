@@ -204,6 +204,74 @@ export const ConditionNode = z.object({
   }),
 });
 
+/** Deterministic text transform: masks each rule's pattern in a rendered value (regex or literal). No agent. */
+export const RedactNode = z.object({
+  ...base,
+  type: z.literal('redact'),
+  config: z.object({
+    value: z.string().default('{{input}}'), // the text to transform
+    rules: z.array(z.object({
+      pattern: z.string().min(1), // regex source, or fixed text when mode is "literal"
+      mode: z.enum(['regex', 'literal']).default('regex'),
+      replacement: z.string().default('[redacted]'),
+    }).strict()).min(1).max(20),
+    errorExit,
+  }),
+});
+
+/** Checks that a rendered value parses as JSON (optionally with the required dot-path keys); exits valid/invalid. No agent. */
+export const ValidateNode = z.object({
+  ...base,
+  type: z.literal('validate'),
+  config: z.object({
+    value: z.string().default('{{input}}'), // the JSON-ish text under test
+    requireKeys: z.array(z.string().regex(/^[\w.-]+$/, 'keys may only contain letters, digits, _, - and .')).max(20).default([]), // dot-path keys that must exist
+    errorExit,
+  }).prefault({}),
+});
+
+/** Compares two rendered values; exits match/mismatch and publishes a line diff on mismatch. No agent. */
+export const CompareNode = z.object({
+  ...base,
+  type: z.literal('compare'),
+  config: z.object({
+    left: z.string().default('{{input}}'), // the value under test
+    right: z.string().default(''), // the expected value
+    mode: z.enum(['exact', 'contains', 'regex']).default('exact'),
+    ignoreCase: z.boolean().default(false),
+    trim: z.boolean().default(true),
+    errorExit,
+  }).prefault({}),
+});
+
+/** A checklist gate: evaluates a named list of checks against a rendered value; exits pass/fail. No agent. */
+export const AssertNode = z.object({
+  ...base,
+  type: z.literal('assert'),
+  config: z.object({
+    value: z.string().default('{{input}}'),
+    ignoreCase: z.boolean().default(true),
+    checks: z.array(z.object({
+      name: z.string().trim().min(1).max(80),
+      pattern: z.string().min(1), // regex source, or fixed text when match is "contains"
+      match: z.enum(['regex', 'contains']).default('regex'),
+    }).strict()).min(1).max(20),
+    errorExit,
+  }),
+});
+
+/** Bounded, read-only file discovery: lists files matching a glob (relative to the workflow's cwd) for For each. No agent. */
+export const DiscoverNode = z.object({
+  ...base,
+  type: z.literal('discover'),
+  config: z.object({
+    pattern: z.string().trim().min(1).max(200), // relative glob, e.g. "src/**/*.ts"
+    maxFiles: z.number().int().min(1).max(500).default(100),
+    checksum: z.boolean().default(true), // publish a sha256 of each file next to the list
+    errorExit,
+  }),
+});
+
 /** Splits its input into items; exits "each" once per item ({{item}}), then "done". The body loops back to it. */
 export const ForEachNode = z.object({
   ...base,
@@ -327,7 +395,7 @@ const foldNodePrompt = (node: unknown) => {
 
 export const WorkflowNode = z.preprocess(
   foldNodePrompt,
-  z.discriminatedUnion('type', [StartNode, EndNode, AgentNode, ReviewNode, ScriptNode, CodeNode, RouterNode, ConditionNode, ForEachNode, LoopNode, ParallelNode, MergeNode, VoteNode, ApprovalNode, PlanNode, SubworkflowNode, TextNode, NotifyNode]),
+  z.discriminatedUnion('type', [StartNode, EndNode, AgentNode, ReviewNode, ScriptNode, CodeNode, RouterNode, ConditionNode, ForEachNode, LoopNode, ParallelNode, MergeNode, VoteNode, ApprovalNode, PlanNode, SubworkflowNode, TextNode, NotifyNode, RedactNode, ValidateNode, CompareNode, AssertNode, DiscoverNode]),
 );
 
 /** The exit a node with errorExit takes when it fails. */
@@ -346,6 +414,9 @@ export function exitsOf(node: { type: string; config?: any }): string[] | undefi
     case 'loop': return ['body', 'done'];
     case 'approval': case 'plan': return ['approve', 'reject'];
     case 'script': case 'code': return node.config?.branch ? ['pass', 'fail'] : undefined;
+    case 'validate': return ['valid', 'invalid'];
+    case 'compare': return ['match', 'mismatch'];
+    case 'assert': return ['pass', 'fail'];
     default: return undefined;
   }
 }
@@ -401,6 +472,11 @@ export type ScriptNode = z.infer<typeof ScriptNode>;
 export type CodeNode = z.infer<typeof CodeNode>;
 export type RouterNode = z.infer<typeof RouterNode>;
 export type VoteNode = z.infer<typeof VoteNode>;
+export type RedactNode = z.infer<typeof RedactNode>;
+export type ValidateNode = z.infer<typeof ValidateNode>;
+export type CompareNode = z.infer<typeof CompareNode>;
+export type AssertNode = z.infer<typeof AssertNode>;
+export type DiscoverNode = z.infer<typeof DiscoverNode>;
 export type NodeType = WorkflowNode['type'];
 
 export type RunStatus = 'running' | 'succeeded' | 'failed' | 'cancelled';

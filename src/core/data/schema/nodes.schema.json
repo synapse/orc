@@ -40,7 +40,12 @@
           "plan",
           "subworkflow",
           "text",
-          "notify"
+          "notify",
+          "redact",
+          "validate",
+          "compare",
+          "assert",
+          "discover"
         ]
       },
       "icon": {
@@ -958,6 +963,189 @@
                 "type": "boolean"
               }
             }
+          },
+          {
+            "type": "object",
+            "properties": {
+              "value": {
+                "default": "{{input}}",
+                "type": "string"
+              },
+              "rules": {
+                "minItems": 1,
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "pattern": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "mode": {
+                      "default": "regex",
+                      "type": "string",
+                      "enum": [
+                        "regex",
+                        "literal"
+                      ]
+                    },
+                    "replacement": {
+                      "default": "[redacted]",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "pattern"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "errorExit": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "rules"
+            ],
+            "title": "Redact node config (type: \"redact\")"
+          },
+          {
+            "title": "Validate node config (type: \"validate\")",
+            "default": {},
+            "type": "object",
+            "properties": {
+              "value": {
+                "default": "{{input}}",
+                "type": "string"
+              },
+              "requireKeys": {
+                "default": [],
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[\\w.-]+$"
+                }
+              },
+              "errorExit": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "title": "Compare node config (type: \"compare\")",
+            "default": {},
+            "type": "object",
+            "properties": {
+              "left": {
+                "default": "{{input}}",
+                "type": "string"
+              },
+              "right": {
+                "default": "",
+                "type": "string"
+              },
+              "mode": {
+                "default": "exact",
+                "type": "string",
+                "enum": [
+                  "exact",
+                  "contains",
+                  "regex"
+                ]
+              },
+              "ignoreCase": {
+                "default": false,
+                "type": "boolean"
+              },
+              "trim": {
+                "default": true,
+                "type": "boolean"
+              },
+              "errorExit": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "properties": {
+              "value": {
+                "default": "{{input}}",
+                "type": "string"
+              },
+              "ignoreCase": {
+                "default": true,
+                "type": "boolean"
+              },
+              "checks": {
+                "minItems": 1,
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "pattern": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "match": {
+                      "default": "regex",
+                      "type": "string",
+                      "enum": [
+                        "regex",
+                        "contains"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "pattern"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "errorExit": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "checks"
+            ],
+            "title": "Assert node config (type: \"assert\")"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "pattern": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "maxFiles": {
+                "default": 100,
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 500
+              },
+              "checksum": {
+                "default": true,
+                "type": "boolean"
+              },
+              "errorExit": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "pattern"
+            ],
+            "title": "Discover node config (type: \"discover\")"
           },
           {
             "default": {},

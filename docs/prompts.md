@@ -37,6 +37,10 @@ routingPrompt       machine-readable verdict / route / vote contract
 | one `modeDirectives` entry | 600 | 250–450 |
 | sum per agent entry | 6,000 | 3,000–5,000 |
 
+## Non-agent node types
+
+The deterministic non-agent steps (`redact`, `validate`, `compare`, `assert`, `discover`) have no prompt layer and never spend provider tokens: `Redact` rewrites text by rule (regex or literal), `Validate` parses a value as JSON and optionally checks required dot-path keys, `Compare` tests a left value against a right one (exact / contains / regex), `Assert` evaluates a named checklist of regex/contains checks, and `Discover` lists files matching a relative glob (read-only, with optional sha256 checksums) for a For each. They render their `value`/`left`/`right` fields through the same `{{…}}` reference engine as every other node, but nothing is assembled into a prompt and no skills execute on them (the attach control is disabled for non-agent types; existing attachments show as reference-only, the same as Condition/For each/Text/Notify). Rejection reasons and diffs are published in the outputs (`reason`, `failedChecks`, the line diff) and reachable downstream via `{{nodes.<id>.outputs.<key>}}`.
+
 ## Writing rules
 
 - Start with the role and its authority. Second person, imperative, present tense, one rule per

@@ -12,7 +12,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 
-const FLOW = ['router', 'condition', 'foreach', 'loop', 'parallel', 'merge', 'vote', 'approval', 'plan', 'subworkflow', 'text', 'notify'];
+const FLOW = ['router', 'condition', 'foreach', 'loop', 'parallel', 'merge', 'vote', 'approval', 'plan', 'subworkflow', 'text', 'notify', 'redact', 'validate', 'compare', 'assert', 'discover'];
 const category = (entry: LibraryEntry) => entry.type === 'script' || entry.type === 'code' ? 'Scripts' : !entry.builtin ? 'Custom' : FLOW.includes(entry.type) ? 'Flow' : 'Essentials';
 
 const nodeSummary = (entry: LibraryEntry) => entry.type === 'code' ? `Script · ${entry.config.language}`
