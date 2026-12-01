@@ -1,7 +1,7 @@
 import { BUILTIN_SKILLS, WORKFLOW_TEMPLATES } from '../core/catalogs.ts';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, shell, type IpcMainInvokeEvent } from 'electron';
 import { pathToFileURL } from 'node:url';
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -26,13 +26,20 @@ import { desktopTarget } from './release-config.ts';
 
 // Apps launched from Finder/Dock get a minimal PATH; borrow the login shell's so `claude`, `codex`, `pi` resolve.
 // Use the account's login shell (passwd), not $SHELL, so we match what the user's terminal resolves.
+// This probe runs asynchronously so app startup never waits on a slow login shell; callers
+// (provider detection, spawn) await it before resolving executables against the PATH.
 const loginShell = process.platform === 'win32' ? undefined : (os.userInfo().shell || process.env.SHELL);
-if (loginShell) {
-  try {
-    const shellPath = execFileSync(loginShell, ['-ilc', 'printenv PATH'], { encoding: 'utf8', timeout: 5000 }).trim().split('\n').pop();
-    if (shellPath) process.env.PATH = [...new Set([...shellPath.split(':'), ...(process.env.PATH ?? '').split(':')])].join(':');
-  } catch { /* keep the inherited PATH */ }
-}
+const loginShellProbe = loginShell ? new Promise<void>((resolve) => {
+  execFile(loginShell, ['-ilc', 'printenv PATH'], { encoding: 'utf8', timeout: 5000 }, (error, stdout) => {
+    try {
+      // The probe can still fail (timeout, non-shell shell) — keep the inherited PATH in that case.
+      if (!error && stdout) {
+        const shellPath = stdout.trim().split('\n').pop();
+        if (shellPath) process.env.PATH = [...new Set([...shellPath.split(':'), ...(process.env.PATH ?? '').split(':')])].join(':');
+      }
+    } finally { resolve(); }
+  });
+}) : Promise.resolve();
 
 const root = path.join(import.meta.dirname, '../..');
 // Smoke mode never touches the user's real data.
@@ -184,6 +191,7 @@ const which = (cmd: string) => process.env.PATH!.split(path.delimiter).map((d) =
 
 /** Probe a provider's executable with --version. Custom CLIs may not support it; that's reported, not fatal. */
 async function detect(def: ProviderDef) {
+  await loginShellProbe;
   if (def.enabled === false) return { id: def.id, available: false, version: 'Disabled' };
   const cmd = def.command || adapters[def.kind].defaultCommand;
   if (!cmd) return { id: def.id, available: false, version: 'executable set per node' }; // neutral: nothing to probe
@@ -286,8 +294,9 @@ function startRun(doc: unknown, e: IpcMainInvokeEvent, retry?: RunOptions['retry
   active.set(runId, { ac, done, retryOf: retry?.run.id, nodes });
   return runId;
 }
-handle('run:start', z.unknown(), (doc, e) => startRun(doc, e));
-handle('run:retry', z.object({ runId: z.string().uuid(), nodeId: Id, workflow: Workflow }), ({ runId, nodeId, workflow }, e) => {
+handle('run:start', z.unknown(), async (doc, e) => { await loginShellProbe; return startRun(doc, e); });
+handle('run:retry', z.object({ runId: z.string().uuid(), nodeId: Id, workflow: Workflow }), async ({ runId, nodeId, workflow }, e) => {
+  await loginShellProbe;
   if (active.has(runId) || [...active.values()].some((entry) => entry.retryOf === runId)) throw new Error('This run is already active or being retried.');
   const source = store.getRun(runId);
   const { snapshot, executionNodes } = prepareRetry(source, bundleSkills(workflow, store.getSkills()), nodeId);
