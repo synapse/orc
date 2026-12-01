@@ -88,7 +88,7 @@ export function ActivityPanel({ runs, workflows, run, selectedNode, collapsed, o
             <Icon name="play" size={12} /><span className="max-[600px]:hidden">Restart {run?.snapshot.nodes.find((snapshotNode) => snapshotNode.id === stoppedNode)?.name || stoppedNode}</span>
           </Button>
         )}
-        <Button variant="ghost" size="icon-xs" aria-label={collapsed ? 'Expand activity panel' : 'Collapse activity panel'} onClick={onToggle}><Icon name={collapsed ? 'panel-bottom' : 'chevron-down'} size={15} /></Button>
+        <Button variant="ghost" size="icon-xs" aria-label={collapsed ? 'Expand activity panel' : 'Collapse activity panel'} onClick={onToggle}><Icon name={collapsed ? 'chevron-up' : 'chevron-down'} size={15} /></Button>
       </header>
       {!collapsed && (
         <div className="flex min-h-0 flex-1 flex-col" onScrollCapture={(event) => {
