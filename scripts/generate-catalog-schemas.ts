@@ -3,9 +3,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import {
-  AgentNode, ApprovalNode, CodeNode, ConditionNode, EndNode, ForEachNode, LoopNode, MergeNode, PlanNode,
-  NotifyNode, ParallelNode, ProviderDef, ReviewNode, RouterNode, ScriptNode, StartNode, SubworkflowNode, TextNode,
-  VoteNode,
+  AgentNode, ApprovalNode, AssertNode, CodeNode, CompareNode, ConditionNode, DiscoverNode, EndNode, ForEachNode, LoopNode, MergeNode, PlanNode,
+  NotifyNode, ParallelNode, ProviderDef, RedactNode, ReviewNode, RouterNode, ScriptNode, StartNode, SubworkflowNode, TextNode,
+  ValidateNode, VoteNode,
 } from '../src/core/schema.ts';
 import { LibraryEntryBase } from '../src/core/library.ts';
 import { SkillCatalogEntry } from '../src/core/skills.ts';
@@ -32,6 +32,11 @@ const NODE_CONFIGS: [label: string, schema: z.ZodType][] = [
   ['Sub-workflow node config (type: "subworkflow")', SubworkflowNode.shape.config],
   ['Text node config (type: "text")', TextNode.shape.config],
   ['Notify node config (type: "notify")', NotifyNode.shape.config],
+  ['Redact node config (type: "redact")', RedactNode.shape.config],
+  ['Validate node config (type: "validate")', ValidateNode.shape.config],
+  ['Compare node config (type: "compare")', CompareNode.shape.config],
+  ['Assert node config (type: "assert")', AssertNode.shape.config],
+  ['Discover node config (type: "discover")', DiscoverNode.shape.config],
   ['End node config (type: "end")', EndNode.shape.config],
 ];
 

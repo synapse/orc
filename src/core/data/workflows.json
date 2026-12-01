@@ -3320,5 +3320,332 @@
     "settings": {
       "defaultTimeoutMs": 1800000
     }
+  },
+  {
+    "schemaVersion": 1,
+    "id": "template-audit-files",
+    "name": "Audit project files",
+    "description": "Discovers files in the project with a glob, audits each one with an agent, then aggregates the findings into a report.",
+    "nodes": [
+      {
+        "templateId": "start",
+        "id": "start",
+        "position": {
+          "x": 0,
+          "y": 160
+        }
+      },
+      {
+        "templateId": "discover",
+        "id": "discover",
+        "name": "Discover files",
+        "position": {
+          "x": 300,
+          "y": 160
+        },
+        "description": "Lists project files with a relative glob; symlinks are skipped; over maxFiles stops the run.",
+        "config": {
+          "pattern": "src/**",
+          "maxFiles": 50
+        }
+      },
+      {
+        "templateId": "foreach",
+        "id": "each",
+        "name": "Each file",
+        "position": {
+          "x": 600,
+          "y": 160
+        },
+        "config": {
+          "items": "{{input}}",
+          "maxItems": 50
+        }
+      },
+      {
+        "templateId": "agent",
+        "id": "audit",
+        "name": "Audit file",
+        "position": {
+          "x": 900,
+          "y": 160
+        },
+        "description": "Audits one file at a time; reads it and reports what it does and what is wrong or missing.",
+        "config": {
+          "permissionMode": "plan",
+          "prompt": "Audit the file below. Report what it does, anything that looks wrong, risky, or missing, and one concrete check worth running on it. Return only the findings.\n\nFile:\n{{item}}\n\nOverall task:\n{{start}}"
+        }
+      },
+      {
+        "templateId": "text",
+        "id": "report",
+        "name": "Audit report",
+        "position": {
+          "x": 1600,
+          "y": 160
+        },
+        "description": "Aggregated findings for every audited file, collected from the loop's results.",
+        "config": {
+          "template": "## Audit report\n\n{{input}}"
+        }
+      },
+      {
+        "templateId": "end",
+        "id": "end",
+        "position": {
+          "x": 1900,
+          "y": 160
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "source": "start",
+        "target": "discover"
+      },
+      {
+        "id": "e1",
+        "source": "discover",
+        "target": "each"
+      },
+      {
+        "id": "e2",
+        "source": "each",
+        "target": "audit",
+        "sourceHandle": "each"
+      },
+      {
+        "id": "e3",
+        "source": "audit",
+        "target": "each",
+        "loop": {
+          "maxCycles": 50
+        }
+      },
+      {
+        "id": "e4",
+        "source": "each",
+        "target": "report",
+        "sourceHandle": "done"
+      },
+      {
+        "id": "e5",
+        "source": "report",
+        "target": "end"
+      }
+    ],
+    "settings": {
+      "defaultTimeoutMs": 1800000
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "id": "template-structured-output-gate",
+    "name": "Structured output gate",
+    "description": "An agent produces a JSON result; a Validate gate checks it: valid continues to the end, invalid loops back to a fixer.",
+    "nodes": [
+      {
+        "templateId": "start",
+        "id": "start",
+        "position": {
+          "x": 0,
+          "y": 160
+        }
+      },
+      {
+        "templateId": "agent",
+        "id": "produce",
+        "name": "Produce output",
+        "position": {
+          "x": 300,
+          "y": 160
+        },
+        "description": "Produces the JSON result for the task, with a summary string.",
+        "config": {
+          "permissionMode": "plan",
+          "prompt": "Produce the JSON result for the task below. Answer with ONLY a JSON object (optionally wrapped in a ```json fence), e.g.\n{\n  \"summary\": \"short description of the result\",\n  \"items\": [\"...\"]\n}\nIt must contain a \"summary\" string.\n\nTask:\n{{start}}"
+        }
+      },
+      {
+        "templateId": "validate",
+        "id": "check",
+        "name": "Validate JSON",
+        "position": {
+          "x": 600,
+          "y": 160
+        },
+        "description": "Fails the run unless the output parses and carries the required keys.",
+        "config": {
+          "value": "{{input}}",
+          "requireKeys": [
+            "summary"
+          ]
+        }
+      },
+      {
+        "templateId": "agent",
+        "id": "fix",
+        "name": "Revise output",
+        "position": {
+          "x": 900,
+          "y": 160
+        },
+        "description": "Re-drafts the JSON using the validator's rejection reason.",
+        "config": {
+          "permissionMode": "plan",
+          "prompt": "The output was rejected by the validator. Re-draft it with ONLY a corrected JSON object; keep the same shape and the \"summary\" string.\n\nRejection reason:\n{{nodes.check.outputs.reason}}\n\nPrevious output:\n{{input}}\n\nTask:\n{{start}}"
+        }
+      },
+      {
+        "templateId": "end",
+        "id": "end",
+        "position": {
+          "x": 1200,
+          "y": 160
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "source": "start",
+        "target": "produce"
+      },
+      {
+        "id": "e1",
+        "source": "produce",
+        "target": "check"
+      },
+      {
+        "id": "e2",
+        "source": "check",
+        "target": "fix",
+        "sourceHandle": "invalid"
+      },
+      {
+        "id": "e3",
+        "source": "fix",
+        "target": "produce",
+        "loop": {
+          "maxCycles": 3
+        }
+      },
+      {
+        "id": "e4",
+        "source": "check",
+        "target": "end",
+        "sourceHandle": "valid"
+      }
+    ],
+    "settings": {
+      "defaultTimeoutMs": 1800000
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "id": "template-redact-release",
+    "name": "Redact & release",
+    "description": "Drafts release notes, scrubs them through a deterministic redaction pass, then reports and publishes the cleaned text.",
+    "nodes": [
+      {
+        "templateId": "start",
+        "id": "start",
+        "position": {
+          "x": 0,
+          "y": 160
+        }
+      },
+      {
+        "templateId": "agent",
+        "id": "draft",
+        "name": "Draft release notes",
+        "position": {
+          "x": 300,
+          "y": 160
+        },
+        "description": "Drafts the release notes for the change.",
+        "config": {
+          "permissionMode": "plan",
+          "prompt": "Draft short release notes for the change in this project: what changed, why, and what operators need to know. Return only the notes.\n\nTask:\n{{start}}"
+        }
+      },
+      {
+        "templateId": "redact",
+        "id": "scrub",
+        "name": "Redact & scrub",
+        "position": {
+          "x": 600,
+          "y": 160
+        },
+        "description": "Masks secrets and credentials (API keys, tokens, JWTs, emails) before the notes are published.",
+        "config": {}
+      },
+      {
+        "templateId": "text",
+        "id": "report",
+        "name": "Report",
+        "position": {
+          "x": 900,
+          "y": 160
+        },
+        "config": {
+          "template": "## Release notes\n\n{{input}}"
+        }
+      },
+      {
+        "templateId": "notify",
+        "id": "publish",
+        "name": "Publish release notes",
+        "position": {
+          "x": 1300,
+          "y": 160
+        },
+        "description": "Desktop notification with the cleaned release notes, once the redaction pass is done.",
+        "config": {
+          "title": "Release notes",
+          "message": "{{input}}",
+          "desktop": true
+        }
+      },
+      {
+        "templateId": "end",
+        "id": "end",
+        "position": {
+          "x": 1600,
+          "y": 160
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "source": "start",
+        "target": "draft"
+      },
+      {
+        "id": "e1",
+        "source": "draft",
+        "target": "scrub"
+      },
+      {
+        "id": "e2",
+        "source": "scrub",
+        "target": "report"
+      },
+      {
+        "id": "e3",
+        "source": "report",
+        "target": "publish"
+      },
+      {
+        "id": "e4",
+        "source": "publish",
+        "target": "end"
+      }
+    ],
+    "settings": {
+      "defaultTimeoutMs": 1800000
+    }
   }
 ]

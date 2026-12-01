@@ -112,3 +112,7 @@ reports a weak spot without blocking a run.
 | V48 | (warning) a published port nothing reads |
 | V49 | `{{in.<port>}}` has no wire carrying that port |
 | V50 | (warning) a mode directive has no incoming loop, or its name cannot be selected |
+
+## Deterministic non-agent node types
+
+The five deterministic, non-agent steps (`redact`, `validate`, `compare`, `assert`, `discover`) are validated by the same rules and codes above; no new codes were needed. The validator now also checks their regex-mode patterns (V33) — `Redact` rules (regex mode), `Assert` checks (regex mode), and `Compare` with `mode: "regex"` — so a workflow with a broken pattern is rejected before the run, never at the first match. `Redact` and `Discover` have no exits (non-branching); `Validate`, `Compare` and `Assert` branch on `valid`/`invalid`, `match`/`mismatch` and `pass`/`fail` respectively, and connect through the normal V9/V10/V24 exit rules.

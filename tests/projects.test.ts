@@ -66,8 +66,12 @@ test('bundled skills retain complete source instructions independently of task c
   }
 });
 
+// Deterministic-gate/transform templates: their gates are deterministic, not review loops.
+const NON_REVIEW_GATE_TEMPLATES = new Set(['template-audit-files', 'template-structured-output-gate', 'template-redact-release']);
 test('starter workflows gate planning and implementation with bounded review feedback', () => {
-  for (const template of WORKFLOW_TEMPLATES.filter((w) => w.id !== 'template-blank')) {
+  // Review-gated starter templates: a Review or a tests gate is what these workflows loop around.
+  // The deterministic gate/transform templates are excluded (named above, not inferred by shape).
+  for (const template of WORKFLOW_TEMPLATES.filter((w) => w.id !== 'template-blank' && !NON_REVIEW_GATE_TEMPLATES.has(w.id))) {
     const reviews = template.nodes.filter((n) => n.type === 'review');
     assert.ok(reviews.length || template.nodes.some((n) => n.type === 'code' && n.config.branch), template.name); // a Review or a tests gate
     for (const review of reviews) {

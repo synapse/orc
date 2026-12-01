@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -125,7 +126,7 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
   const save = () => o.onUpdate?.(run);
   const byId = new Map(snapshot.nodes.map((n) => [n.id, n]));
   // Artifacts are a readable copy of the run, not a second source of truth: a disk error never fails the run.
-  const artifactTypes = new Set<WorkflowNode['type']>(['start', 'agent', 'review', 'router', 'vote', 'script', 'code', 'approval', 'plan', 'subworkflow', 'text']);
+  const artifactTypes = new Set<WorkflowNode['type']>(['start', 'agent', 'review', 'router', 'vote', 'script', 'code', 'approval', 'plan', 'subworkflow', 'text', 'redact', 'discover']);
   const writeManifest = () => {
     if (!o.artifactDir) return;
     try {
@@ -791,6 +792,144 @@ const executors: { [T in WorkflowNode['type']]: Executor<Extract<WorkflowNode, {
     if (r.status !== 'succeeded') fail(`sub-workflow ${r.status}${r.error ? `: ${r.error}` : ''}`, { inputs, outputs, usage, providerUsage });
     return { inputs, outputs, exitCode: null, usage, providerUsage };
   },
+
+  // Redact: deterministic text transform. Every rule is a regex (or a literal string) replaced with the rule's
+  // replacement; a rule that does not parse fails the run with the rule named (never a silent skip).
+  redact: async (n, ctx) => {
+    const value = render(n.config.value, ctx.lookup);
+    const inputs = { value };
+    ctx.setInputs(inputs);
+    const compiled: Array<{ rule: { pattern: string; replacement: string }; re: RegExp }> = [];
+    for (const rule of n.config.rules) {
+      try {
+        compiled.push({ rule, re: rule.mode === 'literal' ? new RegExp(escapeRegExp(rule.pattern), 'g') : new RegExp(rule.pattern, 'g') });
+      } catch {
+        fail(`redact pattern "${rule.pattern}" is not valid`, { inputs });
+      }
+    }
+    let text = value;
+    let replacements = 0;
+    for (const { rule, re } of compiled) {
+      replacements += (text.match(re) ?? []).length;
+      // Function form: the replacement is literal text. A plain string would let "$&"/"$1" echo the match
+      // right back into the output — the one failure mode a redaction node must never have.
+      text = text.replace(re, () => rule.replacement);
+    }
+    return { inputs, outputs: { text, replacements: String(replacements) }, exitCode: null };
+  },
+
+  // Validate: the rendered value must parse as JSON; optionally dot-path keys must exist. Exits valid/invalid.
+  validate: async (n, ctx) => {
+    const text = render(n.config.value, ctx.lookup);
+    const inputs = { value: text, requireKeys: n.config.requireKeys };
+    ctx.setInputs(inputs);
+    const parsed = parseJsonish(text);
+    const outputs: Record<string, string> = { text };
+    if (parsed === undefined) {
+      outputs.reason = 'not valid JSON';
+      return { inputs, outputs, exitCode: null, exit: 'invalid' };
+    }
+    const missing = n.config.requireKeys.filter((k) => !hasDotPath(parsed, k));
+    if (missing.length) {
+      outputs.reason = `missing keys: ${missing.join(', ')}`;
+      return { inputs, outputs, exitCode: null, exit: 'invalid' };
+    }
+    return { inputs, outputs, exitCode: null, exit: 'valid' };
+  },
+
+  // Compare: exact/contains/regex against the right side. Mismatch publishes a line diff for the next node.
+  compare: async (n, ctx) => {
+    const left = render(n.config.left, ctx.lookup);
+    const right = render(n.config.right, ctx.lookup);
+    const inputs = { left, right, mode: n.config.mode, trim: n.config.trim, ignoreCase: n.config.ignoreCase };
+    ctx.setInputs(inputs);
+    const norm = (t: string) => {
+      let o = n.config.trim ? t.trim() : t;
+      if (n.config.ignoreCase) o = o.toLowerCase();
+      return o;
+    };
+    let hit: boolean;
+    if (n.config.mode === 'exact') hit = norm(left) === norm(right);
+    else if (n.config.mode === 'contains') hit = norm(left).includes(norm(right));
+    else {
+      // regex mode: right is the pattern to test against the normalized left
+      const pattern = n.config.trim ? right.trim() : right;
+      let re: RegExp;
+      try {
+        re = new RegExp(pattern, n.config.ignoreCase ? 'i' : '');
+      } catch {
+        fail(`compare pattern "${right}" is not valid`, { inputs });
+      }
+      hit = re!.test(norm(left));
+    }
+    if (hit) return { inputs, outputs: { text: left, match: 'true' }, exitCode: null, exit: 'match' };
+    return { inputs, outputs: { text: lineDiff(left, right), match: 'false' }, exitCode: null, exit: 'mismatch' };
+  },
+
+  // Assert: a named checklist of regex/contains checks against the rendered value. Exits pass/fail.
+  assert: async (n, ctx) => {
+    const value = render(n.config.value, ctx.lookup);
+    const inputs = { value };
+    ctx.setInputs(inputs);
+    const norm = (t: string) => (n.config.ignoreCase ? t.toLowerCase() : t);
+    const failed: Array<{ name: string; detail: string }> = [];
+    let passed = 0;
+    for (const check of n.config.checks) {
+      let hit: boolean;
+      try {
+        hit = check.match === 'regex'
+          ? new RegExp(check.pattern, n.config.ignoreCase ? 'i' : '').test(value)
+          : norm(value).includes(norm(check.pattern));
+      } catch (e) {
+        failed.push({ name: check.name, detail: `invalid pattern: ${(e as Error).message}` });
+        continue;
+      }
+      if (hit) passed++;
+      else failed.push({ name: check.name, detail: 'did not match' });
+    }
+    const outputs: Record<string, string> = { text: value, passed: `${passed} of ${n.config.checks.length}` };
+    if (failed.length) {
+      outputs.failedChecks = JSON.stringify(failed);
+      return { inputs, outputs, exitCode: null, exit: 'fail' };
+    }
+    return { inputs, outputs, exitCode: null, exit: 'pass' };
+  },
+
+  // Discover: bounded, read-only listing of files matching a relative glob (relative to the workflow's cwd).
+  // Symlinks are skipped (Dirent.isFile() is false for them); over maxFiles is a hard failure.
+  discover: async (n, ctx) => {
+    const inputs = { pattern: n.config.pattern };
+    const pattern = n.config.pattern;
+    if (path.isAbsolute(pattern) || pattern.split(/[\\/]/).includes('..')) {
+      fail(`discover pattern must be a relative glob (got "${pattern}")`, { inputs });
+    }
+    const cwd = resolveCwd(ctx);
+    ctx.setInputs(inputs);
+    const files: string[] = [];
+    // Deeper than this is a mistake (build output, nested node_modules), not a listing: fail cleanly instead of blowing the stack.
+    const MAX_DEPTH = 32;
+    const walk = (dir: string, rel: string, depth: number): void => {
+      if (depth > MAX_DEPTH) throw new Error(`directory tree is deeper than ${MAX_DEPTH} levels`);
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const relPath = rel ? `${rel}/${entry.name}` : entry.name;
+        if (entry.isDirectory()) walk(path.join(dir, entry.name), relPath, depth + 1);
+        else if (entry.isFile() && matchGlob(pattern, relPath)) files.push(relPath);
+      }
+    };
+    try { walk(cwd, '', 0); } catch (e) { fail(`discover could not list ${cwd}: ${(e as Error).message}`, { inputs }); }
+    files.sort();
+    if (files.length > n.config.maxFiles) fail(`pattern matched ${files.length} files (more than maxFiles ${n.config.maxFiles})`, { inputs });
+    const outputs: Record<string, string> = { text: files.join('\n'), count: String(files.length) };
+    if (n.config.checksum) {
+      const checksums: Record<string, string> = {};
+      for (const relPath of files) {
+        try { checksums[relPath] = crypto.createHash('sha256').update(fs.readFileSync(path.join(cwd, relPath))).digest('hex'); }
+        catch { checksums[relPath] = '<unreadable>'; }
+      }
+      outputs.checksums = JSON.stringify(checksums);
+    }
+    return { inputs, outputs, exitCode: null };
+  },
 };
 
 /** `showWhen` is satisfied when the other answer equals the value, or contains it for a multiselect. */
@@ -828,6 +967,68 @@ export function validateFormAnswers(form: ApprovalForm, answers: Record<string, 
     }
   }
   return problems;
+}
+
+const escapeRegExp = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Match a relative path against a glob: `*` (one segment), `?` (one char), `**` (any number of segments). */
+export function matchGlob(pattern: string, value: string): boolean {
+  const p = pattern.replace(/\\/g, '/');
+  const v = value.replace(/\\/g, '/');
+  const pSegs = p.split('/').filter((s) => s && s !== '.');
+  const vSegs = v.split('/').filter((s) => s && s !== '.');
+  const match = (pi: number, vi: number): boolean => {
+    if (pi >= pSegs.length) return vi >= vSegs.length;
+    const seg = pSegs[pi];
+    if (seg === '**') {
+      for (let k = vi; k <= vSegs.length; k++) if (match(pi + 1, k)) return true;
+      return false;
+    }
+    if (vi >= vSegs.length) return false;
+    const re = new RegExp('^' + seg.split(/([*?])/).map((part) => (part === '*' ? '[^/]*' : part === '?' ? '[^/]' : part.replace(/[.+^${}()|[\]\\]/g, '\\$&'))).join('') + '$');
+    return re.test(vSegs[vi]) && match(pi + 1, vi + 1);
+  };
+  return match(0, 0);
+}
+
+/** Bounded line diff: LCS over lines. Returns a "--- left / +++ right" block; falls back to a note for huge inputs. */
+export function lineDiff(left: string, right: string): string {
+  const a = left.split('\n');
+  const b = right.split('\n');
+  if (a.length * b.length > 2_000_000) return `<values differ; line diff skipped (${a.length} vs ${b.length} lines, too large)>`;
+  const dp: number[][] = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--)
+    dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  const out: string[] = ['--- left', '+++ right'];
+  let i = 0, j = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { out.push(`  ${a[i]}`); i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) { out.push(`- ${a[i]}`); i++; }
+    else { out.push(`+ ${b[j]}`); j++; }
+  }
+  while (i < a.length) out.push(`- ${a[i++]}`);
+  while (j < b.length) out.push(`+ ${b[j++]}`);
+  return out.join('\n');
+}
+
+/** Whether `value` has a dot-path key (`a.b.0.c`): arrays are addressed by index, plain objects by key. */
+function hasDotPath(value: unknown, dotPath: string): boolean {
+  let cur = value;
+  for (const key of dotPath.split('.')) {
+    if (cur === null || typeof cur !== 'object') return false;
+    // Own keys only: `key in cur` would pass inherited prototype keys (constructor, valueOf, …)
+    // for objects that never had the key.
+    if (!Object.hasOwn(cur, key)) return false;
+    cur = (cur as Record<string, unknown>)[key];
+  }
+  return true;
+}
+
+/** Parse a rendered value as JSON, tolerating a single ```json fence (the thinking channel when an agent wraps output). */
+function parseJsonish(text: string): unknown {
+  const body = text.trim();
+  const fenced = body.match(/^```(?:json)?\s*([\s\S]*?)```\s*$/i);
+  try { return JSON.parse(fenced ? fenced[1].trim() : body); } catch { return undefined; }
 }
 
 const CODE_EXT = { python: 'py', bash: 'sh', node: 'mjs' } as const;
