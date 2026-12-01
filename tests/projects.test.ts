@@ -48,7 +48,7 @@ test('starter workflow recipes have connected graphs and resolvable templates', 
 
 test('bundled skills retain complete source instructions independently of task context', () => {
   const source = process.env.AGENT_SKILLS_DIR;
-  assert.equal(BUILTIN_SKILLS.length, 25);
+  assert.equal(BUILTIN_SKILLS.length, 26);
   assert.ok(!BUILTIN_LIBRARY.some(node => node.id.startsWith('skill-')));
   const pluginSkills = BUILTIN_SKILLS.filter(skill => skillManifest.skills.some(entry => entry.id === skill.id));
   assert.equal(pluginSkills.length, skillManifest.skills.length, 'every plugin skill is bundled');
@@ -67,7 +67,9 @@ test('bundled skills retain complete source instructions independently of task c
 });
 
 // Deterministic-gate/transform templates: their gates are deterministic, not review loops.
-const NON_REVIEW_GATE_TEMPLATES = new Set(['template-audit-files', 'template-structured-output-gate', 'template-redact-release']);
+const NON_REVIEW_GATE_TEMPLATES = new Set(['template-audit-files', 'template-structured-output-gate', 'template-redact-release',
+  // Quality-gate-driven templates gate on the Design Quality Gate instead of a bounded review loop on the critics.
+  'template-premium-website', 'template-website-redesign', 'template-visual-polish', 'template-frontend-quality-audit', 'template-design-system-architect']);
 test('starter workflows gate planning and implementation with bounded review feedback', () => {
   // Review-gated starter templates: a Review or a tests gate is what these workflows loop around.
   // The deterministic gate/transform templates are excluded (named above, not inferred by shape).

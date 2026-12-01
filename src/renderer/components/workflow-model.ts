@@ -40,6 +40,7 @@ export const TYPE_LABEL: Record<NodeType, string> = {
   compare: 'Compare',
   assert: 'Assert',
   discover: 'Discover',
+  'quality-gate': 'Design Quality Gate',
 };
 
 export const KIND: Record<NodeType, string> = {
@@ -66,6 +67,7 @@ export const KIND: Record<NodeType, string> = {
   compare: 'scale',
   assert: 'list-checks',
   discover: 'file-search',
+  'quality-gate': 'shield-check',
 };
 
 /** Short id for a new node, edge, or workflow. */

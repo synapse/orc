@@ -5,6 +5,7 @@ import { retryableNode } from '../../core/retry-visibility.ts';
 import { SKILL_DRAG, SkillsContext } from './skills/SkillsContext.tsx';
 import { Icon } from './Icon.tsx';
 import { RunCtx } from './RunContext.tsx';
+import { orc } from '../api.ts';
 import './node-colors.css';
 import './OrcNode.css';
 import { PORT_HANDLE, approvalWaiting, exitTone, KIND, STATUS, TYPE_LABEL, portHandles, type FNode } from './workflow-model.ts';
@@ -38,6 +39,41 @@ const socketHint = (anchor: Anchor) => anchor.tone === 'port'
   ? `Taken when the node takes the "${anchor.label}" route. The next step reads the reply as {{input}}.`
   : "This node's reply. The next step reads it as {{input}}.";
 
+const GATE_STATE_TONE: Record<string, string> = {
+  APPROVED: 'text-success border-success/40 bg-success/10',
+  NEEDS_REFINEMENT: 'text-warning border-warning/40 bg-warning/10',
+  BLOCKED: 'text-destructive border-destructive/40 bg-destructive/10',
+  FAILED: 'text-destructive border-destructive/40 bg-destructive/10',
+  VALIDATING: 'text-info border-info/40 bg-info/10',
+  PENDING: 'text-muted-foreground border-border bg-secondary',
+};
+
+/** The gate's own status line: level, iteration, unresolved count, and a link to the report. */
+function GateFooter({ node, config, runId }: { node: NodeRunLike | undefined; config: any; runId: string | null }) {
+  if (!node) return <div className="gate-footer rounded-md border border-dashed px-2 py-1.5 text-[10px] text-muted-foreground">Waiting to run…</div>;
+  const outputs = node.outputs ?? {};
+  const state = outputs.state ?? 'PENDING';
+  const report = config.reportName ?? 'design-quality-gate-report.md';
+  const openReport = () => { if (runId) void orc.openArtifact({ runId, name: report }).catch(() => {}); };
+  return (
+    <div className="gate-footer flex flex-col gap-1 rounded-md border px-2 py-1.5 text-[10px]">
+      <div className="flex items-center justify-between gap-2">
+        <span className={cn('rounded border px-1.5 py-0.5 font-semibold', GATE_STATE_TONE[state] ?? 'text-muted-foreground border-border bg-secondary')}>{state}</span>
+        <Button variant="outline" size="xs" className="h-5" disabled={!runId} title={runId ? 'Open the quality gate report' : 'Report appears after the run writes its artifacts'} onClick={openReport}><Icon name="file-text" size={10} /> Report</Button>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-muted-foreground">
+        <span>{(outputs.validationLevel ?? config.validationLevel ?? 'standard')}</span>
+        <span>·</span>
+        <span>iter {outputs.iterations ?? '0'}</span>
+        <span>·</span>
+        <span>{outputs.unresolved ?? '0'} unresolved</span>
+      </div>
+    </div>
+  );
+}
+
+type NodeRunLike = { outputs?: Record<string, string> };
+
 const STATUS_TEXT: Record<NodeStatus, string> = {
   running: 'text-info',
   succeeded: 'text-success',
@@ -48,7 +84,7 @@ const STATUS_TEXT: Record<NodeStatus, string> = {
 };
 
 function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
-  const { nodes, issues, defaultProvider, providerNames = {}, onRetry, retrying, onReviewApproval } = useContext(RunCtx);
+  const { nodes, issues, defaultProvider, providerNames = {}, onRetry, retrying, onReviewApproval, runId } = useContext(RunCtx);
   const run = nodes[id];
   const status = run?.status;
   const { skills, onAttach, onEdit } = useContext(SkillsContext);
@@ -90,7 +126,7 @@ function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
   const stopped = run?.waiting?.kind === 'stopped';
   const description = data.description?.trim();
   const retryable = retryableNode(run) && !!onRetry;
-  const hasFooter = skillIds.length > 0 || !!status || !!run?.reusedFromRunId || (!status && issues.has(id)) || (!!waiting && !!onReviewApproval) || retryable;
+  const hasFooter = type === 'quality-gate' || skillIds.length > 0 || !!status || !!run?.reusedFromRunId || (!status && issues.has(id)) || (!!waiting && !!onReviewApproval) || retryable;
 
   return (
     <Card
@@ -186,6 +222,7 @@ function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
               {skillIds.length > 3 && <Badge variant="secondary" className="skill-chip h-5 rounded-md px-1.5 text-[9px] font-normal" title="Select the node to manage all attached skills">+{skillIds.length - 3} more</Badge>}
             </div>
           )}
+          {type === 'quality-gate' && <GateFooter node={run} config={data.config} runId={runId ?? null} />}
           {(status || run?.reusedFromRunId || (!status && issues.has(id))) && (
             <div className="node-status flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] text-muted-foreground">
               {status && (stopped ? <span className="inline-flex items-center gap-1 text-warning"><span>⏸</span>Stopped</span>

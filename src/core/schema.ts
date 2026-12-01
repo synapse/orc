@@ -272,6 +272,51 @@ export const DiscoverNode = z.object({
   }),
 });
 
+/**
+ * Workflow-level quality gate: validates the run's actual evidence — required nodes, artifacts, structured outputs,
+ * critique issues, refinement iterations, QA — before the workflow may finish. Exits "approved" / "needs-refinement";
+ * BLOCKED/FAILED are reported as a failed node with a full evidence report. No agent runs here.
+ */
+export const GateArtifactConfig = z.object({
+  path: z.string().trim().min(1).max(300), // relative path (never absolute, never contains "..")
+  label: z.string().trim().max(80).optional(),
+}).strict();
+export const GateOutputCheckConfig = z.object({
+  nodeId: id,
+  kind: z.enum(['review', 'refinement-report', 'json']),
+}).strict();
+const GateScreenshotsConfig = z.object({
+  desktop: z.string().trim().max(300).optional(),
+  mobile: z.string().trim().max(300).optional(),
+  tablet: z.string().trim().max(300).optional(),
+}).strict();
+export const QualityGateNode = z.object({
+  ...base,
+  type: z.literal('quality-gate'),
+  config: z.object({
+    validationLevel: z.enum(['basic', 'standard', 'strict']).default('standard'),
+    requiredNodes: z.array(id).max(20).default([]),
+    requireArtifacts: z.array(GateArtifactConfig).max(20).default([]),
+    requireOutputs: z.array(GateOutputCheckConfig).max(20).default([]),
+    critiqueNode: id.optional(),
+    secondCritiqueNode: id.optional(),
+    refinerNode: id.optional(),
+    accessibilityNode: id.optional(),
+    qaNode: id.optional(),
+    refinementLoopId: z.string().trim().max(80).optional(),
+    maxRefinementIterations: z.number().int().min(0).max(50).default(2),
+    blockOnSeverity: z.array(z.enum(['critical', 'major', 'minor', 'suggestion'])).max(4).optional(),
+    blockMedium: z.boolean().default(false),
+    screenshots: GateScreenshotsConfig.optional(),
+    buildCommand: z.string().trim().max(300).optional(),
+    reportName: z.string().trim().min(1).max(120).default('design-quality-gate-report.md'),
+    errorExit,
+  }).prefault({}),
+});
+export type QualityGateNode = z.infer<typeof QualityGateNode>;
+
+export const QualityGateConfig = QualityGateNode.shape.config;
+
 /** Splits its input into items; exits "each" once per item ({{item}}), then "done". The body loops back to it. */
 export const ForEachNode = z.object({
   ...base,
@@ -395,7 +440,7 @@ const foldNodePrompt = (node: unknown) => {
 
 export const WorkflowNode = z.preprocess(
   foldNodePrompt,
-  z.discriminatedUnion('type', [StartNode, EndNode, AgentNode, ReviewNode, ScriptNode, CodeNode, RouterNode, ConditionNode, ForEachNode, LoopNode, ParallelNode, MergeNode, VoteNode, ApprovalNode, PlanNode, SubworkflowNode, TextNode, NotifyNode, RedactNode, ValidateNode, CompareNode, AssertNode, DiscoverNode]),
+  z.discriminatedUnion('type', [StartNode, EndNode, AgentNode, ReviewNode, ScriptNode, CodeNode, RouterNode, ConditionNode, ForEachNode, LoopNode, ParallelNode, MergeNode, VoteNode, ApprovalNode, PlanNode, SubworkflowNode, TextNode, NotifyNode, RedactNode, ValidateNode, CompareNode, AssertNode, DiscoverNode, QualityGateNode]),
 );
 
 /** The exit a node with errorExit takes when it fails. */
@@ -417,6 +462,7 @@ export function exitsOf(node: { type: string; config?: any }): string[] | undefi
     case 'validate': return ['valid', 'invalid'];
     case 'compare': return ['match', 'mismatch'];
     case 'assert': return ['pass', 'fail'];
+    case 'quality-gate': return ['approved', 'needs-refinement'];
     default: return undefined;
   }
 }

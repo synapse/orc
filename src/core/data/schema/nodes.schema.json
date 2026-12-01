@@ -45,7 +45,8 @@
           "validate",
           "compare",
           "assert",
-          "discover"
+          "discover",
+          "quality-gate"
         ]
       },
       "icon": {
@@ -1146,6 +1147,159 @@
               "pattern"
             ],
             "title": "Discover node config (type: \"discover\")"
+          },
+          {
+            "title": "Quality gate node config (type: \"quality-gate\")",
+            "default": {},
+            "type": "object",
+            "properties": {
+              "validationLevel": {
+                "default": "standard",
+                "type": "string",
+                "enum": [
+                  "basic",
+                  "standard",
+                  "strict"
+                ]
+              },
+              "requiredNodes": {
+                "default": [],
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[\\w-]+$"
+                }
+              },
+              "requireArtifacts": {
+                "default": [],
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 300
+                    },
+                    "label": {
+                      "type": "string",
+                      "maxLength": 80
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "requireOutputs": {
+                "default": [],
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "nodeId": {
+                      "type": "string",
+                      "pattern": "^[\\w-]+$"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "review",
+                        "refinement-report",
+                        "json"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "nodeId",
+                    "kind"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "critiqueNode": {
+                "type": "string",
+                "pattern": "^[\\w-]+$"
+              },
+              "secondCritiqueNode": {
+                "type": "string",
+                "pattern": "^[\\w-]+$"
+              },
+              "refinerNode": {
+                "type": "string",
+                "pattern": "^[\\w-]+$"
+              },
+              "accessibilityNode": {
+                "type": "string",
+                "pattern": "^[\\w-]+$"
+              },
+              "qaNode": {
+                "type": "string",
+                "pattern": "^[\\w-]+$"
+              },
+              "refinementLoopId": {
+                "type": "string",
+                "maxLength": 80
+              },
+              "maxRefinementIterations": {
+                "default": 2,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 50
+              },
+              "blockOnSeverity": {
+                "maxItems": 4,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "critical",
+                    "major",
+                    "minor",
+                    "suggestion"
+                  ]
+                }
+              },
+              "blockMedium": {
+                "default": false,
+                "type": "boolean"
+              },
+              "screenshots": {
+                "type": "object",
+                "properties": {
+                  "desktop": {
+                    "type": "string",
+                    "maxLength": 300
+                  },
+                  "mobile": {
+                    "type": "string",
+                    "maxLength": 300
+                  },
+                  "tablet": {
+                    "type": "string",
+                    "maxLength": 300
+                  }
+                },
+                "additionalProperties": false
+              },
+              "buildCommand": {
+                "type": "string",
+                "maxLength": 300
+              },
+              "reportName": {
+                "default": "design-quality-gate-report.md",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "errorExit": {
+                "type": "boolean"
+              }
+            }
           },
           {
             "default": {},
