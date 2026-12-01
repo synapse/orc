@@ -3,6 +3,7 @@ import type { LibraryEntry } from '../../core/library.ts';
 import type { ProviderDef, RunRecord } from '../../core/schema.ts';
 import { loopModesInto, wiredPortsFrom, type Wire } from './node-wiring.ts';
 import { NodeInspector } from './NodeInspector.tsx';
+import type { SettingsTab } from './NodeFields.tsx';
 import { nodeEntry, type FNode } from './workflow-model.ts';
 
 interface NodeInspectorPanelProps {
@@ -21,10 +22,12 @@ interface NodeInspectorPanelProps {
   onExport: () => void;
   onDuplicate: () => void;
   onOpenHelp: () => void;
+  tab?: SettingsTab;
+  onTabChange?: (tab: SettingsTab) => void;
 }
 
 /** The selected node's inspector, with the ports and loop modes its wires carry. */
-export function NodeInspectorPanel({ node, edges, providers, defaultProvider, defaultModel, defaultEffort, defaultTimeoutMs, run, onCopy, onChange, onRename, onClose, onExport, onDuplicate, onOpenHelp }: NodeInspectorPanelProps) {
+export function NodeInspectorPanel({ node, edges, providers, defaultProvider, defaultModel, defaultEffort, defaultTimeoutMs, run, onCopy, onChange, onRename, onClose, onExport, onDuplicate, onOpenHelp, tab, onTabChange }: NodeInspectorPanelProps) {
   // A loop wire's label names a mode directive; a wire out of an output port marks that port as read.
   const wires: Wire[] = edges.map((edge) => ({
     source: edge.source,
@@ -51,6 +54,8 @@ export function NodeInspectorPanel({ node, edges, providers, defaultProvider, de
       onExport={onExport}
       onDuplicate={['start', 'end'].includes(node.type!) ? undefined : onDuplicate}
       onOpenHelp={onOpenHelp}
+      tab={tab}
+      onTabChange={onTabChange}
     />
   );
 }

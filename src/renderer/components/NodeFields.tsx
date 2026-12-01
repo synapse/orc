@@ -21,7 +21,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
-type SettingsTab = 'configure' | 'prompting' | 'execution' | 'appearance' | 'input' | 'output';
+export type SettingsTab = 'configure' | 'prompting' | 'execution' | 'appearance' | 'input' | 'output';
 type PromptSection = 'prompt' | 'output';
 const TAB_LABEL: Record<SettingsTab, string> = { configure: 'Config', prompting: 'Prompting', execution: 'Execution', appearance: 'Appearance', input: 'Input', output: 'Output' };
 const TAB_ICON: Record<SettingsTab, string> = { configure: 'settings', prompting: 'messages-square', execution: 'terminal', appearance: 'sparkles', input: 'arrow-down-to-line', output: 'upload' };
@@ -123,13 +123,16 @@ function ExecutionTabs({ draft, config, permissionOptions, defaultTimeoutMs }: F
   </div>;
 }
 
-export function NodeFields({ draft, update, providers, defaultProvider = '', defaultModel = '', defaultEffort = '', defaultTimeoutMs = 30 * 60_000, library = false, allowTypeChange = false, idField, compact = false, runPanels, wiredPorts, loopModes }: {
+export function NodeFields({ draft, update, providers, defaultProvider = '', defaultModel = '', defaultEffort = '', defaultTimeoutMs = 30 * 60_000, library = false, allowTypeChange = false, idField, compact = false, runPanels, wiredPorts, loopModes, tab: controlledTab, onTabChange }: {
   draft: LibraryEntry; update: (patch: Partial<LibraryEntry>) => void; providers: ProviderDef[];
   defaultProvider?: string; defaultModel?: string; defaultEffort?: string; defaultTimeoutMs?: number; library?: boolean; allowTypeChange?: boolean; idField?: ReactNode; compact?: boolean; runPanels?: { input: ReactNode; output: ReactNode };
   /** Workflow context: ports a wire carries, and loop return labels a mode can be named after. Absent in the library. */
   wiredPorts?: string[]; loopModes?: string[];
+  /** Controlled tab (workflow inspector); absent in the library, which keeps its own internal tab. */
+  tab?: SettingsTab; onTabChange?: (tab: SettingsTab) => void;
 }) {
-  const [tab, setTab] = useState<SettingsTab>('configure');
+  const [internalTab, setInternalTab] = useState<SettingsTab>('configure');
+  const tab = controlledTab ?? internalTab;
   const tabsId = useId();
   const { input: inputPanel, output: outputPanel } = runPanels ?? {};
   const isAgent = isAgentType(draft.type);
@@ -172,7 +175,7 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', def
       <span className={cn('node-icon size-10 rounded-lg', `c-${draft.color}`)}><Icon name={draft.icon} size={22} /></span>
       <div className="min-w-0"><div className="truncate text-sm font-semibold">{draft.name || 'Untitled node'}</div><div className="text-[11px] capitalize text-muted-foreground">{draft.type}{library ? ' · Node library' : ' · Workflow node'}</div></div>
     </div>}
-    <Tabs value={activeTab} onValueChange={(value) => setTab(value as SettingsTab)} className="mb-4 w-full">
+    <Tabs value={activeTab} onValueChange={(value) => (onTabChange ?? setInternalTab)(value as SettingsTab)} className="mb-4 w-full">
       <TabsList aria-label="Node settings" className="w-full">{tabs.map((item) => <Tooltip key={item}><TooltipTrigger asChild><span className="flex h-full flex-1 items-center"><TabsTrigger value={item} id={`${tabsId}-${item}`} data-node-tab={item} aria-label={TAB_LABEL[item]} aria-controls={`${tabsId}-panel`} className="w-full"><Icon name={TAB_ICON[item]} size={16} /></TabsTrigger></span></TooltipTrigger><TooltipContent side="bottom">{TAB_LABEL[item]}</TooltipContent></Tooltip>)}</TabsList>
     </Tabs>
     <section role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${activeTab}`} tabIndex={0} className="flex flex-col gap-4">
