@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import {
   AgentNode, ApprovalNode, AssertNode, CodeNode, CompareNode, ConditionNode, DiscoverNode, EndNode, ForEachNode, LoopNode, MergeNode, PlanNode,
-  NotifyNode, ParallelNode, ProviderDef, RedactNode, ReviewNode, RouterNode, ScriptNode, StartNode, SubworkflowNode, TextNode,
+  NotifyNode, ParallelNode, ProviderDef, QualityGateNode, RedactNode, ReviewNode, RouterNode, ScriptNode, StartNode, SubworkflowNode, TextNode,
   ValidateNode, VoteNode,
 } from '../src/core/schema.ts';
 import { LibraryEntryBase } from '../src/core/library.ts';
@@ -37,6 +37,7 @@ const NODE_CONFIGS: [label: string, schema: z.ZodType][] = [
   ['Compare node config (type: "compare")', CompareNode.shape.config],
   ['Assert node config (type: "assert")', AssertNode.shape.config],
   ['Discover node config (type: "discover")', DiscoverNode.shape.config],
+  ['Quality gate node config (type: "quality-gate")', QualityGateNode.shape.config],
   ['End node config (type: "end")', EndNode.shape.config],
 ];
 

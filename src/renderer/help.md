@@ -124,6 +124,15 @@ Use a port when the step must pick one named input out of several, or must keep 
 
 After a run, the **Output** tab lists every value the node published by name and marks a declared port it never published; the **Input** tab lists the ports wired into it with their source nodes and the value that round read. The same values are in the run's `<node>.md` artifact.
 
+## Design quality gate
+
+A **Design Quality Gate** is a deterministic, evidence-based validation node — no agent runs in it, no tokens are spent. It checks the run's actual evidence (required nodes completed, artifacts exist and are non-empty, structured outputs parse, the second visual critic independently re-verifies the refiner's claimed resolutions) and decides whether the workflow may finish. It is reusable by any workflow type; frontend-specific rules live in its configuration.
+
+- **Levels** — Basic (required nodes, artifacts, outputs, no critical unresolved issues) → Standard (default; adds visual critique completed, refinement completed, second visual critique, no unresolved critical/high, accessibility review, Frontend QA) → Strict (adds desktop+mobile screenshots, no unresolved medium, no console errors, a real build command that exits 0 — never fabricates success when tooling is unavailable).
+- **States** — PENDING, VALIDATING, APPROVED, NEEDS_REFINEMENT, BLOCKED, FAILED. The gate exits through **approved** and **needs-refinement** only; BLOCKED and FAILED stop the run with the report attached.
+- **Refinement loop** — wire `needs-refinement` back to the design refiner. The engine rewinds downstream nodes and counts the cycle from the loop edge; when the gate's `maxRefinementIterations` is reached, the run fails with a report listing every unresolved issue.
+- **Report** — every execution writes `design-quality-gate-report.md` to the run's artifact folder and publishes the full report as the node's output. The node card shows the current state, validation level, current refinement iteration, and unresolved issue count, with a **Report** button.
+
 ## Loops, reviews & approvals
 
 A loop wire is any wire that points back to an earlier node. Its connection label sets the maximum rounds and what happens when the limit is reached. Loop nodes and For each nodes also bound their own loops.

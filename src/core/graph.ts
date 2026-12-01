@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { nodeSkills, runsAgent } from './skills.ts';
 import { resolveProvider, usesSessions } from './adapters.ts';
 import { BUILTIN_PROVIDERS, ERROR_EXIT, EXHAUSTED_EXIT, Workflow, canTakeExhaustedExit, exitsOf, isAgentType, type ProviderDef, type WorkflowNode } from './schema.ts';
@@ -57,6 +58,10 @@ export const VALIDATION_CODES = {
   V48: 'a published port nothing reads',
   V49: '{{in.<port>}} has no wire carrying that port',
   V50: 'a mode directive cannot match an incoming loop',
+  V51: 'a quality gate references an unknown node',
+  V52: 'a quality gate artifact or screenshot path must be relative',
+  V53: 'a quality gate references an unknown refinement loop',
+  V54: 'a quality gate loop must originate at the gate',
 } as const;
 export type ValidationCode = keyof typeof VALIDATION_CODES;
 
@@ -215,6 +220,9 @@ export function validate(input: unknown, providers: ProviderDef[] = BUILTIN_PROV
     if (n.type === 'notify' && n.config.webhook && !/^(https?:\/\/\S+|\$\w+)$/.test(n.config.webhook.trim())) issues.push({ code: 'V22', severity: 'error', nodeId: n.id, message: `"${label}": the webhook must be an http(s) URL or $ENV_VAR` });
     if (n.type === 'notify' && !n.config.desktop && !n.config.webhook) issues.push({ code: 'V23', severity: 'error', nodeId: n.id, message: `"${label}" sends nothing: turn on desktop or add a webhook` });
     for (const h of exitsOf(n) ?? []) {
+      // A quality gate without a refinement loop needs no needs-refinement edge: an unroutable verdict is
+      // reported as a failure by the node, never as a silent continuation.
+      if (n.type === 'quality-gate' && h === 'needs-refinement' && !(n.config as { refinementLoopId?: string }).refinementLoopId) continue;
       if (!doc.edges.some((e) => e.source === n.id && e.sourceHandle === h)) issues.push({ code: 'V24', severity: 'error', nodeId: n.id, message: `"${label}" has no ${h} exit connected` });
     }
     const agentLike = n.type === 'agent' || n.type === 'review' || n.type === 'router' || n.type === 'vote';
@@ -304,6 +312,25 @@ export function validate(input: unknown, providers: ProviderDef[] = BUILTIN_PROV
   }
 
   for (const n of doc.nodes) {
+    if (n.type === 'quality-gate') {
+      const label = n.name || n.id;
+      const cfg = n.config;
+      const unknown = ['critiqueNode', 'secondCritiqueNode', 'refinerNode', 'accessibilityNode', 'qaNode'].flatMap((key) => cfg[key as keyof typeof cfg] && !byId.has(cfg[key as keyof typeof cfg] as string) ? [key] : []);
+      for (const id of cfg.requiredNodes) if (!byId.has(id)) issues.push({ code: 'V51', severity: 'error', nodeId: n.id, message: `"${label}": required node "${id}" does not exist` });
+      for (const nodeId of cfg.requireOutputs.map((o) => o.nodeId)) if (!byId.has(nodeId)) issues.push({ code: 'V51', severity: 'error', nodeId: n.id, message: `"${label}": output check references unknown node "${nodeId}"` });
+      for (const key of unknown) issues.push({ code: 'V51', severity: 'error', nodeId: n.id, message: `"${label}": ${key} references an unknown node` });
+      const rel = (p: string) => !p.trim() || path.isAbsolute(p) || p.split(/[\\/]/).includes('..');
+      for (const artifact of cfg.requireArtifacts) if (rel(artifact.path)) issues.push({ code: 'V52', severity: 'error', nodeId: n.id, message: `"${label}": artifact path "${artifact.path}" must be relative and stay in the project folder` });
+      for (const device of ['desktop', 'mobile', 'tablet'] as const) {
+        const p = cfg.screenshots?.[device];
+        if (p && rel(p)) issues.push({ code: 'V52', severity: 'error', nodeId: n.id, message: `"${label}": ${device} screenshot path "${p}" must be relative` });
+      }
+      if (cfg.refinementLoopId) {
+        const loop = doc.edges.find((e) => e.id === cfg.refinementLoopId);
+        if (!loop) issues.push({ code: 'V53', severity: 'error', nodeId: n.id, message: `"${label}": refinement loop "${cfg.refinementLoopId}" does not exist` });
+        else if (!loop.loop || loop.source !== n.id) issues.push({ code: 'V54', severity: 'error', nodeId: n.id, message: `"${label}": refinement loop "${loop.id}" must be a loop edge that starts at this gate` });
+      }
+    }
     const up = ancestors(n.id);
     // A head that repeats its body only repeats if something loops back into it, or into an ancestor that re-runs it.
     const branch = exitsOf(n)?.[0];

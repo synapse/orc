@@ -112,7 +112,23 @@ reports a weak spot without blocking a run.
 | V48 | (warning) a published port nothing reads |
 | V49 | `{{in.<port>}}` has no wire carrying that port |
 | V50 | (warning) a mode directive has no incoming loop, or its name cannot be selected |
+| V51 | a quality gate references an unknown node (required node, output source or critique/second-critique/refiner/accessibility/QA node) |
+| V52 | a quality-gate artifact or screenshot path is absolute or escapes the project folder |
+| V53 | a quality gate references an unknown refinement loop |
+| V54 | a quality gate's refinement loop must originate at that gate |
+
+## Design Quality Gate
+
+`quality-gate` is a deterministic, evidence-based validation node — like `redact` or `discover`, no agent runs in it and no tokens are spent. It checks the run's actual evidence instead of trusting an agent's textual claim of success: required nodes are configured to be completed, required artifacts exist and are non-empty, structured outputs (reviews, refinement reports) parse, the second visual critic independently re-verifies the refiner's claimed resolutions, the refinement loop's iteration budget is not exhausted, and — at Standard and Strict — accessibility, QA, screenshots, console errors and the build result are all verified. Gate levels are Basic / Standard / Strict; Strict verifies desktop and mobile screenshots and a real build-and-tests command without fabricating success — a build command that never ran or a missing screenshot is reported NOT VERIFIED (BLOCKED), never passed.
+
+The gate exits only through `approved` and `needs-refinement`. BLOCKED (a required node, artifact or required inspection is missing or unverifiable) and FAILED (iteration exhaustion, a build failure, or console errors) are reported as a failed node with the full report attached — never a silent continuation. `needs-refinement` is wired to a loop edge back to the Design Refiner (`gate → refiner`); the engine rewinds downstream nodes and counts the cycle off the loop edge. A loop-less gate with issues remaining fails the node instead of continuing, so a gate can never silently approve a workflow.
+
+Every gate execution writes its report to `<artifactDir>/<reportName>` (default `design-quality-gate-report.md`) and publishes the full report as the node's output. The report records the status, validation level, refinement iterations, artifact validation (with sizes), gate checks, issue counts (critical/high/medium/low), resolved issues with the changes the refiner made, remaining issues, browser verification (strict), build verification (strict), and the final decision.
+
+WONT_FIX without a reason never satisfies a critical or high-severity requirement. A refiner's claim that an issue is RESOLVED is cross-checked against the second critic's independent issue list; an issue the second critic still lists does not count as resolved. Refinement cycles are counted from the loop edge, not from node executions.
+
+The gate is registered in the Nodes library and in the frontend presets (Premium Website Creation, Website Redesign & Transformation, Visual Polish & Design Review, Frontend Quality Audit, Design System Architect). The frontend-specific rules live in the presets' gate configurations, not in the engine — the same gate config pattern works for other workflow types (code review, documentation, data, release).
 
 ## Deterministic non-agent node types
 
-The five deterministic, non-agent steps (`redact`, `validate`, `compare`, `assert`, `discover`) are validated by the same rules and codes above; no new codes were needed. The validator now also checks their regex-mode patterns (V33) — `Redact` rules (regex mode), `Assert` checks (regex mode), and `Compare` with `mode: "regex"` — so a workflow with a broken pattern is rejected before the run, never at the first match. `Redact` and `Discover` have no exits (non-branching); `Validate`, `Compare` and `Assert` branch on `valid`/`invalid`, `match`/`mismatch` and `pass`/`fail` respectively, and connect through the normal V9/V10/V24 exit rules.
+The six deterministic, non-agent steps (`redact`, `validate`, `compare`, `assert`, `discover`, `quality-gate`) are validated by the same rules and codes above; `quality-gate` adds V51–V54. The validator now also checks their regex-mode patterns (V33) — `Redact` rules (regex mode), `Assert` checks (regex mode), and `Compare` with `mode: "regex"` — so a workflow with a broken pattern is rejected before the run, never at the first match. `Redact` and `Discover` have no exits (non-branching); `Validate`, `Compare` and `Assert` branch on `valid`/`invalid`, `match`/`mismatch` and `pass`/`fail` respectively, and connect through the normal V9/V10/V24 exit rules. `quality-gate` branches on `approved` and `needs-refinement`; the `needs-refinement` exit may stay unconnected when the gate has no refinement loop — in that case it fails instead of continuing.

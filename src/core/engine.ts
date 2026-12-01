@@ -12,6 +12,7 @@ import { BUILTIN_PROVIDERS, ERROR_EXIT, EXHAUSTED_EXIT, canTakeExhaustedExit, ex
 import { addUsage, addUsageByProvider, estimateUsage, formatUsage } from './usage.ts';
 import { BUILTIN_LIBRARY } from './library.ts';
 import { retryNodeStates, prepareRetry } from './retry.ts';
+import { evaluateQualityGate, fsFileAccess } from './quality-gate.ts';
 
 export interface RunOptions {
   runId: string;
@@ -90,6 +91,8 @@ interface Ctx {
   approve: (message: string, text: string, form?: ApprovalWaiting) => Promise<ApprovalAnswer>;
   runChild: (doc: unknown) => Promise<RunRecord>;
   notify?: RunOptions['notify'];
+  /** Quality gate: the run record it validates plus the artifact folder the report is written to. */
+  gate: { run: RunRecord; artifactDir?: string; cwd: string };
 }
 
 /**
@@ -126,7 +129,7 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
   const save = () => o.onUpdate?.(run);
   const byId = new Map(snapshot.nodes.map((n) => [n.id, n]));
   // Artifacts are a readable copy of the run, not a second source of truth: a disk error never fails the run.
-  const artifactTypes = new Set<WorkflowNode['type']>(['start', 'agent', 'review', 'router', 'vote', 'script', 'code', 'approval', 'plan', 'subworkflow', 'text', 'redact', 'discover']);
+  const artifactTypes = new Set<WorkflowNode['type']>(['start', 'agent', 'review', 'router', 'vote', 'script', 'code', 'approval', 'plan', 'subworkflow', 'text', 'redact', 'discover', 'quality-gate']);
   const writeManifest = () => {
     if (!o.artifactDir) return;
     try {
@@ -318,6 +321,7 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
           round: (nr.history?.length ?? 0) + 1,
           usageByProvider,
           forEach: () => foreachState[id], parents: o.parents ?? [], loadWorkflow: o.loadWorkflow,
+          gate: { run, artifactDir: o.artifactDir, cwd: snapshot.cwd ?? process.cwd() },
           setForEach: (st) => { foreachState[id] = st; },
           approve: async (message, text, form) => {
             if (!o.onApproval) throw new Error('this step waits for a person to approve it; run the workflow from the app');
@@ -930,6 +934,63 @@ const executors: { [T in WorkflowNode['type']]: Executor<Extract<WorkflowNode, {
     }
     return { inputs, outputs, exitCode: null };
   },
+
+  // Design Quality Gate: validates the run's actual evidence (nodes, artifacts, structured outputs, critique
+  // issues, iterations, QA) and publishes a markdown report. It exits approved/needs-refinement; BLOCKED and
+  // FAILED stop the run with the report attached. No agent runs here.
+  'quality-gate': async (n, ctx) => {
+    // Record the full gate config as the node's provenance: it is the exact evidence of the decision.
+    const inputs = { ...n.config };
+    ctx.setInputs(inputs);
+    const result = await evaluateQualityGate({
+      doc: ctx.doc,
+      run: ctx.gate.run,
+      config: n.config,
+      cwd: ctx.gate.cwd,
+      fileAccess: fsFileAccess,
+    }, {
+      runBuild: n.config.buildCommand ? async (command, cwd) => {
+        const [cmd, ...args] = command.split(/\s+/);
+        const p = await runProcess({ cmd, args, cwd, timeoutMs: ctx.doc.settings.defaultTimeoutMs, signal: ctx.signal });
+        return { exitCode: p.exitCode, output: `${p.stdout}\n${p.stderr}`.trim() };
+      } : undefined,
+    });
+    // Write the report into the run's artifact folder (headless runs have none; the report still rides outputs).
+    if (ctx.gate.artifactDir) {
+      try {
+        fs.mkdirSync(ctx.gate.artifactDir, { recursive: true });
+        fs.writeFileSync(path.join(ctx.gate.artifactDir, n.config.reportName ?? 'design-quality-gate-report.md'), result.report);
+      } catch { /* artifacts are optional */ }
+    }
+    // Feed the refiner the remaining issues (ids, titles and locations) so it can fix exactly
+    // what failed the gate; the report stays the durable record.
+    const remainingLines = result.remainingIssues
+      .map((i) => `- ${i.id ?? i.title} — ${i.title}${i.location ? ` (${i.location})` : ''}`)
+      .join('\n');
+    const outputs: Record<string, string> = {
+      text: result.remainingIssues.length
+        ? `Quality gate: ${result.state} — ${result.counts.unresolved} unresolved:\n${remainingLines}\nReport: ${n.config.reportName ?? 'design-quality-gate-report.md'}`
+        : `Quality gate: ${result.state} — no unresolved issues; report: ${n.config.reportName ?? 'design-quality-gate-report.md'}`,
+      state: result.state,
+      validationLevel: result.validationLevel,
+      iterations: String(result.iterations),
+      unresolved: String(result.counts.unresolved),
+      report: result.report,
+    };
+    ctx.emit({ type: 'stdout', nodeId: n.id, text: `Quality gate: ${result.state} (${result.counts.unresolved} unresolved)` });
+    if (result.decision === 'approved') return { inputs, outputs, exitCode: null, exit: 'approved' };
+    // An unroutable verdict is a failure, never a silent continuation to success.
+    if (result.decision === 'needs-refinement' && n.config.refinementLoopId) return { inputs, outputs, exitCode: null, exit: 'needs-refinement' };
+    if (result.decision === 'needs-refinement') {
+      outputs.report = result.report;
+      const summary = `quality gate: issues remain but no refinement loop is connected — see the report in the run folder`;
+      fail(summary, { inputs, outputs, exitCode: null });
+    }
+    const summary = result.decision === 'failed'
+      ? `quality gate failed: ${result.state} — see the report in the run folder`
+      : `quality gate blocked: ${result.state} — see the report in the run folder`;
+    fail(summary, { inputs, outputs, exitCode: null });
+  },
 };
 
 /** `showWhen` is satisfied when the other answer equals the value, or contains it for a multiselect. */
@@ -1135,6 +1196,7 @@ export interface ReviewIssue {
   location?: string;
   role?: string; // which reviewer raised it (role review)
   requirement?: string; // the agreed requirement id it concerns, when the reviewer names one
+  issueId?: string; // stable id, e.g. "VIS-001" — the refiner must report the same id
 }
 
 /** A checklist verdict for one requirement id: met, unmet, or not applicable to this change. */
@@ -1201,9 +1263,11 @@ export function parseReview(reply: string): Review | undefined {
       if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return [];
       const e = entry as Record<string, unknown>;
       const title = text(e.title) || text(e.message) || text(e.issue) || '(untitled issue)';
+      const issueId = text(e.issue_id) || text(e.issueId) || text(e.id) || undefined;
       return [{
         severity: normalizeSeverity(e.severity),
         title,
+        ...(issueId ? { issueId } : {}),
         ...(text(e.detail) ? { detail: text(e.detail) } : {}),
         ...(text(e.location) ? { location: text(e.location) } : {}),
         ...(text(e.role) ? { role: text(e.role) } : {}),

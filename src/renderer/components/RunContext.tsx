@@ -6,6 +6,8 @@ export const RunCtx = createContext<{
   issues: Set<string>;
   edgeCounts: Record<string, number>;
   setLoopMax: (edgeId: string, max: number) => void;
+  /** The run the canvas is showing — lets gate cards link to the report inside its artifacts folder. */
+  runId?: string | null;
   defaultProvider: string;
   providerNames?: Record<string, string>;
   onRetry?: (nodeId: string) => void;
@@ -16,5 +18,6 @@ export const RunCtx = createContext<{
   issues: new Set(),
   edgeCounts: {},
   setLoopMax: () => {},
+  runId: null,
   defaultProvider: '',
 });
