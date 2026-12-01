@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import type { Project, ProjectSummary } from '../../core/projects.ts';
 import { runningWorkflows } from '../../core/running-workflows.ts';
 import type { ProviderDef } from '../../core/schema.ts';
@@ -10,6 +11,7 @@ import { NodeInspectorPanel } from './NodeInspectorPanel.tsx';
 import { WorkflowContent } from './WorkflowContent.tsx';
 import { WorkflowView } from './WorkflowView.tsx';
 import { nodeEntry } from './workflow-model.ts';
+import type { SettingsTab } from './NodeFields.tsx';
 import type { useCatalogs } from '../hooks/useCatalogs.ts';
 import type { useDocumentCommands } from '../hooks/useDocumentCommands.ts';
 import type { useProjectActions } from '../hooks/useProjectActions.ts';
@@ -153,6 +155,8 @@ export function WorkspaceSurface({
   );
 
   const selectedNode = doc.selectedNode;
+  const [inspectorTab, setInspectorTab] = useState<SettingsTab | null>(null);
+  useEffect(() => { if (!selectedNode) setInspectorTab(null); }, [selectedNode]);
 
   const inspector = selectedNode ? (
     <NodeInspectorPanel
@@ -172,6 +176,8 @@ export function WorkspaceSurface({
       onExport={() => perform(() => catalogs.exportLibraryEntry(nodeEntry(selectedNode)))}
       onDuplicate={() => documentCommands.duplicateNode(selectedNode)}
       onOpenHelp={() => openHelp('node-settings')}
+      tab={inspectorTab ?? undefined}
+      onTabChange={setInspectorTab}
     />
   ) : null;
 
