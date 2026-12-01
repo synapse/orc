@@ -4883,5 +4883,113 @@
   "settings": {
    "defaultTimeoutMs": 1800000
   }
+ },
+ {
+  "schemaVersion": 1,
+  "id": "template-amplified",
+  "name": "Amplified plan & build",
+  "description": "Task Amplifier turns the brief into a standalone specification, the planner turns it into a plan, the implementer builds it, and a reviewer verifies the result.",
+  "nodes": [
+   {
+    "templateId": "start",
+    "id": "start",
+    "position": {
+     "x": 0,
+     "y": 160
+    }
+   },
+   {
+    "templateId": "task-amplifier",
+    "id": "amplifier",
+    "position": {
+     "x": 260,
+     "y": 160
+    },
+    "name": "Task Amplifier"
+   },
+   {
+    "templateId": "planner",
+    "id": "planner",
+    "position": {
+     "x": 520,
+     "y": 160
+    },
+    "name": "Execution Planner",
+    "config": {
+     "promptHints": "The enhanced task specification in the previous step is the contract: honor its requirements, acceptance criteria and scope. Copy its stable requirement ids if present, put `Covers:` lines on body lines that deliver them, and do not invent requirements the specification does not carry.",
+     "modeDirectives": {}
+    }
+   },
+   {
+    "templateId": "implementer",
+    "id": "implementer",
+    "position": {
+     "x": 780,
+     "y": 160
+    },
+    "name": "Implementer"
+   },
+   {
+    "templateId": "reviewer",
+    "id": "review",
+    "position": {
+     "x": 1040,
+     "y": 160
+    },
+    "name": "Reviewer",
+    "config": {
+     "promptHints": "This is a diff review against the enhanced specification and the approved plan: every acceptance criterion is met or its gap is explained.\n\nEnhanced specification:\n{{nodes.amplifier.output}}\n\nApproved plan:\n{{nodes.planner.output}}"
+    }
+   },
+   {
+    "templateId": "end",
+    "id": "end",
+    "position": {
+     "x": 1300,
+     "y": 160
+    }
+   }
+  ],
+  "edges": [
+   {
+    "id": "e0",
+    "source": "start",
+    "target": "amplifier"
+   },
+   {
+    "id": "e1",
+    "source": "amplifier",
+    "target": "planner"
+   },
+   {
+    "id": "e2",
+    "source": "planner",
+    "target": "implementer"
+   },
+   {
+    "id": "e3",
+    "source": "implementer",
+    "target": "review"
+   },
+   {
+    "id": "e4",
+    "source": "review",
+    "target": "implementer",
+    "sourceHandle": "bad",
+    "loop": {
+     "maxCycles": 2,
+     "onExhausted": "fail"
+    }
+   },
+   {
+    "id": "e5",
+    "source": "review",
+    "target": "end",
+    "sourceHandle": "good"
+   }
+  ],
+  "settings": {
+   "defaultTimeoutMs": 1800000
+  }
  }
 ]

@@ -258,5 +258,15 @@
   "builtin": true,
   "source": "local/frontend-design-master/SKILL.md",
   "instructionsFile": "frontend-design-master.md"
+ },
+ {
+  "id": "skill-task-amplification",
+  "name": "Task amplification",
+  "description": "Transforms short, vague, or informal requests into structured, implementation-ready task specifications. Use when receiving a request too thin to execute directly, or when preparing work for a downstream agent.",
+  "icon": "sparkles",
+  "color": "indigo",
+  "builtin": true,
+  "source": "local/task-amplification/SKILL.md",
+  "instructionsFile": "task-amplification.md"
  }
 ]
