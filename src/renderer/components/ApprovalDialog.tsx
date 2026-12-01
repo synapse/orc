@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { planPaneText, renderMarkdown } from '../markdown.ts';
+import { rejectNote, approveText } from '../approval-decision.ts';
 import { Modal } from './Modal.tsx';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -101,23 +102,36 @@ export function ApprovalDialog({ nodeName, message, defaultText, form, markdown,
   onClose: () => void;
 }) {
   const [text, setText] = useState(defaultText);
-  const [view, setView] = useState<'rendered' | 'edit'>('rendered');
+  const [view, setView] = useState<'preview' | 'edit'>('preview');
+  const [rejectOpen, setRejectOpen] = useState(false);
+  const [reason, setReason] = useState('');
   const [answers, setAnswers] = useState<Record<string, Answer>>(() => Object.fromEntries(
     (form?.fields ?? []).filter((field) => field.type !== 'note').map((field) => [field.key, coerce(field, form?.values[field.key] ?? '')]),
   ));
-  // The rendered pane shows the message framing (e.g. "Review this plan: <plan>") until the user edits the text.
+  // The preview pane shows the message framing (e.g. "Review this plan: <plan>") until the user edits the text.
   const markdownDocument = planPaneText(text, defaultText, message);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
 
   const setValue = (key: string, value: Answer) => setAnswers((current) => ({ ...current, [key]: value }));
 
-  const decide = async (approved: boolean) => {
+  const decide = async (approved: boolean, rejectReason?: string) => {
     if (pending) return;
-    setPending(true); setError('');
     // An untouched field keeps the node input as-is; an edited one is a template rendered by the engine.
-    const response = text === defaultText ? undefined : text;
+    const response = approveText(text, defaultText);
     const decision = form ? { form: answers } : {};
+    if (!approved && markdown) {
+      // Reject sends the reviewer's reason back as feedback; it must be non-empty.
+      const note = rejectNote(rejectReason ?? '');
+      if (note === null) return;
+      setPending(true); setError('');
+      try {
+        await onDecide({ approved, note, ...decision });
+      }
+      catch (e) { setError(e instanceof Error ? e.message : String(e)); setPending(false); }
+      return;
+    }
+    setPending(true); setError('');
     try {
       await onDecide({ ...(approved ? { approved, text: response, ...decision } : { approved, note: response, ...decision }) });
     }
@@ -130,37 +144,52 @@ export function ApprovalDialog({ nodeName, message, defaultText, form, markdown,
     footer={<>
       <Button variant="outline" size="sm" onClick={close} disabled={pending}>Decide later</Button>
       <span className="flex-1" />
-      <Button variant="outline" size="sm" onClick={() => void decide(false)} disabled={pending}>Reject</Button>
+      <Button variant="outline" size="sm" onClick={() => { if (markdown) { setRejectOpen(true); setReason(''); } else void decide(false); }} disabled={pending}>Reject</Button>
       <Button size="sm" className="primary" onClick={() => void decide(true)} disabled={pending}>{pending ? 'Saving…' : 'Approve'}</Button>
     </>}>
     {markdown && (
       <div className="mb-2 flex items-center justify-between gap-2">
         <span className="text-xs text-muted-foreground">Plan</span>
         <div className="flex overflow-hidden rounded-md border border-border text-xs" role="group" aria-label="Plan view">
-          <button type="button" className={`px-2 py-1 transition-colors ${view === 'rendered' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-secondary'}`} aria-pressed={view === 'rendered'} onClick={() => setView('rendered')}>Rendered</button>
+          <button type="button" className={`px-2 py-1 transition-colors ${view === 'preview' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-secondary'}`} aria-pressed={view === 'preview'} onClick={() => setView('preview')}>Preview</button>
           <button type="button" className={`px-2 py-1 transition-colors ${view === 'edit' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-secondary'}`} aria-pressed={view === 'edit'} onClick={() => setView('edit')}>Edit</button>
         </div>
       </div>
     )}
     <div className="approval-message scrollbar-thin mb-4 max-h-[min(46dvh,420px)] max-[600px]:max-h-[34dvh] overflow-y-auto rounded-lg border bg-secondary" role="document" aria-label={markdown ? 'Plan text' : 'Approval text'} tabIndex={0} data-autofocus>
       {markdown ? (
-        view === 'rendered'
+        view === 'preview'
           ? <div className="markdown-body p-3.5 text-sm" dangerouslySetInnerHTML={{ __html: renderMarkdown(markdownDocument) }} />
-          : <div className="whitespace-pre-wrap p-3.5 font-mono text-xs leading-[1.7] wrap-break-word">{text || 'This step has no message.'}</div>
+          : <div className="p-3.5">
+              <Textarea rows={7} aria-label="Approval response" value={text} disabled={pending} onChange={(event) => setText(event.target.value)} />
+              {text !== defaultText && <Button variant="ghost" size="xs" className="mt-1.5 text-muted-foreground" disabled={pending} onClick={() => setText(defaultText)}>Restore original</Button>}
+            </div>
       ) : (
         <div className="whitespace-pre-wrap p-3.5 font-mono text-xs leading-[1.7] wrap-break-word">{message || 'This step has no message.'}</div>
       )}
     </div>
     {error && <p className="mb-3 text-xs text-destructive" role="alert">{error}</p>}
     {form && <FormFields form={form} values={answers} setValue={setValue} disabled={pending} />}
-    <div className="approval-fields mt-4 grid gap-4">
-      <div className="field">
-        <div className="field-heading mb-1.5 flex items-center justify-between gap-2 text-sm font-medium"><span>Response</span>
-          {text !== defaultText && <Button variant="ghost" size="xs" className="text-muted-foreground" disabled={pending} onClick={() => setText(defaultText)}>Restore original</Button>}
+    {markdown && rejectOpen && (
+      <div className="mt-4 grid gap-2 rounded-lg border border-border bg-secondary p-3">
+        <Label htmlFor="plan-reject-reason" className="text-sm font-medium">Why is this plan rejected?</Label>
+        <Textarea id="plan-reject-reason" rows={3} aria-label="Why is this plan rejected?" value={reason} disabled={pending} onChange={(event) => setReason(event.target.value)} placeholder="Tell the planner what to fix…" />
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" size="sm" disabled={pending} onClick={() => { setRejectOpen(false); setReason(''); }}>Cancel</Button>
+          <Button size="sm" className="primary" disabled={pending || rejectNote(reason) === null} onClick={() => void decide(false, reason)}>Send back</Button>
         </div>
-        <Textarea rows={7} aria-label="Approval response" value={text} disabled={pending} onChange={(event) => setText(event.target.value)} />
-        <small className="mt-1.5 block text-xs text-muted-foreground">On approve, passed to the next node. On reject, sent back as feedback. Supports <code>{'{{input}}'}</code>, <code>{'{{nodes.<id>.output}}'}</code> and other references.</small>
       </div>
-    </div>
+    )}
+    {!markdown && (
+      <div className="approval-fields mt-4 grid gap-4">
+        <div className="field">
+          <div className="field-heading mb-1.5 flex items-center justify-between gap-2 text-sm font-medium"><span>Response</span>
+            {text !== defaultText && <Button variant="ghost" size="xs" className="text-muted-foreground" disabled={pending} onClick={() => setText(defaultText)}>Restore original</Button>}
+          </div>
+          <Textarea rows={7} aria-label="Approval response" value={text} disabled={pending} onChange={(event) => setText(event.target.value)} />
+          <small className="mt-1.5 block text-xs text-muted-foreground">On approve, passed to the next node. On reject, sent back as feedback. Supports <code>{'{{input}}'}</code>, <code>{'{{nodes.<id>.output}}'}</code> and other references.</small>
+        </div>
+      </div>
+    )}
   </Modal>;
 }
