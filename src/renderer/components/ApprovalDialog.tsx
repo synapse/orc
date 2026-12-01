@@ -160,9 +160,13 @@ export function ApprovalDialog({ nodeName, message, defaultText, form, markdown,
       {markdown ? (
         view === 'preview'
           ? <div className="markdown-body p-3.5 text-sm" dangerouslySetInnerHTML={{ __html: renderMarkdown(markdownDocument) }} />
-          : <div className="p-3.5">
-              <Textarea rows={7} aria-label="Approval response" value={text} disabled={pending} onChange={(event) => setText(event.target.value)} />
-              {text !== defaultText && <Button variant="ghost" size="xs" className="mt-1.5 text-muted-foreground" disabled={pending} onClick={() => setText(defaultText)}>Restore original</Button>}
+          : <div className="flex flex-col">
+              <Textarea rows={7} aria-label="Approval response" value={text} disabled={pending} onChange={(event) => setText(event.target.value)} className="rounded-lg border-0 dark:bg-transparent" />
+              {text !== defaultText && (
+                <div className="p-2">
+                  <Button variant="ghost" size="xs" className="text-muted-foreground" disabled={pending} onClick={() => setText(defaultText)}>Restore original</Button>
+                </div>
+              )}
             </div>
       ) : (
         <div className="whitespace-pre-wrap p-3.5 font-mono text-xs leading-[1.7] wrap-break-word">{message || 'This step has no message.'}</div>
