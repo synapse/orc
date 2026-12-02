@@ -25,10 +25,11 @@ export function AgentWizard({ canPlace, taken = [], onSave, onClose }: {
   const [purpose, setPurpose] = useState('');
   const [prompt, setPrompt] = useState('');
   const [type, setType] = useState<'agent' | 'review'>('agent');
-  const color: NodeColor = type === 'review' ? 'purple' : 'teal';
   const [place, setPlace] = useState(canPlace);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  const color: NodeColor = type === 'review' ? 'purple' : 'teal';
 
   // Preview exactly what saving writes; an invalid draft reports itself instead of throwing.
   let draft: LibraryEntry | undefined;

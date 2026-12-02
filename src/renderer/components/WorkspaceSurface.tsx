@@ -156,7 +156,9 @@ export function WorkspaceSurface({
 
   const selectedNode = doc.selectedNode;
   const [inspectorTab, setInspectorTab] = useState<SettingsTab | null>(null);
-  useEffect(() => { if (!selectedNode) setInspectorTab(null); }, [selectedNode]);
+  useEffect(() => {
+    if (!selectedNode) setInspectorTab(null);
+  }, [selectedNode]);
 
   const inspector = selectedNode ? (
     <NodeInspectorPanel

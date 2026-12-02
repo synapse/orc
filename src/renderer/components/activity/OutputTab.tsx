@@ -22,7 +22,9 @@ export function OutputTab({ run, events, raw, onRawChange, onCopy, onDownload, e
   onDownload: (text: string) => void;
   end: RefObject<HTMLDivElement | null>;
 }) {
-  const shown = events.filter((event) => raw ? event.type === 'stdout' || event.type === 'stderr' : event.type !== 'stdout');
+  const shown = events.filter((event) => raw
+    ? event.type === 'stdout' || event.type === 'stderr'
+    : event.type !== 'stdout');
   const hidden = Math.max(0, shown.length - VISIBLE_ROWS);
   const visible = hidden ? shown.slice(hidden) : shown;
   const fullText = () => shown.map(eventText).join('\n');
@@ -43,7 +45,11 @@ export function OutputTab({ run, events, raw, onRawChange, onCopy, onDownload, e
       </div>
       <ScrollArea className="min-h-0 flex-1" role="log" aria-label="Run output">
         <div className="px-4 pb-3 pt-1 font-mono text-[10px] leading-[1.8]">
-          {hidden ? <div className="pb-2 text-[9px] italic text-muted-foreground">{hidden} earlier event{hidden === 1 ? '' : 's'} hidden — copy or save saves the retained events (newest {MAX_EVENTS})</div> : null}
+          {hidden ? (
+            <div className="pb-2 text-[9px] italic text-muted-foreground">
+              {hidden} earlier event{hidden === 1 ? '' : 's'} hidden — copy or save saves the retained events (newest {MAX_EVENTS})
+            </div>
+          ) : null}
           {visible.length ? visible.map((event, index) => (
             <div key={`${event.runId}-${event.seq}-${index}`} className={cn('flex items-start gap-4', event.type === 'stderr' && 'text-warning', ('status' in event) && event.status === 'succeeded' && 'text-success', ('status' in event) && event.status === 'failed' && 'text-destructive')}>
               <time className="min-w-17.5 shrink-0 text-[9px] whitespace-nowrap text-muted-foreground">{formatTime(event.ts)}</time>

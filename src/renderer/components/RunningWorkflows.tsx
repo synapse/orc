@@ -6,9 +6,13 @@ import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 
-export function RunningWorkflows({ items, disabled, onSelect }: {
-  items: RunningWorkflow[]; disabled: boolean; onSelect: (item: RunningWorkflow) => Promise<void>;
-}) {
+interface RunningWorkflowsProps {
+  items: RunningWorkflow[];
+  disabled: boolean;
+  onSelect: (item: RunningWorkflow) => Promise<void>;
+}
+
+export function RunningWorkflows({ items, disabled, onSelect }: RunningWorkflowsProps) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -35,7 +39,13 @@ export function RunningWorkflows({ items, disabled, onSelect }: {
           {items.length ? <ul className="p-1.5">{items.map((item) => <li key={item.runId}>
             <Button variant="ghost" className="running-workflow-item h-auto w-full items-start justify-start gap-3 rounded-md px-2 py-2 text-left" disabled={disabled || pending !== null || !item.projectId} onClick={() => void select(item)}>
               <span className="grid size-8 shrink-0 place-items-center rounded-md bg-info/10 text-info"><Icon name="workflow" size={16} /></span>
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5"><strong className="text-xs font-semibold break-all">{item.workflowName}</strong><span className="text-[11px] break-all text-muted-foreground">{item.projectName}</span><small className="text-[10px] text-muted-foreground">Started <time dateTime={item.startedAt}>{new Date(item.startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</time> · Run {item.runId.slice(0, 8)}</small></span>
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <strong className="text-xs font-semibold break-all">{item.workflowName}</strong>
+                <span className="text-[11px] break-all text-muted-foreground">{item.projectName}</span>
+                <small className="text-[10px] text-muted-foreground">
+                  Started <time dateTime={item.startedAt}>{new Date(item.startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</time> · Run {item.runId.slice(0, 8)}
+                </small>
+              </span>
               {pending === item.runId ? <Icon name="refresh-cw" className="animate-spin text-muted-foreground" size={14} /> : <Icon name="arrow-right" size={14} className="text-muted-foreground" />}
             </Button>
           </li>)}</ul> : <div className="running-workflows-empty flex flex-col items-center gap-1 px-6 py-7 text-center"><Icon name="workflow" size={22} className="text-muted-foreground" /><strong className="text-xs text-foreground">No workflows running</strong><p className="text-[11px] text-muted-foreground">Start a workflow in any project to follow it here.</p></div>}

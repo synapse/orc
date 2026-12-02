@@ -8,7 +8,12 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
-export function ProjectDialog({ onClose, onCreate }: { onClose: () => void; onCreate: (name: string, cwd: string) => Promise<void> }) {
+interface ProjectDialogProps {
+  onClose: () => void;
+  onCreate: (name: string, cwd: string) => Promise<void>;
+}
+
+export function ProjectDialog({ onClose, onCreate }: ProjectDialogProps) {
   const [name, setName] = useState('');
   const [cwd, setCwd] = useState('');
   const [busy, setBusy] = useState(false);
@@ -41,14 +46,19 @@ export function ProjectDialog({ onClose, onCreate }: { onClose: () => void; onCr
         <>
           <span className="flex-1" />
           <Button variant="outline" size="sm" disabled={busy} onClick={onClose}>Cancel</Button>
-          <Button size="sm" className="primary" disabled={busy || !name.trim() || !cwd} onClick={create}><Icon name="plus" size={14} />{busy ? 'Creating…' : 'Create project'}</Button>
+          <Button size="sm" className="primary" disabled={busy || !name.trim() || !cwd} onClick={create}>
+            <Icon name="plus" size={14} />
+            {busy ? 'Creating…' : 'Create project'}
+          </Button>
         </>
       )}
       className="project-dialog"
     >
       {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
       <div className="flex flex-col gap-4">
-        <Field label="Project name"><Input autoFocus maxLength={120} placeholder="e.g. Website redesign" value={name} disabled={busy} onChange={(event) => setName(event.target.value)} /></Field>
+        <Field label="Project name">
+          <Input autoFocus maxLength={120} placeholder="e.g. Website redesign" value={name} disabled={busy} onChange={(event) => setName(event.target.value)} />
+        </Field>
         <Field label="Project folder" hint="Every workflow in this project runs in this folder.">
           <Button type="button" variant="outline" className="folder-picker h-auto w-full min-h-14 justify-start gap-3 border-dashed p-3 font-normal" disabled={busy} onClick={() => void pick()}>
             <Icon name="folder-open" size={16} className="shrink-0" />

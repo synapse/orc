@@ -16,10 +16,13 @@ export function highlightCode(code: string): ReactNode[] {
   for (const match of code.matchAll(TOKENS)) {
     const index = match.index ?? 0;
     if (index > last) nodes.push(code.slice(last, index));
-    const className = match[1] ? 'text-success'
-      : match[2] ? 'text-muted-foreground italic'
-      : match[3] ? 'text-info'
-      : 'text-warning';
+    const className = match[1]
+      ? 'text-success'
+      : match[2]
+        ? 'text-muted-foreground italic'
+        : match[3]
+          ? 'text-info'
+          : 'text-warning';
     nodes.push(<span key={`${index}-${match[0].length}`} className={className}>{match[0]}</span>);
     last = index + match[0].length;
   }
@@ -29,22 +32,36 @@ export function highlightCode(code: string): ReactNode[] {
 
 function inline(text: string): ReactNode[] {
   return text.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/g).map((part, index) => {
-    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) return <code key={index}>{part.slice(1, -1)}</code>;
-    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) return <strong key={index}>{part.slice(2, -2)}</strong>;
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+      return <code key={index}>{part.slice(1, -1)}</code>;
+    }
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return <strong key={index}>{part.slice(2, -2)}</strong>;
+    }
     return part;
   });
 }
 
 function MessageContent({ text }: { text: string }) {
-  return <div className="space-y-2">
-    {messageParts(text).map((part, index) => part.code
-      ? <pre key={index} className="live-code-block mt-0 min-w-0 overflow-auto rounded-sm bg-secondary p-2 text-[10px] leading-relaxed"><code className="bg-transparent p-0 text-inherit">{highlightCode(part.text)}</code></pre>
-      : part.text.trim() && <div key={index} className="whitespace-pre-wrap wrap-break-word leading-relaxed">{inline(part.text)}</div>)}
-  </div>;
+  return (
+    <div className="space-y-2">
+      {messageParts(text).map((part, index) => part.code
+        ? (
+          <pre key={index} className="live-code-block mt-0 min-w-0 overflow-auto rounded-sm bg-secondary p-2 text-[10px] leading-relaxed">
+            <code className="bg-transparent p-0 text-inherit">{highlightCode(part.text)}</code>
+          </pre>
+        )
+        : part.text.trim() && <div key={index} className="whitespace-pre-wrap wrap-break-word leading-relaxed">{inline(part.text)}</div>)}
+    </div>
+  );
 }
 
 function CodeBlock({ text }: { text: string }) {
-  return <pre className="live-code-block min-w-0 overflow-auto rounded-sm bg-secondary p-2 text-[10px] leading-relaxed"><code className="bg-transparent p-0 text-inherit">{highlightCode(text)}</code></pre>;
+  return (
+    <pre className="live-code-block min-w-0 overflow-auto rounded-sm bg-secondary p-2 text-[10px] leading-relaxed">
+      <code className="bg-transparent p-0 text-inherit">{highlightCode(text)}</code>
+    </pre>
+  );
 }
 
 function timeLabel(ts: string): string | null {
@@ -152,16 +169,27 @@ export function LiveOutput({ events, end }: {
   const groups = useMemo(() => liveGroups(events), [events]);
   return <ScrollArea className="min-h-0 min-w-0 flex-1" role="log" aria-label="Live agent output">
     <div className="live-output max-w-full min-w-0 overflow-hidden px-3 pb-3 pt-2">
-      {groups.length ? groups.map((group) => <div key={group.key} className="mb-2 min-w-0 last:mb-0">
-        {group.kind === 'tools'
-          ? <ToolsGroupView group={group} />
-          : group.kind === 'chat'
-            ? <ChatView group={group} />
-            : group.kind === 'thinking'
-              ? <ThinkingView group={group} />
-              : <FlatView group={group} />}
-      </div>)
-        : <div className="flex items-start gap-3 pt-4 font-sans"><Icon name="sparkles" size={17} className="mt-0.5 text-muted-foreground" /><div><strong className="text-xs font-medium">No live messages yet</strong><p className="mt-1 text-[11px] text-muted-foreground">Agent replies, thinking, and tool calls appear here as the run streams them.</p></div></div>}
+      {groups.length
+        ? groups.map((group) => (
+          <div key={group.key} className="mb-2 min-w-0 last:mb-0">
+            {group.kind === 'tools'
+              ? <ToolsGroupView group={group} />
+              : group.kind === 'chat'
+                ? <ChatView group={group} />
+                : group.kind === 'thinking'
+                  ? <ThinkingView group={group} />
+                  : <FlatView group={group} />}
+          </div>
+        ))
+        : (
+          <div className="flex items-start gap-3 pt-4 font-sans">
+            <Icon name="sparkles" size={17} className="mt-0.5 text-muted-foreground" />
+            <div>
+              <strong className="text-xs font-medium">No live messages yet</strong>
+              <p className="mt-1 text-[11px] text-muted-foreground">Agent replies, thinking, and tool calls appear here as the run streams them.</p>
+            </div>
+          </div>
+        )}
       <div ref={end} />
     </div>
   </ScrollArea>;

@@ -13,20 +13,37 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 
 const FLOW = ['router', 'condition', 'foreach', 'loop', 'parallel', 'merge', 'vote', 'approval', 'plan', 'subworkflow', 'text', 'notify', 'redact', 'validate', 'compare', 'assert', 'discover'];
-const category = (entry: LibraryEntry) => entry.type === 'script' || entry.type === 'code' ? 'Scripts' : !entry.builtin ? 'Custom' : FLOW.includes(entry.type) ? 'Flow' : 'Essentials';
 
-const nodeSummary = (entry: LibraryEntry) => entry.type === 'code' ? `Script · ${entry.config.language}`
-  : entry.type === 'script' ? (entry.config.branch ? 'Command · pass/fail' : 'Command')
-  : entry.type === 'review' ? 'Review · 2 exits'
-  : entry.type === 'agent' ? 'Agent'
-  : FLOW.includes(entry.type) ? 'Flow'
-  : 'Control';
+function category(entry: LibraryEntry) {
+  if (entry.type === 'script' || entry.type === 'code') return 'Scripts';
+  if (!entry.builtin) return 'Custom';
+  return FLOW.includes(entry.type) ? 'Flow' : 'Essentials';
+}
 
-export function Library({ library, templates, mode, onEdit, onAddNode, onNewNode, onDraftAgent, onImportNode, onAddWorkflow, onNewWorkflow, onImportWorkflow, disabled }: {
-  library: LibraryEntry[]; templates: Workflow[]; mode: 'nodes' | 'workflows';
-  onEdit: (entry: LibraryEntry) => void; onAddNode: (entry: LibraryEntry) => void; onNewNode: () => void; onDraftAgent: () => void; onImportNode: () => void;
-  onAddWorkflow: (template: Workflow) => void; onNewWorkflow: () => void; onImportWorkflow: () => void; disabled: boolean;
-}) {
+function nodeSummary(entry: LibraryEntry) {
+  if (entry.type === 'code') return `Script · ${entry.config.language}`;
+  if (entry.type === 'script') return entry.config.branch ? 'Command · pass/fail' : 'Command';
+  if (entry.type === 'review') return 'Review · 2 exits';
+  if (entry.type === 'agent') return 'Agent';
+  return FLOW.includes(entry.type) ? 'Flow' : 'Control';
+}
+
+interface LibraryProps {
+  library: LibraryEntry[];
+  templates: Workflow[];
+  mode: 'nodes' | 'workflows';
+  onEdit: (entry: LibraryEntry) => void;
+  onAddNode: (entry: LibraryEntry) => void;
+  onNewNode: () => void;
+  onDraftAgent: () => void;
+  onImportNode: () => void;
+  onAddWorkflow: (template: Workflow) => void;
+  onNewWorkflow: () => void;
+  onImportWorkflow: () => void;
+  disabled: boolean;
+}
+
+export function Library({ library, templates, mode, onEdit, onAddNode, onNewNode, onDraftAgent, onImportNode, onAddWorkflow, onNewWorkflow, onImportWorkflow, disabled }: LibraryProps) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('All');
   const entries = library.filter((entry) => (filter === 'All' || category(entry) === filter) && `${entry.name} ${entry.description} ${entry.type}`.toLowerCase().includes(query.toLowerCase()));

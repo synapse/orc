@@ -8,7 +8,16 @@ import { KIND_LABEL } from './labels.ts';
 
 const DROP_TYPE = 'application/orc-provider';
 
-export function ProviderList({ providers, selectedId, info, onSelect, onMove, onAdd, onRestoreBuiltins, removedBuiltinsCount }: {
+/** Status dot and its color for a provider row; disabled rows render as a plain dash. */
+function statusMark(provider: ProviderDef, status: ProviderInfo | undefined) {
+  if (provider.enabled === false) return { mark: '–', className: 'text-muted-foreground' };
+  if (!status) return { mark: '·', className: 'text-muted-foreground' };
+  if (status.available) return { mark: '✓', className: 'text-success' };
+  if (status.error) return { mark: '✕', className: 'text-destructive' };
+  return { mark: '·', className: 'text-muted-foreground' };
+}
+
+interface ProviderListProps {
   providers: ProviderDef[];
   selectedId?: string;
   info: (id: string) => ProviderInfo | undefined;
@@ -17,7 +26,9 @@ export function ProviderList({ providers, selectedId, info, onSelect, onMove, on
   onAdd: () => void;
   onRestoreBuiltins: () => void;
   removedBuiltinsCount: number;
-}) {
+}
+
+export function ProviderList({ providers, selectedId, info, onSelect, onMove, onAdd, onRestoreBuiltins, removedBuiltinsCount }: ProviderListProps) {
   const [dropAt, setDropAt] = useState<{ index: number; after: boolean } | null>(null);
   const dragging = (event: React.DragEvent) => event.dataTransfer.types.includes(DROP_TYPE);
   /** Insertion position for a cursor point: above/below each row by its midpoint, below the last row for append. */
@@ -36,12 +47,13 @@ export function ProviderList({ providers, selectedId, info, onSelect, onMove, on
         <div className="flex flex-col gap-1 p-1.5" onDragOver={(event) => { if (!dragging(event)) return; event.preventDefault(); setDropAt(positionAt(event)); }} onDrop={(event) => { if (!dragging(event)) return; event.preventDefault(); const id = event.dataTransfer.getData(DROP_TYPE); const pos = positionAt(event); setDropAt(null); if (id) onMove(id, pos.after ? pos.index + 1 : pos.index); }} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDropAt(null); }}>
           {providers.map((provider, index) => {
             const status = info(provider.id);
+            const { mark, className } = statusMark(provider, status);
             return (
               <li key={provider.id} className="relative" draggable onDragStart={(event) => { event.dataTransfer.setData(DROP_TYPE, provider.id); event.dataTransfer.effectAllowed = 'move'; }} onDragEnd={() => setDropAt(null)}>
                 {dropAt?.index === index && <span className={cn('absolute inset-x-1 z-10 h-0.5 rounded-full bg-primary', dropAt.after ? 'bottom-0' : 'top-0')} aria-hidden />}
                 <Button variant="ghost" aria-current={provider.id === selectedId ? 'true' : undefined} className={cn('h-auto w-full min-h-9 justify-start gap-2 rounded-md px-2 py-1.5 text-left', provider.id === selectedId && 'bg-accent text-accent-foreground')} onClick={() => onSelect(provider.id)}>
-                  <span className={cn('w-3.5 shrink-0 text-center text-xs', provider.enabled === false ? 'text-muted-foreground' : status?.available ? 'text-success' : status?.error ? 'text-destructive' : 'text-muted-foreground')}>
-                    {provider.enabled === false ? '–' : status ? (status.available ? '✓' : status.error ? '✕' : '·') : '·'}
+                  <span className={cn('w-3.5 shrink-0 text-center text-xs', className)}>
+                    {mark}
                   </span>
                   <span className="pname min-w-0 flex-1 overflow-hidden">
                     <span className="block truncate text-xs font-medium">{provider.name}</span>

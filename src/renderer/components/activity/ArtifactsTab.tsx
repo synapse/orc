@@ -6,7 +6,11 @@ import { Icon } from '../Icon.tsx';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 
-const fileSize = (bytes: number) => bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+function fileSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 /** The per-run folder the engine writes: one Markdown file per producing node, code sources, and manifest.json. */
 export function ArtifactsTab({ run }: { run: RunRecord | null }) {
@@ -22,12 +26,22 @@ export function ArtifactsTab({ run }: { run: RunRecord | null }) {
       .finally(() => setLoading(false));
   }, [runId]);
   useEffect(() => { load(); }, [load]);
-  const open = (name: string) => { if (run) void orc.openArtifact({ runId: run.id, name }).catch((e) => setError(e instanceof Error ? e.message : String(e))); };
+  const open = (name: string) => {
+    if (!run) return;
+    void orc.openArtifact({ runId: run.id, name })
+      .catch((e) => setError(e instanceof Error ? e.message : String(e)));
+  };
+
+  const reveal = () => {
+    if (!run) return;
+    void orc.revealArtifacts(run.id)
+      .catch((e) => setError(e instanceof Error ? e.message : String(e)));
+  };
   return <>
     <div className="flex h-8 shrink-0 items-center gap-1.5 px-4 text-[10px] text-muted-foreground">
       <span className="min-w-0 flex-1 truncate">Run artifacts · plans, reviews, scripts and node output</span>
       <Button variant="ghost" size="icon-xs" title="Refresh artifacts" aria-label="Refresh artifacts" onClick={load}><Icon name="refresh-cw" size={13} className={loading ? 'animate-spin' : ''} /></Button>
-      <Button variant="ghost" size="icon-xs" title="Open artifacts folder" aria-label="Open artifacts folder" disabled={!files.length} onClick={() => { if (run) void orc.revealArtifacts(run.id).catch((e) => setError(e instanceof Error ? e.message : String(e))); }}><Icon name="folder-open" size={13} /></Button>
+      <Button variant="ghost" size="icon-xs" title="Open artifacts folder" aria-label="Open artifacts folder" disabled={!files.length} onClick={reveal}><Icon name="folder-open" size={13} /></Button>
     </div>
     <ScrollArea className="min-h-0 flex-1" aria-label="Run artifacts">
       <div className="px-2.5 py-2">

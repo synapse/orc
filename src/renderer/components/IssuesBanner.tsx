@@ -10,11 +10,15 @@ export function IssuesBanner({ issues, onDismiss }: { issues: Issue[]; onDismiss
   const errors = issues.filter((issue) => issue.severity === 'error').length;
   const warnings = issues.length - errors;
 
+  let summary = 'No blocking issues';
+  if (errors) summary = `${errors} issue${errors === 1 ? '' : 's'} to fix before running`;
+  if (warnings) summary += ` · ${warnings} warning${warnings === 1 ? '' : 's'}`;
+
   return (
     <Alert className="issues-banner flex items-start gap-2.5 rounded-none border-y-0 border-b border-warning/30 bg-warning/10 px-4 py-2 text-warning [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:text-warning" role="alert">
       <Icon name="circle-alert" size={16} />
       <Collapsible defaultOpen className="max-h-40 min-w-0 flex-1 overflow-auto">
-        <CollapsibleTrigger className="text-left text-xs leading-6 font-medium">{errors ? `${errors} issue${errors === 1 ? '' : 's'} to fix before running` : 'No blocking issues'}{warnings ? ` · ${warnings} warning${warnings === 1 ? '' : 's'}` : ''}</CollapsibleTrigger>
+        <CollapsibleTrigger className="text-left text-xs leading-6 font-medium">{summary}</CollapsibleTrigger>
         <CollapsibleContent>
           <div className="space-y-0.5 text-[11px] leading-[1.7]">
             {issues.map((issue, index) => (
