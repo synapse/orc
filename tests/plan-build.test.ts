@@ -105,7 +105,7 @@ async function simulate(doc: Workflow, reviewVerdicts: string[], completionVerdi
     for (const edge of doc.edges) if (edge.loop) edge.loop.maxCycles = 1;
     const events: RunEvent[] = [];
     const result = await runWorkflow(doc, { runId: 'plan-build', onEvent: e => events.push(e) });
-    const ran = events.filter(e => e.type === 'node' && e.status === 'running').map(e => doc.nodes.find(n => n.id === e.nodeId)?.name);
+    const ran = events.filter((e): e is Extract<RunEvent, { type: 'node' }> => e.type === 'node' && e.status === 'running').map(e => doc.nodes.find(n => n.id === e.nodeId)?.name);
     return { result, ran };
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
