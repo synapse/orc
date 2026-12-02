@@ -2,7 +2,7 @@ import type { RunEvent } from '../core/schema.ts';
 
 export type LiveKind = 'text' | 'thinking' | 'code' | 'log' | 'error';
 
-/** One rendered agent message. Updates to the same provider message replace or extend this entry. */
+/** One rendered agent message. At build time the builder folds streamed updates into the entry in place; once the group is sealed, an entry never changes again. */
 export interface LiveEntry {
   key: string;
   nodeId: string;
@@ -24,6 +24,20 @@ interface Block {
   newline?: boolean;
 }
 
+/**
+ * One group of the Live tab: a chat message, a thinking block, a run of consecutive tool calls, or a flat error/log.
+ * Groups are built in stream order as an ordered history; once a group is created and a newer block arrives, it is
+ * sealed — its contents are final and it is never updated again.
+ */
+export interface LiveGroup {
+  key: string;
+  kind: 'chat' | 'thinking' | 'tools' | 'flat';
+  nodeId: string;
+  ts: string;
+  entries: LiveEntry[];
+  sealed: boolean;
+}
+
 interface NodeState {
   claudeMessageId?: string;
   hadText: boolean;
@@ -33,6 +47,22 @@ interface NodeState {
   stderrRun: number;
   stderrOpen: boolean;
   tools: Map<string, { name: string; args: unknown; result?: string }>;
+}
+
+const emptyNodeState = (): NodeState => ({
+  hadText: false,
+  plainRun: 0,
+  plainOpen: false,
+  stderrRun: 0,
+  stderrOpen: false,
+  tools: new Map(),
+});
+
+/** Per-node cursor for the group builder: the open group (mutable), the provider parse state, and where every block lives. */
+interface Cursor {
+  state: NodeState;
+  openGroupIndex: number; // -1 when nothing is open (e.g. after a seal or a non-block event)
+  blockIndex: Map<string, { groupIndex: number; entryIndex: number }>;
 }
 
 type Obj = Record<string, any>;
@@ -64,56 +94,104 @@ function toolText(name: unknown, args: unknown): string {
 
 const keyFor = (nodeId: string, messageId: string, index: number, kind: LiveKind) => `${nodeId}\u0000${messageId}\u0000${index}\u0000${kind}`;
 
-/** A block the Live tab renders: a chat message, a thinking block, a group of consecutive tool calls, or a flat error/log. */
-export interface LiveGroup {
-  key: string;
-  kind: 'chat' | 'thinking' | 'tools' | 'flat';
-  entries: LiveEntry[];
-}
-
 /**
- * Group entries into display blocks:
- * - consecutive tool calls (code) gather into one `tools` group
- * - chat (text) and thinking stay as their own blocks and always break a tools group
- * - error/log lines stay flat and also break the group
- * A tools group also breaks when the node changes.
+ * Build the Live tab's group history from persisted events in a single pass.
+ *
+ * Rules (shared by every provider):
+ * - chat/thinking blocks always start a new group and seal whatever was open before them
+ * - consecutive tool calls (same node, same run) gather into one open `tools` group; a thinking/chat block closes it
+ * - error/log lines stay flat and break the open tools group
+ * - once a group is sealed, the entry can never be updated again: late updates for it are dropped
+ * - every group is retained, in stream order, as an immutable history entry
  */
-export function liveGroups(entries: LiveEntry[]): LiveGroup[] {
+export function liveGroups(events: RunEvent[]): LiveGroup[] {
   const groups: LiveGroup[] = [];
-  let pending: LiveEntry[] = [];
-  let pendingNodeId: string | undefined;
+  const cursors = new Map<string, Cursor>();
 
-  const flushTools = () => {
-    if (!pending.length) return;
-    groups.push({ key: pending[0].key, kind: 'tools', entries: pending });
-    pending = [];
-    pendingNodeId = undefined;
+  const cursorFor = (nodeId: string): Cursor => {
+    let cursor = cursors.get(nodeId);
+    if (!cursor) {
+      cursor = { state: emptyNodeState(), openGroupIndex: -1, blockIndex: new Map() };
+      cursors.set(nodeId, cursor);
+    }
+    return cursor;
   };
 
-  for (const entry of entries) {
-    if (entry.kind === 'code' && (!pending.length || pendingNodeId === entry.nodeId)) {
-      pending.push(entry);
-      pendingNodeId = entry.nodeId;
+  const groupKindFor = (kind: LiveKind): LiveGroup['kind'] =>
+    kind === 'code' ? 'tools' : kind === 'text' ? 'chat' : kind === 'thinking' ? 'thinking' : 'flat';
+
+  // Fold the block into an existing entry of the tail group, or create a new group for it.
+  const applyBlock = (cursor: Cursor, block: Block, event: RunEvent) => {
+    if (block.mode === 'replace' && !block.text) return;
+
+    const located = cursor.blockIndex.get(block.key);
+    if (located !== undefined) {
+      const group = groups[located.groupIndex];
+      if (group.sealed) return; // a passed group is final — late updates for it are dropped
+      const entry = group.entries[located.entryIndex];
+      entry.ts = event.ts;
+      entry.text = block.mode === 'append' ? entry.text + (block.newline && entry.text ? '\n' : '') + block.text : block.text;
+      entry.language = block.language ?? entry.language;
+      return;
+    }
+
+    // A tool-call block with the same node as the open tools group extends it.
+    if (block.kind === 'code' && cursor.openGroupIndex >= 0) {
+      const tail = groups[cursor.openGroupIndex];
+      if (tail.kind === 'tools') {
+        const entry: LiveEntry = { key: block.key, nodeId: block.nodeId, kind: 'code', text: block.text, language: block.language, ts: event.ts };
+        tail.entries.push(entry);
+        cursor.blockIndex.set(block.key, { groupIndex: cursor.openGroupIndex, entryIndex: tail.entries.length - 1 });
+        return;
+      }
+    }
+
+    // Otherwise close the open group of this node (it is final from here on) and start a new one.
+    if (cursor.openGroupIndex >= 0) {
+      groups[cursor.openGroupIndex].sealed = true;
+      cursor.openGroupIndex = -1;
+    }
+    const entry: LiveEntry = { key: block.key, nodeId: block.nodeId, kind: block.kind, text: block.text, language: block.language, ts: event.ts };
+    const groupIndex = groups.push({
+      key: block.key, kind: groupKindFor(block.kind), nodeId: block.nodeId, ts: event.ts, entries: [entry], sealed: false,
+    }) - 1;
+    cursor.openGroupIndex = groupIndex;
+    cursor.blockIndex.set(block.key, { groupIndex, entryIndex: 0 });
+  };
+
+  for (const event of events) {
+    if (event.type === 'stderr') {
+      const cursor = cursorFor(event.nodeId);
+      const state = cursor.state;
+      state.plainOpen = false;
+      if (!state.stderrOpen) { state.stderrRun++; state.stderrOpen = true; }
+      applyBlock(cursor, { key: `${event.nodeId}\u0000stderr\u0000${state.stderrRun}`, nodeId: event.nodeId, kind: 'error', text: event.text, mode: 'append', newline: true }, event);
       continue;
     }
-    flushTools();
-    if (entry.kind === 'code') {
-      // A tool call whose node differs from the pending group starts its own group.
-      groups.push({ key: entry.key, kind: 'tools', entries: [entry] });
+    if (event.type !== 'stdout') continue;
+    const cursor = cursorFor(event.nodeId);
+    const state = cursor.state;
+    state.stderrOpen = false;
+    const blocks = parseStdout(event.text, event as StdoutEvent, state);
+    if (blocks && blocks.length) {
+      state.plainOpen = false;
+      for (const block of blocks) applyBlock(cursor, block, event);
       continue;
     }
-    if (entry.kind === 'text') {
-      groups.push({ key: entry.key, kind: 'chat', entries: [entry] });
-      continue;
-    }
-    if (entry.kind === 'thinking') {
-      groups.push({ key: entry.key, kind: 'thinking', entries: [entry] });
-      continue;
-    }
-    groups.push({ key: entry.key, kind: 'flat', entries: [entry] });
+    if (blocks) continue; // recognized provider metadata with nothing to show
+    if (!event.text) continue;
+    if (!state.plainOpen) { state.plainRun++; state.plainOpen = true; }
+    applyBlock(cursor, { key: `${event.nodeId}\u0000plain\u0000${state.plainRun}`, nodeId: event.nodeId, kind: 'log', text: event.text, mode: 'append', newline: true }, event);
   }
-  flushTools();
-  return groups;
+
+  // History is frozen: every group is final and immutable.
+  for (const group of groups) {
+    group.sealed = true;
+    for (const entry of group.entries) Object.freeze(entry);
+    Object.freeze(group.entries);
+    Object.freeze(group);
+  }
+  return Object.freeze(groups) as LiveGroup[];
 }
 
 /** Just the kind label for a group header: "Thinking", "Agent", "Tools", "Log", "Error". */
@@ -209,7 +287,8 @@ function claudeBlocks(event: StdoutEvent, data: Obj, state: NodeState): Block[] 
   if (type === 'stream_event') return claudeStreamBlocks(event, data, state);
   if (type === 'assistant') {
     const message = object(data.message) ?? {};
-    const id = text(message.id) ?? state.claudeMessageId ?? `assistant-${event.seq}`;
+    // never inherit the previous message's id: an id-less assistant event starts its own identity
+    const id = text(message.id) ?? `assistant-${event.seq}`;
     state.claudeMessageId = id;
     return contentBlocks(event.nodeId, `claude:${id}`, message.content, state);
   }
@@ -273,7 +352,9 @@ function piBlocks(event: StdoutEvent, data: Obj, state: NodeState): Block[] {
   if (type === 'message_start' || type === 'message_update' || type === 'message_end') {
     const message = object(data.message) ?? {};
     if (message.role && message.role !== 'assistant') return [];
-    const id = text(message.id) ?? state.piMessageId ?? `message-${event.seq}`;
+    // A message_start always begins a new message: never inherit the previous message's id for it.
+    // Continuation events (update/end) fold into the message in flight when they carry no id of their own.
+    const id = text(message.id) ?? (type === 'message_start' ? undefined : state.piMessageId) ?? `message-${event.seq}`;
     state.piMessageId = id;
     return contentBlocks(event.nodeId, `pi:${id}`, message.content, state);
   }
@@ -307,56 +388,9 @@ function parseStdout(line: string, event: StdoutEvent, state: NodeState): Block[
 }
 
 /**
- * Turn persisted stdout/stderr lines into agent messages. Provider messages keep a stable key, so
- * later lines for the same message replace cumulative text or append streamed deltas in place.
+ * Flat view of the group history: the same ordered entries the groups render, with the same
+ * folding/sealing rules (streamed updates fold into the same entry, passed entries are dropped).
  */
 export function liveEntries(events: RunEvent[]): LiveEntry[] {
-  const entries: LiveEntry[] = [];
-  const indexes = new Map<string, number>();
-  const states = new Map<string, NodeState>();
-  const stateFor = (nodeId: string) => {
-    let state = states.get(nodeId);
-    if (!state) {
-      state = { hadText: false, plainRun: 0, plainOpen: false, stderrRun: 0, stderrOpen: false, tools: new Map() };
-      states.set(nodeId, state);
-    }
-    return state;
-  };
-  const apply = (block: Block, event: RunEvent) => {
-    if (block.mode === 'replace' && !block.text) return;
-    const existing = indexes.get(block.key);
-    if (existing === undefined) {
-      indexes.set(block.key, entries.length);
-      entries.push({ key: block.key, nodeId: block.nodeId, kind: block.kind, text: block.text, language: block.language, ts: event.ts });
-      return;
-    }
-    const entry = entries[existing];
-    entry.ts = event.ts;
-    entry.text = block.mode === 'append' ? entry.text + (block.newline && entry.text ? '\n' : '') + block.text : block.text;
-    entry.language = block.language ?? entry.language;
-  };
-
-  for (const event of events) {
-    if (event.type === 'stderr') {
-      const state = stateFor(event.nodeId);
-      state.plainOpen = false;
-      if (!state.stderrOpen) { state.stderrRun++; state.stderrOpen = true; }
-      apply({ key: `${event.nodeId}\u0000stderr\u0000${state.stderrRun}`, nodeId: event.nodeId, kind: 'error', text: event.text, mode: 'append', newline: true }, event);
-      continue;
-    }
-    if (event.type !== 'stdout') continue;
-    const state = stateFor(event.nodeId);
-    state.stderrOpen = false;
-    const blocks = parseStdout(event.text, event as StdoutEvent, state);
-    if (blocks && blocks.length) {
-      state.plainOpen = false;
-      for (const block of blocks) apply(block, event);
-      continue;
-    }
-    if (blocks) continue; // recognized provider metadata with nothing to show
-    if (!event.text) continue;
-    if (!state.plainOpen) { state.plainRun++; state.plainOpen = true; }
-    apply({ key: `${event.nodeId}\u0000plain\u0000${state.plainRun}`, nodeId: event.nodeId, kind: 'log', text: event.text, mode: 'append', newline: true }, event);
-  }
-  return entries;
+  return liveGroups(events).flatMap((group) => group.entries);
 }
