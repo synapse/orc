@@ -10,7 +10,30 @@ import { Workflow, type RunEvent } from '../src/core/schema.ts';
 
 const template = () => structuredClone(WORKFLOW_TEMPLATES.find(w => w.id === 'template-build')!);
 
-test('Plan & build separates planning, task acceptance, and completion decisions', () => {
+const TASKS = [
+  { id: 't1', dependencies: [], paths: ['src/a.ts'], acceptance: ['a works'], verify: 'npm test -- a' },
+  { id: 't2', dependencies: ['t1'], paths: ['src/b.ts'], acceptance: ['b works'], verify: 'npm test -- b' },
+];
+
+// The plan reviewer returns the task array inside <plan>, which the validator reads.
+const planReply = (verdict: 'GOOD' | 'BAD') => {
+  const issues = verdict === 'BAD' ? [{ severity: 'major', title: 'plan is incomplete', detail: 'missing a step' }] : [];
+  return `<plan>
+Plan body.
+
+\`\`\`json
+${JSON.stringify(TASKS)}
+\`\`\`
+</plan>
+
+\`\`\`json
+{ "issues": ${JSON.stringify(issues)}, "summary": "review", "checklist": [] }
+\`\`\`
+
+VERDICT: ${verdict}`;
+};
+
+test('Plan & build separates planning, task validation, acceptance and completion decisions', () => {
   const doc = template();
   assert.deepEqual(validate(doc).issues, []);
   const named = (name: string) => {
@@ -20,63 +43,82 @@ test('Plan & build separates planning, task acceptance, and completion decisions
   };
   const planner = named('Planner');
   const planReview = named('Plan Reviewer');
-  const init = named('Initialize task checklist');
+  const init = named('Validate approved task list');
   const implementer = named('Task Implementer');
   const reviewer = named('Task Reviewer');
   const fixer = named('Task Fixer');
-  const mark = named('Mark current task complete');
-  const done = named('All tasks done?');
+  const tasks = named('Run tasks in order');
+  const summary = named('Task review summary');
+  const end = named('End');
+  assert.equal(init.type, 'code', 'the task list is validated by a script, not a node that approves it');
+  assert.equal(tasks.type, 'foreach');
+  assert.equal(summary.type, 'text');
   const edge = (source: string, handle?: string) => doc.edges.find(e => e.source === source && e.sourceHandle === handle)!;
-  assert.equal(edge(reviewer.id, 'bad').target, fixer.id);
-  assert.equal(edge(fixer.id).target, reviewer.id);
-  assert.ok(edge(fixer.id).loop);
-  assert.equal(edge(reviewer.id, 'good').target, mark.id);
-  assert.equal(edge(mark.id).target, done.id);
-  assert.equal(edge(done.id, 'bad').target, implementer.id);
-  assert.ok(edge(done.id, 'bad').loop);
-  assert.equal(edge(done.id, 'good').target, 'end');
   // The plan review loops straight back to the planner, which revises in a directive-named mode: no plan fixer node.
   assert.equal(edge(planReview.id, 'bad').target, planner.id);
   assert.ok(edge(planReview.id, 'bad').loop);
+  assert.equal(edge(planReview.id, 'good').target, init.id);
   assert.ok(!doc.nodes.some(n => /Plan Fixer/.test(n.name)));
   assert.match((planner.config as { modeDirectives: Record<string, string> }).modeDirectives.revise, /cold re-plan/);
   assert.match((planner.config as { prompt: string }).prompt, /Acceptance mapping/, 'the planner inherits the catalog contract instead of copying it');
-  assert.ok(!doc.edges.some(e => e.loop && e.target === init.id));
-  for (const node of [init, implementer, reviewer, fixer, mark, done]) {
-    assert.ok(node.type === 'agent' || node.type === 'review');
-    // The checklist file is named by the catalog prompt or by this template's placement hint.
-    assert.match([node.config.prompt, node.config.promptHints].filter(Boolean).join('\n'), /tasks\/workflow-tasks\.md/);
+  assert.match([init.config.code].join(' '), /<plan>/, 'the validator reads the plan back from the plan reviewer');
+  // The validated task list is the only entry into the task loop; nothing loops back into the validator.
+  assert.equal(edge(init.id).target, tasks.id);
+  assert.equal(edge(tasks.id, 'each').target, implementer.id);
+  assert.equal(edge(implementer.id).target, reviewer.id);
+  assert.equal(edge(reviewer.id, 'bad').target, fixer.id);
+  assert.equal(edge(fixer.id).target, reviewer.id);
+  assert.ok(edge(fixer.id).loop);
+  // Accepted tasks loop back to the task list to advance to the next task; the loop is bounded by the task count.
+  assert.equal(edge(reviewer.id, 'good').target, tasks.id);
+  assert.ok(edge(reviewer.id, 'good').loop, 'task acceptance loops back to the task list');
+  assert.equal(edge(tasks.id, 'done').target, summary.id);
+  assert.equal(edge(summary.id).target, end.id);
+  assert.ok(!doc.edges.some(e => e.loop && e.target === init.id), 'no loop re-enters the task validator');
+  for (const node of [init, implementer, reviewer, fixer]) {
+    assert.ok(['agent', 'review', 'code'].includes(node.type));
   }
 });
 
-async function simulate(doc: Workflow, reviewVerdicts: string[], completionVerdicts: string[], planVerdicts = ['GOOD', 'GOOD']) {
+async function simulate(doc: Workflow, reviewVerdicts: string[], completionVerdicts: string[] = [], planVerdicts = ['GOOD']) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orc-plan-build-'));
   try {
     doc.cwd = dir;
+    const homemade = doc.nodes.some(n => n.type === 'foreach' && n.id === 'tasks');
     for (const node of doc.nodes) {
-      if (node.type === 'end' || node.type === 'script') continue;
-      const responses = node.name === 'All tasks done?' ? completionVerdicts : node.name === 'Task Reviewer' ? reviewVerdicts : node.name === 'Plan Reviewer' ? planVerdicts : node.type === 'review' ? ['GOOD', 'GOOD'] : [];
-      const args = responses.length ? [path.join(import.meta.dirname, 'fixtures/fake-cli.mjs'), 'seq', path.join(dir, node.id), ...responses.map(v => `VERDICT: ${v}`)] : [path.join(import.meta.dirname, 'fixtures/fake-cli.mjs'), 'echo', node.name];
+      if (node.type === 'start') {
+        node.config = { ...node.config, text: 'Example task' } as typeof node.config;
+        continue;
+      }
+      if (node.type === 'end' || node.type === 'script' || node.type === 'code' || node.type === 'foreach' || node.type === 'text') continue;
+      const responses = node.name === 'Plan Reviewer' ? planVerdicts
+        : node.name === 'All tasks done?' ? completionVerdicts
+        : node.name === 'Task Reviewer' ? reviewVerdicts
+        : node.type === 'review' ? ['GOOD', 'GOOD'] : [];
+      const replies = responses.map(v => homemade ? planReply(v as 'GOOD' | 'BAD') : `VERDICT: ${v}`);
+      const args = replies.length
+        ? [path.join(import.meta.dirname, 'fixtures/fake-cli.mjs'), 'seq', path.join(dir, node.id), ...replies]
+        : [path.join(import.meta.dirname, 'fixtures/fake-cli.mjs'), 'echo', node.name];
       node.config = { ...node.config, provider: 'custom', command: process.execPath, args, permissionMode: undefined } as typeof node.config;
-      if (node.type === 'start') node.config.text = 'Example task';
     }
     // Exercise the exact budget boundary: one task advance and one fix are allowed.
     for (const edge of doc.edges) if (edge.loop) edge.loop.maxCycles = 1;
     const events: RunEvent[] = [];
     const result = await runWorkflow(doc, { runId: 'plan-build', onEvent: e => events.push(e) });
-    const ran = events.filter(e => e.type === 'node' && e.status === 'running').map(e => e.type === 'node' && doc.nodes.find(n => n.id === e.nodeId)!.name);
+    const ran = events.filter(e => e.type === 'node' && e.status === 'running').map(e => doc.nodes.find(n => n.id === e.nodeId)?.name);
     return { result, ran };
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
 test('Plan & build advances two tasks, fixes one, and can finish at the task-loop budget', async () => {
-  const { result, ran } = await simulate(template(), ['BAD', 'GOOD', 'GOOD'], ['BAD', 'GOOD']);
+  const { result, ran } = await simulate(template(), ['BAD', 'GOOD', 'GOOD'], [], ['GOOD']);
   assert.equal(result.status, 'succeeded', result.error ?? '');
-  assert.deepEqual(ran.filter(name => ['Task Implementer', 'Task Reviewer', 'Task Fixer', 'Mark current task complete', 'All tasks done?'].includes(String(name))), [
-    'Task Implementer', 'Task Reviewer', 'Task Fixer', 'Task Reviewer', 'Mark current task complete', 'All tasks done?',
-    'Task Implementer', 'Task Reviewer', 'Mark current task complete', 'All tasks done?',
+  assert.deepEqual(ran.filter(name => ['Planner', 'Plan Reviewer', 'Validate approved task list', 'Run tasks in order', 'Task Implementer', 'Task Reviewer', 'Task Fixer', 'Task review summary'].includes(String(name))), [
+    'Planner', 'Plan Reviewer', 'Validate approved task list', 'Run tasks in order',
+    'Task Implementer', 'Task Reviewer', 'Task Fixer', 'Task Reviewer', 'Run tasks in order',
+    'Task Implementer', 'Task Reviewer', 'Run tasks in order', 'Task review summary',
   ]);
-  assert.equal(ran.filter(name => name === 'Initialize task checklist').length, 1);
+  assert.equal(ran.filter(name => name === 'Validate approved task list').length, 1);
   assert.equal(ran.filter(name => name === 'Planner').length, 1);
   assert.ok(result.nodes['review-2'].history?.some(previous => String(previous.inputs?.prompt).includes('Feedback from Task Fixer')));
   assert.doesNotMatch(String(result.nodes['review-2'].inputs?.prompt), /Feedback from Task Fixer/);
@@ -84,9 +126,9 @@ test('Plan & build advances two tasks, fixes one, and can finish at the task-loo
 });
 
 test('unfinished tasks fail at the task-loop budget instead of reporting completion', async () => {
-  const { result } = await simulate(template(), ['GOOD', 'GOOD'], ['BAD', 'BAD']);
+  const { result } = await simulate(template(), ['BAD', 'BAD'], [], ['GOOD']);
   assert.equal(result.status, 'failed');
-  assert.match(result.error ?? '', /All tasks done\?.*exhausted/);
+  assert.match(result.error ?? '', /loop back to "review-2" exhausted/);
   assert.equal(result.nodes.end.status, 'skipped');
 });
 
@@ -110,7 +152,7 @@ test('the importable workflow preserves exported provider settings and runs the 
 });
 
 test('the plan review loops into the planner, which re-plans in revise mode with the review once', async () => {
-  const { result } = await simulate(template(), ['GOOD', 'GOOD'], ['GOOD'], ['BAD', 'GOOD']);
+  const { result } = await simulate(template(), ['GOOD', 'GOOD'], [], ['BAD', 'GOOD']);
   assert.equal(result.status, 'succeeded', result.error ?? '');
   const planner = result.nodes['step-1'];
   assert.equal(planner.history!.length, 1, 'the plan was planned twice');
@@ -119,8 +161,8 @@ test('the plan review loops into the planner, which re-plans in revise mode with
   assert.equal(revise.split('## Mode: revise').length - 1, 1, 'the revise round is named once');
   assert.equal(revise.split('VERDICT: BAD').length - 1, 1, 'the review arrives once');
   assert.doesNotMatch(revise, /## Feedback from/, 'the prompt places {{loop.feedback}} itself');
-  assert.match(revise, /tasks\/workflow-tasks\.md/, 'the placement hint still applies');
-  assert.doesNotMatch(String(result.nodes['step-1'].history![0].inputs!.prompt), /## Mode:|## Feedback from/, 'the first pass carries neither block');
+  assert.match(revise, /cold re-plan/, 'the mode names the cold re-plan');
+  assert.doesNotMatch(String(planner.history![0].inputs!.prompt), /## Mode:|## Feedback from/, 'the first pass carries neither block');
 });
 
 test('both example workflows parse, validate and preflight', () => {

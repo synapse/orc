@@ -7,10 +7,10 @@
 const ASK = /\{\{\s*ask\s*(?:\[([A-Za-z_][\w-]*)\])?(?:\s*:\s*([^}]*?))?\s*\}\}/g;
 const FIELDS: Record<string, string[]> = {
   start: ['text'],
-  agent: ['prompt', 'output'],
-  review: ['prompt', 'output'],
-  router: ['prompt', 'output'],
-  vote: ['prompt', 'output'],
+  agent: ['prompt', 'promptHints', 'output'],
+  review: ['prompt', 'promptHints', 'output'],
+  router: ['prompt', 'promptHints', 'output'],
+  vote: ['prompt', 'promptHints', 'output'],
   text: ['template'],
   notify: ['message'],
 };
@@ -54,8 +54,10 @@ export function findAsks(doc: Doc): string[] {
 /** A copy of the document with every ask replaced by its answer (missing answers become ''). */
 export function fillAsks<T extends Doc>(doc: T, answers: Record<string, string>): T {
   const out = structuredClone(doc);
-  out.runInputs = { ...answers };
   const asks = findAskDefinitions(doc);
+  const runInputs: Record<string, string> = { ...answers };
+  for (const ask of asks) runInputs[ask.key] = runInputs[ask.key] ?? '';
+  out.runInputs = runInputs;
   const vars: Record<string, string> = { ...doc.runVars };
   const declared = new Map<string, string>();
   for (const ask of asks) {

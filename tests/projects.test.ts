@@ -48,7 +48,7 @@ test('starter workflow recipes have connected graphs and resolvable templates', 
 
 test('bundled skills retain complete source instructions independently of task context', () => {
   const source = process.env.AGENT_SKILLS_DIR;
-  assert.equal(BUILTIN_SKILLS.length, 27);
+  assert.equal(BUILTIN_SKILLS.length, 30);
   assert.ok(!BUILTIN_LIBRARY.some(node => node.id.startsWith('skill-')));
   const pluginSkills = BUILTIN_SKILLS.filter(skill => skillManifest.skills.some(entry => entry.id === skill.id));
   assert.equal(pluginSkills.length, skillManifest.skills.length, 'every plugin skill is bundled');
@@ -66,10 +66,15 @@ test('bundled skills retain complete source instructions independently of task c
   }
 });
 
-// Deterministic-gate/transform templates: their gates are deterministic, not review loops.
+// Non-review-gated templates: their gates are deterministic (routers, approvals, scripts), not bounded review loops.
+// Quality-gate-driven templates gate on the Design Quality Gate instead of a bounded review loop on the critics.
 const NON_REVIEW_GATE_TEMPLATES = new Set(['template-audit-files', 'template-structured-output-gate', 'template-redact-release',
-  // Quality-gate-driven templates gate on the Design Quality Gate instead of a bounded review loop on the critics.
-  'template-premium-website', 'template-website-redesign', 'template-visual-polish', 'template-frontend-quality-audit', 'template-design-system-architect']);
+  'template-premium-website', 'template-website-redesign', 'template-visual-polish', 'template-frontend-quality-audit', 'template-design-system-architect',
+  // Resume-work is a deterministic inspect-and-resume flow (no review, no branch), not a review-gated template.
+  'template-resume-work',
+  // Linear, approval- or router-gated flows with no review loop by design.
+  'template-investigate', 'template-cross-repo-change', 'template-compare-implementations', 'template-verify-migration',
+  'template-idea-to-spec', 'template-parallel-review', 'template-observability-check', 'template-verify-deployment']);
 test('starter workflows gate planning and implementation with bounded review feedback', () => {
   // Review-gated starter templates: a Review or a tests gate is what these workflows loop around.
   // The deterministic gate/transform templates are excluded (named above, not inferred by shape).
@@ -79,11 +84,32 @@ test('starter workflows gate planning and implementation with bounded review fee
     for (const review of reviews) {
       const good = template.edges.find((e) => e.source === review.id && e.sourceHandle === 'good');
       const bad = template.edges.find((e) => e.source === review.id && e.sourceHandle === 'bad');
-      assert.ok(good && !good.loop, review.name);
+      if (template.id === 'template-build' && review.id === 'review-2') {
+        // Task acceptance is the foreach's own bound: the good edge loops back to the task list ("Run tasks in order")
+        // to advance to the next task, so it must loop, and must be bounded by the task count, not a feedback loop.
+        assert.ok(good && good.loop && good.target === 'tasks', review.name);
+        assert.equal(good.loop?.onExhausted, 'fail', review.name);
+        assert.ok((good.loop?.maxCycles ?? 0) <= 20, review.name);
+      } else {
+        assert.ok(good && !good.loop, review.name);
+      }
       assert.ok(bad, review.name);
       if (template.id === 'devils-advocate-demo') {
         // The verify-only template is read-only (no fixer can loop back): its bad exit is the terminal verdict, not a bounded loop.
         assert.ok(!template.edges.some(e => e.target === bad.target && e.loop), review.name);
+        assert.notEqual(template.nodes.find((n) => n.id === bad.target)?.type, 'start');
+        continue;
+      }
+      if (template.id === 'template-explore') {
+        // The reviews are a linear attempt chain (each bad exit builds the next attempt), not bounded feedback loops.
+        assert.ok(!template.edges.some(e => e.target === bad.target && e.loop), review.name);
+        assert.notEqual(template.nodes.find((n) => n.id === bad.target)?.type, 'start');
+        continue;
+      }
+      if (template.id === 'template-verify') {
+        // The bounded loop is around the devil's advocate (the review's bad edges lead into it), not the review itself.
+        assert.ok(bad, review.name);
+        assert.ok(template.edges.some(e => e.loop && e.loop.maxCycles <= 3 && e.loop.onExhausted === 'fail'), review.name);
         assert.notEqual(template.nodes.find((n) => n.id === bad.target)?.type, 'start');
         continue;
       }

@@ -51,7 +51,7 @@ test('Structured output gate: a valid reply continues; an endless rejection fail
   const good = fake('template-structured-output-gate', { produce: '{"summary": "done", "items": ["a"]}' });
   const run = await runWorkflow(good, { runId: 'wf-gate-ok' });
   assert.equal(run.status, 'succeeded', run.error ?? '');
-  assert.equal(run.nodes.check.exit, 'valid');
+  assert.equal(run.nodes.check.exit, 'pass');
   assert.equal(run.nodes.fix.status, 'skipped');
   assert.equal(run.nodes.end.status, 'succeeded');
 
@@ -59,8 +59,8 @@ test('Structured output gate: a valid reply continues; an endless rejection fail
   const never = fake('template-structured-output-gate', { produce: '{"items": ["a"]}', fix: '{"items": ["b"]}' });
   const run2 = await runWorkflow(never, { runId: 'wf-gate-bad' });
   assert.equal(run2.status, 'failed');
-  assert.equal(run2.nodes.check.exit, 'invalid');
-  assert.match(String(run2.nodes.check.outputs!.reason), /missing keys: summary/);
+  assert.equal(run2.nodes.check.exit, 'fail');
+  assert.match(String(run2.nodes.check.outputs!.text), /Expected a JSON object with a string summary/);
   assert.match(run2.error!, /exhausted after 3 round/);
 });
 
