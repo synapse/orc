@@ -35,7 +35,7 @@ export function importSkillMarkdown(markdown: string, filename: string): SkillDe
   const header = /^(?:\uFEFF)?---\r?\norc: ([^\r\n]*)\r?\n---\r?\n/.exec(markdown);
   const metadata = header ? z.object({
     name: z.string().min(1), description: z.string().optional(), icon: z.string().optional(),
-    color: SkillDefinition.shape.color.optional(), source: z.string().optional(),
+    color: SkillDefinition.shape.color.optional(),
   }).parse(JSON.parse(header[1])) : { name: filename.replace(/^.*[\\/]/, '').replace(/\.md$/i, '') };
   return SkillDefinition.parse({ ...metadata, instructions: header ? markdown.slice(header[0].length) : markdown, id: `skill-${crypto.randomUUID()}`, builtin: false });
 }

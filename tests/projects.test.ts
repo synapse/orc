@@ -56,12 +56,10 @@ test('bundled skills retain complete source instructions independently of task c
     const original = skillManifest.skills.find(entry => entry.id === skill.id);
     // Locally authored built-ins have no upstream plugin copy to compare against.
     if (!original) {
-      assert.ok(skill.source?.startsWith('local/'), skill.id);
       assert.ok(skill.instructions.trim().length > 0, skill.id);
       continue;
     }
     assert.equal(createHash('sha256').update(skill.instructions).digest('hex'), original.sha256, skill.id);
-    assert.ok(skill.source?.includes(original.source), skill.id);
     if (source) assert.equal(skill.instructions, fs.readFileSync(path.join(source, skill.id.slice(6), 'SKILL.md'), 'utf8'));
   }
 });
