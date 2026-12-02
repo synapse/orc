@@ -33,8 +33,9 @@ const inputText = (value: unknown): string => typeof value === 'string' ? value
 
 /** Run header shared by the input and output panels; appends a live elapsed time while the node runs. */
 const RunHeader = ({ run, node }: { run: RunRecord; node: NodeRun }) => {
-  const running = node.status === 'running' && node.startedAt;
-  const runningClock = running ? <> · <Elapsed since={node.startedAt} /></> : '';
+  const stopped = node.waiting?.kind === 'stopped';
+  const startedAt = node.status === 'running' ? node.startedAt : undefined;
+  const runningClock = startedAt ? <> · <Elapsed since={startedAt} /></> : '';
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -90,7 +91,7 @@ export function NodeOutput({ run, nodeId, onCopy }: { run: RunRecord | null; nod
       {blockingIssues(node.outputs).map((issue, index) => (
         <p key={index} className="review-issue font-sans text-[10px]">
           <strong className="text-destructive">{String(issue.severity)}</strong>
-          {issue.role && <span className="text-muted-foreground"> [{String(issue.role)}]</span>}
+          {!!issue.role && <span className="text-muted-foreground"> [{String(issue.role)}]</span>}
           {' '}{String(issue.title ?? '')}
         </p>
       ))}
