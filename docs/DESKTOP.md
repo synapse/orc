@@ -77,11 +77,21 @@ crafted glob patterns. npm reports it through Vite and electron-builder's
 development dependency chains. Its suggested force fix downgrades major build
 tools; it does not install a patched picomatch.
 
-For this build, patterns come from the trusted checkout and build configuration.
-The packaged runtime includes only the compiled app and zod, not picomatch.
-If you accept the residual risk of building with the vulnerable glob matcher,
-use the explicit option below. Build only a trusted checkout with trusted glob
-configuration; do not accept attacker-supplied patterns during the build.
+As of 2026-12-02, `tar` (7.x) has no patched release for the high-severity
+advisories npm reports against **app-builder-lib** (e.g.
+[GHSA-25mm-r35j-6hgm](https://github.com/advisories/GHSA-25mm-r35j-6hgm) and
+[GHSA-3wwj-8j6r-q339](https://github.com/advisories/GHSA-3wwj-8j6r-q339)).
+The packaged runtime includes neither tar nor picomatch. Fixup upstream is
+pending a tar **8.0.0** major release, which electron-builder does not yet
+depend on. The acceptance verifies every affected tar node is development-only
+and version 7.x in the lockfile.
+
+For this build, patterns and archives come from the trusted checkout and build
+configuration. The packaged runtime includes only the compiled app and zod, not
+picomatch or tar. If you accept the residual risk of building with the
+vulnerable glob matcher or tar, use the explicit option below. Build only a
+trusted checkout with trusted glob configuration; do not accept attacker-supplied
+patterns or archives during the build.
 
 ```sh
 npm run audit:release -- --allow-known-build-advisory
@@ -90,14 +100,15 @@ npm run release -- --allow-known-build-advisory
 npm run desktop:release -- 0.2.0 --allow-known-build-advisory
 ```
 
-This does **not** fix the vulnerability. The option accepts only this exact
-high-severity advisory for picomatch **4.0.7**, verifies every affected package
-is development-only in the lockfile, and expires after **2026-12-18 UTC**.
-Unknown high/critical advisories, runtime dependencies, changed versions,
-incomplete audit responses, and an expired exception still stop the release.
-Moderate findings remain visible in native `npm audit` and keep the existing
-non-blocking policy. Remove the exception when upstream provides a patched
-release. Commit and push any release-tool changes before running a real release.
+This does **not** fix the vulnerabilities. The option accepts only these exact
+high-severity advisories for picomatch **4.0.7** and tar **7.x**, verifies every
+affected package is development-only in the lockfile, and expires after
+**2026-12-18 UTC**. Unknown high/critical advisories, runtime dependencies,
+changed versions, incomplete audit responses, and an expired exception still
+stop the release. Moderate findings remain visible in native `npm audit` and
+keep the existing non-blocking policy. Remove the exception when upstream
+provides patched releases. Commit and push any release-tool changes before
+running a real release.
 
 DMG creation and verification retry temporary resource-busy errors up to five
 times; other errors still fail immediately. Failed packaging or packaged
