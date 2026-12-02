@@ -5,6 +5,7 @@ export const releaseSource = {
 } as const;
 export const repository = `${releaseSource.host}/${releaseSource.owner}/${releaseSource.repo}`;
 export const repositoryUrl = `https://${repository}`;
+export const releaseBranch = "main";
 export const checksumFile = "SHA256SUMS";
 export function releaseVersion(value: string): string {
   if (
@@ -24,29 +25,40 @@ export function newerVersion(candidate: string, current: string) {
   }
   return false;
 }
-export type DesktopTarget = "mac-arm64" | "win-x64";
+export type DesktopTarget = "mac-arm64" | "win-x64" | "linux-x64";
 export function desktopTarget(
   platform = process.platform,
   arch = process.arch,
 ): DesktopTarget {
   if (platform === "darwin" && arch === "arm64") return "mac-arm64";
   if (platform === "win32" && arch === "x64") return "win-x64";
+  if (platform === "linux" && arch === "x64") return "linux-x64";
   throw new Error(
-    "Desktop builds support Apple Silicon macOS and Windows x64 only.",
+    "Desktop builds support Apple Silicon macOS, Windows x64, and Linux x64 only.",
   );
 }
+const extensionsByTarget: Record<DesktopTarget, readonly string[]> = {
+  "mac-arm64": ["zip", "dmg"],
+  "win-x64": ["zip", "exe"],
+  "linux-x64": ["AppImage"],
+};
+
 export function bundleName(
   version: string,
   target: DesktopTarget,
   extension = "zip",
 ) {
   releaseVersion(version);
-  if (!(
-    (target === "mac-arm64" && ["zip", "dmg"].includes(extension)) ||
-    (target === "win-x64" && ["zip", "exe"].includes(extension))
-  ))
+  if (!extensionsByTarget[target].includes(extension))
     throw new Error("Unsupported desktop bundle format or architecture.");
   return `Orc-${version}-${target}.${extension}`;
 }
+
+const updateExtensionByTarget: Record<DesktopTarget, string> = {
+  "mac-arm64": "zip",
+  "win-x64": "exe",
+  "linux-x64": "AppImage",
+};
+
 export const updateBundleName = (version: string, target: DesktopTarget) =>
-  bundleName(version, target, target === "win-x64" ? "exe" : "zip");
+  bundleName(version, target, updateExtensionByTarget[target]);

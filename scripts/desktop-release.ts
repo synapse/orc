@@ -9,6 +9,7 @@ import {
   repository,
   repositoryUrl,
   releaseSource,
+  releaseBranch,
 } from "../src/main/release-config.ts";
 import { capture, npm, packageInfo, run } from "./desktop-common.ts";
 import { auditReleaseDependencies, knownBuildAdvisoryFlag } from "./release-audit.ts";
@@ -42,17 +43,18 @@ const files = [
   bundleName(next, "mac-arm64", "dmg"),
   bundleName(next, "win-x64"),
   bundleName(next, "win-x64", "exe"),
+  bundleName(next, "linux-x64", "AppImage"),
   checksumFile,
 ].map((file) => path.join("release", file));
 if (dryRun) {
   if (allowKnownBuildAdvisory) console.warn(`Preview includes explicit acceptance of the build-only picomatch advisory through 2026-12-18; all other high/critical findings still block.`);
   console.log(
-    `Release ${current} → ${next} to ${repository}\nRequire clean master; test and audit; bump version; build macOS arm64 and Windows x64 bundles; commit version; push master and ${tag}; create draft; upload ${files.join(", ")}; publish as latest.\nNo files, tags, pushes, or releases were changed.`,
+    `Release ${current} → ${next} to ${repository}\nRequire clean ${releaseBranch}; test and audit; bump version; build macOS arm64, Windows x64, and Linux x64 bundles; commit version; push ${releaseBranch} and ${tag}; create draft; upload ${files.join(", ")}; publish as latest.\nNo files, tags, pushes, or releases were changed.`,
   );
 } else {
   if (process.platform !== "darwin" || process.arch !== "arm64")
     throw new Error(
-      "Create both-platform desktop releases on Apple Silicon macOS.",
+      "Create three-platform desktop releases on Apple Silicon macOS.",
     );
   const branch = (
     await capture("git", ["branch", "--show-current"])
@@ -61,9 +63,9 @@ if (dryRun) {
   const remote = (await capture("git", ["remote", "get-url", "origin"])).stdout
     .trim()
     .replace(/\.git$/, "");
-  if (branch !== "master" || dirty)
+  if (branch !== releaseBranch || dirty)
     throw new Error(
-      "Commit your work and run releases from a clean master branch.",
+      `Commit your work and run releases from a clean ${releaseBranch} branch.`,
     );
   if (remote !== repositoryUrl)
     throw new Error(
@@ -76,14 +78,14 @@ if (dryRun) {
     `repos/${releaseSource.owner}/${releaseSource.repo}`,
     "--silent",
   ]);
-  await run("git", ["fetch", "origin", "master", "--tags"]);
+  await run("git", ["fetch", "origin", releaseBranch, "--tags"]);
   const head = (await capture("git", ["rev-parse", "HEAD"])).stdout.trim();
   const upstream = (
-    await capture("git", ["rev-parse", "origin/master"])
+    await capture("git", ["rev-parse", `origin/${releaseBranch}`])
   ).stdout.trim();
   if (head !== upstream)
     throw new Error(
-      "Push/pull master before releasing; local HEAD must match origin/master.",
+      `Push/pull ${releaseBranch} before releasing; local HEAD must match origin/${releaseBranch}.`,
     );
   const tags = (await capture("git", ["tag", "--list", tag])).stdout.trim();
   if (tags) throw new Error(`${tag} already exists. Choose a new version.`);
@@ -109,7 +111,7 @@ if (dryRun) {
     "push",
     "--atomic",
     "origin",
-    "HEAD:master",
+    `HEAD:${releaseBranch}`,
     `refs/tags/${tag}`,
   ]);
   const temporary = await fs.mkdtemp(
@@ -119,7 +121,7 @@ if (dryRun) {
     const notes = path.join(temporary, "notes.md");
     await fs.writeFile(
       notes,
-      `## Desktop app\n\n- Visual orchestrator for CLI agents, with macOS arm64 DMG/ZIP and Windows x64 installer/ZIP bundles.\n- Automatic GitHub update checks and checksum-verified background downloads; installation is manual.\n\n## Installation\n\nCopy Orc.app to Applications on macOS, or run the Windows EXE installer. These builds use local signing only and are not notarized. Agent CLIs and an authenticated GitHub CLI must be installed separately. Your projects and workflows are stored separately from the app. See the [installation and updates guide](${repositoryUrl}/blob/${tag}/docs/DESKTOP.md).\n\nWindows bundles are provided but native workflow execution has not been certified; packaged smoke validation runs on macOS.\n`,
+      `## Desktop app\n\n- Visual orchestrator for CLI agents, with macOS arm64 DMG/ZIP, Windows x64 installer/ZIP, and Linux x64 AppImage bundles.\n- Automatic GitHub update checks and checksum-verified background downloads; installation is manual.\n\n## Installation\n\nCopy Orc.app to Applications on macOS, run the Windows EXE installer, or download and run the Linux AppImage. These builds use local signing only and are not notarized. Agent CLIs and an authenticated GitHub CLI must be installed separately. Your projects and workflows are stored separately from the app. See the [installation and updates guide](${repositoryUrl}/blob/${tag}/docs/DESKTOP.md).\n\nWindows bundles are provided but native workflow execution has not been certified; packaged smoke validation runs on macOS.\n`,
     );
     await run("gh", [
       "release",

@@ -34,6 +34,14 @@
     "artifactName": "Orc-${version}-win-${arch}.${ext}",
     "signExecutable": false
   },
+  "linux": {
+    "icon": "assets/icons/orc.png",
+    "category": "Development",
+    "target": [
+      "AppImage"
+    ],
+    "artifactName": "Orc-${version}-linux-x64.${ext}"
+  },
   "nsis": {
     "oneClick": false,
     "perMachine": false,

@@ -154,11 +154,14 @@ test("corrupted and interrupted downloads are discarded", async () => {
   }
 });
 
-test("only Apple Silicon Macs and Windows x64 are targeted", () => {
+test("only Apple Silicon Macs, Windows x64, and Linux x64 are targeted", () => {
   assert.equal(desktopTarget("darwin", "arm64"), "mac-arm64");
   assert.equal(desktopTarget("win32", "x64"), "win-x64");
+  assert.equal(desktopTarget("linux", "x64"), "linux-x64");
   assert.throws(() => desktopTarget("darwin", "x64"));
   assert.throws(() => desktopTarget("win32", "arm64"));
+  assert.throws(() => desktopTarget("linux", "arm64"));
+  assert.throws(() => desktopTarget("linux", "ia32"));
   assert.equal(
     selectUpdate(release("0.3.0", "mac-arm64"), "0.1.0", "mac-arm64")?.asset,
     "Orc-0.3.0-mac-arm64.zip",
@@ -167,4 +170,22 @@ test("only Apple Silicon Macs and Windows x64 are targeted", () => {
     selectUpdate(release("0.3.0", "win-x64"), "0.1.0", "win-x64")?.asset,
     "Orc-0.3.0-win-x64.exe",
   );
+  assert.equal(
+    selectUpdate(release("0.3.0", "linux-x64"), "0.1.0", "linux-x64")?.asset,
+    "Orc-0.3.0-linux-x64.AppImage",
+  );
+});
+
+test("linux bundles are named AppImages and cannot inject paths", () => {
+  assert.equal(
+    bundleName("1.0.0", "linux-x64", "AppImage"),
+    "Orc-1.0.0-linux-x64.AppImage",
+  );
+  assert.equal(
+    updateBundleName("1.0.0", "linux-x64"),
+    "Orc-1.0.0-linux-x64.AppImage",
+  );
+  assert.throws(() => bundleName("1.0.0", "linux-x64", "zip"));
+  assert.throws(() => bundleName("1.0.0", "linux-x64", "exe"));
+  assert.throws(() => bundleName("1.0.0", "linux-x64", "../AppImage"));
 });
