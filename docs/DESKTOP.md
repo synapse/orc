@@ -1,29 +1,34 @@
 # Desktop releases and updates
 
 Orc uses the release and update workflow from Double Agent, adapted to
-`github.com/synapse/orc` and Orc's `master` branch.
+`github.com/synapse/orc` and Orc's `main` branch.
 
 ## Build bundles locally
 
 Use Node 24 or later, install dependencies with `npm ci`, then run:
 
 ```sh
-npm run desktop:bundle          # macOS arm64 + Windows x64 from an Apple Silicon Mac
+npm run desktop:bundle          # macOS arm64 + Windows x64 + Linux x64 from an Apple Silicon Mac
 npm run desktop:bundle -- --mac # macOS arm64 only
 npm run desktop:bundle -- --win # Windows x64 only
+npm run desktop:bundle -- --linux # Linux x64 AppImage only
 npm run test:desktop            # exercise the packaged macOS app with isolated temporary data
 ```
 
-The `release/` directory contains versioned macOS ZIP/DMG and Windows ZIP/EXE
-files and a `SHA256SUMS` manifest. Each bundle command writes checksums for the
-targets it builds; a release builds both targets together. The existing
+The `release/` directory contains versioned macOS ZIP/DMG, Windows ZIP/EXE, and
+Linux x64 AppImage files plus a `SHA256SUMS` manifest. Each bundle command writes
+checksums for the targets it builds; a release builds all three targets
+together. Linux x64 builds also run on Linux x64 hosts (macOS and Windows
+bundles require Apple Silicon macOS). The existing
 `npm run build:app` command still creates an app for the current OS/architecture.
 
 macOS builds have an ad-hoc signature and are not notarized. Copy `Orc.app` to
 Applications. If macOS blocks a downloaded copy, use the system's Open Anyway
 control in Privacy & Security after verifying its source. On Windows x64, run
-the EXE installer or extract the portable ZIP. Windows workflow execution has
-not been certified; release smoke validation runs on macOS.
+the EXE installer or extract the portable ZIP. On Linux x64, download the
+AppImage and run it (it is a self-contained executable). Windows workflow
+execution has not been certified; release smoke validation runs on macOS. Linux
+workflow execution has not been certified either.
 
 Agent CLIs must be installed and authenticated separately. End users do not
 need Node or this checkout. Keep the same app identity (`dev.orc.app`, `Orc`)
@@ -48,13 +53,15 @@ npm run desktop:release -- patch --dry-run
 npm run desktop:release -- 0.2.0
 ```
 
-Publishing requires an Apple Silicon Mac, a clean `master` branch synchronized
-with `origin/master`, and `origin` pointing to the configured Orc repository.
+Publishing requires an Apple Silicon Mac, a clean `main` branch synchronized
+with `origin/main`, and `origin` pointing to the configured Orc repository.
+Linux x64 AppImage builds run on the same Apple Silicon Mac (and on Linux x64
+hosts for `--linux` bundles).
 The command validates repository access, rejects existing tags, runs type
 checking/tests/build and a full `npm audit --json` with a high/critical gate, bumps `package.json`
-and its lockfile, builds both platforms, and runs the packaged macOS smoke test.
+and its lockfile, builds all three platforms, and runs the packaged macOS smoke test.
 It then commits the version, creates an annotated `vX.Y.Z` tag, pushes branch
-and tag atomically, uploads all five assets to a draft release, and publishes
+and tag atomically, uploads all six assets to a draft release, and publishes
 it as latest only after uploading succeeds.
 
 Audit findings at high severity or above stop publishing by default. The dry run
@@ -104,6 +111,8 @@ does not reset work, overwrite a tag, or publish incomplete uploads.
 ## Automatic updates
 
 Packaged apps check GitHub ten seconds after launch and every six hours.
+Linux builds use the same release feed; the AppImage is downloaded and the user
+runs it manually. Packaged smoke validation runs on macOS only.
 **Orc → Check for updates…** and **Preferences → General → Updates** allow
 manual checks. Development and smoke builds never contact GitHub automatically.
 

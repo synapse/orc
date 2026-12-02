@@ -14,8 +14,17 @@ test('release preview reports Orc assets and changes no files', async () => {
     const output = execFileSync(process.execPath, [script, 'minor', '--dry-run'], { cwd: directory, encoding: 'utf8' });
     assert.match(output, /0\.1\.0 → 0\.2\.0/);
     assert.match(output, /synapse\/orc/);
-    for (const asset of ['Orc-0.2.0-mac-arm64.zip', 'Orc-0.2.0-mac-arm64.dmg', 'Orc-0.2.0-win-x64.exe', 'Orc-0.2.0-win-x64.zip', 'SHA256SUMS']) assert.ok(output.includes(asset));
-    assert.match(output, /clean master/);
+    const expectedAssets = [
+      'Orc-0.2.0-mac-arm64.zip',
+      'Orc-0.2.0-mac-arm64.dmg',
+      'Orc-0.2.0-win-x64.exe',
+      'Orc-0.2.0-win-x64.zip',
+      'Orc-0.2.0-linux-x64.AppImage',
+      'SHA256SUMS',
+    ];
+    for (const asset of expectedAssets) assert.ok(output.includes(asset));
+    assert.match(output, /macOS arm64, Windows x64, and Linux x64/);
+    assert.match(output, /clean main/);
     assert.equal(await readFile(path.join(directory, 'package.json'), 'utf8'), manifest);
     assert.deepEqual(await readdir(directory), ['package.json']);
     const acceptedPreview = execFileSync(process.execPath, [script, 'minor', '--dry-run', '--allow-known-build-advisory'], { cwd: directory, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
