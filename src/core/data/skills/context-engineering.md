@@ -37,7 +37,7 @@ Structure context from most persistent to most transient:
 
 ### Level 1: Rules Files
 
-Create a rules file that persists across sessions. This is the highest-leverage context you can provide.
+Read the project’s existing rules. When asked to propose durable rules, return the proposed text in the reply for the next node. Apply a project rules change only when the task explicitly calls for that deliverable.
 
 **CLAUDE.md** (for Claude Code):
 ```markdown
@@ -122,19 +122,19 @@ For the proactive discipline that makes these last resorts unnecessary — what 
 
 ### Restartable Session Boundaries
 
-A fresh session is safe at a completed task boundary, not at an arbitrary token count. Before leaving the current session, persist:
+A fresh session is safe at a completed task boundary, not at an arbitrary token count. Before handing off, return the following in the node reply:
 
-1. the accepted scope and decisions in the spec or plan;
+1. the accepted scope and decisions from the spec or plan;
 2. the current task status and the next pending task;
 3. the files changed and the working-tree state;
 4. the exact verification commands and outcomes;
 5. unresolved questions, risks, and required approvals.
 
-Commit the completed task only when the user or repository workflow authorizes it. Otherwise, leave the working tree intact and record that the changes are uncommitted.
+Commit the completed task only when the user or repository workflow authorizes it. Otherwise, leave the working tree intact and indicate in the reply that the changes are uncommitted.
 
-In the fresh session, read the rules, spec, plan, task status, and actual `git status` before acting. Re-run verification when its recorded baseline is missing, the code has moved, or the next task depends on it. Do not infer approval from a previous conversation unless the durable artifact records it.
+The next node reads the prior reply and checks repository state before acting. Re-run verification when its recorded baseline is missing, the code has moved, or the next task depends on it. Do not infer approval from a previous conversation unless the workflow records the approval.
 
-An external harness may automate exit and restart between these boundaries. That loop must treat the artifacts and repository state as the source of truth, preserve human approval gates, and distinguish a completed task from a crashed process. The skill defines the handoff contract; process supervision and model selection belong to the harness.
+An external harness may automate exit and restart between these boundaries. That loop must carry forward the node reply and verify repository state, preserve human approval gates, and distinguish a completed task from a crashed process. The skill defines the handoff contract; process supervision and model selection belong to the harness.
 
 ## Context Packing Strategies
 

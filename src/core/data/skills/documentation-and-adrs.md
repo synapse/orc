@@ -45,7 +45,7 @@ If the available evidence conflicts, surface the conflict rather than silently i
 
 ### ADR Template
 
-Store ADRs in `docs/decisions/` with sequential numbering (unless the project already uses another location — see above):
+Return the complete proposed ADR in the node reply. Include its suggested location and number using the project convention. Apply documentation changes to project files only when the node task explicitly calls for those edits.
 
 ```markdown
 # ADR-001: Use PostgreSQL for primary database
@@ -97,7 +97,7 @@ PROPOSED → ACCEPTED → (SUPERSEDED or DEPRECATED)
 ```
 
 - **Don't delete old ADRs.** They capture historical context.
-- When a decision changes, write a new ADR that references and supersedes the old one.
+- When a decision changes, return a proposed ADR that references and supersedes the old one.
 
 ## Inline Documentation
 

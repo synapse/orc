@@ -311,7 +311,7 @@ function useToggleTask() {
 
 ## See Also
 
-For detailed accessibility requirements and testing tools, see `../../references/accessibility-checklist.md`.
+Verify accessible names, keyboard and focus behavior, contrast, and responsive layout in the rendered interface.
 
 ## Common Rationalizations
 

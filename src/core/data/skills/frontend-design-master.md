@@ -333,6 +333,10 @@ Prefer CSS transitions and animations when sufficient. Use animation libraries o
 
 ---
 
+## Workflow handoff
+
+Use the sections that match the node's role. A planner returns the creative direction, a critic returns evidence and actionable findings, and a builder or refiner performs only the edits authorized by the node and returns the changes and checks. Follow the node's output format. Write required deliverable files only when the node task explicitly requests them.
+
 # 6. Visual Critique
 
 A critical requirement: evaluate the actual rendered interface, not just the source code.

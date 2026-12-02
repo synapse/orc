@@ -185,7 +185,7 @@ After a viewport or font change, measure layout only after fonts and resize obse
 
 ## Writing Test Plans for Complex UI Bugs
 
-For complex UI issues, write a structured test plan the agent can follow in the browser:
+For complex UI issues, form a structured test plan and use it in the browser. Return the steps, observations, and blockers in the node reply:
 
 ```markdown
 ## Test Plan: Task completion animation bug
