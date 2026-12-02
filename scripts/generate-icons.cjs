@@ -17,7 +17,15 @@ app.whenReady().then(async () => {
   const png = image.resize({ width: 256, height: 256 }).toPNG();
   // ICO supports an embedded PNG, retaining alpha and avoiding an extra dependency.
   const ico = Buffer.alloc(22);
-  ico.writeUInt16LE(1, 2); ico.writeUInt16LE(1, 4); ico.writeUInt16LE(1, 10); ico.writeUInt16LE(32, 12);
+  ico.writeUInt16LE(0, 0); // reserved
+  ico.writeUInt16LE(1, 2); // type: icon
+  ico.writeUInt16LE(1, 4); // count: 1
+  ico.writeUInt8(0, 6); // width: 0 means 256px
+  ico.writeUInt8(0, 7); // height: 0 means 256px
+  ico.writeUInt8(0, 8); // palette colors
+  ico.writeUInt8(0, 9); // reserved
+  ico.writeUInt16LE(1, 10); // planes
+  ico.writeUInt16LE(32, 12); // bits per pixel
   ico.writeUInt32LE(png.length, 14); ico.writeUInt32LE(22, 18);
   fs.writeFileSync(path.join(output, 'orc.ico'), Buffer.concat([ico, png]));
   if (process.platform === 'darwin') {
