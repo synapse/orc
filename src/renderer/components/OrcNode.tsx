@@ -50,7 +50,7 @@ const GATE_STATE_TONE: Record<string, string> = {
 
 /** The gate's own status line: level, iteration, unresolved count, and a link to the report. */
 function GateFooter({ node, config, runId }: { node: NodeRunLike | undefined; config: any; runId: string | null }) {
-  if (!node) return <div className="gate-footer rounded-md border border-dashed px-2 py-1.5 text-[10px] text-muted-foreground">Waiting to run…</div>;
+  if (!node) return null;
   const outputs = node.outputs ?? {};
   const state = outputs.state ?? 'PENDING';
   const report = config.reportName ?? 'design-quality-gate-report.md';
@@ -126,7 +126,7 @@ function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
   const stopped = run?.waiting?.kind === 'stopped';
   const description = data.description?.trim();
   const retryable = retryableNode(run) && !!onRetry;
-  const hasFooter = type === 'quality-gate' || skillIds.length > 0 || !!status || !!run?.reusedFromRunId || (!status && issues.has(id)) || (!!waiting && !!onReviewApproval) || retryable;
+  const hasFooter = skillIds.length > 0 || !!status || !!run?.reusedFromRunId || (!status && issues.has(id)) || (!!waiting && !!onReviewApproval) || retryable;
 
   return (
     <Card
