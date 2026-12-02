@@ -196,5 +196,6 @@ test('A rejection sends the note back to the builder for another round', async (
   const rebuilt = result.nodes.implement;
   assert.equal(rebuilt.status, 'succeeded');
   assert.match(String(rebuilt.inputs!.prompt), /fix the X/, 'the reject note is carried back to the builder');
-  assert.match(String(rebuilt.inputs!.prompt), /Feedback from Approval/);
+  assert.match(String(rebuilt.inputs!.prompt), /Loop feedback:\nfix the X/, 'the prompt places {{loop.feedback}} itself');
+  assert.doesNotMatch(String(rebuilt.inputs!.prompt), /## Feedback from Approval/);
 });

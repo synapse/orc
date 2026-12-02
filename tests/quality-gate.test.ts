@@ -569,7 +569,7 @@ function fakePremium(cwd: string) {
   doc.cwd = cwd;
   for (const n of doc.nodes) {
     if (n.id === 'plan') n.config = { ...n.config, provider: 'custom', command: process.execPath, args: ['-e', "require('fs').writeFileSync('creative-direction.md', '# Direction\\n\\nA direction.\\n'); console.log('direction written')"], permissionMode: undefined };
-    if (n.id === 'builder') n.config = { ...n.config, provider: 'custom', command: process.execPath, args: ['-e', "require('fs').writeFileSync('implementation-report.md', '# Report\\n\\nImplemented.\\n'); console.log('built')"], permissionMode: undefined };
+    if (n.id === 'builder') n.config = { ...n.config, provider: 'custom', command: process.execPath, args: ['-e', "require('fs').writeFileSync('implementation-report.md', '# Report\\n\\nImplemented.\\n'); console.log(JSON.stringify({summary:'built', changedFiles:['implementation-report.md'], visualDecisions:[], verification:'ran'}))"], permissionMode: undefined };
   }
   return doc;
 }

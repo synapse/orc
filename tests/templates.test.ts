@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fillAsks, findAsks } from '../src/core/asks.ts';
 import { WORKFLOW_TEMPLATES } from '../src/core/catalogs.ts';
 import { runWorkflow } from '../src/core/engine.ts';
 import { validate } from '../src/core/graph.ts';
@@ -69,13 +70,15 @@ test('Role review runs the panel in parallel and merges its findings into one ve
   assert.equal(run.nodes.end.status, 'succeeded');
 });
 
-test('Fix until tests pass: after five failed fix rounds it rolls back and notifies instead of failing', async () => {
+test('Fix until tests pass: five failed fix rounds roll back and notify instead of failing', async () => {
   const notes: string[] = [];
   const run = await runWorkflow(fake('template-green', {}, 1), { runId: 't4', notify: (n) => notes.push(n.title) });
   assert.equal(run.status, 'succeeded', run.error ?? '');
-  assert.equal(run.nodes.fix.history!.length, 5, 'five fix rounds');
-  assert.deepEqual([run.nodes.tests.status, run.nodes.tests.exit], ['failed', 'error']);
-  assert.match(run.nodes.tests.error!, /exhausted after 5/);
+  for (const id of ['fix', 'fix-1', 'fix-2', 'fix-3', 'fix-4']) {
+    assert.equal(run.nodes[id].status, 'succeeded', `${id} ran once`);
+  }
+  assert.equal(run.nodes.tests.exit, 'fail', 'tests exit fail, not error, when the test command exits non-zero');
+  assert.equal(run.nodes['tests-5'].exit, 'fail');
   assert.equal(run.nodes.rollback.outputs!.text, 'ran rollback');
   assert.deepEqual(notes, ['Tests still failing']);
   const green = await runWorkflow(fake('template-green', {}, 0), { runId: 't5' });
@@ -86,7 +89,7 @@ test('Explore options checkpoints before building and rolls back when the review
   const run = await runWorkflow(fake('template-explore', { propose: 'BEST: 1', review: 'VERDICT: BAD' }), { runId: 't6', onApproval: async () => ({ approved: true }) });
   assert.equal(run.status, 'succeeded', run.error ?? '');
   assert.deepEqual(['checkpoint', 'rollback', 'gave-up', 'done'].map((id) => run.nodes[id].status), ['succeeded', 'succeeded', 'succeeded', 'skipped']);
-  assert.match(String(run.nodes['gave-up'].inputs!.message), /every change was undone\.\n\nLast review:\nVERDICT: BAD/);
+  assert.match(String(run.nodes['gave-up'].inputs!.message), /Verification did not pass\. Rollback result:\nran rollback/);
 });
 
 test('a loop into the implementer delivers the review once, without a duplicated feedback block', async () => {
@@ -106,7 +109,8 @@ test('a loop into the implementer delivers the review once, without a duplicated
     const implementer = run.nodes['step-2'];
     assert.equal(implementer.history!.length, 1, 'the implementer ran twice');
     const second = String(implementer.inputs!.prompt);
-    assert.equal(second.split('## Feedback from Implementation review').length - 1, 1, 'the review arrives once');
+    assert.equal(second.split('Loop feedback:').length - 1, 1, 'the review arrives once');
+    assert.doesNotMatch(second, /## Feedback from Implementation review/, 'the prompt places {{loop.feedback}} itself');
     assert.doesNotMatch(second, /## Mode:/, 'this node declares no mode directive');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
@@ -133,11 +137,17 @@ test('every workflow template loads, validates and has only resolvable reference
 });
 
 test('Release & commit: a clean review writes the notes and report, then commits', async () => {
-  const run = await runWorkflow(fake('template-release', {
+  const doc = fake('template-release', {
     review: 'VERDICT: GOOD',
     notes: '# Release notes — Foo\n\n## Added\n- x',
     report: '# Final report — Foo\n\n## Verdict\ndone',
-  }), { runId: 't-release' });
+  });
+  // The review's {{ask[reviewedPaths]…}} lives in promptHints: the launch dialog collects it and fills it in
+  // at launch, the same way the app does.
+  const askKey = findAsks(doc)[0];
+  assert.ok(askKey, 'the review ask is collected for the launch dialog');
+  const launched = fillAsks(doc, { [askKey]: 'src/foo.ts' });
+  const run = await runWorkflow(launched, { runId: 't-release' });
   assert.equal(run.status, 'succeeded', run.error ?? '');
   assert.equal(run.nodes.review.outputs!.verdict, 'good');
   assert.match(String(run.nodes.notes.outputs!.text), /# Release notes — Foo/);

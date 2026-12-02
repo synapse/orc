@@ -22,9 +22,14 @@ test('JSON node defaults are applied when built-in workflows load', () => {
 
 test('workflow JSON owns topology, per-node overrides and skill attachments', () => {
   const source = read('workflows.json');
-  const blank = source.find((workflow: { id: string }) => workflow.id === 'template-blank');
+  // template-blank was retired; the smallest start→agent→end template is the devil's-advocate demo.
+  const blank = source.find((workflow: { id: string }) => workflow.id === 'devils-advocate-demo');
   blank.name = 'Edited workflow';
-  blank.nodes.splice(1, 0, { templateId: 'agent', id: 'custom-step', name: 'JSON step', position: { x: 300, y: 160 }, config: { prompt: 'Specific task from JSON' }, skillIds: [BUILTIN_SKILLS[0].id] });
+  blank.nodes = [
+    blank.nodes.find((n: { id: string }) => n.id === 'start')!,
+    { templateId: 'agent', id: 'custom-step', name: 'JSON step', position: { x: 300, y: 160 }, config: { prompt: 'Specific task from JSON' }, skillIds: [BUILTIN_SKILLS[0].id] },
+    blank.nodes.find((n: { id: string }) => n.id === 'end')!,
+  ];
   blank.edges = [{ id: 'a', source: 'start', target: 'custom-step' }, { id: 'b', source: 'custom-step', target: 'end' }];
   const workflow = loadBuiltinWorkflows([blank], loadBuiltinNodes(read('nodes.json')), BUILTIN_SKILLS)[0];
   assert.equal(workflow.name, 'Edited workflow');
