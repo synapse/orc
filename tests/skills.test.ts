@@ -152,14 +152,14 @@ test('shared nodes preserve attachment defaults and import conflicting skills in
 
 test('Markdown skill sharing preserves instructions and metadata and imports an independent copy', async () => {
   const { exportSkillMarkdown, importSkillMarkdown, skillFilename } = await import('../src/core/sharing.ts');
-  const original = { ...skill(), name: 'Review / code', description: 'Quotes " and newlines\nare allowed', source: 'example/SKILL.md', instructions: '---\nname: original\n---\n\n# Instructions\n\n```ts\nconst x = "{{input}}";\n```\n' };
+  const original = { ...skill(), name: 'Review / code', description: 'Quotes " and newlines\nare allowed', instructions: '---\nname: original\n---\n\n# Instructions\n\n```ts\nconst x = "{{input}}";\n```\n' };
   const markdown = exportSkillMarkdown(original);
   assert.ok(markdown.includes(original.instructions));
   assert.equal(skillFilename(original.name), 'review-code.md');
   const imported = importSkillMarkdown(markdown, 'review-code.md');
   assert.notEqual(imported.id, original.id);
   assert.equal(imported.builtin, false);
-  for (const key of ['name', 'description', 'instructions', 'source', 'icon', 'color'] as const) assert.equal(imported[key], original[key]);
+  for (const key of ['name', 'description', 'instructions', 'icon', 'color'] as const) assert.equal(imported[key], original[key]);
   assert.throws(() => importSkillMarkdown('   ', 'empty.md'));
   assert.throws(() => importSkillMarkdown('---\norc: broken\n---\nText', 'invalid.md'));
 });

@@ -6,7 +6,6 @@
   "icon": "braces",
   "color": "teal",
   "builtin": true,
-  "source": "agent-skills@0.6.16/skills/api-and-interface-design/SKILL.md",
   "instructionsFile": "api-and-interface-design.md"
  },
  {
@@ -16,7 +15,6 @@
   "icon": "globe",
   "color": "blue",
   "builtin": true,
-  "source": "agent-skills@0.6.16/skills/browser-testing-with-devtools/SKILL.md",
   "instructionsFile": "browser-testing-with-devtools.md"
  },
  {
@@ -26,7 +24,6 @@
   "icon": "workflow",
   "color": "slate",
   "builtin": true,
-  "source": "agent-skills@0.6.16/skills/ci-cd-and-automation/SKILL.md",
   "instructionsFile": "ci-cd-and-automation.md"
  },
  {
@@ -36,7 +33,6 @@
   "icon": "scan-eye",
   "color": "blue",
   "builtin": true,
-  "source": "agent-skills@0.6.16/skills/code-review-and-quality/SKILL.md",
   "instructionsFile": "code-review-and-quality.md"
  },
  {
@@ -46,7 +42,6 @@
   "icon": "list-filter",
   "color": "slate",
   "builtin": true,
-  "source": "agent-skills@0.6.16/skills/code-simplification/SKILL.md",
   "instructionsFile": "code-simplification.md"
  },
  {
@@ -56,7 +51,6 @@
   "icon": "ruler",
   "color": "slate",
   "builtin": true,
-  "source": "local/constraint-driven-development/SKILL.md",
   "instructionsFile": "constraint-driven-development.md"
  },
  {
@@ -66,7 +60,6 @@
   "icon": "layers",
   "color": "slate",
   "builtin": true,
-  "source": "agent-skills@0.6.16/skills/context-engineering/SKILL.md",
   "instructionsFile": "context-engineering.md"
  },
  {
@@ -76,7 +69,6 @@
   "icon": "bug",
   "color": "slate",
   "builtin": true,
-  "source": "agent-skills@0.6.16/skills/debugging-and-error-recovery/SKILL.md",
   "instructionsFile": "debugging-and-error-recovery.md"
  },
  {
@@ -86,7 +78,6 @@
   "icon": "route",
   "color": "slate",
   "builtin": true,
-  "source": "agent-skills@0.6.16/skills/deprecation-and-migration/SKILL.md",
   "instructionsFile": "deprecation-and-migration.md"
  },
  {
@@ -96,7 +87,6 @@
   "icon": "book-open",
   "color": "slate",
   "builtin": true,
-  "source": "agent-skills@0.6.16/skills/documentation-and-adrs/SKILL.md",
   "instructionsFile": "documentation-and-adrs.md"
  },
  {
@@ -106,7 +96,6 @@
   "icon": "shield-check",
   "color": "slate",
   "builtin": true,
-  "source": "agent-skills@0.6.16/skills/doubt-driven-development/SKILL.md",
   "instructionsFile": "doubt-driven-development.md"
  },
  {
@@ -116,7 +105,6 @@
   "icon": "panels-top-left",
   "color": "teal",
   "builtin": true,
-  "source": "agent-skills@0.6.16/skills/frontend-ui-engineering/SKILL.md",
   "instructionsFile": "frontend-ui-engineering.md"
  },
  {
@@ -126,7 +114,6 @@
   "icon": "git-branch",
   "color": "slate",
   "builtin": true,
-  "source": "agent-skills@0.6.16/skills/git-workflow-and-versioning/SKILL.md",
   "instructionsFile": "git-workflow-and-versioning.md"
  },
  {
@@ -136,7 +123,6 @@
   "icon": "lightbulb",
   "color": "slate",
   "builtin": true,
-  "source": "local/idea-refine/SKILL.md",
   "instructionsFile": "idea-refine.md"
  },
  {
@@ -146,7 +132,6 @@
   "icon": "blocks",
   "color": "teal",
   "builtin": true,
-  "source": "agent-skills@0.6.16/skills/incremental-implementation/SKILL.md",
   "instructionsFile": "incremental-implementation.md"
  },
  {
@@ -156,7 +141,6 @@
   "icon": "activity",
   "color": "slate",
   "builtin": true,
-  "source": "agent-skills@0.6.16/skills/observability-and-instrumentation/SKILL.md",
   "instructionsFile": "observability-and-instrumentation.md"
  },
  {
@@ -166,7 +150,6 @@
   "icon": "gauge",
   "color": "slate",
   "builtin": true,
-  "source": "agent-skills@0.6.16/skills/performance-optimization/SKILL.md",
   "instructionsFile": "performance-optimization.md"
  },
  {
@@ -176,7 +159,6 @@
   "icon": "list-checks",
   "color": "slate",
   "builtin": true,
-  "source": "agent-skills@0.6.16/skills/planning-and-task-breakdown/SKILL.md",
   "instructionsFile": "planning-and-task-breakdown.md"
  },
  {
@@ -186,7 +168,6 @@
   "icon": "code",
   "color": "cyan",
   "builtin": true,
-  "source": "local/react-code-style/SKILL.md",
   "instructionsFile": "react-code-style.md"
  },
  {
@@ -196,7 +177,6 @@
   "icon": "lock-keyhole",
   "color": "slate",
   "builtin": true,
-  "source": "agent-skills@0.6.16/skills/security-and-hardening/SKILL.md",
   "instructionsFile": "security-and-hardening.md"
  },
  {
@@ -206,7 +186,6 @@
   "icon": "rocket",
   "color": "slate",
   "builtin": true,
-  "source": "agent-skills@0.6.16/skills/shipping-and-launch/SKILL.md",
   "instructionsFile": "shipping-and-launch.md"
  },
  {
@@ -216,7 +195,6 @@
   "icon": "file-search",
   "color": "slate",
   "builtin": true,
-  "source": "agent-skills@0.6.16/skills/source-driven-development/SKILL.md",
   "instructionsFile": "source-driven-development.md"
  },
  {
@@ -226,7 +204,6 @@
   "icon": "file-text",
   "color": "slate",
   "builtin": true,
-  "source": "agent-skills@0.6.16/skills/spec-driven-development/SKILL.md",
   "instructionsFile": "spec-driven-development.md"
  },
  {
@@ -236,7 +213,6 @@
   "icon": "flask-conical",
   "color": "blue",
   "builtin": true,
-  "source": "agent-skills@0.6.16/skills/test-driven-development/SKILL.md",
   "instructionsFile": "test-driven-development.md"
  },
  {
@@ -246,7 +222,6 @@
   "icon": "user-check",
   "color": "red",
   "builtin": true,
-  "source": "local/devils-advocate/SKILL.md",
   "instructionsFile": "devils-advocate.md"
  },
  {
@@ -256,7 +231,6 @@
   "icon": "sparkles",
   "color": "fuchsia",
   "builtin": true,
-  "source": "local/frontend-design-master/SKILL.md",
   "instructionsFile": "frontend-design-master.md"
  },
  {
@@ -266,7 +240,6 @@
   "icon": "sparkles",
   "color": "indigo",
   "builtin": true,
-  "source": "local/task-amplification/SKILL.md",
   "instructionsFile": "task-amplification.md"
  },
  {
@@ -276,7 +249,6 @@
   "icon": "shield",
   "color": "teal",
   "builtin": true,
-  "source": "local/deployment-verification/SKILL.md",
   "instructionsFile": "deployment-verification.md"
  },
  {
@@ -286,7 +258,6 @@
   "icon": "grid",
   "color": "teal",
   "builtin": true,
-  "source": "local/cross-version-compatibility/SKILL.md",
   "instructionsFile": "cross-version-compatibility.md"
  },
  {
@@ -296,7 +267,6 @@
   "icon": "search",
   "color": "teal",
   "builtin": true,
-  "source": "local/evidence-based-investigation/SKILL.md",
   "instructionsFile": "evidence-based-investigation.md"
  }
 ]

@@ -48,9 +48,6 @@
         "default": false,
         "type": "boolean"
       },
-      "source": {
-        "type": "string"
-      },
       "instructionsFile": {
         "type": "string",
         "pattern": "^[a-z0-9-]+\\.md$"

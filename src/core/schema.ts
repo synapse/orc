@@ -84,7 +84,7 @@ export const SkillDefinition = z.object({
   id, name: z.string().trim().min(1), description: z.string().default(''),
   instructions: z.string().refine(value => !!value.trim(), 'Skill instructions are required'),
   icon: z.string().min(1).max(32).default('book-open'), color: z.enum(NODE_COLORS).default('teal'),
-  builtin: z.boolean().default(false), source: z.string().optional(),
+  builtin: z.boolean().default(false),
 });
 export type SkillDefinition = z.infer<typeof SkillDefinition>;
 export const SkillIds = z.array(id).refine(ids => new Set(ids).size === ids.length, 'Duplicate skill attachment').default([]);

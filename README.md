@@ -196,7 +196,7 @@ Skill edits update all attachments for future runs. Each run captures its exact 
 
 Skill instructions are inserted literally: Orc placeholders in examples are not expanded. Continue to put `{{start}}`, `{{input}}`, and `{{ask:Question}}` in the node’s task prompt. Skills do not install dependencies, enable tools, or load files they reference; the selected agent must have those resources available.
 
-Individual skills import and export as **`skill-name.md`** files. Exports include a small YAML frontmatter field (`orc`) that preserves the name, description, appearance, and source, followed by the unchanged Markdown instructions. Plain Markdown files also import: the filename supplies the skill name and the entire text becomes its instructions. Imports create independent custom skills. Saved custom skills and built-in overrides store their instruction text in Markdown files under the app’s data directory (`skills/<id>/<skill-name>.md`), with metadata in `skills.json`. Run snapshots and portable node/workflow files still embed definitions so they remain self-contained.
+Individual skills import and export as **`skill-name.md`** files. Exports include a small YAML frontmatter field (`orc`) that preserves the name, description, and appearance, followed by the unchanged Markdown instructions. Plain Markdown files also import: the filename supplies the skill name and the entire text becomes its instructions. Imports create independent custom skills. Saved custom skills and built-in overrides store their instruction text in Markdown files under the app’s data directory (`skills/<id>/<skill-name>.md`), with metadata in `skills.json`. Run snapshots and portable node/workflow files still embed definitions so they remain self-contained.
 
 Node and workflow exports include referenced skill definitions for portable/headless execution. Importing a different definition under an existing skill ID creates an independent copy and remaps its attachments. Library and creation modals use explicit Save/Cancel; workflow inspector edits save with the project. Active runs retain their original snapshot.
 
@@ -207,7 +207,7 @@ Edit these catalog files before starting or building the app:
 | --- | --- |
 | `src/core/data/providers.json` | Provider names, executable commands, models, thinking levels, permission choices, environment, and complete argument templates. |
 | `src/core/data/nodes.json` | Node names, descriptions, instructions, provider/execution defaults, appearance, and default `skillIds`. |
-| `src/core/data/skills.json` | Reusable skill names, descriptions, appearance, source attribution, and `instructionsFile` references. |
+| `src/core/data/skills.json` | Reusable skill names, descriptions, appearance, and `instructionsFile` references. |
 | `src/core/data/skills/<skill-name>.md` | Literal Markdown skill instructions. |
 | `src/core/data/workflows.json` | Workflow names, node placements, connections, review loops, and per-step overrides. |
 
