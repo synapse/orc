@@ -67,11 +67,9 @@ export function Library({ library, templates, mode, onEdit, onAddNode, onNewNode
           </Tabs>
         </div>
       )}
-      <ScrollArea className="library-scroll min-h-0 flex-1">
-        <div className="px-3 pb-3.5">
-          {mode === 'workflows' ? (
-            <WorkflowLibrary templates={templates} onAdd={onAddWorkflow} onNew={onNewWorkflow} onImport={onImportWorkflow} disabled={disabled} />
-          ) : (
+      {mode === 'nodes' && (
+        <ScrollArea className="library-scroll min-h-0 flex-1">
+          <div className="px-3 pb-3.5">
             <>
               <div className="library-section-title mb-2 mt-2 flex items-center justify-between px-1 text-[10px] font-semibold tracking-[0.09em] text-muted-foreground"><span>{filter === 'All' ? 'ALL NODES' : filter.toUpperCase()}</span><span className="tabular-nums">{entries.length}</span></div>
               <ul className="library-nodes space-y-1" aria-label="Node library">
@@ -91,9 +89,14 @@ export function Library({ library, templates, mode, onEdit, onAddNode, onNewNode
                 </Empty>
               )}
             </>
-          )}
+          </div>
+        </ScrollArea>
+      )}
+      {mode === 'workflows' && (
+        <div className="flex min-h-0 flex-1 flex-col px-3 pb-3.5">
+          <WorkflowLibrary scrollList templates={templates} onAdd={onAddWorkflow} onNew={onNewWorkflow} onImport={onImportWorkflow} disabled={disabled} />
         </div>
-      </ScrollArea>
+      )}
       {mode === 'nodes' && (
         <div className="library-footer border-t px-3.5 pb-3.5 pt-2.5">
           <p className="mb-3 flex items-center gap-1.5 text-[10px] text-muted-foreground"><Icon name="info" size={13} className="shrink-0" /><span className="min-w-0">Drag onto canvas or use + to add</span></p>
