@@ -17,9 +17,16 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/utils';
 
 /** One labelled connection point: a named exit, a declared output port, the error exit, or the plain output. */
-type Anchor = { handle?: string; label: string; tone: 'good' | 'bad' | 'warn' | 'route' | 'port' };
+type Anchor = {
+  handle?: string;
+  label: string;
+  tone: 'good' | 'bad' | 'warn' | 'route' | 'port';
+};
 
 const TONE_TEXT: Record<Anchor['tone'], string> = { good: 'text-success', bad: 'text-destructive', warn: 'text-warning', route: 'text-info', port: 'text-info' };
+
+type NodeRunLike = { outputs?: Record<string, string> };
+
 /** Keyboard- and pointer-accessible help for a connection point. */
 function SocketHint({ hint, children }: { hint: string; children: React.ReactNode }) {
   return (
@@ -59,7 +66,9 @@ function GateFooter({ node, config, runId }: { node: NodeRunLike | undefined; co
     <div className="gate-footer flex flex-col gap-1 rounded-md border px-2 py-1.5 text-[10px]">
       <div className="flex items-center justify-between gap-2">
         <span className={cn('rounded border px-1.5 py-0.5 font-semibold', GATE_STATE_TONE[state] ?? 'text-muted-foreground border-border bg-secondary')}>{state}</span>
-        <Button variant="outline" size="xs" className="h-5" disabled={!runId} title={runId ? 'Open the quality gate report' : 'Report appears after the run writes its artifacts'} onClick={openReport}><Icon name="file-text" size={10} /> Report</Button>
+        <Button variant="outline" size="xs" className="h-5" disabled={!runId} title={runId ? 'Open the quality gate report' : 'Report appears after the run writes its artifacts'} onClick={openReport}>
+          <Icon name="file-text" size={10} /> Report
+        </Button>
       </div>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-muted-foreground">
         <span>{(outputs.validationLevel ?? config.validationLevel ?? 'standard')}</span>
@@ -72,8 +81,6 @@ function GateFooter({ node, config, runId }: { node: NodeRunLike | undefined; co
   );
 }
 
-type NodeRunLike = { outputs?: Record<string, string> };
-
 const STATUS_TEXT: Record<NodeStatus, string> = {
   running: 'text-info',
   succeeded: 'text-success',
@@ -85,10 +92,11 @@ const STATUS_TEXT: Record<NodeStatus, string> = {
 
 function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
   const { nodes, issues, defaultProvider, providerNames = {}, onRetry, retrying, onReviewApproval, runId } = useContext(RunCtx);
-  const run = nodes[id];
-  const status = run?.status;
   const { skills, onAttach, onEdit } = useContext(SkillsContext);
   const [skillOver, setSkillOver] = useState(false);
+
+  const run = nodes[id];
+  const status = run?.status;
   const skillIds = data.skillIds ?? [];
   const referenceOnly = !isAgentType(type);
   const providerId = data.config.provider ?? defaultProvider;
@@ -128,26 +136,30 @@ function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
   const retryable = retryableNode(run) && !!onRetry;
   const hasFooter = skillIds.length > 0 || !!status || !!run?.reusedFromRunId || (!status && issues.has(id)) || (!!waiting && !!onReviewApproval) || retryable;
 
+  const dragOver = (event: React.DragEvent) => {
+    if (event.dataTransfer.types.includes(SKILL_DRAG)) {
+      event.preventDefault();
+      event.stopPropagation();
+      event.dataTransfer.dropEffect = 'copy';
+      setSkillOver(true);
+    }
+  };
+  const dragLeave = (event: React.DragEvent) => { if (!event.currentTarget.contains(event.relatedTarget as globalThis.Node)) setSkillOver(false); };
+  const drop = (event: React.DragEvent) => {
+    const skillId = event.dataTransfer.getData(SKILL_DRAG);
+    if (skillId) {
+      event.preventDefault();
+      event.stopPropagation();
+      setSkillOver(false);
+      onAttach(id, skillId);
+    }
+  };
+
   return (
     <Card
-      onDragOver={(event) => {
-        if (event.dataTransfer.types.includes(SKILL_DRAG)) {
-          event.preventDefault();
-          event.stopPropagation();
-          event.dataTransfer.dropEffect = 'copy';
-          setSkillOver(true);
-        }
-      }}
-      onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as globalThis.Node)) setSkillOver(false); }}
-      onDrop={(event) => {
-        const skillId = event.dataTransfer.getData(SKILL_DRAG);
-        if (skillId) {
-          event.preventDefault();
-          event.stopPropagation();
-          setSkillOver(false);
-          onAttach(id, skillId);
-        }
-      }}
+      onDragOver={dragOver}
+      onDragLeave={dragLeave}
+      onDrop={drop}
       className={cn(
         `c-${data.ui?.color ?? 'slate'}`,
         'node w-56 gap-0 overflow-visible rounded-lg border py-0 text-foreground shadow-none transition-[border-color,box-shadow] hover:border-(--nc)',
@@ -219,16 +231,21 @@ function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
                   </Button>
                 );
               })}
-              {skillIds.length > 3 && <Badge variant="secondary" className="skill-chip h-5 rounded-md px-1.5 text-[9px] font-normal" title="Select the node to manage all attached skills">+{skillIds.length - 3} more</Badge>}
+              {skillIds.length > 3 && (
+                <Badge variant="secondary" className="skill-chip h-5 rounded-md px-1.5 text-[9px] font-normal" title="Select the node to manage all attached skills">
+                  +{skillIds.length - 3} more
+                </Badge>
+              )}
             </div>
           )}
           {type === 'quality-gate' && <GateFooter node={run} config={data.config} runId={runId ?? null} />}
           {(status || run?.reusedFromRunId || (!status && issues.has(id))) && (
             <div className="node-status flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] text-muted-foreground">
-              {status && (stopped ? <span className="inline-flex items-center gap-1 text-warning"><span>⏸</span>Stopped</span>
+              {status && (stopped
+                ? <span className="inline-flex items-center gap-1 text-warning"><span>⏸</span>Stopped</span>
                 : <span className={cn('inline-flex items-center gap-1', STATUS_TEXT[status])}>
-                  <span className={status === 'running' ? 'inline-block animate-spin' : ''}>{STATUS[status].icon}</span>{STATUS[status].label}
-                </span>)}
+                    <span className={status === 'running' ? 'inline-block animate-spin' : ''}>{STATUS[status].icon}</span>{STATUS[status].label}
+                  </span>)}
               {elapsed && <span className="tabular-nums">{elapsed}</span>}
               {details && <span>{details}</span>}
               {run?.reusedFromRunId && <span className="node-reused inline-flex items-center gap-1"><Icon name="copy" size={10} />Saved output reused</span>}

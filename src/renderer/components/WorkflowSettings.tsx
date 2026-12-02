@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 
-export function WorkflowSettings({ meta, providers, onClose, onSave, onRemove, onDuplicate, onExport, onSaveTemplate }: {
+interface WorkflowSettingsProps {
   meta: Meta;
   providers: ProviderDef[];
   onClose: () => void;
@@ -19,7 +19,9 @@ export function WorkflowSettings({ meta, providers, onClose, onSave, onRemove, o
   onDuplicate: (meta: Meta) => void;
   onExport: (meta: Meta) => void;
   onSaveTemplate: (meta: Meta) => void;
-}) {
+}
+
+export function WorkflowSettings({ meta, providers, onClose, onSave, onRemove, onDuplicate, onExport, onSaveTemplate }: WorkflowSettingsProps) {
   const [draft, setDraft] = useState(() => structuredClone(meta));
   const [tab, setTab] = useState<'general' | 'provider'>('general');
   const modelsId = useId();
@@ -57,8 +59,18 @@ export function WorkflowSettings({ meta, providers, onClose, onSave, onRemove, o
       </Tabs>
       {tab === 'general' ? <div className="space-y-4">
         <Field label="Workflow name"><Input aria-label="Workflow name" value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></Field>
-        <Field label="Description"><Textarea rows={3} value={draft.description ?? ''} onChange={(event) => setDraft({ ...draft, description: event.target.value })} /></Field>
-        <Field label="Default node timeout · seconds"><Input aria-label="Default node timeout seconds" type="number" min={1} value={settings.defaultTimeoutMs / 1000} onChange={(event) => updateSettings({ defaultTimeoutMs: Math.max(1, Number(event.target.value)) * 1000 })} /></Field>
+        <Field label="Description">
+          <Textarea rows={3} value={draft.description ?? ''} onChange={(event) => setDraft({ ...draft, description: event.target.value })} />
+        </Field>
+        <Field label="Default node timeout · seconds">
+          <Input
+            aria-label="Default node timeout seconds"
+            type="number"
+            min={1}
+            value={settings.defaultTimeoutMs / 1000}
+            onChange={(event) => updateSettings({ defaultTimeoutMs: Math.max(1, Number(event.target.value)) * 1000 })}
+          />
+        </Field>
       </div> : <div className="space-y-4">
         <Field label="Default provider" hint="Used by agent nodes set to Workflow default.">
           <AppSelect ariaLabel="Default provider" value={settings.provider ?? ''} onValueChange={(value) => updateSettings({ provider: value || undefined, model: undefined, effort: undefined })} options={[

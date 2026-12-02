@@ -26,6 +26,11 @@ function useUpdates() {
   return { state, action, busy: ['checking', 'downloading'].includes(state.status) };
 }
 
+function actionLabel(state: DesktopUpdateState, busy: boolean) {
+  if (!busy) return 'Check for updates';
+  return state.status === 'checking' ? 'Checking…' : 'Downloading…';
+}
+
 export function UpdatePreferences() {
   const { state, action, busy } = useUpdates();
   return <section className="update-preferences mt-6 border-t pt-5" aria-labelledby="updates-title">
@@ -33,7 +38,7 @@ export function UpdatePreferences() {
     <p className="mt-1 text-xs text-muted-foreground">Orc checks for updates at startup and every six hours, and downloads new versions in the background. Installation is manual.</p>
     <p className="text-xs text-muted-foreground">Private updates require GitHub CLI signed in to your GitHub Enterprise account.</p>
     <div className="update-actions mt-3 flex flex-wrap gap-2">
-      <Button variant="outline" size="sm" disabled={busy} onClick={() => void action('check')}>{busy ? state.status === 'checking' ? 'Checking…' : 'Downloading…' : 'Check for updates'}</Button>
+      <Button variant="outline" size="sm" disabled={busy} onClick={() => void action('check')}>{actionLabel(state, busy)}</Button>
       {state.status === 'ready' && <Button size="sm" className="primary" onClick={() => void action('show_download')}>Show download</Button>}
     </div>
     <p role="status" className={cn('update-status mt-2 break-all text-xs', state.status === 'error' ? 'text-destructive' : 'text-muted-foreground')}>{state.version && <strong>Version {state.version}. </strong>}{state.message}</p>

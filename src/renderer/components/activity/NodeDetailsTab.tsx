@@ -30,7 +30,8 @@ export function NodeDetailsTab({ run, selectedNode, node, failedNode, retryDisab
         ) : (
           <>
             <strong className="font-medium">
-              {run?.snapshot.nodes.find((snapshotNode) => snapshotNode.id === selectedNode)?.name || selectedNode} · <span className={cn(stopped ? 'st-stopped' : `st-${node.status}`)}>{stopped ? 'stopped' : node.status}</span> · attempt {node.attempt}
+              {run?.snapshot.nodes.find((snapshotNode) => snapshotNode.id === selectedNode)?.name || selectedNode} ·{' '}
+              <span className={cn(stopped ? 'st-stopped' : `st-${node.status}`)}>{stopped ? 'stopped' : node.status}</span> · attempt {node.attempt}
             </strong>
             {node.usage && <p className="node-usage mt-1 text-[11px] text-muted-foreground">{formatUsage(node.usage)}</p>}
             {node.sessionId && <p className="mt-1 text-[11px] text-muted-foreground">Provider session {node.sessionId.slice(0, 8)}{node.inputs?.sessionResumed ? ' · continued' : ''}</p>}
@@ -68,7 +69,7 @@ export function NodeDetailsTab({ run, selectedNode, node, failedNode, retryDisab
             {node.history?.map((round, index) => (
               <Collapsible key={index} className="mt-2">
                 <CollapsibleTrigger className="advanced-summary text-left text-[11px] font-medium text-foreground hover:underline">
-                  Round {index + 1} · {round.status}{round.usage ? ` · ${formatUsage(round.usage)}` : ''}{round.inputs?.sessionResumed ? ' · resumed session' : ''}
+                  {`Round ${index + 1} · ${round.status}${round.usage ? ` · ${formatUsage(round.usage)}` : ''}${round.inputs?.sessionResumed ? ' · resumed session' : ''}`}
                 </CollapsibleTrigger>
                 <CollapsibleContent>
                   {!!Object.keys(round.inputs ?? {}).length && <><p className="mt-1 text-[10px] font-medium text-muted-foreground">Inputs</p><pre className="mt-1">{JSON.stringify(round.inputs, null, 2)}</pre></>}

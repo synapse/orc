@@ -36,14 +36,27 @@ export function PreferencesDialog({ providers, status, onClose, onSaved }: Props
     // Disabling the current default drops it out of the default slot immediately.
     return patch.enabled === false ? demoteDisabledProvider(next, selId) : next;
   });
+
   const move = (id: string, toIndex: number) => setDraft((items) => moveProvider(items, id, toIndex));
+
   const add = () => {
     let number = 1;
     while (draft.some((provider) => provider.id === `provider-${number}`)) number++;
-    const provider: ProviderDef = { id: `provider-${number}`, name: `New provider ${number}`, kind: 'custom', models: [], efforts: [], args: ['{{prompt}}'], env: {}, builtin: false, useHooks: false };
+    const provider: ProviderDef = {
+      id: `provider-${number}`,
+      name: `New provider ${number}`,
+      kind: 'custom',
+      models: [],
+      efforts: [],
+      args: ['{{prompt}}'],
+      env: {},
+      builtin: false,
+      useHooks: false,
+    };
     setDraft((items) => [...items, provider]);
     setSelId(provider.id);
   };
+
   const duplicate = () => {
     if (!selected) return;
     let number = 2;
@@ -61,27 +74,45 @@ export function PreferencesDialog({ providers, status, onClose, onSaved }: Props
       setSelId(remaining[Math.min(draft.findIndex((provider) => provider.id === selected.id), remaining.length - 1)]?.id);
     };
     if (!savedIds.has(selected.id)) return drop();
-    void confirm({ title: `Remove “${selected.name}”?`, description: 'Workflows using it will need another provider.', confirmLabel: 'Remove provider', destructive: true }).then((ok) => { if (ok) drop(); });
+    void confirm({
+      title: `Remove “${selected.name}”?`,
+      description: 'Workflows using it will need another provider.',
+      confirmLabel: 'Remove provider',
+      destructive: true,
+    }).then((ok) => { if (ok) drop(); });
   };
+
   const removedBuiltins = BUILTIN_PROVIDERS.filter((builtin) => !draft.some((provider) => provider.id === builtin.id));
+
   const restoreBuiltins = () => {
     setDraft((items) => [...items, ...structuredClone(removedBuiltins)]);
     setSelId(removedBuiltins[0]?.id);
   };
+
   const reset = () => selected && update(BUILTIN_PROVIDERS.find((builtin) => builtin.id === selected.id)!);
+
   const renameId = (next: string) => {
     if (!selected || next === selected.id) return;
-    if (!/^[\w-]+$/.test(next) || draft.some((provider) => provider.id === next)) return setError('ID must be unique: letters, digits, _ or -');
+    if (!/^[\w-]+$/.test(next) || draft.some((provider) => provider.id === next)) {
+      return setError('ID must be unique: letters, digits, _ or -');
+    }
     setError('');
     setDraft((items) => items.map((provider) => (provider.id === selected.id ? { ...provider, id: next } : provider)));
     setSelId(next);
   };
+
   const test = async () => {
     if (!selected) return;
     setTests((items) => ({ ...items, [selected.id]: 'testing' }));
-    const result = await orc.testProvider({ ...selected, args: selected.args.filter(Boolean) }).catch((error) => ({ id: selected.id, available: false, version: '', error: String(error.message) }));
+    const result = await orc.testProvider({ ...selected, args: selected.args.filter(Boolean) }).catch((error) => ({
+      id: selected.id,
+      available: false,
+      version: '',
+      error: String(error.message),
+    }));
     setTests((items) => ({ ...items, [selected.id]: result }));
   };
+
   const save = async () => {
     try {
       const saved = await orc.saveProviders(draft.map((provider) => ({
@@ -98,7 +129,12 @@ export function PreferencesDialog({ providers, status, onClose, onSaved }: Props
   };
   const close = () => {
     if (!dirty) return onClose();
-    void confirm({ title: 'Discard provider changes?', description: 'Unsaved provider settings will be lost.', confirmLabel: 'Discard', destructive: true }).then((ok) => { if (ok) onClose(); });
+    void confirm({
+      title: 'Discard provider changes?',
+      description: 'Unsaved provider settings will be lost.',
+      confirmLabel: 'Discard',
+      destructive: true,
+    }).then((ok) => { if (ok) onClose(); });
   };
 
   const info = (id: string) => {
@@ -121,8 +157,13 @@ export function PreferencesDialog({ providers, status, onClose, onSaved }: Props
         }}
       >
         <header className="flex shrink-0 items-center justify-between px-5 pb-2 pt-5">
-          <div><DialogTitle className="text-base leading-tight font-semibold">Preferences</DialogTitle><p className="mt-0.5 text-xs text-muted-foreground">Make Orc work your way.</p></div>
-          <Button variant="ghost" size="icon-sm" aria-label="Close preferences" onClick={close}><Icon name="x" size={16} /></Button>
+          <div>
+            <DialogTitle className="text-base leading-tight font-semibold">Preferences</DialogTitle>
+            <p className="mt-0.5 text-xs text-muted-foreground">Make Orc work your way.</p>
+          </div>
+          <Button variant="ghost" size="icon-sm" aria-label="Close preferences" onClick={close}>
+            <Icon name="x" size={16} />
+          </Button>
         </header>
         <Tabs value={tab} onValueChange={(value) => setTab(value as typeof tab)} className="shrink-0 px-5">
           <TabsList aria-label="Preferences sections">
@@ -133,7 +174,16 @@ export function PreferencesDialog({ providers, status, onClose, onSaved }: Props
             ))}
           </TabsList>
         </Tabs>
-        <section className="flex min-h-0 flex-1 flex-col" id="preferences-general" role="tabpanel" aria-labelledby="preferences-general-tab" hidden={tab !== 'general'} tabIndex={0}><GeneralPreferences /></section>
+        <section
+          className="flex min-h-0 flex-1 flex-col"
+          id="preferences-general"
+          role="tabpanel"
+          aria-labelledby="preferences-general-tab"
+          hidden={tab !== 'general'}
+          tabIndex={0}
+        >
+          <GeneralPreferences />
+        </section>
         <section className="flex min-h-0 flex-1 flex-col" id="preferences-providers" role="tabpanel" aria-labelledby="preferences-providers-tab" hidden={tab !== 'providers'} tabIndex={0}>
           <header className="shrink-0 px-5 py-4">
             <div className="flex items-center gap-2">
@@ -155,7 +205,9 @@ export function PreferencesDialog({ providers, status, onClose, onSaved }: Props
             />
             {!selected && (
               <div className="pane min-h-0 overflow-hidden">
-                <ScrollArea className="h-full"><p className="p-5 text-xs text-muted-foreground">No providers configured. Add a provider or restore the built-ins to run agent nodes.</p></ScrollArea>
+                <ScrollArea className="h-full">
+                  <p className="p-5 text-xs text-muted-foreground">No providers configured. Add a provider or restore the built-ins to run agent nodes.</p>
+                </ScrollArea>
               </div>
             )}
             {selected && (

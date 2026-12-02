@@ -13,10 +13,17 @@ import { cn } from '@/lib/utils';
 
 /** Folded detail matches the collapsible sections in the config panel. */
 function FoldedSection({ title, className, children }: { title: string; className?: string; children: ReactNode }) {
-  return <Collapsible className={className}>
-    <CollapsibleTrigger asChild><Button variant="outline" size="xs" className="group flex h-auto w-full items-center justify-between gap-2 whitespace-normal py-1 text-left">{title}<Icon name="chevron-down" size={13} className="shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" /></Button></CollapsibleTrigger>
-    <CollapsibleContent>{children}</CollapsibleContent>
-  </Collapsible>;
+  return (
+    <Collapsible className={className}>
+      <CollapsibleTrigger asChild>
+        <Button variant="outline" size="xs" className="group flex h-auto w-full items-center justify-between gap-2 whitespace-normal py-1 text-left">
+          {title}
+          <Icon name="chevron-down" size={13} className="shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+        </Button>
+      </CollapsibleTrigger>
+      <CollapsibleContent>{children}</CollapsibleContent>
+    </Collapsible>
+  );
 }
 
 const inputText = (value: unknown): string => typeof value === 'string' ? value
@@ -26,14 +33,19 @@ const inputText = (value: unknown): string => typeof value === 'string' ? value
 
 /** Run header shared by the input and output panels; appends a live elapsed time while the node runs. */
 const RunHeader = ({ run, node }: { run: RunRecord; node: NodeRun }) => {
-  const stopped = node.waiting?.kind === 'stopped';
-  return <>
-  <div className="flex flex-wrap items-center justify-between gap-2">
-    <span className={cn('status-label inline-flex items-center gap-1 font-sans text-[10px] capitalize', stopped ? 'st-stopped' : `st-${node.status}`)}>{stopped ? 'stopped' : node.status}{node.status === 'running' && node.startedAt ? <> · <Elapsed since={node.startedAt} /></> : ''}</span>
-    <span className="font-sans text-[10px] text-muted-foreground">{new Date(run.startedAt).toLocaleString()}</span>
-  </div>
-  <p className="font-sans text-[10px] text-muted-foreground">{run.snapshot.name} · Run {run.id.slice(0, 8)}</p>
-</>;
+  const running = node.status === 'running' && node.startedAt;
+  const runningClock = running ? <> · <Elapsed since={node.startedAt} /></> : '';
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className={cn('status-label inline-flex items-center gap-1 font-sans text-[10px] capitalize', stopped ? 'st-stopped' : `st-${node.status}`)}>
+          {stopped ? 'stopped' : node.status}{runningClock}
+        </span>
+        <span className="font-sans text-[10px] text-muted-foreground">{new Date(run.startedAt).toLocaleString()}</span>
+      </div>
+      <p className="font-sans text-[10px] text-muted-foreground">{run.snapshot.name} · Run {run.id.slice(0, 8)}</p>
+    </>
+  );
 };
 
 /** The blocking issues a review published, when this run has them (older runs have none). */
@@ -47,28 +59,63 @@ function blockingIssues(outputs: Record<string, string> | undefined) {
 
 /** Saved output belongs to the selected run, independently of current node edits. */
 export function NodeOutput({ run, nodeId, onCopy }: { run: RunRecord | null; nodeId: string; onCopy: (text: string) => void }) {
-  const node = run?.nodes[nodeId];
-  if (!run || !node) return <Empty>
-    <EmptyHeader><EmptyMedia><Icon name="terminal" /></EmptyMedia><EmptyTitle>No output for this node</EmptyTitle>
-      <EmptyDescription>{run ? 'This node is not present in the selected run.' : 'Run this workflow or select a previous run in Run history.'}</EmptyDescription></EmptyHeader>
-  </Empty>;
-  const text = node.outputs?.text ?? '';
+  if (!run || !run.nodes[nodeId]) {
+    return (
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia><Icon name="terminal" /></EmptyMedia>
+          <EmptyTitle>No output for this node</EmptyTitle>
+          <EmptyDescription>{run ? 'This node is not present in the selected run.' : 'Run this workflow or select a previous run in Run history.'}</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    );
+  }
+  const node = run.nodes[nodeId];
   const stopped = node.waiting?.kind === 'stopped';
-  const empty = node.status === 'running' ? 'Running… output will appear when this node finishes.' : node.status === 'pending' ? 'This node has not run yet.' : node.status === 'skipped' ? 'This node was skipped.' : stopped ? 'Stopped. Start it again from Node details to run it with its current settings.' : 'This node produced no text output.';
-  return <div className="inspector-output min-w-0 text-[11px]">
-    <RunHeader run={run} node={node} />
-    {node.reusedFromRunId && <p className="font-sans text-[10px] text-muted-foreground">Saved output reused from the previous run.</p>}
-    {node.usage && <p className="node-usage font-sans text-[10px] text-muted-foreground">{formatUsage(node.usage)}</p>}
-    {node.sessionId && <p className="font-sans text-[10px] text-muted-foreground">Provider session {node.sessionId.slice(0, 8)}{node.inputs?.sessionResumed ? ' · continued' : ''}</p>}
-    {node.error && <p className="mt-1 text-destructive" role="alert">{node.error}</p>}
-    {node.outputs?.verdict && <p className="font-sans">Verdict: <strong>{node.outputs.verdict.toUpperCase()}</strong></p>}
-    {blockingIssues(node.outputs).map((issue, index) => <p key={index} className="review-issue font-sans text-[10px]"><strong className="text-destructive">{String(issue.severity)}</strong>{issue.role ? <span className="text-muted-foreground"> [{String(issue.role)}]</span> : null} {String(issue.title ?? '')}</p>)}
-    <div className="node-output-toolbar mt-3 flex items-center justify-between gap-2 font-sans"><strong className="text-xs font-semibold">Output</strong><Button variant="outline" size="sm" type="button" disabled={!text} onClick={() => onCopy(text)}><Icon name="copy" size={13} /> Copy output</Button></div>
-    {text ? <div className="scrollbar-thin mt-1.5 max-h-80 overflow-y-auto rounded-lg border bg-secondary"><pre className="node-output-text p-3">{text}</pre></div> : <p className="mt-1 font-sans text-muted-foreground">{empty}</p>}
-    {node.outputs?.stderr && <FoldedSection title="Standard error" className="mt-3"><pre className="mt-1">{node.outputs.stderr}</pre></FoldedSection>}
-    <NamedOutputs run={run} nodeId={nodeId} node={node} onCopy={onCopy} />
-    {node.history?.map((round, index) => <FoldedSection key={index} className="mt-3" title={`Round ${index + 1} · ${round.status}${round.usage ? ` · ${formatUsage(round.usage)}` : ''}${round.inputs?.sessionResumed ? ' · resumed session' : ''}`}><pre className="mt-1">{round.outputs?.text || round.error || '(empty)'}</pre></FoldedSection>)}
-  </div>;
+  const text = node.outputs?.text ?? '';
+  let empty: string;
+  if (node.status === 'running') empty = 'Running… output will appear when this node finishes.';
+  else if (node.status === 'pending') empty = 'This node has not run yet.';
+  else if (node.status === 'skipped') empty = 'This node was skipped.';
+  else if (stopped) empty = 'Stopped. Start it again from Node details to run it with its current settings.';
+  else empty = 'This node produced no text output.';
+  return (
+    <div className="inspector-output min-w-0 text-[11px]">
+      <RunHeader run={run} node={node} />
+      {node.reusedFromRunId && <p className="font-sans text-[10px] text-muted-foreground">Saved output reused from the previous run.</p>}
+      {node.usage && <p className="node-usage font-sans text-[10px] text-muted-foreground">{formatUsage(node.usage)}</p>}
+      {node.sessionId && <p className="font-sans text-[10px] text-muted-foreground">Provider session {node.sessionId.slice(0, 8)}{node.inputs?.sessionResumed ? ' · continued' : ''}</p>}
+      {node.error && <p className="mt-1 text-destructive" role="alert">{node.error}</p>}
+      {node.outputs?.verdict && <p className="font-sans">Verdict: <strong>{node.outputs.verdict.toUpperCase()}</strong></p>}
+      {blockingIssues(node.outputs).map((issue, index) => (
+        <p key={index} className="review-issue font-sans text-[10px]">
+          <strong className="text-destructive">{String(issue.severity)}</strong>
+          {issue.role && <span className="text-muted-foreground"> [{String(issue.role)}]</span>}
+          {' '}{String(issue.title ?? '')}
+        </p>
+      ))}
+      <div className="node-output-toolbar mt-3 flex items-center justify-between gap-2 font-sans">
+        <strong className="text-xs font-semibold">Output</strong>
+        <Button variant="outline" size="sm" type="button" disabled={!text} onClick={() => onCopy(text)}>
+          <Icon name="copy" size={13} /> Copy output
+        </Button>
+      </div>
+      {text
+        ? <div className="scrollbar-thin mt-1.5 max-h-80 overflow-y-auto rounded-lg border bg-secondary"><pre className="node-output-text p-3">{text}</pre></div>
+        : <p className="mt-1 font-sans text-muted-foreground">{empty}</p>}
+      {node.outputs?.stderr && (
+        <FoldedSection title="Standard error" className="mt-3">
+          <pre className="mt-1">{node.outputs.stderr}</pre>
+        </FoldedSection>
+      )}
+      <NamedOutputs run={run} nodeId={nodeId} node={node} onCopy={onCopy} />
+      {node.history?.map((round, index) => (
+        <FoldedSection key={index} className="mt-3" title={`Round ${index + 1} · ${round.status}${round.usage ? ` · ${formatUsage(round.usage)}` : ''}${round.inputs?.sessionResumed ? ' · resumed session' : ''}`}>
+          <pre className="mt-1">{round.outputs?.text || round.error || '(empty)'}</pre>
+        </FoldedSection>
+      ))}
+    </div>
+  );
 }
 
 /** Output keys this panel already renders on their own line, so the port list must not repeat them. */
@@ -84,21 +131,31 @@ function NamedOutputs({ run, nodeId, node, onCopy }: { run: RunRecord; nodeId: s
   const names = [...new Set([...declared, ...produced])].sort();
   if (!names.length) return null;
   const pending = node.status === 'pending' || node.status === 'running';
-  return <div className="node-ports mt-3">
-    <p className="font-sans text-xs font-semibold">Named outputs</p>
-    <ul className="mt-1.5 space-y-2">{names.map((name) => {
-      const value = node.outputs?.[name];
-      return <li key={name} className="node-port">
-        <div className="flex items-center justify-between gap-2">
-          <span className="node-port-name font-mono text-[10px] text-muted-foreground">{name}</span>
-          <Button variant="ghost" size="icon-xs" type="button" aria-label={`Copy ${name} output`} disabled={value === undefined} onClick={() => onCopy(value ?? '')}><Icon name="copy" size={12} /></Button>
-        </div>
-        {value !== undefined
-          ? value ? <div className="scrollbar-thin mt-1 max-h-40 overflow-y-auto rounded-lg border bg-secondary"><pre className="node-port-value p-2 text-[10px]">{value}</pre></div> : <p className="mt-1 text-[10px] text-muted-foreground">Empty value.</p>
-          : <p className="mt-1 text-[10px] text-muted-foreground">{pending ? 'Not produced yet.' : 'Declared, but this node published no value for it.'}</p>}
-      </li>;
-    })}</ul>
-  </div>;
+  return (
+    <div className="node-ports mt-3">
+      <p className="font-sans text-xs font-semibold">Named outputs</p>
+      <ul className="mt-1.5 space-y-2">
+        {names.map((name) => {
+          const value = node.outputs?.[name];
+          return (
+            <li key={name} className="node-port">
+              <div className="flex items-center justify-between gap-2">
+                <span className="node-port-name font-mono text-[10px] text-muted-foreground">{name}</span>
+                <Button variant="ghost" size="icon-xs" type="button" aria-label={`Copy ${name} output`} disabled={value === undefined} onClick={() => onCopy(value ?? '')}>
+                  <Icon name="copy" size={12} />
+                </Button>
+              </div>
+              {value !== undefined
+                ? (value
+                  ? <div className="scrollbar-thin mt-1 max-h-40 overflow-y-auto rounded-lg border bg-secondary"><pre className="node-port-value p-2 text-[10px]">{value}</pre></div>
+                  : <p className="mt-1 text-[10px] text-muted-foreground">Empty value.</p>)
+                : <p className="mt-1 text-[10px] text-muted-foreground">{pending ? 'Not produced yet.' : 'Declared, but this node published no value for it.'}</p>}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
 }
 
 /**
@@ -110,52 +167,94 @@ function NamedInputs({ run, nodeId, round, onCopy }: { run: RunRecord; nodeId: s
   if (!ports.length) return null;
   const nameOf = (id: string) => run.snapshot.nodes.find((entry) => entry.id === id)?.name || id;
   const pending = round.status === 'pending' || round.status === 'running';
-  return <div className="node-ports node-ports-input mt-3">
-    <p className="node-ports-title font-sans text-xs font-semibold">Named inputs</p>
-    <ul className="mt-1.5 space-y-2">{ports.map(({ port, sources }) => {
-      const value = round.ports?.[port];
-      const missing = value !== undefined ? '' : round.ports ? 'did not arrive — that source did not succeed' : pending ? 'has not run yet' : 'not recorded in this run';
-      return <li key={port} className="node-port">
-        <div className="flex items-center justify-between gap-2">
-          <p className="font-sans text-[10px]"><span className="node-port-name font-mono">{port}</span> <span className="text-muted-foreground">· from {sources.map(nameOf).join(', ')}</span></p>
-          {onCopy && value ? <Button variant="ghost" size="icon-xs" type="button" aria-label={`Copy ${port} input`} onClick={() => onCopy(value)}><Icon name="copy" size={12} /></Button> : null}
-        </div>
-        {value
-          ? <div className="scrollbar-thin mt-1 max-h-60 overflow-y-auto rounded-lg border bg-secondary"><pre className="node-port-value p-3">{value}</pre></div>
-          : <p className="mt-1 text-[10px] text-muted-foreground">{value === '' ? 'empty' : missing}</p>}
-      </li>;
-    })}</ul>
-  </div>;
+  return (
+    <div className="node-ports node-ports-input mt-3">
+      <p className="node-ports-title font-sans text-xs font-semibold">Named inputs</p>
+      <ul className="mt-1.5 space-y-2">
+        {ports.map(({ port, sources }) => {
+          const value = round.ports?.[port];
+          let missing = '';
+          if (value === undefined) missing = round.ports ? 'did not arrive — that source did not succeed' : pending ? 'has not run yet' : 'not recorded in this run';
+          return (
+            <li key={port} className="node-port">
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-sans text-[10px]">
+                  <span className="node-port-name font-mono">{port}</span>
+                  <span className="text-muted-foreground"> · from {sources.map(nameOf).join(', ')}</span>
+                </p>
+                {onCopy && value !== undefined && value !== '' && (
+                  <Button variant="ghost" size="icon-xs" type="button" aria-label={`Copy ${port} input`} onClick={() => onCopy(value)}>
+                    <Icon name="copy" size={12} />
+                  </Button>
+                )}
+              </div>
+              {value
+                ? <div className="scrollbar-thin mt-1 max-h-60 overflow-y-auto rounded-lg border bg-secondary"><pre className="node-port-value p-3">{value}</pre></div>
+                : <p className="mt-1 text-[10px] text-muted-foreground">{value === '' ? 'empty' : missing}</p>}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
 }
 
 /** The selected run's resolved inputs: what the previous step handed to this node, for every round it ran. */
 export function NodeInput({ run, nodeId, onCopy }: { run: RunRecord | null; nodeId: string; onCopy?: (text: string) => void }) {
-  const node = run?.nodes[nodeId];
-  if (!run || !node) return <Empty>
-    <EmptyHeader><EmptyMedia><Icon name="arrow-right" /></EmptyMedia><EmptyTitle>No input for this node</EmptyTitle>
-      <EmptyDescription>{run ? 'This node is not present in the selected run.' : 'Run this workflow or select a previous run in Run history.'}</EmptyDescription></EmptyHeader>
-  </Empty>;
+  if (!run || !run.nodes[nodeId]) {
+    return (
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia><Icon name="arrow-right" /></EmptyMedia>
+          <EmptyTitle>No input for this node</EmptyTitle>
+          <EmptyDescription>{run ? 'This node is not present in the selected run.' : 'Run this workflow or select a previous run in Run history.'}</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    );
+  }
+  const node = run.nodes[nodeId];
   const rounds = [...(node.history ?? []), node];
   const inputsOf = (round: { inputs?: Record<string, unknown> }) => Object.entries(round.inputs ?? {})
-    .map(([key, value]) => [key, inputText(value)] as const).filter(([, text]) => text !== '');
-  const empty = node.status === 'running' ? 'Running… the resolved input appears as soon as this node starts.' : node.status === 'pending' ? 'This node has not run yet.' : 'This node received no resolved inputs.';
-  return <div className="inspector-input min-w-0 text-[11px]">
-    <RunHeader run={run} node={node} />
-    {rounds.map((round, index) => {
-      const inputs = inputsOf(round);
-      const latest = index === rounds.length - 1;
-      const title = rounds.length > 1 ? `Round ${index + 1} · ${round.status}` : 'Resolved input';
-      const body = <>
-        <NamedInputs run={run} nodeId={nodeId} round={round} onCopy={onCopy} />
-        {inputs.length ? <div className="mt-1.5 space-y-2">{inputs.map(([key, text]) => <div key={key}>
-          <p className="font-sans text-[10px] font-medium text-muted-foreground">{key}</p>
-          <div className="scrollbar-thin mt-1 max-h-60 overflow-y-auto rounded-lg border bg-secondary"><pre className="node-input-text p-3">{text}</pre></div>
-        </div>)}</div> : <p className="mt-1 font-sans text-muted-foreground">{latest ? empty : 'No resolved inputs were recorded for this round.'}</p>}
-      </>;
-      // Earlier rounds stay folded: a long loop keeps every prompt, so only the current round opens by default.
-      return latest
-        ? <section key={index} className={index ? 'mt-3 border-t pt-2' : undefined}><p className="node-input-title mt-3 font-sans text-xs font-semibold">{title}</p>{body}</section>
-        : <FoldedSection key={index} className="mt-3 border-t pt-2" title={title}>{body}</FoldedSection>;
-    })}
-  </div>;
+    .map(([key, value]) => [key, inputText(value)] as const)
+    .filter(([, text]) => text !== '');
+  let empty: string;
+  if (node.status === 'running') empty = 'Running… the resolved input appears as soon as this node starts.';
+  else if (node.status === 'pending') empty = 'This node has not run yet.';
+  else empty = 'This node received no resolved inputs.';
+  return (
+    <div className="inspector-input min-w-0 text-[11px]">
+      <RunHeader run={run} node={node} />
+      {rounds.map((round, index) => {
+        const inputs = inputsOf(round);
+        const latest = index === rounds.length - 1;
+        const title = rounds.length > 1 ? `Round ${index + 1} · ${round.status}` : 'Resolved input';
+        const body = (
+          <>
+            <NamedInputs run={run} nodeId={nodeId} round={round} onCopy={onCopy} />
+            {inputs.length ? (
+              <div className="mt-1.5 space-y-2">
+                {inputs.map(([key, text]) => (
+                  <div key={key}>
+                    <p className="font-sans text-[10px] font-medium text-muted-foreground">{key}</p>
+                    <div className="scrollbar-thin mt-1 max-h-60 overflow-y-auto rounded-lg border bg-secondary"><pre className="node-input-text p-3">{text}</pre></div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-1 font-sans text-muted-foreground">{latest ? empty : 'No resolved inputs were recorded for this round.'}</p>
+            )}
+          </>
+        );
+        // Earlier rounds stay folded: a long loop keeps every prompt, so only the current round opens by default.
+        return latest
+          ? (
+            <section key={index} className={index ? 'mt-3 border-t pt-2' : undefined}>
+              <p className="node-input-title mt-3 font-sans text-xs font-semibold">{title}</p>
+              {body}
+            </section>
+          )
+          : <FoldedSection key={index} className="mt-3 border-t pt-2" title={title}>{body}</FoldedSection>;
+      })}
+    </div>
+  );
 }

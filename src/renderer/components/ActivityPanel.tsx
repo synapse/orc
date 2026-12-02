@@ -18,12 +18,32 @@ import { useEventLogEvents } from '../eventLog.ts';
 
 type ActivityTab = 'output' | 'live' | 'runs' | 'node' | 'files';
 
-export function ActivityPanel({ runs, workflows, run, selectedNode, collapsed, onToggle, onOpenRun, onCancel, onCopy, onDownload, onRetry, retryDisabled, onStopNode, onRestartNode }: {
-  runs: RunSummary[]; workflows: Workflow[]; run: RunRecord | null; selectedNode: string | null;
-  onRetry: (nodeId: string) => void; retryDisabled: boolean;
-  onStopNode: (nodeId: string) => void; onRestartNode: (nodeId: string) => void;
-  collapsed: boolean; onToggle: () => void; onOpenRun: (id: string) => void; onCancel: (id: string) => void; onCopy: (text: string) => void; onDownload: (text: string) => void;
-}) {
+const TAB_LABELS: Record<ActivityTab, string> = {
+  output: 'Output',
+  live: 'Live',
+  runs: 'Run history',
+  node: 'Node details',
+  files: 'Files',
+};
+
+interface ActivityPanelProps {
+  runs: RunSummary[];
+  workflows: Workflow[];
+  run: RunRecord | null;
+  selectedNode: string | null;
+  collapsed: boolean;
+  onToggle: () => void;
+  onOpenRun: (id: string) => void;
+  onCancel: (id: string) => void;
+  onCopy: (text: string) => void;
+  onDownload: (text: string) => void;
+  onRetry: (nodeId: string) => void;
+  retryDisabled: boolean;
+  onStopNode: (nodeId: string) => void;
+  onRestartNode: (nodeId: string) => void;
+}
+
+export function ActivityPanel({ runs, workflows, run, selectedNode, collapsed, onToggle, onOpenRun, onCancel, onCopy, onDownload, onRetry, retryDisabled, onStopNode, onRestartNode }: ActivityPanelProps) {
   const [tab, setTab] = useState<ActivityTab>('output');
   const [raw, setRaw] = useState(false);
   // The live tabs follow new output only while the user stays pinned to the bottom; scrolling up pauses the follow.
@@ -66,7 +86,7 @@ export function ActivityPanel({ runs, workflows, run, selectedNode, collapsed, o
           <TabsList variant="line" className="activity-tabs h-auto min-w-0 items-stretch justify-start gap-3 overflow-x-auto rounded-none bg-transparent p-0 max-[600px]:gap-2">
             {(['output', 'live', 'runs', 'node', 'files'] as const).map((item) => (
               <TabsTrigger key={item} value={item} className="shrink-0 rounded-none border-0 px-0.5 text-xs whitespace-nowrap max-[600px]:px-0 max-[600px]:text-[9px]">
-                {item === 'output' ? 'Output' : item === 'live' ? 'Live' : item === 'runs' ? 'Run history' : item === 'node' ? 'Node details' : 'Files'}
+                {TAB_LABELS[item]}
                 {item === 'runs' && <Badge variant="secondary" className="h-4 rounded-sm px-1 text-[9px] font-normal max-[600px]:hidden">{runs.length}</Badge>}
               </TabsTrigger>
             ))}

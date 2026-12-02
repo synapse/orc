@@ -39,9 +39,12 @@ export function EditorOverlays({ catalogs, doc, documentCommands, providerDefs, 
         <NodeEditor
           key={`${editing.kind}-${editing.entry.id}`}
           title={
-            editing.kind === 'new-library' ? 'Create a node'
-              : editing.kind === 'new-canvas' ? 'Add node to workflow'
-                : editing.kind === 'library' ? 'Edit library node'
+            editing.kind === 'new-library'
+              ? 'Create a node'
+              : editing.kind === 'new-canvas'
+                ? 'Add node to workflow'
+                : editing.kind === 'library'
+                  ? 'Edit library node'
                   : 'Edit workflow node'
           }
           entry={editing.entry}
@@ -53,7 +56,7 @@ export function EditorOverlays({ catalogs, doc, documentCommands, providerDefs, 
           library={editing.kind.includes('library')}
           allowTypeChange={
             editing.kind === 'new-library'
-            || (editing.kind === 'library' && !editing.entry.builtin)
+              || (editing.kind === 'library' && !editing.entry.builtin)
           }
           onSave={documentCommands.saveNode}
           onClose={() => documentCommands.setEditing(null)}
