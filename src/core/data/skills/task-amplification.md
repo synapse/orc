@@ -1,4 +1,3 @@
-
 ---
 name: task-amplification
 description: >
@@ -259,13 +258,7 @@ Recommend skills only when a skill registry or explicit list of available skills
 
 Produce the enhanced brief as standalone Markdown.
 
-If the caller provides an output path and file-writing capability is available, write the brief to that path.
-
-Otherwise use the caller's configured destination.
-
-If neither exists, return the Markdown directly.
-
-Never claim that an artifact was saved unless the write succeeded.
+Return the complete Markdown brief in the node reply so the next node receives it.
 
 End with exactly one machine-readable JSON object in a fenced `json` block. Do not put comments or trailing commas in the JSON.
 

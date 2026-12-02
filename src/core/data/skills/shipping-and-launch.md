@@ -284,11 +284,8 @@ Every deployment needs a rollback plan before it happens:
 ```
 ## See Also
 
-- For the project-wide Definition of Done that every change must clear before this checklist, see `../../references/definition-of-done.md`
-- For security pre-launch checks, see `../../references/security-checklist.md`
-- For performance pre-launch checklist, see `../../references/performance-checklist.md`
-- For accessibility verification before launch, see `../../references/accessibility-checklist.md`
-- For the alerting rules and SLO-tied thresholds, see `observability-and-instrumentation`
+- Before rollout, verify the project’s existing release criteria, including required security, performance, and accessibility checks.
+- Tie alerts to user-facing objectives, name the responsible responder, and define the threshold and observation window for stopping the rollout.
 
 ## Common Rationalizations
 

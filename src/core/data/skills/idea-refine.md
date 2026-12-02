@@ -15,7 +15,7 @@ Refines raw ideas into sharp, actionable concepts worth building through structu
 - Use when you need to stress-test assumptions before committing to a direction
 - Use when you want to expand options before converging on one
 - Trigger phrases: "Help me refine this idea", "Ideate on [concept]", "Stress-test my plan"
-- Not for: a user who is unsure what they want at all (first clarify what they want), or a direction already chosen that needs a spec (use `spec-driven-development`)
+- Skip ideation when the direction is already chosen. Capture its scope, requirements, and acceptance criteria directly.
 
 ## How It Works
 
@@ -27,16 +27,9 @@ Refines raw ideas into sharp, actionable concepts worth building through structu
 
 This skill is primarily an interactive dialogue. Invoke it with an idea, and the agent will guide you through the process.
 
-```bash
-# Optional. Run from the project root so this creates ./docs/ideas.
-# <skill-dir> is the directory that contains this SKILL.md
-# (for example .agents/skills/idea-refine or .cursor/skills/idea-refine).
-bash <skill-dir>/scripts/idea-refine.sh
-```
-
 ## Output
 
-The final output is a markdown one-pager saved to `docs/ideas/[idea-name].md` (after user confirmation), containing:
+The final output is a Markdown one-pager returned in the node reply, containing:
 - Problem Statement
 - Recommended Direction
 - Key Assumptions
@@ -144,7 +137,7 @@ Produce a concrete artifact — a markdown one-pager that moves work forward:
 
 **The "Not Doing" list is arguably the most valuable part.** Focus is about saying no to good ideas. Make the trade-offs explicit.
 
-Ask the user if they'd like to save this to `docs/ideas/[idea-name].md` (or a location of their choosing). Only save if they confirm.
+Return the complete one-pager and open questions so the next node can review or plan from it.
 
 ### Anti-patterns to Avoid
 
