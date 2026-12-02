@@ -108,21 +108,28 @@ const entry = (kind: string, text: string, extra: Record<string, unknown> = {}) 
   key: `${kind}-${text}`, nodeId: 'review', kind: kind as 'text' | 'thinking' | 'code' | 'log' | 'error', text, ts: '2026-11-19T10:00:00Z', ...extra,
 });
 
+// ---- Grouping tests: build real events instead of fake entries ----
+let fakeId = 0;
+const thinkingEvent = (text: string, nodeId = 'agent') => stdout(json({ type: 'message_start', message: { id: `think-${fakeId++}`, role: 'assistant', content: [{ type: 'thinking', thinking: text }] } }), nodeId);
+const textEvent = (text: string, nodeId = 'agent') => stdout(json({ type: 'message_start', message: { id: `chat-${fakeId++}`, role: 'assistant', content: [{ type: 'text', text }] } }), nodeId);
+const codeEvent = (toolName: string, nodeId = 'agent') => stdout(json({ type: 'tool_execution_start', toolCallId: `tool-${fakeId++}`, toolName, args: {} }), nodeId);
+const logEvent = (text: string, nodeId = 'agent') => stdout(text, nodeId);
+const errorEvent = (text: string, nodeId = 'agent') => stderr(text, nodeId);
+
 test('chat stays a standalone block and thinking stays separate from tools', () => {
-  const entries = [
-    entry('text', 'hi there'),
-    entry('thinking', 'hmm'),
-    entry('code', '$ ls', { language: 'bash' }),
-    entry('code', '$ cat a.ts', { language: 'bash' }),
-    entry('thinking', 'let me check'),
-    entry('code', '$ npm test', { language: 'bash' }),
-    entry('code', '$ npm run build', { language: 'bash' }),
-    entry('text', 'done'),
-  ];
-  const groups = liveGroups(entries);
+  const groups = liveGroups([
+    textEvent('hi there'),
+    thinkingEvent('hmm'),
+    codeEvent('ls'),
+    codeEvent('cat_a'),
+    thinkingEvent('let me check'),
+    codeEvent('test_run'),
+    codeEvent('build_run'),
+    textEvent('done'),
+  ]);
   assert.deepEqual(groups.map((group) => group.kind), ['chat', 'thinking', 'tools', 'thinking', 'tools', 'chat']);
-  assert.deepEqual(groups[2].entries.map((e) => e.text), ['$ ls', '$ cat a.ts']);
-  assert.deepEqual(groups[4].entries.map((e) => e.text), ['$ npm test', '$ npm run build']);
+  assert.equal(groups[2].entries.length, 2);
+  assert.equal(groups[4].entries.length, 2);
   // The thinking blocks stay separate from the tool groups, not merged under their dropdowns.
   assert.equal(groups[1].kind, 'thinking');
   assert.equal(groups[1].entries.length, 1);
@@ -130,52 +137,38 @@ test('chat stays a standalone block and thinking stays separate from tools', () 
 });
 
 test('consecutive tool calls gather under one group; a new thinking or chat splits it', () => {
-  const entries = [
-    entry('code', '$ ls', { language: 'bash' }),
-    entry('code', '$ cat a.ts', { language: 'bash' }),
-    entry('code', '$ grep -n foo a.ts', { language: 'bash' }),
-  ];
-  const groups = liveGroups(entries);
+  const groups = liveGroups([codeEvent('ls'), codeEvent('cat_a'), codeEvent('grep')]);
   assert.equal(groups.length, 1);
   assert.equal(groups[0].kind, 'tools');
-  assert.deepEqual(groups[0].entries.map((e) => e.text), ['$ ls', '$ cat a.ts', '$ grep -n foo a.ts']);
+  assert.equal(groups[0].entries.length, 3);
 
-  const split = liveGroups([
-    entry('code', '$ ls', { language: 'bash' }),
-    entry('thinking', 'hmm'),
-    entry('code', '$ cat a.ts', { language: 'bash' }),
-  ]);
+  const split = liveGroups([codeEvent('ls'), thinkingEvent('hmm'), codeEvent('cat_a')]);
   assert.deepEqual(split.map((g) => g.kind), ['tools', 'thinking', 'tools']);
 });
 
 test('a tools group breaks when the node changes', () => {
   const groups = liveGroups([
-    entry('code', '$ ls', { language: 'bash', nodeId: 'one' }),
-    entry('code', '$ cat a.ts', { language: 'bash', nodeId: 'two' }),
+    codeEvent('ls', 'one'),
+    codeEvent('cat_a', 'two'),
   ]);
   assert.deepEqual(groups.map((g) => g.kind), ['tools', 'tools']);
 });
 
 test('error and log entries stay flat and break the open tools group', () => {
-  const entries = [
-    entry('code', '$ ls', { language: 'bash' }),
-    entry('error', 'boom'),
-    entry('log', 'note'),
-    entry('code', '$ cat a.ts', { language: 'bash' }),
-  ];
-  const groups = liveGroups(entries);
+  const groups = liveGroups([codeEvent('ls'), errorEvent('boom'), logEvent('note'), codeEvent('cat_a')]);
   assert.deepEqual(groups.map((g) => g.kind), ['tools', 'flat', 'flat', 'tools']);
   assert.equal(groups[1].entries[0].kind, 'error');
   assert.equal(groups[2].entries[0].kind, 'log');
 });
 
 test('render-group-header-format pins the kind-only label', () => {
-  const chat = liveGroupHeader({ key: 'g', kind: 'chat', entries: [entry('text', 'ok')] });
-  const thinking = liveGroupHeader({ key: 'g', kind: 'thinking', entries: [entry('thinking', 'hmm')] });
-  const tools = liveGroupHeader({ key: 'g', kind: 'tools', entries: [entry('code', '$ ls', { language: 'bash' }), entry('code', '$ cat a.ts', { language: 'bash' })] });
-  const toolsJson = liveGroupHeader({ key: 'g', kind: 'tools', entries: [entry('code', 'Read\n{"file_path":"a.ts"}', { language: 'json' })] });
-  const err = liveGroupHeader({ key: 'g', kind: 'flat', entries: [entry('error', 'boom')] });
-  const log = liveGroupHeader({ key: 'g', kind: 'flat', entries: [entry('log', 'info')] });
+  const rawGroup = (kind: 'chat' | 'thinking' | 'tools' | 'flat', entries: ReturnType<typeof entry>[]) => ({ key: 'g', kind, nodeId: 'agent', ts: '2026-11-19T10:00:00Z', entries, sealed: true });
+  const chat = liveGroupHeader(rawGroup('chat', [entry('text', 'ok')]));
+  const thinking = liveGroupHeader(rawGroup('thinking', [entry('thinking', 'hmm')]));
+  const tools = liveGroupHeader(rawGroup('tools', [entry('code', '$ ls'), entry('code', '$ cat a.ts')]));
+  const toolsJson = liveGroupHeader(rawGroup('tools', [entry('code', 'Read\n{"file_path":"a.ts"}')]));
+  const err = liveGroupHeader(rawGroup('flat', [entry('error', 'boom')]));
+  const log = liveGroupHeader(rawGroup('flat', [entry('log', 'info')]));
   assert.equal(chat, 'Agent');
   assert.equal(thinking, 'Thinking');
   assert.equal(tools, 'Tools');
@@ -214,7 +207,7 @@ test('live-output-example-stream-groups renders the 11-event example as [thinkin
     stdout(piTool('t7', 'edit_file', { path: 'src/a.ts' })),
     stdout(piMessage('m4', [{ type: 'text', text: 'The issue is fixed.' }])),
   ];
-  const groups = liveGroups(liveEntries(events));
+  const groups = liveGroups(events);
   assert.deepEqual(groups.map((g) => g.kind), ['thinking', 'tools', 'chat', 'tools', 'thinking', 'tools', 'chat']);
   assert.equal(groups[1].entries.length, 3);
   assert.equal(groups[3].entries.length, 2);
@@ -226,17 +219,9 @@ test('live-output-example-stream-groups renders the 11-event example as [thinkin
 });
 
 test('split-after-thinking-and-chat-create-new-groups', () => {
-  const afterThinking = liveGroups([
-    entry('code', '$ ls', { language: 'bash' }),
-    entry('thinking', 'hmm'),
-    entry('code', '$ cat a.ts', { language: 'bash' }),
-  ]);
+  const afterThinking = liveGroups([codeEvent('ls'), thinkingEvent('hmm'), codeEvent('cat_a')]);
   assert.deepEqual(afterThinking.map((g) => g.kind), ['tools', 'thinking', 'tools']);
-  const afterChat = liveGroups([
-    entry('code', '$ ls', { language: 'bash' }),
-    entry('text', 'done'),
-    entry('code', '$ cat a.ts', { language: 'bash' }),
-  ]);
+  const afterChat = liveGroups([codeEvent('ls'), textEvent('done'), codeEvent('cat_a')]);
   assert.deepEqual(afterChat.map((g) => g.kind), ['tools', 'chat', 'tools']);
 });
 
@@ -315,4 +300,101 @@ test('live-output-tool-views-collapsed-by-default', () => {
   assert.ok(toolsGroup, 'ToolsGroupView body not found');
   assert.ok(!toolItem.includes('defaultOpen'), 'ToolItemView must not be default-open');
   assert.ok(!toolsGroup.includes('defaultOpen'), 'ToolsGroupView must not be default-open');
+});
+
+// ---- Spec: history preservation + per-message groups ----
+test('groups are retained as immutable history and never updated after creation', () => {
+  const events = [
+    stdout(json({ type: 'message_start', message: { id: 'm1', role: 'assistant', content: [{ type: 'thinking', thinking: 'first' }] } })),
+    stdout(json({ type: 'tool_execution_start', toolCallId: 't1', toolName: 'read_file', args: { path: 'a.ts' } })),
+    // A late re-statement of the thinking block after its group was passed (final):
+    stdout(json({ type: 'message_end', message: { id: 'm1', role: 'assistant', content: [{ type: 'thinking', thinking: 'REPLACED' }] } })),
+  ];
+  const groups = liveGroups(events);
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0].kind, 'thinking');
+  assert.equal(groups[0].entries[0].text, 'first', 'a passed thinking group is never updated');
+  assert.equal(groups[0].sealed, true);
+  assert.ok(Object.isFrozen(groups[0]));
+  assert.ok(Object.isFrozen(groups[0].entries));
+  assert.ok(Object.isFrozen(groups[0].entries[0]));
+  // The late update is dropped; no new group is created for it.
+  assert.deepEqual(groups.map((g) => g.kind), ['thinking', 'tools']);
+});
+
+test('a passed chat group is never updated by a late re-statement', () => {
+  const events = [
+    stdout(json({ type: 'message_start', message: { id: 'm1', role: 'assistant', content: [{ type: 'text', text: 'hello world' }] } })),
+    stdout(json({ type: 'tool_execution_start', toolCallId: 't1', toolName: 'read_file', args: {} })),
+    // Late re-statement of the same chat block after the tools group was created:
+    stdout(json({ type: 'message_end', message: { id: 'm1', role: 'assistant', content: [{ type: 'text', text: 'REPLACED' }] } })),
+  ];
+  const groups = liveGroups(events);
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0].entries[0].text, 'hello world', 'passed chat group contents are final');
+});
+
+test('streaming partial output folds into a single open group', () => {
+  const delta = (text: string) => json({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } } });
+  const events = [
+    stdout(json({ type: 'stream_event', event: { type: 'message_start', message: { id: 'm1' } } })),
+    stdout(delta('Hel')),
+    stdout(delta('lo')),
+    stdout(delta(' world')),
+  ];
+  const groups = liveGroups(events);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].kind, 'chat');
+  assert.equal(groups[0].entries.length, 1);
+  assert.equal(groups[0].entries[0].text, 'Hello world');
+});
+
+test('consecutive tool calls are retained and tool groups stay separate from chats', () => {
+  const events = [
+    thinkingEvent('plan'),
+    codeEvent('read_file'), codeEvent('list_dir'), codeEvent('search'),
+    textEvent('done'),
+    codeEvent('test_run'),
+  ];
+  const groups = liveGroups(events);
+  assert.deepEqual(groups.map((g) => g.kind), ['thinking', 'tools', 'chat', 'tools']);
+  assert.equal(groups[1].entries.length, 3);
+  assert.equal(groups[3].entries.length, 1);
+});
+
+test('very long histories are all retained without a visible cap', () => {
+  // More than the old VISIBLE_GROUPS=100 cap so a reintroduced cap cannot pass with a different cutoff.
+  const count = 150;
+  const events = [];
+  for (let i = 0; i < count; i++) events.push(thinkingEvent(`thought ${i}`));
+  const groups = liveGroups(events);
+  assert.equal(groups.length, count);
+  assert.equal(new Set(groups.map((g) => g.key)).size, count, 'every group is retained');
+  assert.equal(groups[count - 1].entries[0].text, `thought ${count - 1}`);
+  const flat = liveEntries(events);
+  assert.equal(flat.length, count);
+});
+
+test('Pi messages without an id start a new group instead of folding into the previous message', () => {
+  const message = (id: string | undefined, text: string) => id === undefined
+    ? stdout(json({ type: 'message_start', message: { role: 'assistant', content: [{ type: 'text', text }] } }))
+    : stdout(json({ type: 'message_start', message: { id, role: 'assistant', content: [{ type: 'text', text }] } }));
+  const groups = liveGroups([
+    message('m1', 'first message'),
+    message(undefined, 'second message'),
+  ]);
+  assert.deepEqual(groups.map((g) => g.kind), ['chat', 'chat']);
+  assert.deepEqual(groups.map((g) => g.entries[0].text), ['first message', 'second message']);
+});
+
+test('thinking and agent-chat streams are kept separate and chronologically ordered', () => {
+  const events = [
+    thinkingEvent('first thought'),
+    textEvent('first reply'),
+    thinkingEvent('second thought'),
+    textEvent('second reply'),
+  ];
+  const groups = liveGroups(events);
+  assert.deepEqual(groups.map((g) => g.kind), ['thinking', 'chat', 'thinking', 'chat']);
+  assert.deepEqual(groups.map((g) => g.entries[0].text), ['first thought', 'first reply', 'second thought', 'second reply']);
 });

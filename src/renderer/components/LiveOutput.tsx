@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import type { RunEvent } from '../../core/schema.ts';
-import { liveEntries, liveGroups, liveGroupHeader, messageParts, type LiveEntry, type LiveGroup } from '../live.ts';
+import { liveGroups, liveGroupHeader, messageParts, type LiveEntry, type LiveGroup } from '../live.ts';
 import { Icon } from './Icon.tsx';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -67,20 +67,22 @@ function HeaderRow({ icon, header, time, badge }: { icon: string; header: string
 }
 
 /** Chat: the agent's own reply, always visible. */
-function ChatView({ entry }: { entry: LiveEntry }) {
+function ChatView({ group }: { group: LiveGroup }) {
+  const entry = group.entries[0];
   return <article className="live-message min-w-0 overflow-hidden rounded-md border bg-background/40 px-2.5 py-1.5">
-    <HeaderRow icon="bot" header={liveGroupHeader({ key: entry.key, kind: 'chat', entries: [entry] })} time={timeLabel(entry.ts)} />
+    <HeaderRow icon="bot" header={liveGroupHeader(group)} time={timeLabel(entry.ts)} />
     <div className="mt-1.5 text-[11px]"><MessageContent text={entry.text} /></div>
   </article>;
 }
 
 /** Thinking: standalone block, expanded by default so the process stays visible. */
-function ThinkingView({ entry }: { entry: LiveEntry }) {
+function ThinkingView({ group }: { group: LiveGroup }) {
+  const entry = group.entries[0];
   const time = timeLabel(entry.ts);
   return <Collapsible defaultOpen className="live-thinking min-w-0 rounded-md border border-dashed bg-background/40">
     <CollapsibleTrigger className="group flex w-full min-w-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-left hover:bg-muted/50">
       <Icon name="brain" size={12} className="shrink-0 text-muted-foreground" />
-      <span className="min-w-0 shrink truncate text-[10px] font-medium text-foreground/80">{liveGroupHeader({ key: entry.key, kind: 'thinking', entries: [entry] })}</span>
+      <span className="min-w-0 shrink truncate text-[10px] font-medium text-foreground/80">{liveGroupHeader(group)}</span>
       <span className="min-w-0 flex-1 truncate text-[9px] text-muted-foreground/80">{previewLine(entry.text)}</span>
       {time && <time className="ml-auto shrink-0 text-[9px] text-muted-foreground">{time}</time>}
       <Icon name="chevron-down" size={12} className="shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
@@ -142,27 +144,21 @@ function FlatView({ group }: { group: LiveGroup }) {
   </div>;
 }
 
-/** Only the newest messages render; the rest stay in the capped event ring (shared with the Output tab). */
-const VISIBLE_GROUPS = 100;
-
 export function LiveOutput({ events, end }: {
   events: RunEvent[];
   end: RefObject<HTMLDivElement | null>;
 }) {
-  const entries = useMemo(() => liveEntries(events), [events]);
-  const groups = useMemo(() => liveGroups(entries), [entries]);
-  const hidden = Math.max(0, groups.length - VISIBLE_GROUPS);
-  const visible = hidden ? groups.slice(hidden) : groups;
+  // The whole ordered history is rendered — every thinking/agent-chat message and tool group is retained.
+  const groups = useMemo(() => liveGroups(events), [events]);
   return <ScrollArea className="min-h-0 min-w-0 flex-1" role="log" aria-label="Live agent output">
     <div className="live-output max-w-full min-w-0 overflow-hidden px-3 pb-3 pt-2">
-      {hidden ? <div className="pb-2 text-[9px] italic text-muted-foreground">{hidden} earlier message{hidden === 1 ? '' : 's'} hidden — the newest {VISIBLE_GROUPS} are shown</div> : null}
-      {visible.length ? visible.map((group) => <div key={group.key} className="mb-2 min-w-0 last:mb-0">
+      {groups.length ? groups.map((group) => <div key={group.key} className="mb-2 min-w-0 last:mb-0">
         {group.kind === 'tools'
           ? <ToolsGroupView group={group} />
           : group.kind === 'chat'
-            ? <ChatView entry={group.entries[0]} />
+            ? <ChatView group={group} />
             : group.kind === 'thinking'
-              ? <ThinkingView entry={group.entries[0]} />
+              ? <ThinkingView group={group} />
               : <FlatView group={group} />}
       </div>)
         : <div className="flex items-start gap-3 pt-4 font-sans"><Icon name="sparkles" size={17} className="mt-0.5 text-muted-foreground" /><div><strong className="text-xs font-medium">No live messages yet</strong><p className="mt-1 text-[11px] text-muted-foreground">Agent replies, thinking, and tool calls appear here as the run streams them.</p></div></div>}
