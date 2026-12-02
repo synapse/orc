@@ -47,7 +47,7 @@ const files = [
   checksumFile,
 ].map((file) => path.join("release", file));
 if (dryRun) {
-  if (allowKnownBuildAdvisory) console.warn(`Preview includes explicit acceptance of the build-only picomatch advisory through 2026-12-18; all other high/critical findings still block.`);
+  if (allowKnownBuildAdvisory) console.warn(`Preview includes explicit acceptance of the build-only picomatch (4.0.7) and tar (7.x) advisories through 2026-12-18; all other high/critical findings still block.`);
   console.log(
     `Release ${current} → ${next} to ${repository}\nRequire clean ${releaseBranch}; test and audit; bump version; build macOS arm64, Windows x64, and Linux x64 bundles; commit version; push ${releaseBranch} and ${tag}; create draft; upload ${files.join(", ")}; publish as latest.\nNo files, tags, pushes, or releases were changed.`,
   );

@@ -57,3 +57,39 @@ test('moderate findings and clean reports preserve the existing high-severity th
     name: 'minimatch', severity: 'moderate', via: [{ ...advisory, name: 'minimatch', severity: 'moderate' }], nodes: ['node_modules/minimatch'],
   } } }, fixture().lock), []);
 });
+
+const tarAdvisory = {
+  name: 'tar', dependency: 'tar', severity: 'high', range: '<8.0.0',
+  url: 'https://github.com/advisories/GHSA-mhqm-9wj8-w7r4',
+};
+function tarFixture() {
+  return {
+    report: { auditReportVersion: 2, metadata: { vulnerabilities: { high: 1, critical: 0 } }, vulnerabilities: {
+      tar: { name: 'tar', severity: 'high', via: [tarAdvisory], nodes: ['node_modules/tar'] },
+    } },
+    lock: { lockfileVersion: 3, packages: {
+      'node_modules/tar': { version: '7.5.24', dev: true },
+    } },
+  };
+}
+test('tar build-only exception requires the explicit flag and passes the dev-only shape', () => {
+  const { report, lock } = tarFixture();
+  assert.throws(() => assertReleaseAudit(report, lock, { now }), /--allow-known-build-advisory/);
+  const warnings = assertReleaseAudit(report, lock, { now, allowKnownBuildAdvisory: true });
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0]!, /tar/);
+});
+test('tar exception rejects unknown advisories, runtime tar and non-7.x versions', () => {
+  const { report, lock } = tarFixture();
+  report.vulnerabilities.tar.via = [{ ...tarAdvisory, url: 'https://github.com/advisories/GHSA-new' }];
+  assert.throws(() => assertReleaseAudit(report, lock, { now, allowKnownBuildAdvisory: true }), /GHSA-new/);
+  lock.packages['node_modules/tar'].dev = false;
+  assert.throws(() => assertReleaseAudit(tarFixture().report, lock, { now, allowKnownBuildAdvisory: true }));
+  const s = tarFixture();
+  s.lock.packages['node_modules/tar'].version = '8.0.5';
+  assert.throws(() => assertReleaseAudit(s.report, s.lock, { now, allowKnownBuildAdvisory: true }));
+});
+test('tar exception expires like the picomatch exception', () => {
+  const { report, lock } = tarFixture();
+  assert.throws(() => assertReleaseAudit(report, lock, { now: new Date('2026-12-19'), allowKnownBuildAdvisory: true }), /expired/);
+});

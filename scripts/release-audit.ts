@@ -4,7 +4,26 @@ import { capture } from './desktop-common.ts';
 
 export const knownBuildAdvisoryFlag = '--allow-known-build-advisory';
 const advisoryUrl = 'https://github.com/advisories/GHSA-fc5q-39xc-vjpf';
+const tarAdvisoryUrls = new Set([
+  'https://github.com/advisories/GHSA-25mm-r35j-6hgm',
+  'https://github.com/advisories/GHSA-mhqm-9wj8-w7r4',
+  'https://github.com/advisories/GHSA-jmj2-9c5q-vw73',
+  'https://github.com/advisories/GHSA-hqgx-p3r3-2cfg',
+  'https://github.com/advisories/GHSA-gvrf-jx37-rjv5',
+  'https://github.com/advisories/GHSA-6wwr-g865-f46r',
+  'https://github.com/advisories/GHSA-4pf9-5fpx-xmr6',
+  'https://github.com/advisories/GHSA-3wwj-8j6r-q339',
+  'https://github.com/advisories/GHSA-98v3-7xjr-fg83',
+  'https://github.com/advisories/GHSA-wpwg-r92p-fjjh',
+  'https://github.com/advisories/GHSA-rgjp-p5j7-w36x',
+  'https://github.com/advisories/GHSA-qv2w-fc3h-pm27',
+  'https://github.com/advisories/GHSA-mpg7-vg3p-wc3m',
+  'https://github.com/advisories/GHSA-ffhw-4r4q-5cwv',
+  'https://github.com/advisories/GHSA-7c32-79xj-j3jp',
+  'https://github.com/advisories/GHSA-72fp-85cc-g945',
+]);
 const expires = '2026-12-19T00:00:00Z';
+const semverMajor = (version: string | undefined) => (version ? Number(version.split('.')[0]) : NaN);
 const severity = z.enum(['info', 'low', 'moderate', 'high', 'critical']);
 const advisorySchema = z.object({
   name: z.string(), dependency: z.string().optional(), severity,
@@ -23,7 +42,7 @@ const lockSchema = z.object({
 });
 const isBlocking = (value: string) => value === 'high' || value === 'critical';
 
-/** Full audit, with an explicit, expiring acceptance of one build-only advisory. */
+/** Full audit, with an explicit, expiring acceptance of build-only advisories. */
 export function assertReleaseAudit(report: unknown, lockfile: unknown, options: {
   allowKnownBuildAdvisory?: boolean; now?: Date;
 } = {}) {
@@ -44,22 +63,36 @@ export function assertReleaseAudit(report: unknown, lockfile: unknown, options: 
     const roots = causes(name).filter(root => isBlocking(root.severity));
     if (!roots.length) throw new Error(`Cannot resolve high-severity audit finding for ${name}. Release stopped.`);
     for (const root of roots) {
-      const known = root.url === advisoryUrl && root.name === 'picomatch' && root.dependency === 'picomatch' &&
+      const isPicomatch = root.url === advisoryUrl && root.name === 'picomatch' && root.dependency === 'picomatch' &&
         root.severity === 'high' && root.range === '<=4.0.7';
-      if (!known) throw new Error(`Dependency audit blocks release: ${root.name} (${root.severity}) ${root.url}`);
+      const isTar = tarAdvisoryUrls.has(root.url) && root.name === 'tar' && root.dependency === 'tar' &&
+        root.severity === 'high';
+      if (!isPicomatch && !isTar)
+        throw new Error(`Dependency audit blocks release: ${root.name} (${root.severity}) ${root.url}`);
       if (!options.allowKnownBuildAdvisory) {
-        throw new Error(`Dependency audit blocks release: ${advisoryUrl}. No patched picomatch release is available. Review docs/DESKTOP.md; accepting this build-only risk requires ${knownBuildAdvisoryFlag}.`);
+        const packageName = isPicomatch ? 'picomatch' : 'tar';
+        throw new Error(`Dependency audit blocks release: ${root.url}. No patched ${packageName} release is available. Review docs/DESKTOP.md; accepting this build-only risk requires ${knownBuildAdvisoryFlag}.`);
       }
       if ((options.now ?? new Date()).getTime() >= Date.parse(expires)) {
         throw new Error('The build-advisory exception expired. Review upstream fixes before releasing.');
       }
-      const picomatch = audit.vulnerabilities.picomatch;
-      if (!picomatch?.nodes.length || !picomatch.nodes.every(node =>
-        lock.packages[node]?.version === '4.0.7' && lock.packages[node]?.dev === true) ||
-        !item.nodes.length || !item.nodes.every(node => lock.packages[node]?.dev === true)) {
-        throw new Error('The advisory exception requires picomatch 4.0.7 and development-only affected dependencies.');
+      if (isPicomatch) {
+        const picomatch = audit.vulnerabilities.picomatch;
+        if (!picomatch?.nodes.length || !picomatch.nodes.every(node =>
+          lock.packages[node]?.version === '4.0.7' && lock.packages[node]?.dev === true) ||
+          !item.nodes.length || !item.nodes.every(node => lock.packages[node]?.dev === true)) {
+          throw new Error('The advisory exception requires picomatch 4.0.7 and development-only affected dependencies.');
+        }
+        accepted.add(`WARNING: explicitly accepted ${advisoryUrl} for build-only picomatch 4.0.7 through 2026-12-18. Never process untrusted glob patterns during this build.`);
+      } else {
+        const tar = audit.vulnerabilities.tar;
+        if (!tar?.nodes.length || !tar.nodes.every(node =>
+          lock.packages[node]?.version !== undefined && semverMajor(lock.packages[node]?.version) === 7 && lock.packages[node]?.dev === true) ||
+          !item.nodes.length || !item.nodes.every(node => lock.packages[node]?.dev === true)) {
+          throw new Error('The advisory exception requires development-only tar 7.x dependencies.');
+        }
+        accepted.add(`WARNING: explicitly accepted tar high-severity ${root.url} for build-only tar 7.x through 2026-12-18. Do not extract untrusted archives during this build.`);
       }
-      accepted.add(`WARNING: explicitly accepted ${advisoryUrl} for build-only picomatch 4.0.7 through 2026-12-18. Never process untrusted glob patterns during this build.`);
     }
   }
   return [...accepted];
