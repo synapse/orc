@@ -123,8 +123,9 @@ export function useRunCommands({
   });
 
   const downloadLogs = (text: string) => perform(async () => {
-    const name = monitor.run
-      ? `${monitor.run.snapshot.name}-${new Date(monitor.run.startedAt).toISOString().replace(/[:.]/g, '-')}`
+    const run = monitor.run;
+    const name = run
+      ? `${run.snapshot.name}-${new Date(run.startedAt).toISOString().replace(/[:.]/g, '-')}`
       : 'workflow-output';
 
     if (await orc.exportLogs({ name, text })) {

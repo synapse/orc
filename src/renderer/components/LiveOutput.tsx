@@ -9,6 +9,14 @@ import { cn } from '@/lib/utils';
 
 const TOKENS = /("(?:\\.|[^"\\])*"|(?<![\w])'(?:\\.|[^'\\\n])*'(?![\w])|`(?:\\.|[^`\\])*`)|(\/\*[\s\S]*?\*\/|\/\/[^\n]*|#[^\n]*)|\b(true|false|null|undefined|const|let|var|function|return|if|else|for|while|class|new|import|from|export|async|await|throw|try|catch|finally|type|interface|extends|implements|public|private|static|def|elif|then|fi|do|done|case|esac|in|not|and|or|True|False|None)\b|\b(\d+(?:\.\d+)?)\b/g;
 
+// Match groups: 1 string/template, 2 comment, 3 keyword/bool, otherwise number.
+function tokenClass(match: RegExpMatchArray): string {
+  if (match[1]) return 'text-success';
+  if (match[2]) return 'text-muted-foreground italic';
+  if (match[3]) return 'text-info';
+  return 'text-warning';
+}
+
 /** Small, dependency-free highlighter: comments, strings, keywords, and numbers. */
 export function highlightCode(code: string): ReactNode[] {
   const nodes: ReactNode[] = [];
@@ -16,14 +24,7 @@ export function highlightCode(code: string): ReactNode[] {
   for (const match of code.matchAll(TOKENS)) {
     const index = match.index ?? 0;
     if (index > last) nodes.push(code.slice(last, index));
-    const className = match[1]
-      ? 'text-success'
-      : match[2]
-        ? 'text-muted-foreground italic'
-        : match[3]
-          ? 'text-info'
-          : 'text-warning';
-    nodes.push(<span key={`${index}-${match[0].length}`} className={className}>{match[0]}</span>);
+    nodes.push(<span key={`${index}-${match[0].length}`} className={tokenClass(match)}>{match[0]}</span>);
     last = index + match[0].length;
   }
   if (last < code.length) nodes.push(code.slice(last));

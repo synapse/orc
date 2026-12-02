@@ -21,7 +21,7 @@ export function WorkflowLibrary({ templates, onAdd, onNew, onImport, disabled = 
   const filtered = templates.filter((workflow) => `${workflow.name} ${workflow.description ?? ''}`.toLowerCase().includes(query.toLowerCase()));
   const cards = (
     <>
-      <div className="workflow-cards mt-3 grid grid-cols-1 gap-3">
+      <div className="workflow-cards grid grid-cols-1 gap-3">
         {filtered.map((template) => (
           <Card className="workflow-card min-w-0 gap-0 rounded-lg py-0 transition-colors hover:border-ring/60" key={template.id}>
             <div className="flex items-center justify-between px-3.5 pt-3.5">
@@ -64,7 +64,9 @@ export function WorkflowLibrary({ templates, onAdd, onNew, onImport, disabled = 
     <div className={scrollList ? 'flex h-full min-h-0 flex-col' : undefined}>
       <div className="library-section-title mb-1.5 mt-4 flex items-center justify-between px-1 text-[10px] font-semibold tracking-[0.09em] text-muted-foreground"><span>WORKFLOW TEMPLATES</span><span className="tabular-nums">{templates.length}</span></div>
       <p className="library-intro mb-3 text-xs text-muted-foreground">A starting point for your next task. Add as many copies as you need.</p>
-      <SearchInput value={query} onChange={setQuery} placeholder="Search workflows…" />
+      <div className="mb-3 shrink-0">
+        <SearchInput value={query} onChange={setQuery} placeholder="Search workflows…" />
+      </div>
       {scrollList ? <ScrollArea className="min-h-0 flex-1">{cards}</ScrollArea> : cards}
       <div className="mt-4 flex shrink-0 flex-wrap gap-2">
         <Button variant="outline" size="sm" className="flex-1 text-xs" onClick={onNew} disabled={disabled}><Icon name="plus" size={14} /> Blank workflow</Button>
