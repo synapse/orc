@@ -52,7 +52,7 @@
     .button.primary { color:#11150b; background:var(--lime); border-color:var(--lime); box-shadow:0 7px 30px rgba(198,243,107,.13); }
     .button.primary:hover { background:#d6ff82; transform:translateY(-2px); box-shadow:0 10px 38px rgba(198,243,107,.22); }
     .button.secondary { background:rgba(255,255,255,.025); color:#e7ebee; }
-    .hero { min-height:710px; display:grid; align-items:center; padding:92px 0 84px; position:relative; }
+    .hero { min-height:710px; display:grid; align-items:center; padding:92px 0 84px; position:relative; overflow:hidden; }
     .hero-grid { display:grid; grid-template-columns: .92fr 1.08fr; align-items:center; gap:42px; }
     h1 { font-size:clamp(52px,6.6vw,88px); line-height:.99; letter-spacing:-.075em; font-weight:650; margin:22px 0 24px; max-width:650px; }
     h1 .accent { color:var(--lime); }
@@ -125,7 +125,8 @@
     .manifesto { padding:80px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); text-align:center; }
     .manifesto blockquote { max-width:850px; margin:20px auto 0; font-size:clamp(28px,4vw,47px); line-height:1.2; letter-spacing:-.06em; font-weight:550; }
     .manifesto blockquote span { color:var(--lime); }
-    .faq-list { max-width:820px; border-top:1px solid var(--line); }
+    .faq-list { max-width:820px; border-top:1px solid var(--line); margin:0 auto; }
+    section#faq { padding:110px 0; background:linear-gradient(180deg, rgba(255,255,255,.02), transparent); border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
     details { border-bottom:1px solid var(--line); }
     summary { list-style:none; cursor:pointer; padding:21px 0; display:flex; justify-content:space-between; align-items:center; gap:20px; color:#e5e9ec; font-size:15px; font-weight:570; }
     summary::-webkit-details-marker { display:none; }
@@ -262,9 +263,9 @@ summary:after{transition:transform .3s}details[open] summary:after{transform:rot
         </span>orc
       </a>
       <nav class="nav-links" aria-label="Main navigation">
-        <a href="#why">Why Orc</a><a href="#workflow">How it works</a><a href="#capabilities">Capabilities</a><a href="#faq">FAQ</a>
+        <a href="#why">Why Orc</a><a href="#workflow">How it works</a><a href="#capabilities">Capabilities</a><a href="#support">Support</a><a href="#faq">FAQ</a>
       </nav>
-      <a class="nav-cta" href="https://github.com/" target="_blank" rel="noopener">Explore Orc <span aria-hidden="true">↗</span></a>
+      <a class="nav-cta" href="https://github.com/synapse/orc" target="_blank" rel="noopener">Explore Orc <span aria-hidden="true">↗</span></a>
     </div>
   </header>
 
@@ -274,12 +275,12 @@ summary:after{transition:transform .3s}details[open] summary:after{transform:rot
         <div class="hero-copy">
           <div class="eyebrow">A workspace for agent orchestration</div>
           <h1>Make your agents <span class="accent">work together.</span></h1>
-          <p>Complex work rarely belongs to a single prompt. Orc gives you a visual space to connect AI agents, shape multi-step workflows, and turn individual capabilities into a coordinated system.</p>
+          <p>Orc turns multi-step agent work into a visual, inspectable workflow. Draw a graph of specialized nodes — Claude Code, Codex, Pi, OMP, Hermes, or any CLI — and watch every step, output and artifact land where you expect.</p>
           <div class="hero-actions">
-            <a class="button primary" href="https://github.com/" target="_blank" rel="noopener">Discover Orc <span aria-hidden="true">↗</span></a>
+            <a class="button primary" href="#download">Get Orc <span aria-hidden="true">→</span></a>
             <a class="button secondary" href="#workflow">See how it works <span aria-hidden="true">↓</span></a>
           </div>
-          <div class="hero-note"><span class="pulse"></span> Design the workflow. Let the agents do the work.</div>
+          <div class="hero-note"><span class="pulse"></span> Local-first · nodes as JSON · no lock-in</div>
         </div>
 
         <div class="visual-wrap" aria-label="Illustration of connected AI agent workflow">
@@ -324,15 +325,15 @@ summary:after{transition:transform .3s}details[open] summary:after{transform:rot
         <div class="section-head reveal">
           <div class="eyebrow">The orchestration layer</div>
           <h2>One task. Many minds.<br>One connected flow.</h2>
-          <p>Instead of asking one agent to do everything, break work into purposeful steps. Connect the right prompts, models, tools and skills into a workflow you can understand and refine.</p>
+          <p>Instead of asking one agent to do everything, break work into purposeful steps. Connect the right agents, prompts, models and skills into a workflow you can understand and refine.</p>
         </div>
         <div class="features-grid">
-          <article class="feature reveal"><div class="feature-icon">⌘</div><h3>Visual by design</h3><p>Build a process as a connected graph. See how each step relates to the next, and shape the flow around the work.</p></article>
-          <article class="feature reveal"><div class="feature-icon">◈</div><h3>Specialized agents</h3><p>Give different agents distinct roles: plan, research, implement, review, test or transform. Let each focus on its part.</p></article>
-          <article class="feature reveal"><div class="feature-icon">↗</div><h3>Composable workflows</h3><p>Start with a simple sequence and grow it into a larger system. Reuse the patterns that work for your projects.</p></article>
-          <article class="feature reveal"><div class="feature-icon">✳</div><h3>Skills where they belong</h3><p>Bring relevant instructions and domain knowledge into the steps that need them, instead of loading everything everywhere.</p></article>
-          <article class="feature reveal"><div class="feature-icon">⟲</div><h3>Review as a first-class step</h3><p>Separate creation from critique. Add dedicated review and validation stages to catch issues before work is complete.</p></article>
-          <article class="feature reveal"><div class="feature-icon">⌁</div><h3>Built for real work</h3><p>Move beyond a chat transcript. Organize agent activity into a process with clear inputs, outputs and responsibilities.</p></article>
+          <article class="feature reveal"><div class="feature-icon">⌘</div><h3>Visual by design</h3><p>Draw the workflow as a connected graph — agents, scripts, checks, control flow — on a React Flow canvas with a draggable library.</p></article>
+          <article class="feature reveal"><div class="feature-icon">◈</div><h3>Multi-agent orchestration</h3><p>Each node spawns a one-shot subprocess against your existing CLI. Results pass down the graph, deterministically.</p></article>
+          <article class="feature reveal"><div class="feature-icon">↗</div><h3>Bring your own agents</h3><p>Claude Code, Codex, Pi, OMP, Hermes or a fully custom CLI — each node carries its own provider, permission mode, model and session settings.</p></article>
+          <article class="feature reveal"><div class="feature-icon">✳</div><h3>Reusable skills</h3><p>Specialized instructions are written as plain Markdown files and injected into the node that needs them — modular, readable, maintainable.</p></article>
+          <article class="feature reveal"><div class="feature-icon">⟲</div><h3>Inspectable end to end</h3><p>Every run captures prompts, outputs, errors and tokens. Artifacts are written as Markdown next to the run record — nothing is a black box.</p></article>
+          <article class="feature reveal"><div class="feature-icon">⌁</div><h3>Control-flow nodes</h3><p>Router, condition, loop, parallel, merge, vote, foreach, approval, quality gates — complex sequences built from small tasks.</p></article>
         </div>
       </div>
     </section>
@@ -342,13 +343,37 @@ summary:after{transition:transform .3s}details[open] summary:after{transform:rot
         <div class="section-head reveal">
           <div class="eyebrow">From idea to execution</div>
           <h2>A workflow is a team<br>with a shared direction.</h2>
-          <p>Orchestrate the work as a series of focused handoffs. Each agent receives a defined task and passes its result to the next step.</p>
+          <p>Four steps from idea to execution — each one a node, each one a file.</p>
         </div>
         <div class="steps reveal">
-          <div class="step"><div class="step-num">STEP 01</div><h3>Define the outcome</h3><p>Start with the goal, constraints and context. Make the desired result clear.</p></div>
-          <div class="step"><div class="step-num">STEP 02</div><h3>Design the flow</h3><p>Connect specialized nodes in the order that makes sense for the task.</p></div>
-          <div class="step"><div class="step-num">STEP 03</div><h3>Run the agents</h3><p>Let each step work on its responsibility and hand its output forward.</p></div>
-          <div class="step"><div class="step-num">STEP 04</div><h3>Review the result</h3><p>Inspect the output, refine the process and reuse the workflow next time.</p></div>
+          <div class="step"><div class="step-num">STEP 01</div><h3>Define the task</h3><p>Write the task once at the start node. Everything downstream inherits it.</p></div>
+          <div class="step"><div class="step-num">STEP 02</div><h3>Choose agents</h3><p>Pick your provider — Claude Code, Codex, Pi, OMP, Hermes or a custom CLI.</p></div>
+          <div class="step"><div class="step-num">STEP 03</div><h3>Connect nodes</h3><p>Chain agents, scripts, checks and control flow on the canvas.</p></div>
+          <div class="step"><div class="step-num">STEP 04</div><h3>Run it</h3><p>Orc spawns one-shot subprocesses and streams output live.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="screenshots">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <div class="eyebrow">Screenshots</div>
+          <h2>The interface, in full.</h2>
+          <p>Real screenshots are not included yet — the replace steps are documented in <code>assets/images/screenshots/README.md</code>.</p>
+        </div>
+        <div class="showcase reveal">
+          <div class="showcase-card">
+            <div class="eyebrow">01 / Canvas</div>
+            <h3>Main interface</h3>
+            <p>Nodes connected, library, activity panel, inspector. <em>Screenshot placeholder.</em></p>
+            <div class="mini-flow" aria-hidden="true"><div class="mini-node">Library<span>Add nodes</span></div><div class="mini-link"></div><div class="mini-node">Canvas<span>Connect</span></div></div>
+          </div>
+          <div class="showcase-card alt">
+            <div class="eyebrow">02 / Execution</div>
+            <h3>Live run</h3>
+            <p>Per-node status, outputs and tokens. <em>Screenshot placeholder.</em></p>
+            <div class="mini-flow" aria-hidden="true"><div class="mini-node">Agent<span>Streams</span></div><div class="mini-link"></div><div class="mini-node">Artifacts<span>Captured</span></div></div>
+          </div>
         </div>
       </div>
     </section>
@@ -377,6 +402,31 @@ summary:after{transition:transform .3s}details[open] summary:after{transform:rot
       </div>
     </section>
 
+    <section id="support">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <div class="eyebrow">Support</div>
+          <h2>Built with care.<br>Sustained with you.</h2>
+          <p>Orc is an independent, local-first project. There are no paid tiers and no subscription. Support goes directly toward continued development.</p>
+        </div>
+        <div class="showcase reveal">
+          <article class="showcase-card">
+            <div class="eyebrow">Buy me a coffee</div>
+            <h3>Consider supporting Orc</h3>
+            <p>If Orc saves you real work, consider a coffee. Support funds development time, maintenance and new features — nothing else.</p>
+            <div class="mini-flow" aria-hidden="true"><div class="mini-node">Coffee<span>Keeps it going</span></div></div>
+            <p style="margin-top:20px"><a class="button primary" href="https://buymeacoffee.com/orcapp" target="_blank" rel="noopener">Buy me a coffee <span aria-hidden="true">→</span></a></p>
+          </article>
+          <article class="showcase-card alt">
+            <div class="eyebrow">Honest model</div>
+            <h3>No accounts, no telemetry, no lock-in.</h3>
+            <p>Runs locally against your filesystem. No runtime account. No paid tiers. No analytics — verify against the repo.</p>
+            <div class="skill-stack" aria-hidden="true"><span class="skill-pill">free to use</span><span class="skill-pill">open source</span><span class="skill-pill">no tier</span></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
     <div class="manifesto">
       <div class="wrap reveal">
         <div class="eyebrow">A different way to think about AI</div>
@@ -389,38 +439,42 @@ summary:after{transition:transform .3s}details[open] summary:after{transform:rot
         <div class="section-head reveal">
           <div class="eyebrow">Questions, answered</div>
           <h2>Good to know.</h2>
-          <p>A few basics about the Orc approach.</p>
+          <p>A few basics about the Orc approach — answers reflect the current repository, not marketing claims.</p>
         </div>
         <div class="faq-list reveal">
-          <details><summary>What is Orc?</summary><p>Orc is a visual AI agent orchestration workspace. It is designed around connecting specialized agent steps into workflows, rather than relying on a single all-purpose prompt.</p></details>
-          <details><summary>Is Orc an AI model?</summary><p>No. Orc is the orchestration layer around agents. The agents and models do the reasoning and execution; Orc helps you structure how they work together.</p></details>
-          <details><summary>Do I need to use multiple agents?</summary><p>No. A workflow can be as small as one step. Add more agents when splitting responsibilities makes the process clearer or more reliable.</p></details>
-          <details><summary>Can I use my own skills and instructions?</summary><p>Orc's workflow concept is designed to make specialized context useful at the steps that need it. Check the project documentation for the exact integrations and supported formats.</p></details>
-          <details><summary>Where can I find downloads and documentation?</summary><p>Use the project links once configured below. Replace the placeholder destinations in this page with the official Orc repository, releases and documentation URLs before publishing.</p></details>
+          <details><summary>What is Orc?</summary><p>Orc is a visual orchestrator for CLI coding agents. You draw a graph of specialized nodes — agents, scripts, checks, control flow — and run it locally against your project.</p></details>
+          <details><summary>Who is Orc designed for?</summary><p>Developers who already use CLI coding agents (Claude Code, Codex, Pi, OMP, Hermes) and want one place to compose, run, retry and audit agent pipelines instead of chaining one-shot calls by hand.</p></details>
+          <details><summary>How does orchestration work?</summary><p>Each agent node spawns a one-shot subprocess (non-interactive, plain pipes). Orc passes the task down the graph; each node's output becomes the next node's input. Control-flow nodes (router, loop, parallel, vote, approval) compose multi-step processes on top of that primitive.</p></details>
+          <details><summary>Can I use different AI models or agents?</summary><p>Yes — Orc ships with providers for Claude Code, Codex, Pi, OMP, Hermes and custom CLIs. Each node carries its own provider, permission mode, model and session settings.</p></details>
+          <details><summary>Does Orc require a cloud service?</summary><p>No. Orc runs locally against your filesystem. Agent CLIs are spawned as subprocesses. External AI providers are only involved when you choose a provider that invokes them.</p></details>
+          <details><summary>Is Orc open source?</summary><p>Orc is publicly visible on GitHub. No LICENSE file is committed yet — the intended license is not confirmed. Treat all rights as reserved until a license is added.</p></details>
+          <details><summary>Which operating systems are supported?</summary><p>Orc is built with Tauri and Electron. Verify the release notes for verified OS support — do not assume support for Linux or Windows until releases confirm it.</p></details>
+          <details><summary>Where can I report bugs or request features?</summary><p>On GitHub (<code>github.com/synapse/orc</code>). The repository README and docs are the source of truth for current capabilities.</p></details>
         </div>
       </div>
     </section>
 
-    <section class="final-cta">
+    <section class="final-cta" id="download">
       <div class="wrap">
         <div class="cta-panel reveal">
           <div class="eyebrow">Make the next step a connected one</div>
           <h2>Stop prompting in circles.<br>Start orchestrating.</h2>
-          <p>Give your agents a structure. Give your ideas room to become something bigger.</p>
-          <a class="button primary" href="https://github.com/" target="_blank" rel="noopener">Explore the project <span aria-hidden="true">↗</span></a>
+          <p>Read the README, run it locally, and build your first workflow today. No account required.</p>
+          <!-- TODO(maintainer): replace with verified download URL -->
+          <a class="button primary" href="https://github.com/synapse/orc" target="_blank" rel="noopener">Get Orc <span aria-hidden="true">→</span></a>
         </div>
       </div>
     </section>
-  </main>
+</main>
 
   <footer>
     <div class="wrap footer-inner">
       <div><span class="footer-brand">orc</span><div style="margin-top:5px">A visual workspace for AI agent orchestration.</div></div>
       <div class="footer-links">
-        <a href="https://github.com/" target="_blank" rel="noopener">GitHub</a>
-        <a href="#faq">FAQ</a>
-        <a href="privacy.html">Privacy</a>
-        <a href="https://www.buymeacoffee.com/" target="_blank" rel="noopener">Support Orc</a>
+        <a href="https://github.com/synapse/orc" target="_blank" rel="noopener">GitHub</a>
+        <a href="privacy.html">Privacy Policy</a>
+        <!-- TODO(maintainer): replace placeholder with real Buy Me a Coffee URL -->
+        <a href="https://buymeacoffee.com/orcapp" target="_blank" rel="noopener">Buy me a coffee</a>
       </div>
       <div>© <span id="year"></span> Orc</div>
     </div>
