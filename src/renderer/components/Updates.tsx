@@ -38,7 +38,7 @@ export function UpdatePreferences() {
     <div className="update-actions mt-3 flex flex-wrap gap-2">
       <Button variant="outline" size="sm" disabled={busy} onClick={() => void action('check')}>{actionLabel(state, busy)}</Button>
       {state.status === 'ready' && <Button size="sm" className="primary" onClick={() => void action('install')}><Icon name="refresh-cw" size={14} />Restart to update</Button>}
-      {state.status === 'ready' && <Button variant="outline" size="sm" onClick={() => void action('show_download')}>Show download</Button>}
+      {(state.status === 'ready' || (state.status === 'error' && state.version)) && <Button variant="outline" size="sm" onClick={() => void action('show_download')}>Show download</Button>}
       {state.status === 'installing' && <Button size="sm" className="primary" disabled><Icon name="refresh-cw" size={14} className="animate-spin" />Restarting…</Button>}
     </div>
     <p role="status" className={cn('update-status mt-2 break-all text-xs', state.status === 'error' ? 'text-destructive' : 'text-muted-foreground')}>{state.version && <strong>Version {state.version}. </strong>}{state.message}</p>
@@ -58,7 +58,10 @@ export function UpdateNotice() {
           <Button size="sm" className="primary" onClick={() => void action('install')}>Restart to update</Button>
           <Button variant="outline" size="sm" onClick={() => void action('show_download')}>Show download</Button>
         </div>}
-        {state.status === 'error' && <Button variant="outline" size="sm" className="mt-2" disabled={busy} onClick={() => void action('check')}>Retry</Button>}
+        {state.status === 'error' && <div className="mt-2 flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => void action('check')}>Retry</Button>
+          {state.version && <Button variant="outline" size="sm" onClick={() => void action('show_download')}>Show download</Button>}
+        </div>}
       </AlertDescription>
     </div>
     <Button variant="ghost" size="icon-xs" aria-label="Dismiss update notification" onClick={() => void action('dismiss')}><Icon name="x" size={14} /></Button>

@@ -28,7 +28,7 @@ export class UpdateManager {
     this.set({ ...this.state, visible: false });
   }
   showDownload() {
-    if (this.state.status !== "ready" || !this.archive)
+    if (!this.archive)
       throw new Error("No verified update is ready.");
     this.dependencies.reveal(this.archive);
   }

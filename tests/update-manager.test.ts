@@ -137,6 +137,8 @@ test("install failure reports an error and no longer pretends to restart", async
   assert.equal(s.quits(), 0);
   assert.equal(s.manager.state.status, "error");
   assert.match(s.manager.state.message, /Cannot replace/);
+  s.manager.showDownload();
+  assert.deepEqual(s.revealed, ["/private/verified.zip"]);
 });
 
 test("update IPC origin allows only the exact local application origin", () => {
