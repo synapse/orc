@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/icons/orc-1024.png" width="128" height="128" />
+
 # Orc
 
 **Visual orchestrator for CLI agents**
@@ -124,7 +126,7 @@ orc/
 ├── examples/        # Example workflows (Plan-build.json, plan-implement.json)
 ├── scripts/         # Dev/build/release tooling (dev.mjs, build-app.mjs, release.ts, ...)
 ├── docs/            # Supporting docs (DESKTOP.md, prompts.md, validation.md, ...)
-├── assets/icons/    # App icon sources (orc.svg + generated native files)
+├── assets/icons/    # App icon master (orc.png) + generated square/native files
 ├── tasks/           # Active planning documents (not published)
 └── .github/         # Issue templates and PR template
 ```
@@ -555,4 +557,4 @@ Playwright e2e (the `smoke` script covers the launch + IPC path).
 
 ### App icon
 
-The connected-node app mark — the single source for the icon and the logo in the app — is `assets/icons/orc.svg`. The renderer uses it for the titlebar logo and favicon; Electron uses the generated `assets/icons/orc.png` (1024px) for its Dock/window icon, with `orc.ico` and `orc.icns` alongside it. Run `npm run icons` to regenerate the native files from the SVG with the existing Electron runtime; macOS ICNS generation uses the system `iconutil` command.
+The connected-node app mark — the single source for every icon — is `assets/icons/orc.png`. Run `npm run icons` to center it on a transparent square and regenerate `assets/icons/orc-1024.png` (used for the titlebar logo, favicon, Dock/window icon and Linux package), `orc.ico`, and `orc.icns` with the existing Electron runtime; macOS ICNS generation uses the system `iconutil` command. Replace `orc.png` to change the app icon, then rerun the command.

@@ -1,7 +1,7 @@
 import type { Project } from '../../core/projects.ts';
 import type { RunningWorkflow } from '../../core/running-workflows.ts';
 import './AppHeader.css';
-import logoUrl from '../../../assets/icons/orc.svg?url';
+import logoUrl from '../../../assets/icons/orc-1024.png?url';
 import { Icon } from './Icon.tsx';
 import { RunningWorkflows } from './RunningWorkflows.tsx';
 import { UpdateButton } from './UpdateButton.tsx';

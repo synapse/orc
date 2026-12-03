@@ -93,7 +93,7 @@ function createWindow() {
     minWidth: 960,
     minHeight: 600,
     title: 'Orc',
-    icon: path.join(root, 'assets/icons', process.platform === 'win32' ? 'orc.ico' : 'orc.png'),
+    icon: path.join(root, 'assets/icons', process.platform === 'win32' ? 'orc.ico' : 'orc-1024.png'),
     // Native macOS chrome: inset traffic lights over our own toolbar, translucent sidebar.
     ...(process.platform === 'darwin'
       ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 14, y: 15 }, vibrancy: 'sidebar' as const, visualEffectState: 'followWindow' as const, backgroundColor: '#00000000' }
@@ -473,7 +473,7 @@ const scheduler = createScheduler({
 });
 
 app.whenReady().then(async () => {
-  app.dock?.setIcon(nativeImage.createFromPath(path.join(root, 'assets/icons/orc.png')));
+  app.dock?.setIcon(nativeImage.createFromPath(path.join(root, 'assets/icons/orc-1024.png')));
   createWindow();
   updateMenu();
   // Smoke runs must never start real workflows. Every other launch arms the in-app schedule once the
