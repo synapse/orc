@@ -22,6 +22,7 @@ import { Project } from '../core/projects.ts';
 import { seedSmoke, runSmoke } from './smoke.ts';
 import { UpdateManager, trustedUpdateOrigin } from './update-manager.ts';
 import { checkLatest, downloadUpdate } from './updates.ts';
+import { installUpdate } from './install-update.ts';
 import { desktopTarget } from './release-config.ts';
 
 // Apps launched from Finder/Dock get a minimal PATH; borrow the login shell's so `claude`, `codex`, `pi` resolve.
@@ -57,6 +58,8 @@ const updates = new UpdateManager({
   signal: downloads.signal,
   check: () => checkLatest(app.getVersion(), desktopTarget(), undefined, downloads.signal),
   download: update => downloadUpdate(update, path.join(app.getPath('userData'), 'updates'), undefined, downloads.signal),
+  install: (file) => installUpdate({ archive: file, exe: app.getPath('exe'), pid: process.pid, appImage: process.env.APPIMAGE }),
+  quit: () => app.quit(),
   reveal: file => shell.showItemInFolder(file),
   publish: state => {
     if (win && !win.isDestroyed()) win.webContents.send('updates:changed', state);
@@ -136,11 +139,35 @@ handle('updates:state', None, (_arg, event) => {
   assertUpdateSender(event);
   return { ...updates.state };
 });
-handle('updates:action', z.enum(['check', 'show_download', 'dismiss']), async (action, event) => {
+handle('updates:action', z.enum(['check', 'install', 'show_download', 'dismiss']), async (action, event) => {
   assertUpdateSender(event);
   if (action === 'check') await updates.check(true);
+  else if (action === 'install') {
+    if (active.size) {
+      const choice = dialog.showMessageBoxSync(win!, {
+        type: 'warning',
+        buttons: ['Cancel', 'Restart and update'],
+        defaultId: 0,
+        cancelId: 0,
+        message: `${active.size} workflow run${active.size === 1 ? ' is' : 's are'} still active.`,
+        detail: 'Restarting cancels active runs and their pending approvals. Saved workflows are not affected.',
+      });
+      if (choice !== 1) return;
+    }
+    await updates.install();
+  }
   else if (action === 'show_download') updates.showDownload();
   else updates.dismiss();
+});
+handle('updates:preferences', None, (_arg, event) => {
+  assertUpdateSender(event);
+  return store.getPreferences();
+});
+handle('updates:set-auto', z.boolean(), (enabled, event) => {
+  assertUpdateSender(event);
+  const preferences = store.savePreferences({ autoUpdate: enabled });
+  if (enabled) void updates.check();
+  return preferences;
 });
 
 handle('catalog:get', None, () => ({ nodes: BUILTIN_LIBRARY, skills: BUILTIN_SKILLS, workflows: WORKFLOW_TEMPLATES }));
@@ -362,8 +389,9 @@ app.whenReady().then(() => {
   createWindow();
   updateMenu();
   if (app.isPackaged && !process.env.ORC_SMOKE) {
-    const startup = setTimeout(() => void updates.check(), 10_000);
-    const periodic = setInterval(() => void updates.check(), 6 * 60 * 60_000);
+    const check = () => { if (store.getPreferences().autoUpdate) void updates.check(); };
+    const startup = setTimeout(check, 10_000);
+    const periodic = setInterval(check, 6 * 60 * 60_000);
     startup.unref();
     periodic.unref();
     app.once('will-quit', () => { clearTimeout(startup); clearInterval(periodic); });

@@ -11,6 +11,8 @@ export class UpdateManager {
       packaged: boolean;
       check(): Promise<AvailableUpdate | undefined>;
       download(update: AvailableUpdate): Promise<string>;
+      install(file: string): Promise<void>;
+      quit(): void;
       reveal(file: string): void;
       publish(state: DesktopUpdateState): void;
       signal?: AbortSignal;
@@ -29,6 +31,35 @@ export class UpdateManager {
     if (this.state.status !== "ready" || !this.archive)
       throw new Error("No verified update is ready.");
     this.dependencies.reveal(this.archive);
+  }
+  async install() {
+    if (this.busy) throw new Error("An update task is already running.");
+    if (this.state.status !== "ready" || !this.archive)
+      throw new Error("No verified update is ready.");
+    const version = this.state.version;
+    const archive = this.archive;
+    this.busy = true;
+    this.set({
+      status: "installing",
+      visible: true,
+      version,
+      message: `Restarting to install Orc ${version}…`,
+    });
+    try {
+      await this.dependencies.install(archive);
+      this.dependencies.quit();
+    } catch (error) {
+      this.busy = false;
+      this.set({
+        status: "error",
+        visible: true,
+        version,
+        message:
+          error instanceof Error
+            ? error.message
+            : "The update could not be installed. Use Show download instead.",
+      });
+    }
   }
   async check(manual = false) {
     if (this.busy || this.dependencies.signal?.aborted) return;
@@ -86,7 +117,7 @@ export class UpdateManager {
         visible: this.state.visible,
         version: update.version,
         message:
-          "Download verified. When convenient, quit Orc and replace the macOS app or run the Windows installer. Your saved projects and workflows are kept separately.",
+          "Download verified. Restart Orc when convenient to install it. Your saved projects and workflows are kept separately.",
       });
     } catch (error) {
       if (this.dependencies.signal?.aborted) return;
