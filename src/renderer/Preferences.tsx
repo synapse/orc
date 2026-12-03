@@ -166,7 +166,7 @@ export function PreferencesDialog({ providers, status, onClose, onSaved }: Props
           (event.currentTarget as HTMLElement).querySelector<HTMLElement>('#preferences-general-tab')?.focus();
         }}
       >
-        <header className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-b px-5 pb-2.5 pt-5">
+        <header className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-b px-5 pb-2.5 pt-2.5">
           <div className="min-w-0">
             <DialogTitle className="text-base leading-tight font-semibold">Preferences</DialogTitle>
             <p className="mt-0.5 text-xs text-muted-foreground">Make Orc work your way.</p>
