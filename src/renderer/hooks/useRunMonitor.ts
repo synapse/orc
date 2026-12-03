@@ -19,6 +19,9 @@ export function useRunMonitor({ notify, workflowId, projectNameOf, onReveal }: {
 }) {
   const [runs, setRuns] = useState<RunSummary[]>([]);
   const [run, setRun] = useState<RunRecord | null>(null);
+  // True from the moment a run is armed (or its record is being fetched) until it is on screen, so
+  // the Live tab can hold a pending state instead of flashing "no messages" during the start gap.
+  const [runPending, setRunPending] = useState(false);
   const [approval, setApproval] = useState<{ runId: string; nodeId: string; attempt: number } | null>(null);
   const focusRun = useRef<string | null>(null);
   const pendingWorkflow = useRef<string | null>(null);
@@ -28,11 +31,16 @@ export function useRunMonitor({ notify, workflowId, projectNameOf, onReveal }: {
   const openRun = useCallback(async (id: string) => {
     focusRun.current = id;
     eventLog.setFocus(id);
-    const result = await orc.getRun(id);
-    if (focusRun.current !== id) return; // another run was opened while this one loaded
-    setRun(result.run);
-    eventLog.seed(result.events);
-    onReveal();
+    setRunPending(true);
+    try {
+      const result = await orc.getRun(id);
+      if (focusRun.current !== id) return; // another run was opened while this one loaded
+      setRun(result.run);
+      eventLog.seed(result.events);
+      onReveal();
+    } finally {
+      if (focusRun.current === id) setRunPending(false);
+    }
   }, [onReveal]);
 
   /** Seed the run list at startup. */
@@ -41,6 +49,7 @@ export function useRunMonitor({ notify, workflowId, projectNameOf, onReveal }: {
   /** Clear the screen for another workflow: its runs and approvals are not this workflow's. */
   const reset = useCallback(() => {
     setRun(null);
+    setRunPending(false);
     eventLog.setFocus(null);
     setApproval(null);
     focusRun.current = null;
@@ -49,12 +58,19 @@ export function useRunMonitor({ notify, workflowId, projectNameOf, onReveal }: {
   /** Arm the next run of this workflow so its first update focuses it, before the id is known. */
   const beginRun = useCallback((id: string) => {
     pendingWorkflow.current = id;
+    setRunPending(true);
+    // Release any run still loading: its openRun must not win the focus race and clear this run's
+    // pending flag once its record arrives.
+    focusRun.current = null;
     eventLog.setFocus(null);
     setRun(null);
   }, []);
 
   /** Forget the armed run when it never started. */
-  const abandonRun = useCallback(() => { pendingWorkflow.current = null; }, []);
+  const abandonRun = useCallback(() => {
+    pendingWorkflow.current = null;
+    setRunPending(false);
+  }, []);
 
   useEffect(() => {
     const offEvent = orc.onRunEvent((batch) => {
@@ -67,11 +83,23 @@ export function useRunMonitor({ notify, workflowId, projectNameOf, onReveal }: {
       }
     });
     const offUpdate = orc.onRunUpdate((record) => {
-      setRuns((previous) => [{ id: record.id, workflowId: record.workflowId, status: record.status, startedAt: record.startedAt, finishedAt: record.finishedAt, error: record.error }, ...previous.filter((item) => item.id !== record.id)]);
+      setRuns((previous) => [
+        {
+          id: record.id,
+          workflowId: record.workflowId,
+          status: record.status,
+          startedAt: record.startedAt,
+          finishedAt: record.finishedAt,
+          error: record.error,
+        },
+        ...previous.filter((item) => item.id !== record.id),
+      ]);
       if (pendingWorkflow.current === record.workflowId) {
         focusRun.current = record.id;
         eventLog.setFocus(record.id);
         pendingWorkflow.current = null;
+        // The run is on screen now; a running record keeps the Live tab pending on its own.
+        setRunPending(false);
       }
       if (record.id === focusRun.current) setRun(record);
       if (record.status !== 'running' && !completed.current.has(record.id)) {
@@ -124,7 +152,19 @@ export function useRunMonitor({ notify, workflowId, projectNameOf, onReveal }: {
   }, [approval, waitingApprovals, run]);
 
   return {
-    runs, run, approval, waitingApprovals, approvalKey, hydrateRuns,
-    openRun, reset, beginRun, abandonRun, decideApproval, closeApproval, requestApproval,
+    runs,
+    run,
+    runPending,
+    approval,
+    waitingApprovals,
+    approvalKey,
+    hydrateRuns,
+    openRun,
+    reset,
+    beginRun,
+    abandonRun,
+    decideApproval,
+    closeApproval,
+    requestApproval,
   };
 }

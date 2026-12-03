@@ -37,3 +37,18 @@ export const formatDateTime = (value: string | number | Date) => new Date(value)
 /** Whether a scroller is pinned to its bottom edge (within `threshold` px of it). */
 export const isAtBottom = (scrollTop: number, scrollHeight: number, clientHeight: number, threshold = 24): boolean =>
   scrollHeight - scrollTop - clientHeight <= threshold;
+
+/** Milliseconds until the next follow scroll: none once the throttle window has elapsed, otherwise
+ * the remainder. A batch that arrives inside the window still gets a positive delay, so the
+ * trailing scroll is never starved. */
+export const followDelay = (elapsed: number, throttle = 250): number => Math.max(0, throttle - elapsed);
+
+export type LivePlaceholder = 'messages' | 'pending' | 'empty';
+
+/** The Live tab's content state: messages whenever any exist, `pending` while a starting/running
+ * run may still stream its first one, and `empty` only once the view is settled (no run, or a
+ * finished run with nothing live). */
+export const livePlaceholder = (groupCount: number, pending: boolean): LivePlaceholder => {
+  if (groupCount > 0) return 'messages';
+  return pending ? 'pending' : 'empty';
+};

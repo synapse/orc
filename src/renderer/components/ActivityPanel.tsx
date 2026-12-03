@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { UIEvent } from 'react';
 import type { RunRecord, Workflow } from '../../core/schema.ts';
 import type { RunSummary } from '../api.ts';
-import { statusIcon, isAtBottom } from '../utils/activity.ts';
+import { followDelay, isAtBottom, statusIcon } from '../utils/activity.ts';
 import { retryTargetNodeId } from '../../core/retry-visibility.ts';
 import './run-states.css';
 import { Icon } from './Icon.tsx';
@@ -30,6 +31,8 @@ interface ActivityPanelProps {
   runs: RunSummary[];
   workflows: Workflow[];
   run: RunRecord | null;
+  /** A run is starting or its record is loading, so live output is expected but not there yet. */
+  runPending: boolean;
   selectedNode: string | null;
   collapsed: boolean;
   onToggle: () => void;
@@ -43,33 +46,80 @@ interface ActivityPanelProps {
   onRestartNode: (nodeId: string) => void;
 }
 
-export function ActivityPanel({ runs, workflows, run, selectedNode, collapsed, onToggle, onOpenRun, onCancel, onCopy, onDownload, onRetry, retryDisabled, onStopNode, onRestartNode }: ActivityPanelProps) {
+export function ActivityPanel({
+  runs,
+  workflows,
+  run,
+  runPending,
+  selectedNode,
+  collapsed,
+  onToggle,
+  onOpenRun,
+  onCancel,
+  onCopy,
+  onDownload,
+  onRetry,
+  retryDisabled,
+  onStopNode,
+  onRestartNode,
+}: ActivityPanelProps) {
   const [tab, setTab] = useState<ActivityTab>('output');
   const [raw, setRaw] = useState(false);
   // The live tabs follow new output only while the user stays pinned to the bottom; scrolling up pauses the follow.
   const [stick, setStick] = useState(true);
+  // Mirror of `stick` for the trailing timer, which can fire before React commits a scroll-up.
+  const stickRef = useRef(true);
   const end = useRef<HTMLDivElement>(null);
   // The latest capped events for the focused run; re-renders only this panel, at most once per flush.
   const events = useEventLogEvents();
   const lastScroll = useRef(0);
+  const followTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // A fresh tab or a new run starts pinned to the bottom, as before.
-  useEffect(() => { setStick(true); }, [tab, run?.id]);
-
-  // Follow the tail, throttled to 250ms so a fast stream never forces a layout per incoming
-  // event; a trailing scroll lands the tail even after the stream settles.
-  const scrollNow = () => {
-    lastScroll.current = Date.now();
-    end.current?.scrollIntoView({ block: 'nearest' });
-  };
   useEffect(() => {
-    if (!collapsed && stick && (tab === 'output' || tab === 'live')) {
-      const since = Date.now() - lastScroll.current;
-      if (since >= 250) { scrollNow(); return; }
-      const timer = setTimeout(scrollNow, 250 - since);
-      return () => clearTimeout(timer);
+    setStick(true);
+    stickRef.current = true;
+    lastScroll.current = 0;
+  }, [tab, run?.id]);
+
+  const stopFollow = useCallback(() => {
+    if (followTimer.current === null) return;
+    clearTimeout(followTimer.current);
+    followTimer.current = null;
+  }, []);
+
+  /** Scroll the Radix viewport to its bottom edge. */
+  const scrollToEnd = useCallback(() => {
+    lastScroll.current = Date.now();
+    // The viewport is the element that actually scrolls; nearest-ancestor scrollIntoView can
+    // resolve to the overflow-hidden .live-output wrapper instead.
+    const viewport = end.current?.closest<HTMLElement>('[data-slot="scroll-area-viewport"]');
+    if (viewport) viewport.scrollTop = viewport.scrollHeight;
+  }, []);
+
+  // Follow the tail, throttled to 250ms so a fast stream never forces a layout per incoming event.
+  // The timer survives new batches — clearing it per event would starve the follow until the stream
+  // paused — and fires once on the newest content.
+  useEffect(() => {
+    const isLiveTab = tab === 'output' || tab === 'live';
+    if (collapsed || !stick || !isLiveTab) {
+      stopFollow();
+      return;
     }
-  }, [events, collapsed, tab, stick]);
+
+    // One timer at a time: it lands the tail on the newest content when it fires.
+    if (followTimer.current !== null) return;
+
+    followTimer.current = setTimeout(() => {
+      followTimer.current = null;
+      // The user may have scrolled up after this batch landed; never override that.
+      if (!stickRef.current) return;
+      scrollToEnd();
+    }, followDelay(Date.now() - lastScroll.current));
+  }, [events, collapsed, tab, stick, run?.id, stopFollow, scrollToEnd]);
+
+  // Cancel a pending follow timer when the panel unmounts.
+  useEffect(() => () => stopFollow(), [stopFollow]);
 
   const node = selectedNode && run?.nodes[selectedNode];
   const failedNode = retryTargetNodeId(run);
@@ -77,6 +127,22 @@ export function ActivityPanel({ runs, workflows, run, selectedNode, collapsed, o
   const stoppedNode = run && run.status === 'running'
     ? Object.keys(run.nodes).find((id) => run.nodes[id].waiting?.kind === 'stopped')
     : undefined;
+  // A running run with no live message yet is still about to stream, not empty.
+  const livePending = runPending || run?.status === 'running';
+
+  const handleScrollCapture = (event: UIEvent<HTMLDivElement>) => {
+    // Scroll does not bubble; the capture phase still sees the scrolled element. Only the Radix
+    // viewport itself counts — scrolling a code block inside a message must not pause the follow.
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    if (!target.matches('[data-slot="scroll-area-viewport"]')) return;
+
+    const pinned = isAtBottom(target.scrollTop, target.scrollHeight, target.clientHeight);
+    // Update the ref synchronously so a due follow timer cannot re-pin the view before React commits.
+    stickRef.current = pinned;
+    setStick(pinned);
+    if (!pinned) stopFollow();
+  };
 
   return (
     <section className="activity-panel flex h-full min-h-0 flex-col bg-card" aria-label="Workflow activity">
@@ -111,14 +177,41 @@ export function ActivityPanel({ runs, workflows, run, selectedNode, collapsed, o
         <Button variant="ghost" size="icon-xs" aria-label={collapsed ? 'Expand activity panel' : 'Collapse activity panel'} onClick={onToggle}><Icon name={collapsed ? 'chevron-up' : 'chevron-down'} size={15} /></Button>
       </header>
       {!collapsed && (
-        <div className="flex min-h-0 flex-1 flex-col" onScrollCapture={(event) => {
-          // Scroll does not bubble; the capture phase still sees the Radix viewport that scrolled.
-          if (event.target instanceof HTMLElement) setStick(isAtBottom(event.target.scrollTop, event.target.scrollHeight, event.target.clientHeight));
-        }}>
-          {tab === 'output' && <OutputTab run={run} events={events} raw={raw} onRawChange={setRaw} onCopy={onCopy} onDownload={onDownload} end={end} />}
-          {tab === 'live' && <LiveOutput events={events} end={end} />}
-          {tab === 'runs' && <RunsTab runs={runs} workflows={workflows} currentRunId={run?.id} onOpenRun={onOpenRun} onCancel={onCancel} />}
-          {tab === 'node' && <NodeDetailsTab run={run} selectedNode={selectedNode} node={node || undefined} failedNode={failedNode} retryDisabled={retryDisabled} onRetry={onRetry} onStopNode={onStopNode} onRestartNode={onRestartNode} onCopy={onCopy} />}
+        <div className="flex min-h-0 flex-1 flex-col" onScrollCapture={handleScrollCapture}>
+          {tab === 'output' && (
+            <OutputTab
+              run={run}
+              events={events}
+              raw={raw}
+              onRawChange={setRaw}
+              onCopy={onCopy}
+              onDownload={onDownload}
+              end={end}
+            />
+          )}
+          {tab === 'live' && <LiveOutput events={events} end={end} pending={livePending} />}
+          {tab === 'runs' && (
+            <RunsTab
+              runs={runs}
+              workflows={workflows}
+              currentRunId={run?.id}
+              onOpenRun={onOpenRun}
+              onCancel={onCancel}
+            />
+          )}
+          {tab === 'node' && (
+            <NodeDetailsTab
+              run={run}
+              selectedNode={selectedNode}
+              node={node || undefined}
+              failedNode={failedNode}
+              retryDisabled={retryDisabled}
+              onRetry={onRetry}
+              onStopNode={onStopNode}
+              onRestartNode={onRestartNode}
+              onCopy={onCopy}
+            />
+          )}
           {tab === 'files' && <ArtifactsTab run={run} />}
         </div>
       )}

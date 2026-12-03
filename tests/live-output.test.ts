@@ -241,6 +241,19 @@ test('live-output-contained-and-padded pins the wrapper class', () => {
   assert.match(match[0], /overflow-hidden/);
 });
 
+test('live-output-empty-state-is-gated-on-run-state', () => {
+  // The "No live messages yet" copy must only render for a settled empty view; while a run is
+  // starting or running the tab shows a neutral pending block instead of flashing the empty copy.
+  const source = readFileSync(new URL('../src/renderer/components/LiveOutput.tsx', import.meta.url), 'utf8');
+  assert.match(source, /livePlaceholder\(groups\.length, pending\)/);
+  assert.match(source, /if \(state === 'messages'\) \{/);
+  assert.match(source, /else if \(state === 'pending'\) \{\s*content = <PendingState \/>;/);
+  assert.match(source, /else \{\s*content = <EmptyState \/>;/);
+  // The empty copy belongs to the settled branch only.
+  const emptyState = source.slice(source.indexOf('function EmptyState'));
+  assert.match(emptyState, /No live messages yet/);
+});
+
 // ---- Step 1: example stream grouping ----
 const piMessage = (id: string, content: unknown[]) => json({ type: 'message_start', message: { id, role: 'assistant', content } });
 const piTool = (id: string, toolName: string, args: unknown) => json({ type: 'tool_execution_start', toolCallId: id, toolName, args });
@@ -352,6 +365,16 @@ test('live-output-tool-views-collapsed-by-default', () => {
   assert.ok(toolsGroup, 'ToolsGroupView body not found');
   assert.ok(!toolItem.includes('defaultOpen'), 'ToolItemView must not be default-open');
   assert.ok(!toolsGroup.includes('defaultOpen'), 'ToolsGroupView must not be default-open');
+});
+
+test('live-output-flat-views-collapsed-by-default', () => {
+  const source = readFileSync(new URL('../src/renderer/components/LiveOutput.tsx', import.meta.url), 'utf8');
+  const flatView = source.match(/function FlatView[\s\S]*?\n}\n/)?.[0] ?? '';
+  assert.ok(flatView, 'FlatView body not found');
+  assert.ok(flatView.includes('Collapsible'), 'FlatView must use a Collapsible');
+  assert.ok(flatView.includes('CollapsibleTrigger'), 'FlatView must use a CollapsibleTrigger');
+  assert.ok(flatView.includes('CollapsibleContent'), 'FlatView must use a CollapsibleContent');
+  assert.ok(!flatView.includes('defaultOpen'), 'FlatView must not be default-open');
 });
 
 // ---- Spec: history preservation + per-message groups ----

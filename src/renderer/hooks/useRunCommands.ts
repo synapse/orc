@@ -82,17 +82,26 @@ export function useRunCommands({
 
     try {
       await doc.persist();
+      // A retry is a new run: clear the settled run now so the Live tab does not keep its empty copy
+      // up until the retry's record arrives.
+      monitor.beginRun(workflow.id);
       const id = await orc.retryRun({ runId: source.id, nodeId, workflow });
 
       if (doc.isCurrent(workflow.id)) {
         await monitor.openRun(id);
+      } else {
+        // The document moved on while the retry was in flight; do not leave the armed run behind.
+        monitor.abandonRun();
       }
 
       notify('Retry started', 'info', 'Completed steps reuse their saved outputs. Steps that execute again use their current settings.');
+    } catch (error) {
+      monitor.abandonRun();
+      throw error;
     } finally {
       setBusy(false);
     }
-  }, [doc.document, doc.persist, doc.isCurrent, monitor.run, monitor.openRun, notify, setBusy]);
+  }, [doc.document, doc.persist, doc.isCurrent, monitor.run, monitor.beginRun, monitor.openRun, monitor.abandonRun, notify, setBusy]);
 
   const stopNode = useCallback(async (nodeId: string) => {
     const source = monitor.run;
