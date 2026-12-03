@@ -571,6 +571,8 @@ export interface RunRecord {
   nodes: Record<string, NodeRun>;
   edgeCounts?: Record<string, number>; // times work passed along each connection
   retryOf?: { runId: string; nodeId: string };
+  /** Set when a schedule (not the user pressing Run) started this run. */
+  scheduledBy?: { automationId: string };
   loopState?: {
     feedback: Record<string, { from: string; text: string; cycle: number; port?: string }>;
     cycles: Record<string, number>;

@@ -53,5 +53,9 @@ contextBridge.exposeInMainWorld('orc', {
   exportLogs: invoke('run:export-logs'),
   onRunEvent: listen('run:event'),
   onRunUpdate: listen('run:update'),
+  listAutomations: invoke('automation:list'),
+  saveAutomation: invoke('automation:save'),
+  deleteAutomation: invoke('automation:delete'),
+  runAutomation: invoke('automation:run'),
   setDirty: (v) => ipcRenderer.send('dirty', v === true),
 });

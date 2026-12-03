@@ -143,6 +143,8 @@ export function AppOverlays({
       {ui.settings && doc.meta && (
         <WorkflowSettings
           meta={doc.meta}
+          workflow={doc.document()}
+          projectId={project?.id}
           providers={providerDefs}
           onClose={() => ui.setSettings(false)}
           onSave={(next) => perform(async () => {

@@ -16,9 +16,12 @@ import { BUILTIN_LIBRARY, LibraryEntry } from '../core/library.ts';
 import { exportNodeDocument, importNodeDocument, exportSkillMarkdown, importSkillMarkdown, skillFilename } from '../core/sharing.ts';
 import { bundleSkills, importSkills } from '../core/skills.ts';
 import { runProcess } from '../core/process.ts';
-import { ProviderDef, SkillDefinition, Workflow, type RunEvent } from '../core/schema.ts';
+import { ProviderDef, SkillDefinition, Workflow, type RunEvent, type RunRecord } from '../core/schema.ts';
 import { createStore } from '../core/store.ts';
 import { Project } from '../core/projects.ts';
+import { fillAsks } from '../core/asks.ts';
+import { buildAutomation } from '../core/schedule.ts';
+import { createScheduler } from './schedule.ts';
 import { seedSmoke, runSmoke } from './smoke.ts';
 import { UpdateManager, trustedUpdateOrigin } from './update-manager.ts';
 import { checkLatest, downloadUpdate } from './updates.ts';
@@ -49,7 +52,7 @@ const store = createStore(path.join(app.getPath('userData'), 'data'));
 if (process.env.ORC_SMOKE) seedSmoke(store);
 store.recoverStaleRuns();
 
-const active = new Map<string, { ac: AbortController; done: Promise<unknown>; retryOf?: string; nodes: Map<string, AbortController> }>();
+const active = new Map<string, { ac: AbortController; done: Promise<unknown>; retryOf?: string; workflowId: string; nodes: Map<string, AbortController> }>();
 let win: BrowserWindow | undefined;
 const downloads = new AbortController();
 const updates = new UpdateManager({
@@ -261,13 +264,19 @@ handle('providers:save', z.array(ProviderDef), (list) => { store.saveProviders(l
 handle('providers:detect', None, () => Promise.all(store.getProviders().map(detect)));
 handle('providers:test', ProviderDef, (def) => detect(def));
 
-function startRun(doc: unknown, e: IpcMainInvokeEvent, retry?: RunOptions['retry']) {
+interface StartRunOptions {
+  retry?: RunOptions['retry'];
+  /** Set for a run started by a schedule; recorded on every state save of the run. */
+  scheduledBy?: { automationId: string };
+}
+
+function startRun(doc: unknown, send: (ch: string, v: unknown) => void, options: StartRunOptions = {}) {
   const runId = randomUUID();
+  const retry = options.retry;
   const ac = new AbortController();
   // F1: live Stop handles per node. A local map (not read back through `active`) because the first node
   // registers its controller synchronously, before `active.set` below has run.
   const nodes = new Map<string, AbortController>();
-  const send = (ch: string, v: unknown) => { if (!e.sender.isDestroyed()) e.sender.send(ch, v); };
   // Events arrive per line — batch them into one IPC message every 100ms (and immediately for
   // terminal run events, which must not lag the UI) so the renderer is not woken by every line. The store keeps
   // appending one file line per event; only the IPC channel is batched.
@@ -296,7 +305,11 @@ function startRun(doc: unknown, e: IpcMainInvokeEvent, retry?: RunOptions['retry
     providers: store.getProviders(),
     liveDoc: workflowId ? () => { try { return bundleSkills(store.getWorkflow(workflowId), store.getSkills()); } catch { return undefined; } } : undefined,
     onEvent: (ev) => { store.appendEvent(ev); enqueueEvent(ev); },
-    onUpdate: (r) => { store.saveRun(r); send('run:update', r); },
+    onUpdate: (r) => {
+      const record: RunRecord = options.scheduledBy ? { ...r, scheduledBy: options.scheduledBy } : r;
+      store.saveRun(record);
+      send('run:update', record);
+    },
     onApproval: ({ runId: id, nodeId }) => new Promise((resolve) => {
       const key = `${id}/${nodeId}`;
       approvals.set(key, resolve);
@@ -317,11 +330,29 @@ function startRun(doc: unknown, e: IpcMainInvokeEvent, retry?: RunOptions['retry
     notify: ({ title, message }) => { if (Notification.isSupported()) new Notification({ title, body: message.slice(0, 300) }).show(); },
   })
     .catch((err) => { enqueueEvent({ type: 'run', runId, seq: -1, ts: new Date().toISOString(), status: 'failed', error: String(err.message ?? err) }); })  // terminal events flush immediately
-    .finally(() => { flushEventBatch(); active.delete(runId); });
-  active.set(runId, { ac, done, retryOf: retry?.run.id, nodes });
+    .finally(() => {
+      flushEventBatch();
+      active.delete(runId);
+      // Reflect the outcome on the schedule that started this run (the record itself is already saved).
+      if (options.scheduledBy) {
+        try {
+          const automation = store.getAutomation(options.scheduledBy.automationId);
+          const run = store.getRun(runId);
+          store.saveAutomation({
+            ...automation,
+            lastRun: { runId, status: run.status, startedAt: run.startedAt },
+            updatedAt: new Date().toISOString(),
+          });
+        } catch { /* automation deleted while its run was going */ }
+      }
+    });
+  active.set(runId, { ac, done, retryOf: retry?.run.id, workflowId: workflowId ?? '', nodes });
   return runId;
 }
-handle('run:start', z.unknown(), async (doc, e) => { await loginShellProbe; return startRun(doc, e); });
+handle('run:start', z.unknown(), async (doc, e) => {
+  await loginShellProbe;
+  return startRun(doc, (ch, v) => { if (!e.sender.isDestroyed()) e.sender.send(ch, v); });
+});
 handle('run:retry', z.object({ runId: z.string().uuid(), nodeId: Id, workflow: Workflow }), async ({ runId, nodeId, workflow }, e) => {
   await loginShellProbe;
   if (active.has(runId) || [...active.values()].some((entry) => entry.retryOf === runId)) throw new Error('This run is already active or being retried.');
@@ -332,7 +363,7 @@ handle('run:retry', z.object({ runId: z.string().uuid(), nodeId: Id, workflow: W
   if (errors.length) throw new Error(errors.map((issue) => issue.message).join('; '));
   if (!order) throw new Error('This workflow cannot be retried: its graph is invalid.');
   retryNodeStates(source, order!, nodeId);
-  return startRun(workflow, e, { run: source, nodeId });
+  return startRun(workflow, (ch, v) => { if (!e.sender.isDestroyed()) e.sender.send(ch, v); }, { retry: { run: source, nodeId } });
 });
 handle('run:cancel', z.string().uuid(), (id) => active.get(id)?.ac.abort());
 /** Approval nodes: the run waits until the person decides in the approval window. */
@@ -384,10 +415,65 @@ handle('run:export-logs', z.object({ name: z.string().max(200), text: z.string()
   return true;
 });
 
-app.whenReady().then(() => {
+// ── Automations: host-wide schedules that start a saved workflow through the same run pipeline. ──
+/** A run started by the scheduler has no caller window to answer to; broadcast to the app window if there is one. */
+const scheduledSend = (ch: string, v: unknown) => { if (win && !win.isDestroyed()) win.webContents.send(ch, v); };
+
+handle('automation:list', None, () => store.listAutomations());
+handle('automation:save', z.unknown(), (draft) => {
+  const id = (draft as { id?: unknown } | null)?.id;
+  let existing;
+  if (typeof id === 'string') {
+    try { existing = store.getAutomation(id); } catch { existing = undefined; }
+  }
+  const automation = buildAutomation(draft, existing, new Date());
+  const found = store.findWorkflow(automation.workflowId);
+  if (!found) throw new Error('The workflow for this automation is no longer available.');
+  // The project lookup is authoritative; the draft's denormalized copy can be stale after a move.
+  const record = found.projectId === automation.projectId ? automation : { ...automation, projectId: found.projectId };
+  if (store.listAutomations().some((item) => item.workflowId === record.workflowId && item.id !== record.id)) {
+    throw new Error('This workflow already has a schedule. Edit it instead.');
+  }
+  return store.saveAutomation(record);
+});
+handle('automation:delete', Id, (id) => store.deleteAutomation(id));
+handle('automation:run', Id, async (id) => {
+  await loginShellProbe;
+  const automation = store.getAutomation(id);
+  const found = store.findWorkflow(automation.workflowId);
+  if (!found) throw new Error('The workflow for this automation is no longer available.');
+  const runId = startRun(fillAsks(found.workflow, automation.answers), scheduledSend, { scheduledBy: { automationId: automation.id } });
+  const now = new Date().toISOString();
+  store.saveAutomation({
+    ...automation,
+    lastRun: { runId, status: 'running', startedAt: now },
+    deliveryCount: automation.deliveryCount + 1,
+    updatedAt: now,
+  });
+  return runId;
+});
+
+const scheduler = createScheduler({
+  listAutomations: () => store.listAutomations(),
+  saveAutomation: (automation) => store.saveAutomation(automation),
+  findWorkflow: (workflowId) => store.findWorkflow(workflowId),
+  isWorkflowActive: (workflowId) => [...active.values()].some((entry) => entry.workflowId === workflowId),
+  startWorkflow: (workflow, automation) => startRun(
+    fillAsks(workflow, automation.answers),
+    scheduledSend,
+    { scheduledBy: { automationId: automation.id } },
+  ),
+  onError: (error, automation) => console.error(`[automation] ${automation?.title ?? 'scheduler'}:`, error),
+});
+
+app.whenReady().then(async () => {
   app.dock?.setIcon(nativeImage.createFromPath(path.join(root, 'assets/icons/orc.png')));
   createWindow();
   updateMenu();
+  // Smoke runs must never start real workflows. Every other launch arms the in-app schedule once the
+  // login-shell PATH probe has settled, so a due run can resolve `claude`/`codex` just like Run.
+  await loginShellProbe;
+  if (!process.env.ORC_SMOKE && !quitting) scheduler.start();
   if (app.isPackaged && !process.env.ORC_SMOKE) {
     const check = () => { if (store.getPreferences().autoUpdate) void updates.check(); };
     const startup = setTimeout(check, 10_000);
@@ -397,7 +483,7 @@ app.whenReady().then(() => {
     app.once('will-quit', () => { clearTimeout(startup); clearInterval(periodic); });
   }
 });
-app.once('will-quit', () => downloads.abort());
+app.once('will-quit', () => { quitting = true; scheduler.stop(); downloads.abort(); });
 app.on('window-all-closed', () => app.quit());
 app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
 

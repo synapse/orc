@@ -3,10 +3,11 @@ import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
-export type WorkspaceMode = 'nodes' | 'skills' | 'workflows' | 'projects';
+export type WorkspaceMode = 'nodes' | 'skills' | 'workflows' | 'projects' | 'automations';
 
 const NAV_ITEMS = [
   { id: 'workflows', label: 'Workflows', icon: 'workflow' },
+  { id: 'automations', label: 'Automations', icon: 'calendar' },
   { id: 'nodes', label: 'Nodes library', icon: 'blocks' },
   { id: 'skills', label: 'Skills library', icon: 'book-open' },
   { id: 'projects', label: 'Projects', icon: 'folder-open' },
