@@ -41,6 +41,8 @@ export interface LiveGroup {
 interface NodeState {
   claudeMessageId?: string;
   hadText: boolean;
+  hermesTextRun: number;
+  hermesTextOpen: boolean;
   piMessageId?: string;
   plainRun: number;
   plainOpen: boolean;
@@ -51,6 +53,8 @@ interface NodeState {
 
 const emptyNodeState = (): NodeState => ({
   hadText: false,
+  hermesTextRun: 0,
+  hermesTextOpen: false,
   plainRun: 0,
   plainOpen: false,
   stderrRun: 0,
@@ -393,12 +397,55 @@ function opencodeBlocks(event: StdoutEvent, data: Obj, state: NodeState): Block[
   return [];
 }
 
+/** Hermes stream-json: bare `text` deltas (concatenated byte for byte), `tool_use`/`tool_result` pairs keyed by
+ * `tool_call_id`, and one terminal `result` envelope. Every record carries a numeric `timestamp`. */
+function hermesBlocks(event: StdoutEvent, data: Obj, state: NodeState): Block[] {
+  const type = text(data.type) ?? '';
+  if (type === 'text') {
+    const body = text(data.text) ?? '';
+    if (!body) return [];
+    state.hadText = true;
+    if (!state.hermesTextOpen) { state.hermesTextRun++; state.hermesTextOpen = true; }
+    return [{ key: keyFor(event.nodeId, `hermes:text:${state.hermesTextRun}`, 0, 'text'), nodeId: event.nodeId, kind: 'text', text: body, mode: 'append' }];
+  }
+  state.hermesTextOpen = false;
+  if (type === 'tool_use') {
+    const id = text(data.tool_call_id) ?? `tool-${event.seq}`;
+    const tool = { name: text(data.name) ?? 'tool', args: data.input };
+    state.tools.set(id, tool);
+    return [{ key: keyFor(event.nodeId, `hermes:tool:${id}`, 0, 'code'), nodeId: event.nodeId, kind: 'code', text: toolText(tool.name, tool.args), language: 'json', mode: 'replace' }];
+  }
+  if (type === 'tool_result') {
+    const id = text(data.tool_call_id) ?? `tool-${event.seq}`;
+    const tool = state.tools.get(id) ?? { name: text(data.name) ?? 'tool', args: undefined };
+    const result = textFrom(data.output ?? data.result);
+    state.tools.set(id, { ...tool, result });
+    const body = [toolText(tool.name, tool.args), result].filter(Boolean).join('\n\n');
+    return body ? [{ key: keyFor(event.nodeId, `hermes:tool:${id}`, 0, 'code'), nodeId: event.nodeId, kind: 'code', text: body, language: 'json', mode: 'replace' }] : [];
+  }
+  if (type === 'result') {
+    // `text` is the whole reply. It is only shown when the deltas did not arrive (e.g. a replay gap).
+    const body = text(data.text) ?? '';
+    if (body && !state.hadText) {
+      state.hadText = true;
+      return [{ key: keyFor(event.nodeId, `hermes:result:${event.seq}`, 0, 'text'), nodeId: event.nodeId, kind: 'text', text: body, mode: 'replace' }];
+    }
+    const error = text(data.error);
+    return error ? [{ key: keyFor(event.nodeId, `hermes:error:${event.seq}`, 0, 'error'), nodeId: event.nodeId, kind: 'error', text: error, mode: 'replace' }] : [];
+  }
+  return []; // system/init and any other protocol record carries nothing to show
+}
+
 function parseStdout(line: string, event: StdoutEvent, state: NodeState): Block[] | undefined {
   let parsed: unknown;
   try { parsed = JSON.parse(line); } catch { return undefined; }
   const data = object(parsed);
   if (!data) return undefined;
   const type = text(data.type) ?? '';
+  // Hermes stream-json tags every record with a numeric `timestamp` and uses bare `text`/`tool_use` names;
+  // OpenCode's events carry `sessionID`, Claude's do not carry a numeric timestamp, so the gate stays specific.
+  if (typeof data.timestamp === 'number' && typeof data.sessionID !== 'string'
+    && ['text', 'tool_use', 'tool_result', 'result', 'system'].includes(type)) return hermesBlocks(event, data, state);
   if (['stream_event', 'assistant', 'result', 'system', 'user'].includes(type)) return claudeBlocks(event, data, state);
   if (type.startsWith('item.') || type.startsWith('turn.') || type === 'thread.started' || type === 'error') return codexBlocks(event, data, state);
   if (['session', 'agent_start', 'agent_end', 'turn_start', 'turn_end', 'message_start', 'message_update', 'message_end', 'tool_execution_start', 'tool_execution_update', 'tool_execution_end'].includes(type)) return piBlocks(event, data, state);
