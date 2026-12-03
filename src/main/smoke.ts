@@ -182,6 +182,9 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await check(`document.querySelector('[data-workflow-tab="general"]')?.getAttribute('aria-selected')==='true' && !!document.querySelector('[aria-label="Default node timeout seconds"]')`, 'General has title, description and timeout');
     await press('[data-workflow-tab="provider"]');
     await check(`!!document.querySelector('[aria-label="Default provider"]') && !!document.querySelector('[aria-label="Default model"]') && !!document.querySelector('[aria-label="Default thinking"]')`, 'Provider has default provider, model and thinking');
+    await press('[data-workflow-tab="schedule"]');
+    await wait(`document.querySelector('[data-testid="schedule-empty"]')`, 'Schedule offers to add a schedule');
+    await check(`document.querySelector('[data-workflow-tab="schedule"]')?.getAttribute('aria-selected')==='true' && document.querySelector('[data-testid="schedule-empty"]')?.textContent.includes('while the app is running')`, 'Schedule tab explains in-app scheduling');
     await js(`document.querySelector('[aria-label="More workflow actions"]').focus()`);
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
     await wait(`document.querySelector('[role="menu"]')`, 'workflow actions menu opens');
