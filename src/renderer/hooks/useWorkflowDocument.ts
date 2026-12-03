@@ -53,10 +53,13 @@ export function useWorkflowDocument({ project, saveProject, notify, providers, o
 
   const document = useCallback(() => meta ? toDoc(meta, nodes, edges) as Workflow : null, [meta, nodes, edges]);
 
-  const currentProject = useCallback((): Project | null => {
-    const doc = document();
+  const currentProject = useCallback((doc: Workflow | null = document()): Project | null => {
     const current = projectRef.current;
-    return current && { ...current, workflows: current.workflows.map((workflow) => doc && workflow.id === doc.id ? doc : workflow) };
+    if (!current) return null;
+    return {
+      ...current,
+      workflows: current.workflows.map((workflow) => doc && workflow.id === doc.id ? doc : workflow),
+    };
   }, [document]);
 
   /** Write the canvas back to the project, keeping the save state of edits made while it was saving. */
@@ -69,6 +72,18 @@ export function useWorkflowDocument({ project, saveProject, notify, providers, o
     if (version === revision.current) markDirty(false);
     return saved;
   }, [currentProject, saveProject, markDirty]);
+
+  /** Write explicit meta (e.g. the workflow name just edited in the settings modal) back to the project. */
+  const persistWithMeta = useCallback(async (nextMeta: Meta) => {
+    if (!meta) return null;
+    const doc = toDoc(nextMeta, nodes, edges) as Workflow;
+    const next = currentProject(doc);
+    if (!next) return null;
+    const version = revision.current;
+    const saved = await saveProject(next);
+    if (version === revision.current) markDirty(false);
+    return saved;
+  }, [meta, nodes, edges, currentProject, saveProject, markDirty]);
 
   /** Show a workflow on the canvas, remembering the viewport of the one being left behind. */
   const open = (workflow: Workflow | null, attachLatest = true) => {
@@ -232,7 +247,7 @@ export function useWorkflowDocument({ project, saveProject, notify, providers, o
   }, [markDirty]);
 
   return {
-    meta, setMeta, nodes, edges, selected, setSelected, dirty, markDirty, issues, setIssues,
+    meta, setMeta, nodes, edges, persistWithMeta, selected, setSelected, dirty, markDirty, issues, setIssues,
     initialViewport, document, currentProject, persist, open, validate, isCurrent, rememberViewport, canvasPosition,
     updateNode, renameSelected, addSkill, isDuplicateSingleton, insertNode, replaceNode, removeNode, removeEdge,
     onNodesChange, onEdgesChange, onConnect, setLoopMax, setLoopExhausted,
