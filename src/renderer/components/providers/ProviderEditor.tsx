@@ -141,7 +141,7 @@ export function ProviderEditor({ provider, savedIds, info, testing, onUpdate, on
       ) : (
         <>
           <p className="text-xs text-muted-foreground">Prompt is passed as <code>{PROMPT_FORM[provider.kind]}</code>; model and reasoning level are added automatically.</p>
-          <Field label="Extra arguments (one per line)" hint="Added to every call of this provider.">
+          <Field label="Extra arguments (one per line)" hint="Added to every call of this provider. One argument per line, so a flag and its value go on separate lines.">
             <Lines value={provider.args} onChange={(args) => onUpdate({ args })} />
           </Field>
         </>

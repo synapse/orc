@@ -170,6 +170,23 @@ A node without its own provider uses the default on **Workflow settings → Prov
 
 Switching a node's provider clears its model and permission mode when they belong to the previous CLI. The inspector reports an incompatible permission or argument immediately.
 
+### Choosing an inference provider in Pi, OMP, OpenCode and Hermes
+
+These CLIs can talk to several inference providers. Orc starts them with a fixed argument template, so the inference provider is not a separate Orc setting: add its CLI flags yourself under **Preferences → Providers → Extra arguments (one per line)**.
+
+Each line becomes exactly one argument. Put a flag and its value on separate lines:
+
+```
+--provider
+provider-id
+```
+
+Replace `provider-id` with the name your CLI uses (for example `openrouter`, `anthropic` or `openai`). Writing `--provider provider-id` on one line passes a single argument, which the CLI rejects, and quotes are not needed around either line. Extra arguments are added to every call of this provider, including nodes that use it through the workflow default.
+
+- **Pi and OMP** — `--provider` only selects where the model is looked up, so also choose a model on the node or list one under **Models** (the first entry is the default). Orc then adds the matching `--model` argument.
+- **Hermes** — `--provider` accepts a built-in provider name or one defined under `providers:` in your Hermes `config.yaml`.
+- **OpenCode** — there is no `--provider` flag; the provider is part of the model id. Put the full id (such as `provider/model`) under **Models** instead, and Orc passes it as `--model`.
+
 ## Skills
 
 A skill is reusable Markdown instructions. Attach one to a node by dragging it from the **Skills library** onto the node card, or by choosing **Attach skill** in the inspector. Attached skills are appended after the prompt and hints.
