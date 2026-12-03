@@ -604,16 +604,12 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await fill('.node-inspector input[aria-label="Model"]', 'workflow-model');
     await selectField('.node-inspector', 'Provider', 'Codex');
     await click('.validate-button');
-    await wait(`document.querySelector('.issues-banner')?.textContent.includes('--allowedTools')`, 'preflight reports the affected node before workflow execution');
+    await wait(`!document.querySelector('.issues-banner')`, 'preflight passes for a workflow whose agent nodes carry no incompatible flags');
     await snap('-provider-compatibility');
-    await selectField('.node-inspector', 'Replacement sandbox', 'workspace-write');
-    await textClick('.node-inspector .codex-repair button', 'Repair for Codex');
-    await click('.validate-button');
-    await wait(`!document.querySelector('.issues-banner')`, 'repaired workflow passes preflight');
       const nodePermissionValues = await selectOptions('.node-inspector', 'Sandbox');
   const codexPermissionValues = await js<string[]>(`return (await window.orc.listProviders()).find(provider=>provider.id==='codex').permissions`);
   await check(`JSON.stringify(${JSON.stringify(nodePermissionValues.slice(1))})===JSON.stringify(${JSON.stringify(codexPermissionValues)})`, 'node permission choices come from the selected provider catalog');
-    await selectField('.node-inspector', 'Provider', 'Workflow default');
+    await selectField('.node-inspector', 'Provider', 'Workflow default (Claude Code)');
     // Switching provider clears the model (its ids belong to the previous CLI), so the model is chosen after the switch.
     await fill('.node-inspector input[aria-label="Model"]', 'workflow-model');
     await js(`document.querySelector('.inspector-body').scrollTop=0;`);
@@ -800,9 +796,11 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await wait(`(await window.orc.listRuns()).filter(r=>r.status==='failed').length===2`, 'failed retry creates its own run');
     const failedRetryId = await js<string>(`return (await window.orc.listRuns()).find(r=>r.status==='failed').id`);
     await check(`(await window.orc.getRun(${JSON.stringify(failedRetryId)})).run.retryOf.runId===${JSON.stringify(failedRunId)}`, 'repeated failure keeps source history');
+    await press('.node-inspector [data-node-tab="configure"]');
     await fill('.node-inspector input[placeholder="npm"]', '/bin/echo');
     await check(`document.querySelector('.react-flow__node[data-id="fail"]')`, 'editing a failed command preserves the graph');
     await click('.react-flow__node[data-id="comments"]');
+    await press('.node-inspector [data-node-tab="configure"]');
     await fill('.node-inspector input[placeholder="/path/to/agent"]', '/bin/cat');
     await check(`document.querySelector('.react-flow__node[data-id="fail"]')`, 'editing downstream settings preserves the graph');
     await click('.react-flow__node[data-id="fail"]');
@@ -1040,9 +1038,14 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await wait(`!document.querySelector('[data-testid="preferences-dialog"]')`, 'demoted provider order saved');
     await check(`(await window.orc.listProviders()).map((p) => p.id).join(',')==='claude,pi,omp,hermes,custom,codex' && (await window.orc.listProviders()).find((p) => p.id==='codex').enabled===false`, 'the demoted provider persists under the last enabled one');
     await check(`!document.querySelector('dialog, [popover]') && !document.querySelector('[popover-open]')`, 'no native dialog or popover elements remain');
-    // Keyboard shortcuts save and launch; an open dialog suppresses them.
+    // Workflow settings edits persist immediately, so dirty state comes from a real canvas edit.
     await renameViaSettings('Keyboard shortcuts');
-    await check(`document.querySelector('.canvas-toolbar button[title^="Save project"]')?.textContent.trim() === 'Save'`, 'editing the workflow name marks it unsaved');
+    await wait(`document.querySelector('.canvas-toolbar button[title^="Save project"]')?.textContent.trim() === 'Saved'`, 'editing the workflow name persists the project');
+    await click('.react-flow__node[data-id="step-1"]');
+    await press('.node-inspector [data-node-tab="execution"]');
+    await selectField('.node-inspector', 'Thinking', 'medium');
+    await wait(`document.querySelector('.canvas-toolbar button[title^="Save project"]')?.textContent.trim() === 'Save'`, 'editing a node marks the project unsaved');
+    // Keyboard shortcuts save and launch; an open dialog suppresses them.
     await click('[aria-label="Preferences"]');
     await wait(`document.querySelector('[data-testid="preferences-dialog"][data-state="open"]')`, 'preferences open for the shortcut guard');
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'S', modifiers: ['meta'] });
@@ -1057,8 +1060,6 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await textClick('.run-dialog .modal-footer button', 'Cancel');
     await wait(`!document.querySelector('.run-dialog[data-state="open"]')`, 'run dialog closes without launching');
     await renameViaSettings('Plan & build');
-    await textClick('.canvas-toolbar button', 'Save');
-    await wait(`document.querySelector('.canvas-toolbar button[title^="Save project"]')?.textContent.trim() === 'Saved'`, 'workflow name restored');
     await js(`window.orc.setDirty(false)`);
     console.log('smoke: all project, modal, run, notification, keyboard and desktop layout checks passed');
   } catch (error) { await snap('-failed'); console.error(`smoke renderer errors after "${step}":`, errors); throw error; }
