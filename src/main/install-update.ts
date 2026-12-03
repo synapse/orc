@@ -21,6 +21,7 @@ export function restartScript(bundle: string, staged: string, pid: number, clean
   const q = shellQuote;
   return `#!/bin/sh
 while kill -0 ${pid} 2>/dev/null; do sleep 0.2; done
+rm -rf ${q(`${bundle}.old`)}
 mv ${q(bundle)} ${q(`${bundle}.old`)} || { /usr/bin/open ${q(bundle)}; exit 1; }
 if /usr/bin/ditto ${q(staged)} ${q(bundle)}; then
   /usr/bin/xattr -dr com.apple.quarantine ${q(bundle)} 2>/dev/null || true

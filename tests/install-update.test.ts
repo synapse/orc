@@ -12,6 +12,7 @@ import {
 
 test('macOS restart script waits for the app, swaps the bundle, and restores it on failure', () => {
   const script = restartScript('/Applications/Orc.app', '/tmp/stage/Orc.app', 4242, '/tmp/stage');
+  assert.match(script, /rm -rf '\/Applications\/Orc\.app\.old'/);
   assert.match(script, /while kill -0 4242/);
   assert.match(script, /ditto '\/tmp\/stage\/Orc\.app' '\/Applications\/Orc\.app'/);
   assert.match(script, /open '\/Applications\/Orc\.app'/);

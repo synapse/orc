@@ -26,9 +26,8 @@ macOS builds have an ad-hoc signature and are not notarized. Copy `Orc.app` to
 Applications. If macOS blocks a downloaded copy, use the system's Open Anyway
 control in Privacy & Security after verifying its source. On Windows x64, run
 the EXE installer or extract the portable ZIP. On Linux x64, download the
-AppImage and run it (it is a self-contained executable). Windows workflow
-execution has not been certified; release smoke validation runs on macOS. Linux
-workflow execution has not been certified either.
+AppImage and run it (it is a self-contained executable). Windows workflow execution has not been certified. Linux workflow execution has
+not been certified either.
 
 Agent CLIs must be installed and authenticated separately. End users do not
 need Node or this checkout. Keep the same app identity (`dev.orc.app`, `Orc`)
@@ -59,7 +58,7 @@ Linux x64 AppImage builds run on the same Apple Silicon Mac (and on Linux x64
 hosts for `--linux` bundles).
 The command validates repository access, rejects existing tags, runs type
 checking/tests/build and a full `npm audit --json` with a high/critical gate, bumps `package.json`
-and its lockfile, builds all three platforms, and runs the packaged macOS smoke test.
+and its lockfile, and builds all three platforms.
 It then commits the version, creates an annotated `vX.Y.Z` tag, pushes branch
 and tag atomically, uploads all six assets to a draft release, and publishes
 it as latest only after uploading succeeds.
@@ -123,8 +122,7 @@ does not reset work, overwrite a tag, or publish incomplete uploads.
 
 Packaged apps check GitHub ten seconds after launch and every six hours.
 Linux builds use the same release feed; the AppImage is downloaded and the user
-runs it manually. Packaged smoke validation runs on macOS only.
-**Orc → Check for updates…** and **Preferences → General → Updates** allow
+runs it manually. **Orc → Check for updates…** and **Preferences → General → Updates** allow
 manual checks. Development and smoke builds never contact GitHub automatically.
 
 Updates use the user's authenticated `gh` session, with no embedded token.
