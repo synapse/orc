@@ -154,6 +154,14 @@ If a node fails, **Retry** re-runs it with the saved upstream context instead of
 
 **Running workflows** in the header shows runs that are still going, including runs in other workflows and projects. Waiting approvals notify you and can be reviewed from the header.
 
+## Automations
+
+An automation starts a saved workflow on a time rule without pressing **Run**. Add one from **Workflow settings → Schedule**, or from the **Automations** destination in the left sidebar to see every schedule across projects. One schedule is allowed per workflow instance.
+
+The rule can be once after a delay, once at a date and time, every N minutes (at least 60 seconds), daily, or weekly. Daily and weekly rules store an explicit time zone. Missed runs are coalesced: when Orc starts, a repeating schedule fires at most once for a missed occurrence due within the last 24 hours, then advances; one-shot rules retire after firing.
+
+Automations run only while Orc is open. A scheduled run is a normal run: it appears in Run history, activity, notifications, and the header's running list, and it can wait for approval. If the workflow is already running when the schedule fires, that tick is skipped and the reason appears in the Automations list. Answers for `{{ask}}` inputs are saved with the schedule and applied on every fire.
+
 ## Providers & models
 
 A provider is a CLI that Orc starts for an agent node. Built-in providers are configured in **Preferences → Providers**; custom CLIs can be added there too. A provider defines its command, models, thinking levels, permission modes, arguments, environment, and whether it supports sessions.

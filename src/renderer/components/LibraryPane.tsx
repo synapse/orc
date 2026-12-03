@@ -8,12 +8,14 @@ import type { Meta, FNode } from './workflow-model.ts';
 import type { WorkspaceMode } from './NavRail.tsx';
 import { ProjectLibrary } from './ProjectLibrary.tsx';
 import { SkillsLibrary } from './skills/SkillsLibrary.tsx';
+import { AutomationsPane } from './automations/AutomationsPane.tsx';
 
 const LABELS: Record<WorkspaceMode, string> = {
   projects: 'Projects',
   nodes: 'Nodes library',
   skills: 'Skills library',
   workflows: 'Workflow library',
+  automations: 'Automations',
 };
 
 interface LibraryActions {
@@ -63,6 +65,8 @@ export function LibraryPane({ mode, projects, project, meta, runs, busy, loading
         onSelect={actions.onSelectProject}
       />
     );
+  } else if (mode === 'automations') {
+    content = <AutomationsPane projects={projects} />;
   } else if (mode === 'skills') {
     content = (
       <SkillsLibrary
