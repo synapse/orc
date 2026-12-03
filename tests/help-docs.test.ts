@@ -7,6 +7,14 @@ import { marked } from 'marked';
 const source = fs.readFileSync(new URL('../src/renderer/help.md', import.meta.url), 'utf8');
 const section = (title: string) => source.split(/^## /m).find((part) => part.startsWith(title));
 
+test('the guide explains choosing an inference provider with one-argument-per-line extra arguments', () => {
+  const part = section('Providers & models');
+  assert.ok(part, 'the providers section is discoverable');
+  assert.match(part, /Extra arguments \(one per line\)/, 'the field name matches the Preferences UI');
+  assert.match(part, /```\n--provider\nprovider-id\n```/, 'the flag and value are shown on separate lines');
+  assert.match(part, /OpenCode/, 'the CLI without a --provider flag is called out');
+});
+
 test('the guide explains plain output versus a named port with a diagram and a worked example', () => {
   const part = section('Plain output or named port?');
   assert.ok(part, 'the section is discoverable in the table of contents');
