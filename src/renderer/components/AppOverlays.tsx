@@ -4,7 +4,7 @@ import type { ProviderDef } from '../../core/schema.ts';
 import { orc, type ProviderInfo } from '../api.ts';
 import { EditorOverlays } from './EditorOverlays.tsx';
 import { newId } from './workflow-model.ts';
-import { PreferencesDialog } from '../Providers.tsx';
+import { PreferencesDialog } from '../Preferences.tsx';
 import { ApprovalDialog } from './ApprovalDialog.tsx';
 import { AgentWizard } from './AgentWizard.tsx';
 import { HelpDialog } from './HelpDialog.tsx';

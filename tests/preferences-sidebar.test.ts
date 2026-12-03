@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
 const sidebarSource = read('../src/renderer/components/ui/sidebar.tsx');
-const providersSource = read('../src/renderer/Providers.tsx');
+const preferencesSource = read('../src/renderer/Preferences.tsx');
 const supportSource = read('../src/renderer/components/SupportPreferences.tsx');
 const generalSource = read('../src/renderer/components/GeneralPreferences.tsx');
 const stylesSource = read('../src/renderer/styles.css');
@@ -19,45 +19,45 @@ test('ui/sidebar.tsx exports Sidebar and SidebarContent alongside the existing p
 });
 
 test('preferences dialog renders tabs with General, Appearance, Providers and Support sections', () => {
-  assert.doesNotMatch(providersSource, /ui\/sidebar/, 'sidebar imports are gone');
-  assert.match(providersSource, /from '@\/components\/ui\/tabs'/, 'imports shadcn tabs');
-  assert.match(providersSource, /<TabsList/, 'tab list is rendered');
-  assert.match(providersSource, /<TabsTrigger/, 'tab triggers are rendered');
+  assert.doesNotMatch(preferencesSource, /ui\/sidebar/, 'sidebar imports are gone');
+  assert.match(preferencesSource, /from '@\/components\/ui\/tabs'/, 'imports shadcn tabs');
+  assert.match(preferencesSource, /<TabsList/, 'tab list is rendered');
+  assert.match(preferencesSource, /<TabsTrigger/, 'tab triggers are rendered');
   for (const section of ['general', 'appearance', 'providers', 'support']) {
-    assert.match(providersSource, new RegExp(`preferences-${section}-tab`), `${section} trigger exists`);
-    assert.match(providersSource, new RegExp(`id="preferences-${section}"`), `${section} section exists`);
-    assert.match(providersSource, new RegExp(`aria-labelledby="preferences-${section}-tab"`), `${section} panel labelled by its tab`);
+    assert.match(preferencesSource, new RegExp(`preferences-${section}-tab`), `${section} trigger exists`);
+    assert.match(preferencesSource, new RegExp(`id="preferences-${section}"`), `${section} section exists`);
+    assert.match(preferencesSource, new RegExp(`aria-labelledby="preferences-${section}-tab"`), `${section} panel labelled by its tab`);
   }
-  assert.match(providersSource, /role="tabpanel"/, 'panels carry tabpanel role');
-  assert.match(providersSource, /hidden=\{tab !== /, 'panels hide inactive sections');
-  assert.match(providersSource, /querySelector<HTMLElement>\('#preferences-general-tab'\)/, 'first tab is the autofocus target');
-  assert.match(providersSource, /<AppearancePreferences/, 'appearance panel is rendered');
-  assert.match(providersSource, /<SupportPreferences/, 'support panel is rendered');
-  assert.doesNotMatch(providersSource, /preferences-nav-/, 'sidebar nav ids are gone');
-  assert.doesNotMatch(providersSource, /aria-current=/, 'aria-current nav pattern is gone');
+  assert.match(preferencesSource, /role="tabpanel"/, 'panels carry tabpanel role');
+  assert.match(preferencesSource, /hidden=\{tab !== /, 'panels hide inactive sections');
+  assert.match(preferencesSource, /querySelector<HTMLElement>\('#preferences-general-tab'\)/, 'first tab is the autofocus target');
+  assert.match(preferencesSource, /<AppearancePreferences/, 'appearance panel is rendered');
+  assert.match(preferencesSource, /<SupportPreferences/, 'support panel is rendered');
+  assert.doesNotMatch(preferencesSource, /preferences-nav-/, 'sidebar nav ids are gone');
+  assert.doesNotMatch(preferencesSource, /aria-current=/, 'aria-current nav pattern is gone');
 });
 
 test('preferences header is separated from the content with a bottom border', () => {
-  const headerTags = providersSource.match(/<header\b[^>]*>/g) ?? [];
+  const headerTags = preferencesSource.match(/<header\b[^>]*>/g) ?? [];
   const header = headerTags.find((tag) => tag.includes('border-b'));
   assert.ok(header, 'preferences header exists');
   assert.match(header, /className="[^"]*\bborder-b\b/, 'header carries a bottom border');
 });
 
 test('preferences tabs live in the dialog header between the title and close button', () => {
-  const start = providersSource.indexOf('<header');
-  const end = providersSource.indexOf('</header>', start);
+  const start = preferencesSource.indexOf('<header');
+  const end = preferencesSource.indexOf('</header>', start);
   assert.ok(start >= 0 && end > start, 'preferences header exists');
-  const header = providersSource.slice(start, end);
+  const header = preferencesSource.slice(start, end);
   const center = header.indexOf('<div data-testid="preferences-tabs"');
   assert.ok(center >= 0, 'header hosts the preferences-tabs region');
   assert.match(header.slice(center), /<TabsList/, 'tab list renders inside the header');
-  const afterHeader = providersSource.slice(end);
+  const afterHeader = preferencesSource.slice(end);
   assert.doesNotMatch(afterHeader.slice(0, afterHeader.indexOf('id="preferences-general"')), /<TabsList/, 'no tab strip outside the header');
 });
 
 test('preferences tab strip is centered', () => {
-  const tabList = providersSource.match(/<TabsList\b[^>]*>/)?.[0];
+  const tabList = preferencesSource.match(/<TabsList\b[^>]*>/)?.[0];
   assert.ok(tabList, 'tab list tag exists');
   assert.match(tabList, /\bmx-auto\b|\bself-center\b/, 'tab list is centered');
 });
