@@ -40,6 +40,7 @@ interface WorkspaceSurfaceProps {
   onOpenProject: () => void;
   onRemoveProject: (project: ProjectSummary) => void;
   onAddWorkflow: () => void;
+  onReorderWorkflow: (id: string, toIndex: number) => void;
   onDraftAgent: () => void;
   onValidate: () => void;
   onOpenSettings: () => void;
@@ -68,6 +69,7 @@ export function WorkspaceSurface({
   onOpenProject,
   onRemoveProject,
   onAddWorkflow,
+  onReorderWorkflow,
   onDraftAgent,
   onValidate,
   onOpenSettings,
@@ -143,6 +145,7 @@ export function WorkspaceSurface({
       issues={doc.issues}
       onSwitchWorkflow={(id) => perform(() => documentCommands.switchWorkflow(id))}
       onAddWorkflow={onAddWorkflow}
+      onReorderWorkflow={onReorderWorkflow}
       onOpenSettings={onOpenSettings}
       onSave={() => perform(documentCommands.save)}
       onValidate={onValidate}

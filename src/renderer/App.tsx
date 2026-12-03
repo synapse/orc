@@ -201,6 +201,7 @@ export function App() {
             onOpenProject={() => setShowProjectDialog(true)}
             onRemoveProject={setRemovingProject}
             onAddWorkflow={() => setShowPicker(true)}
+            onReorderWorkflow={(id, toIndex) => perform(() => documentCommands.reorderWorkflow(id, toIndex))}
             onDraftAgent={() => setDraftingAgent(true)}
             onOpenSettings={() => setShowSettings(true)}
             onOpenPreferences={() => setShowPreferences(true)}
