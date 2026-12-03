@@ -114,7 +114,13 @@ function createWindow() {
     else dirty = false;
   });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  // Links to the outside world open in the default browser; a new app window is never created.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    try {
+      if (['https:', 'http:'].includes(new URL(url).protocol)) void shell.openExternal(url);
+    } catch { /* not a parseable URL; deny silently */ }
+    return { action: 'deny' };
+  });
   if (process.env.ORC_SMOKE) {
     win.webContents.once('did-finish-load', () => {
       void runSmoke(win!, process.env.ORC_SMOKE!).then(() => { if (!process.env.ORC_SMOKE_HOLD) app.exit(0); }).catch((error) => { console.error('SMOKE FAILED:', error); app.exit(1); });
