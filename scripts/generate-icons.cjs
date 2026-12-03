@@ -8,11 +8,17 @@ const root = path.join(__dirname, '..');
 app.whenReady().then(async () => {
   const output = path.join(root, 'assets/icons');
   fs.mkdirSync(output, { recursive: true });
-  const win = new BrowserWindow({ width: 1024, height: 1024, useContentSize: true, show: true, opacity: 0, focusable: false, skipTaskbar: true, frame: false, transparent: true,
-    webPreferences: { backgroundThrottling: false, nodeIntegration: false, contextIsolation: true, sandbox: true } });
+  // Offscreen rendering is required: a visible 1024px window is clamped by the
+  // display's work area (e.g. 949px tall on a laptop), so the capture missed the
+  // bottom of the SVG and the square resize squashed the artwork.
+  const win = new BrowserWindow({ width: 1024, height: 1024, useContentSize: true, show: false, frame: false, transparent: true,
+    webPreferences: { offscreen: true, backgroundThrottling: false, nodeIntegration: false, contextIsolation: true, sandbox: true } });
   await win.loadFile(path.join(root, 'assets/icons/orc.svg'));
   await win.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
-  const image = (await win.webContents.capturePage()).resize({ width: 1024, height: 1024 });
+  const captured = await win.webContents.capturePage();
+  const size = captured.getSize();
+  if (size.width !== size.height) throw new Error(`Icon capture is ${size.width}x${size.height}; expected a square viewport`);
+  const image = size.width === 1024 ? captured : captured.resize({ width: 1024, height: 1024 });
   fs.writeFileSync(path.join(output, 'orc.png'), image.toPNG());
   const png = image.resize({ width: 256, height: 256 }).toPNG();
   // ICO supports an embedded PNG, retaining alpha and avoiding an extra dependency.
