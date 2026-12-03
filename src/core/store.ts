@@ -9,6 +9,7 @@ import { mergeSkills } from './skills.ts';
 import { SkillDefinition } from './schema.ts';
 import { skillFilename } from './sharing.ts';
 import { BUILTIN_PROVIDERS, ProviderDef, Workflow, type RunEvent, type RunRecord } from './schema.ts';
+import { DEFAULT_PREFERENCES, type AppPreferences } from './preferences.ts';
 
 /**
  * File-based persistence: <dir>/workflows/<id>.json, <dir>/runs/<runId>.json + <runId>.events.jsonl.
@@ -71,6 +72,11 @@ export function createStore(dir: string) {
   const writeJson = (f: string, v: unknown) => {
     fs.writeFileSync(`${f}.tmp`, JSON.stringify(v, null, 2));
     fs.renameSync(`${f}.tmp`, f); // atomic replace: a crash never leaves half a file
+  };
+  const preferenceFile = path.join(dir, 'preferences.json');
+  const Preferences = z.object({ autoUpdate: z.boolean() });
+  const readPreferences = (): AppPreferences => {
+    try { return Preferences.parse(readJson(preferenceFile)); } catch { return { ...DEFAULT_PREFERENCES }; }
   };
   const jsonFiles = (d: string) => fs.readdirSync(d).filter((f) => f.endsWith('.json'));
 
@@ -251,6 +257,12 @@ export function createStore(dir: string) {
       if (new Set(ids).size !== ids.length) throw new Error('library node ids must be unique');
       writeJson(path.join(dir, 'library.json'), overridesOf(entries, BUILTIN_LIBRARY));
       return mergeLibrary(entries);
+    },
+    getPreferences: readPreferences,
+    savePreferences: (patch: Partial<AppPreferences>): AppPreferences => {
+      const next = { ...readPreferences(), ...z.object({ autoUpdate: z.boolean().optional() }).parse(patch) };
+      writeJson(preferenceFile, next);
+      return next;
     },
 
     saveRun: (r: RunRecord) => {
