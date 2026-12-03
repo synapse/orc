@@ -27,7 +27,7 @@ export function Field({ label, children, hint, help }: {
   const labelNode = control ? <Label htmlFor={id}>{label}</Label> : <Label>{label}</Label>;
 
   return (
-    <div className="field grid min-w-0 gap-1.5 text-sm">
+    <div className="field grid min-w-0 gap-1.5 text-sm" data-testid="field">
       <div className="flex items-center gap-1.5">
         {labelNode}
         {help && <Help label={`About ${label}`}>{help}</Help>}
@@ -235,7 +235,7 @@ export function NamedValues({ label, value, onChange, addLabel, newName, namePla
   const names = [...new Set(suggestions.filter((name) => name && NAME_PATTERN.test(name)))];
 
   return (
-    <div className="field grid min-w-0 gap-2 text-sm">
+    <div className="field grid min-w-0 gap-2 text-sm" data-testid="field">
       <div className="flex items-center gap-1.5">
         <Label>{label}</Label>
         {help && <Help label={`About ${label}`}>{help}</Help>}
@@ -422,6 +422,7 @@ export function ColorPicker({ value, onChange }: { value: NodeColor; onChange: (
           aria-label={c}
           title={c}
           className={`swatch c-${c} size-6 justify-self-center rounded-full! border-3 border-card bg-(--nc) p-0 outline outline-1 outline-transparent data-[state=on]:outline-(--nc)`}
+          data-testid="swatch"
         />
       ))}
     </ToggleGroup>

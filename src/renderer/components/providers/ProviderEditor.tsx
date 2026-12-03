@@ -80,7 +80,7 @@ export function ProviderEditor({ provider, savedIds, info, testing, onUpdate, on
         </Field>
       )}
       <Field label="Executable" hint={provider.kind === 'custom' ? 'Path or command name. Leave empty to require it on each node.' : `Empty = “${provider.kind}” from your PATH.`}>
-        <div className="row flex gap-2">
+        <div className="row flex gap-2" data-testid="provider-row">
           <Text value={provider.command} onChange={(command) => onUpdate({ command })} placeholder={provider.kind === 'custom' ? '/usr/local/bin/my-agent' : info?.path ?? provider.kind} />
           <Button variant="outline" onClick={onTest} className="min-w-20 shrink-0" disabled={provider.enabled === false || testing}>{testing ? 'Testing…' : 'Test'}</Button>
         </div>
@@ -157,7 +157,7 @@ export function ProviderEditor({ provider, savedIds, info, testing, onUpdate, on
         <KV value={provider.env} onChange={(env) => onUpdate({ env })} />
       </Field>
       <Separator />
-      <div className="row actions flex flex-wrap gap-2">
+      <div className="row actions flex flex-wrap gap-2" data-testid="provider-row-actions">
         <Button variant="outline" className="min-w-20" onClick={onDuplicate}>Duplicate</Button>
         {provider.builtin && <Button variant="outline" className="min-w-20" onClick={onReset}>Reset to defaults</Button>}
         <Button variant="ghost" className="min-w-20 text-destructive hover:text-destructive" onClick={onRemove}>Remove provider</Button>

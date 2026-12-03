@@ -55,7 +55,7 @@ export function ProviderList({ providers, selectedId, info, onSelect, onMove, on
                   <span className={cn('w-3.5 shrink-0 text-center text-xs', className)}>
                     {mark}
                   </span>
-                  <span className="pname min-w-0 flex-1 overflow-hidden">
+                  <span className="pname min-w-0 flex-1 overflow-hidden" data-testid="pname">
                     <span className="block truncate text-xs font-medium">{provider.name}</span>
                     <small className="block truncate text-[10px] text-muted-foreground">{KIND_LABEL[provider.kind]}{provider.builtin ? ' · built-in' : ''}{provider.enabled === false ? ' · Disabled' : ''}</small>
                   </span>

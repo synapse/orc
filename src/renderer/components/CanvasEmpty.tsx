@@ -14,7 +14,7 @@ export function CanvasEmpty({ loading, loadError, project, busy, onRetry, onAddW
 }) {
   if (loading) {
     return (
-      <div className="workspace-empty flex h-full min-h-55 flex-1 flex-col items-center justify-center p-7 text-center" role="status">
+      <div className="workspace-empty flex h-full min-h-55 flex-1 flex-col items-center justify-center p-7 text-center" role="status" data-testid="workspace-empty">
         <Icon name="workflow" size={32} className="text-muted-foreground" />
         <h1 className="mb-3 text-2xl font-semibold tracking-tight">Opening your workspace…</h1>
         <Skeleton className="h-3 w-60 rounded-sm" />
@@ -25,11 +25,11 @@ export function CanvasEmpty({ loading, loadError, project, busy, onRetry, onAddW
 
   if (loadError) {
     return (
-      <div className="workspace-empty flex h-full min-h-55 flex-1 flex-col items-center justify-center p-7 text-center">
+      <div className="workspace-empty flex h-full min-h-55 flex-1 flex-col items-center justify-center p-7 text-center" data-testid="workspace-empty">
         <Icon name="circle-alert" size={32} className="text-muted-foreground" />
         <h1 className="mb-3 text-2xl font-semibold tracking-tight">Couldn’t open the workspace</h1>
         <p className="mb-6 max-w-97.5 text-sm text-muted-foreground">{loadError}</p>
-        <Button className="primary" onClick={onRetry}>Try again</Button>
+        <Button className="primary" data-testid="empty-cta" onClick={onRetry}>Try again</Button>
       </div>
     );
   }
@@ -43,12 +43,12 @@ export function CanvasEmpty({ loading, loadError, project, busy, onRetry, onAddW
   const ctaLabel = project ? 'Add a workflow' : 'Open a project folder';
 
   return (
-    <div className="workspace-empty flex h-full min-h-55 flex-1 flex-col items-center justify-center p-7 text-center bg-[radial-gradient(var(--canvas-dot)_0.7px,transparent_0.7px)] bg-size-[24px_24px]">
+    <div className="workspace-empty flex h-full min-h-55 flex-1 flex-col items-center justify-center p-7 text-center bg-[radial-gradient(var(--canvas-dot)_0.7px,transparent_0.7px)] bg-size-[24px_24px]" data-testid="workspace-empty">
       <span className="mb-7 grid size-19 place-items-center rounded-2xl border bg-card text-muted-foreground shadow-[0_0_0_9px_var(--card)]"><Icon name={iconName} size={34} /></span>
       <span className="mb-3 text-[9px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">Your agents. One workspace.</span>
       <h1 className="mb-3 text-[28px] leading-tight font-semibold tracking-tight">{heading}</h1>
       <p className="mb-6 max-w-97.5 text-sm leading-relaxed text-muted-foreground">{body}</p>
-      <Button className="primary" onClick={project ? onAddWorkflow : onOpenProject} disabled={busy}>
+      <Button className="primary" data-testid="empty-cta" onClick={project ? onAddWorkflow : onOpenProject} disabled={busy}>
         <Icon name={project ? 'plus' : 'folder-open'} size={16} />{ctaLabel}<Icon name="arrow-right" size={15} />
       </Button>
       <div className="mt-10 flex items-center gap-3.5 text-[10px] text-muted-foreground max-[760px]:flex-wrap max-[600px]:hidden">

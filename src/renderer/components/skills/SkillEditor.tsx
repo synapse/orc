@@ -38,7 +38,7 @@ export function SkillEditor({ skill, onSave, onClose, onDelete, onReset, onDupli
       title="Edit skill"
       description="Reusable instructions. Saving updates every attachment for future runs."
       onClose={close}
-      className="skill-editor sm:max-w-[min(800px,calc(100vw-48px))]"
+      className="skill-editor sm:max-w-[min(800px,calc(100vw-48px))]" dataTestId="skill-editor"
       footer={(
         <>
           {onDelete && <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" disabled={busy} onClick={() => void perform(onDelete)}>Delete</Button>}
@@ -47,7 +47,7 @@ export function SkillEditor({ skill, onSave, onClose, onDelete, onReset, onDupli
           <Button variant="outline" size="sm" disabled={busy} onClick={() => onDuplicate(draft)}>Duplicate</Button>
           <span className="flex-1" />
           <Button variant="outline" size="sm" disabled={busy} onClick={close}>Cancel</Button>
-          <Button size="sm" className="primary" disabled={busy} onClick={() => void save()}>Save skill</Button>
+          <Button size="sm" className="primary" data-testid="primary-action" disabled={busy} onClick={() => void save()}>Save skill</Button>
         </>
       )}
     >
@@ -55,7 +55,7 @@ export function SkillEditor({ skill, onSave, onClose, onDelete, onReset, onDupli
       <div className="flex flex-col gap-4">
         <Field label="Skill name"><Input value={draft.name} onChange={(event) => update({ name: event.target.value })} /></Field>
         <Field label="Description"><Input value={draft.description} onChange={(event) => update({ description: event.target.value })} /></Field>
-        <Field label="Instructions" hint="Markdown added literally to the node’s agent prompt. Execution settings belong to the node."><Textarea className="prompt min-h-80" spellCheck={false} rows={16} value={draft.instructions} onChange={(event) => update({ instructions: event.target.value })} /></Field>
+        <Field label="Instructions" hint="Markdown added literally to the node’s agent prompt. Execution settings belong to the node."><Textarea className="prompt min-h-80" data-testid="prompt-textarea" spellCheck={false} rows={16} value={draft.instructions} onChange={(event) => update({ instructions: event.target.value })} /></Field>
         <Collapsible className="advanced rounded-lg border px-3">
           <CollapsibleTrigger className="advanced-summary group flex w-full items-center justify-between py-2.5 text-left text-sm font-medium">Appearance<Icon name="chevron-down" size={15} className="text-muted-foreground transition-transform group-data-[state=open]:rotate-180" /></CollapsibleTrigger>
           <CollapsibleContent>

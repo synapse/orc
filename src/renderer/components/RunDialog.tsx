@@ -62,11 +62,12 @@ export function RunDialog({ workflow, onClose, onRun }: {
       description="Optionally provide the run inputs."
       onClose={() => { if (!busy) onClose(); }}
       className="run-dialog"
+      dataTestId="run-dialog"
       footer={(
         <>
           <span className="flex-1" />
           <Button variant="outline" size="sm" disabled={busy} onClick={onClose}>Cancel</Button>
-          <Button size="sm" className="primary" disabled={busy} onClick={launch}>
+          <Button size="sm" className="primary" data-testid="primary-action" disabled={busy} onClick={launch}>
             <Icon name="play" size={14} />
             {busy ? 'Starting…' : 'Run workflow'}
           </Button>
@@ -74,7 +75,7 @@ export function RunDialog({ workflow, onClose, onRun }: {
       )}
     >
       {error && <p role="alert" className="mb-3 text-xs text-destructive">{error}</p>}
-      <section className="run-inputs flex flex-col gap-4">
+      <section className="run-inputs flex flex-col gap-4" data-testid="run-inputs">
         {asks.length > 0 && asks.map((ask, index) => (
           <Field label={ask.title} key={ask.key} hint={<AskHint ask={ask} />}>
             <Textarea

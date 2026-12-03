@@ -15,8 +15,8 @@ export function ProjectCard({ project, activeRuns, currentProject, currentWorkfl
   onRemove: (project: ProjectSummary) => void;
 }) {
   return (
-    <Card className={cn('project-card mb-2.5 gap-0 overflow-hidden rounded-lg py-0', project.id === currentProject && 'border-ring/60')}>
-      <Button variant="ghost" className="project-card-open h-auto w-full items-start justify-start gap-2.5 rounded-none px-3 pt-3 pb-2 text-left" disabled={disabled} onClick={() => onSelect(project.id)} aria-current={project.id === currentProject ? 'true' : undefined}>
+    <Card className={cn('project-card mb-2.5 gap-0 overflow-hidden rounded-lg py-0', project.id === currentProject && 'border-ring/60')} data-testid="project-card">
+      <Button variant="ghost" className="project-card-open h-auto w-full items-start justify-start gap-2.5 rounded-none px-3 pt-3 pb-2 text-left" data-testid="project-card-open" disabled={disabled} onClick={() => onSelect(project.id)} aria-current={project.id === currentProject ? 'true' : undefined}>
         <span className="grid size-8 shrink-0 place-items-center rounded-md bg-secondary text-foreground"><Icon name="folder" size={16} /></span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <strong className="text-xs font-semibold break-all whitespace-normal">{project.name}</strong>
@@ -26,7 +26,7 @@ export function ProjectCard({ project, activeRuns, currentProject, currentWorkfl
       </Button>
       <div className="project-card-meta flex flex-wrap items-center gap-2.5 px-3 pb-2.5 pl-13 text-[10px] text-muted-foreground">
         <span>{project.workflowCount} workflow{project.workflowCount === 1 ? '' : 's'}</span>
-        {activeRuns.length > 0 && <span className="project-running inline-flex items-center gap-1.5 text-info"><i className="size-1.5 rounded-full bg-info" />{activeRuns.length} running</span>}
+        {activeRuns.length > 0 && <span className="project-running inline-flex items-center gap-1.5 text-info" data-testid="project-running"><i className="size-1.5 rounded-full bg-info" />{activeRuns.length} running</span>}
         <Button variant="ghost" size="icon-xs" className="remove-project ml-auto text-destructive" disabled={disabled} aria-label={`Remove ${project.name}`} title="Remove project from Orc" onClick={() => onRemove(project)}><Icon name="trash-2" size={13} /></Button>
       </div>
       {project.workflows.length > 0 && (

@@ -18,15 +18,15 @@ export function SkillAttachments({ ids, type, onChange }: { ids: string[]; type:
   };
 
   return (
-    <section className="skill-attachments rounded-lg border p-3" aria-label="Attached skills">
+    <section className="skill-attachments rounded-lg border p-3" aria-label="Attached skills" data-testid="skill-attachments">
       <div className="library-section-title mb-1.5 flex items-center justify-between px-1 text-[10px] font-semibold tracking-[0.09em] text-muted-foreground"><span>ATTACHED SKILLS</span><span className="tabular-nums">{ids.length}</span></div>
       <p className="field-hint text-[11px] leading-relaxed text-muted-foreground">{referenceOnly ? 'Reference only. This node does not run an agent.' : 'Applied together in this order. Editing a skill updates every attachment for future runs.'}</p>
-      <ul className="attached-skill-list my-2 space-y-0.5">
+      <ul className="attached-skill-list my-2 space-y-0.5" data-testid="attached-skill-list">
         {ids.map((id, index) => {
           const skill = skills.find((item) => item.id === id);
           return (
             <li key={id} className="flex items-center gap-0.5 py-0.5">
-              <Button variant="ghost" size="sm" className={cn('attached-skill-name h-auto min-w-0 flex-1 justify-start gap-1.5 rounded-md px-1 py-1 text-left text-[11px]', !skill && 'text-destructive')} disabled={!skill} onClick={() => skill && onEdit(skill)} title={skill?.description}>
+              <Button variant="ghost" size="sm" className={cn('attached-skill-name h-auto min-w-0 flex-1 justify-start gap-1.5 rounded-md px-1 py-1 text-left text-[11px]', !skill && 'text-destructive')} data-testid="attached-skill-name" disabled={!skill} onClick={() => skill && onEdit(skill)} title={skill?.description}>
                 <Icon name={skill?.icon ?? 'circle-alert'} size={13} />{skill?.name ?? `${id} (missing)`}
               </Button>
               <Button variant="ghost" size="icon-xs" className="size-6" aria-label={`Move ${skill?.name ?? id} earlier`} disabled={!index} onClick={() => move(index, -1)}>↑</Button>

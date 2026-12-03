@@ -24,11 +24,11 @@ export function RunsTab({ runs, workflows, currentRunId, onOpenRun, onCancel }: 
           </Empty>
         )}
         {runs.map((item) => (
-          <div key={item.id} className={cn('run-history-item flex items-center border-b', currentRunId === item.id && 'bg-accent')}>
+          <div key={item.id} className={cn('run-history-item flex items-center border-b', currentRunId === item.id && 'bg-accent')} data-testid="run-history-item">
             <Button variant="ghost" className="h-auto min-w-0 flex-1 justify-start gap-3 rounded-none px-2 py-2 text-left" onClick={() => onOpenRun(item.id)}>
               <Icon name={statusIcon(item.status)} size={14} className={cn('shrink-0 font-sans', `st-${item.status}`)} />
               <strong className="min-w-0 flex-1 truncate text-xs font-medium">{workflows.find((workflow) => workflow.id === item.workflowId)?.name || item.workflowId}</strong>
-              <span className={cn('status-label inline-flex shrink-0 font-sans text-[10px] capitalize', `st-${item.status}`)}>{item.status}</span>
+              <span className={cn('status-label inline-flex shrink-0 font-sans text-[10px] capitalize', `st-${item.status}`)} data-testid="status-label" data-status={item.status}>{item.status}</span>
               <time className="shrink-0 font-sans text-[10px] text-muted-foreground">{formatDateTime(item.startedAt)}</time>
             </Button>
             {item.status === 'running' && <Button variant="ghost" size="icon-xs" className="mr-1 text-destructive" aria-label={`Cancel run ${item.id}`} onClick={() => onCancel(item.id)}><Icon name="square" size={13} /></Button>}

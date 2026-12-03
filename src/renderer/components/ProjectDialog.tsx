@@ -46,13 +46,13 @@ export function ProjectDialog({ onClose, onCreate }: ProjectDialogProps) {
         <>
           <span className="flex-1" />
           <Button variant="outline" size="sm" disabled={busy} onClick={onClose}>Cancel</Button>
-          <Button size="sm" className="primary" disabled={busy || !name.trim() || !cwd} onClick={create}>
+          <Button size="sm" className="primary" data-testid="primary-action" disabled={busy || !name.trim() || !cwd} onClick={create}>
             <Icon name="plus" size={14} />
             {busy ? 'Creating…' : 'Create project'}
           </Button>
         </>
       )}
-      className="project-dialog"
+      className="project-dialog" dataTestId="project-dialog"
     >
       {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
       <div className="flex flex-col gap-4">
@@ -60,7 +60,7 @@ export function ProjectDialog({ onClose, onCreate }: ProjectDialogProps) {
           <Input autoFocus maxLength={120} placeholder="e.g. Website redesign" value={name} disabled={busy} onChange={(event) => setName(event.target.value)} />
         </Field>
         <Field label="Project folder" hint="Every workflow in this project runs in this folder.">
-          <Button type="button" variant="outline" className="folder-picker h-auto w-full min-h-14 justify-start gap-3 border-dashed p-3 font-normal" disabled={busy} onClick={() => void pick()}>
+          <Button type="button" variant="outline" className="folder-picker h-auto w-full min-h-14 justify-start gap-3 border-dashed p-3 font-normal" data-testid="folder-picker" disabled={busy} onClick={() => void pick()}>
             <Icon name="folder-open" size={16} className="shrink-0" />
             <span className="min-w-0 flex-1 text-left text-sm break-all">{cwd || 'Choose a folder…'}</span>
             <Icon name="chevron-right" size={14} className="shrink-0 text-muted-foreground" />

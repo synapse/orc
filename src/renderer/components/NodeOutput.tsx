@@ -39,7 +39,7 @@ const RunHeader = ({ run, node }: { run: RunRecord; node: NodeRun }) => {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className={cn('status-label inline-flex items-center gap-1 font-sans text-[10px] capitalize', stopped ? 'st-stopped' : `st-${node.status}`)}>
+        <span className={cn('status-label inline-flex items-center gap-1 font-sans text-[10px] capitalize', stopped ? 'st-stopped' : `st-${node.status}`)} data-testid="status-label" data-status={stopped ? 'stopped' : node.status}>
           {stopped ? 'stopped' : node.status}{runningClock}
         </span>
         <span className="font-sans text-[10px] text-muted-foreground">{new Date(run.startedAt).toLocaleString()}</span>
@@ -81,7 +81,7 @@ export function NodeOutput({ run, nodeId, onCopy }: { run: RunRecord | null; nod
   else if (stopped) empty = 'Stopped. Start it again from Node details to run it with its current settings.';
   else empty = 'This node produced no text output.';
   return (
-    <div className="inspector-output min-w-0 text-[11px]">
+    <div className="inspector-output min-w-0 text-[11px]" data-testid="inspector-output">
       <RunHeader run={run} node={node} />
       {node.reusedFromRunId && <p className="font-sans text-[10px] text-muted-foreground">Saved output reused from the previous run.</p>}
       {node.usage && <p className="node-usage font-sans text-[10px] text-muted-foreground">{formatUsage(node.usage)}</p>}
@@ -95,14 +95,14 @@ export function NodeOutput({ run, nodeId, onCopy }: { run: RunRecord | null; nod
           {' '}{String(issue.title ?? '')}
         </p>
       ))}
-      <div className="node-output-toolbar mt-3 flex items-center justify-between gap-2 font-sans">
+      <div className="node-output-toolbar mt-3 flex items-center justify-between gap-2 font-sans" data-testid="node-output-toolbar">
         <strong className="text-xs font-semibold">Output</strong>
         <Button variant="outline" size="sm" type="button" disabled={!text} onClick={() => onCopy(text)}>
           <Icon name="copy" size={13} /> Copy output
         </Button>
       </div>
       {text
-        ? <div className="scrollbar-thin mt-1.5 max-h-80 overflow-y-auto rounded-lg border bg-secondary"><pre className="node-output-text p-3">{text}</pre></div>
+        ? <div className="scrollbar-thin mt-1.5 max-h-80 overflow-y-auto rounded-lg border bg-secondary"><pre className="node-output-text p-3" data-testid="node-output-text">{text}</pre></div>
         : <p className="mt-1 font-sans text-muted-foreground">{empty}</p>}
       {node.outputs?.stderr && (
         <FoldedSection title="Standard error" className="mt-3">
@@ -139,16 +139,16 @@ function NamedOutputs({ run, nodeId, node, onCopy }: { run: RunRecord; nodeId: s
         {names.map((name) => {
           const value = node.outputs?.[name];
           return (
-            <li key={name} className="node-port">
+            <li key={name} className="node-port" data-testid="node-port">
               <div className="flex items-center justify-between gap-2">
-                <span className="node-port-name font-mono text-[10px] text-muted-foreground">{name}</span>
+                <span className="node-port-name font-mono text-[10px] text-muted-foreground" data-testid="node-port-name">{name}</span>
                 <Button variant="ghost" size="icon-xs" type="button" aria-label={`Copy ${name} output`} disabled={value === undefined} onClick={() => onCopy(value ?? '')}>
                   <Icon name="copy" size={12} />
                 </Button>
               </div>
               {value !== undefined
                 ? (value
-                  ? <div className="scrollbar-thin mt-1 max-h-40 overflow-y-auto rounded-lg border bg-secondary"><pre className="node-port-value p-2 text-[10px]">{value}</pre></div>
+                  ? <div className="scrollbar-thin mt-1 max-h-40 overflow-y-auto rounded-lg border bg-secondary"><pre className="node-port-value p-2 text-[10px]" data-testid="node-port-value">{value}</pre></div>
                   : <p className="mt-1 text-[10px] text-muted-foreground">Empty value.</p>)
                 : <p className="mt-1 text-[10px] text-muted-foreground">{pending ? 'Not produced yet.' : 'Declared, but this node published no value for it.'}</p>}
             </li>
@@ -169,7 +169,7 @@ function NamedInputs({ run, nodeId, round, onCopy }: { run: RunRecord; nodeId: s
   const nameOf = (id: string) => run.snapshot.nodes.find((entry) => entry.id === id)?.name || id;
   const pending = round.status === 'pending' || round.status === 'running';
   return (
-    <div className="node-ports node-ports-input mt-3">
+    <div className="node-ports node-ports-input mt-3" data-testid="node-ports-input">
       <p className="node-ports-title font-sans text-xs font-semibold">Named inputs</p>
       <ul className="mt-1.5 space-y-2">
         {ports.map(({ port, sources }) => {
@@ -177,10 +177,10 @@ function NamedInputs({ run, nodeId, round, onCopy }: { run: RunRecord; nodeId: s
           let missing = '';
           if (value === undefined) missing = round.ports ? 'did not arrive — that source did not succeed' : pending ? 'has not run yet' : 'not recorded in this run';
           return (
-            <li key={port} className="node-port">
+            <li key={port} className="node-port" data-testid="node-port">
               <div className="flex items-center justify-between gap-2">
                 <p className="font-sans text-[10px]">
-                  <span className="node-port-name font-mono">{port}</span>
+                  <span className="node-port-name font-mono" data-testid="node-port-name">{port}</span>
                   <span className="text-muted-foreground"> · from {sources.map(nameOf).join(', ')}</span>
                 </p>
                 {onCopy && value !== undefined && value !== '' && (
@@ -190,7 +190,7 @@ function NamedInputs({ run, nodeId, round, onCopy }: { run: RunRecord; nodeId: s
                 )}
               </div>
               {value
-                ? <div className="scrollbar-thin mt-1 max-h-60 overflow-y-auto rounded-lg border bg-secondary"><pre className="node-port-value p-3">{value}</pre></div>
+                ? <div className="scrollbar-thin mt-1 max-h-60 overflow-y-auto rounded-lg border bg-secondary"><pre className="node-port-value p-3" data-testid="node-port-value">{value}</pre></div>
                 : <p className="mt-1 text-[10px] text-muted-foreground">{value === '' ? 'empty' : missing}</p>}
             </li>
           );
@@ -237,7 +237,7 @@ export function NodeInput({ run, nodeId, onCopy }: { run: RunRecord | null; node
                 {inputs.map(([key, text]) => (
                   <div key={key}>
                     <p className="font-sans text-[10px] font-medium text-muted-foreground">{key}</p>
-                    <div className="scrollbar-thin mt-1 max-h-60 overflow-y-auto rounded-lg border bg-secondary"><pre className="node-input-text p-3">{text}</pre></div>
+                    <div className="scrollbar-thin mt-1 max-h-60 overflow-y-auto rounded-lg border bg-secondary"><pre className="node-input-text p-3" data-testid="node-input-text">{text}</pre></div>
                   </div>
                 ))}
               </div>

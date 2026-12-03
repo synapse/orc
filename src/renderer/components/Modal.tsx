@@ -8,10 +8,12 @@ import { cn } from '@/lib/utils';
  * App dialog shell on shadcn's Radix Dialog: full-height scrollable body,
  * focus restore to the trigger, Escape/close-button behavior, and `[data-autofocus]`.
  */
-export function Modal({ title, description, children, footer, onClose, className = '', bodyScroll = true }: {
+export function Modal({ title, description, children, footer, onClose, className = '', bodyScroll = true, dataTestId }: {
   title: string; description?: string; children: ReactNode; footer?: ReactNode; onClose: () => void; className?: string;
   /** false when the content owns its own scrolling (e.g. a fixed list with pinned actions). */
   bodyScroll?: boolean;
+  /** Optional stable selector for tests; falls back to the shared 'dialog' testid. */
+  dataTestId?: string;
 }) {
   const titleId = useId();
   // Remember the trigger before Radix moves focus, and restore it when the dialog unmounts.
@@ -20,7 +22,7 @@ export function Modal({ title, description, children, footer, onClose, className
   useEffect(() => () => { if (restoreTo.current?.isConnected) restoreTo.current.focus(); }, []);
   return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
     <DialogContent
-      data-testid="dialog"
+      data-testid={dataTestId ?? 'dialog'}
       showCloseButton={false}
       aria-labelledby={titleId}
       aria-describedby={description ? `${titleId}-description` : undefined}
@@ -37,9 +39,9 @@ export function Modal({ title, description, children, footer, onClose, className
         </div>
         <Button variant="ghost" size="icon-sm" aria-label="Close dialog" onClick={onClose}><Icon name="x" size={16} /></Button>
       </div>
-      {bodyScroll ? <div className="modal-body scrollbar-thin min-h-0 flex-1 overflow-y-auto">
+      {bodyScroll ? <div className="modal-body scrollbar-thin min-h-0 flex-1 overflow-y-auto" data-testid="modal-body">
         <div className="px-6 py-5 text-sm max-[600px]:px-3.5 max-[600px]:py-3.5">{children}</div>
-      </div> : <div className="modal-body flex min-h-0 flex-1 flex-col overflow-y-auto px-6 py-5 text-sm max-[600px]:px-3.5 max-[600px]:py-3.5">{children}</div>}
+      </div> : <div className="modal-body flex min-h-0 flex-1 flex-col overflow-y-auto px-6 py-5 text-sm max-[600px]:px-3.5 max-[600px]:py-3.5" data-testid="modal-body">{children}</div>}
       {footer && <div className="modal-footer flex shrink-0 items-center gap-2 border-t px-6 py-3 max-[600px]:flex-wrap max-[600px]:px-3.5 max-[600px]:py-2.5" data-testid="dialog-footer">{footer}</div>}
     </DialogContent>
   </Dialog>;

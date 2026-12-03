@@ -48,7 +48,7 @@ export function ArtifactsTab({ run }: { run: RunRecord | null }) {
         {error && <p role="alert" className="px-2 py-1 text-xs text-destructive">{error}</p>}
         {!run && <div className="px-2 py-6 text-center text-xs text-muted-foreground">Select a run to see its artifacts.</div>}
         {run && !files.length && !loading && <div className="px-2 py-6 text-center text-xs text-muted-foreground">No artifacts for this run yet. New runs write one Markdown file per producing node and a manifest here.</div>}
-        {files.map((file) => <button key={file.name} type="button" className="flex w-full items-center gap-2 border-b px-2 py-2 text-left hover:bg-accent" onClick={() => open(file.name)} title={`Open ${file.name}`}>
+        {files.map((file) => <button key={file.name} type="button" className="flex w-full items-center gap-2 border-b px-2 py-2 text-left hover:bg-accent" data-testid="run-artifact" onClick={() => open(file.name)} title={`Open ${file.name}`}>
           <Icon name="file-text" size={13} className="shrink-0 text-muted-foreground" />
           <span className="min-w-0 flex-1 truncate font-mono text-[11px]">{file.name}</span>
           <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">{fileSize(file.size)}</span>

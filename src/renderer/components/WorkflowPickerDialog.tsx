@@ -18,7 +18,7 @@ export function WorkflowPickerDialog({ projectName, templates, busy, onClose, on
       title="Add a workflow"
       description={`Choose a starting point for ${projectName}. Every addition creates an independent copy.`}
       onClose={onClose}
-      className="workflow-picker flex h-[min(600px,calc(100dvh-64px))] sm:max-w-195"
+      className="workflow-picker flex h-[min(600px,calc(100dvh-64px))] sm:max-w-195" dataTestId="workflow-picker"
       bodyScroll={false}
     >
       <WorkflowLibrary

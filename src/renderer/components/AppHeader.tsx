@@ -17,9 +17,9 @@ export function AppHeader({ project, libraryHidden, onToggleLibrary, running, di
   onOpenRunningWorkflow: (item: RunningWorkflow) => Promise<void>;
 }) {
   return (
-    <header className="titlebar flex h-12.5 min-h-12.5 items-center gap-3 border-b bg-card px-4">
+    <header className="titlebar flex h-12.5 min-h-12.5 items-center gap-3 border-b bg-card px-4" data-testid="titlebar">
       <div className="flex items-center gap-2">
-        <span className="brand-symbol flex text-primary"><img src={logoUrl} width={27} height={27} alt="" /></span>
+        <span className="brand-symbol flex text-primary" data-testid="brand-symbol"><img src={logoUrl} width={27} height={27} alt="" /></span>
         <strong className="text-xl leading-none font-bold tracking-tight">Orchestrator</strong>
       </div>
       <span className="mx-1.5 h-4.5 w-px bg-border max-[760px]:hidden" />

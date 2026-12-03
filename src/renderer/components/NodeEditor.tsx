@@ -33,7 +33,7 @@ export function NodeEditor({ entry, title, providers, defaultProvider = '', defa
     try { await onSave(result.data as LibraryEntry); } catch (e) { setError((e as Error).message); } finally { setSaving(false); }
   };
   return <Modal title={title} description={library ? 'Reusable defaults. Workflow nodes keep their own copies.' : 'Configure this node for the current workflow.'}
-    onClose={close} className="node-editor sm:max-w-185" footer={<>
+    onClose={close} className="node-editor sm:max-w-185" dataTestId="node-editor" footer={<>
       {onDelete && <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={onDelete}><Icon name="trash-2" size={14} /> Delete</Button>}
       {(onExport || onDuplicate || onReset) && <DropdownMenu>
         <DropdownMenuTrigger asChild><Button variant="outline" size="sm" aria-label="More node actions" title="More node actions"><Icon name="more-vertical" size={16} /></Button></DropdownMenuTrigger>

@@ -35,20 +35,20 @@ export function UpdatePreferences() {
       </span>
     </label>
     {error && <p role="alert" className="mt-2 text-xs text-destructive">{error}</p>}
-    <div className="update-actions mt-3 flex flex-wrap gap-2">
+    <div className="update-actions mt-3 flex flex-wrap gap-2" data-testid="update-actions">
       <Button variant="outline" size="sm" disabled={busy} onClick={() => void action('check')}>{actionLabel(state, busy)}</Button>
       {state.status === 'ready' && <Button size="sm" className="primary" onClick={() => void action('install')}><Icon name="refresh-cw" size={14} />Restart to update</Button>}
       {(state.status === 'ready' || (state.status === 'error' && state.version)) && <Button variant="outline" size="sm" onClick={() => void action('show_download')}>Show download</Button>}
       {state.status === 'installing' && <Button size="sm" className="primary" disabled><Icon name="refresh-cw" size={14} className="animate-spin" />Restarting…</Button>}
     </div>
-    <p role="status" className={cn('update-status mt-2 break-all text-xs', state.status === 'error' ? 'text-destructive' : 'text-muted-foreground')}>{state.version && <strong>Version {state.version}. </strong>}{state.message}</p>
+    <p role="status" className={cn('update-status mt-2 break-all text-xs', state.status === 'error' ? 'text-destructive' : 'text-muted-foreground')} data-testid="update-status">{state.version && <strong>Version {state.version}. </strong>}{state.message}</p>
   </section>;
 }
 
 export function UpdateNotice() {
   const { state, action, busy } = useUpdates();
   if (!state.visible) return null;
-  return <Alert className={cn('update-notice fixed bottom-11 right-5 z-100 w-[min(390px,calc(100vw-32px))] gap-2 border-l-4 py-3 pl-3 pr-2 shadow-lg', state.status === 'error' ? 'border-l-destructive' : 'border-l-primary')} role={state.status === 'error' ? 'alert' : 'status'}>
+  return <Alert className={cn('update-notice fixed bottom-11 right-5 z-100 w-[min(390px,calc(100vw-32px))] gap-2 border-l-4 py-3 pl-3 pr-2 shadow-lg', state.status === 'error' ? 'border-l-destructive' : 'border-l-primary')} data-testid="update-notice" role={state.status === 'error' ? 'alert' : 'status'}>
     <Icon name={state.status === 'error' ? 'circle-alert' : 'download'} size={16} className={state.status === 'error' ? 'text-destructive' : 'text-foreground'} />
     <div className="min-w-0 flex-1">
       <AlertTitle className="text-xs font-semibold">{state.status === 'ready' ? `Orc ${state.version} is ready` : 'Orc updates'}</AlertTitle>
