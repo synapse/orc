@@ -29,6 +29,10 @@ Each node card shows its name, type, provider or command, description, attached 
 
 Some nodes publish **output ports**. They appear as named sockets on the card's right edge. Dragging from one labels the wire with that port and hands only that value to the next node, while the plain `out` socket hands over the whole reply. See **Prompts, ports & modes** in the table of contents.
 
+**Draft agent** in the Nodes library takes a name, a kind (Agent or Review), and a purpose, then writes the prompt body and the node's description and defaults. A prompt you paste instead is kept verbatim; only the wiring is drafted. The preview shows exactly what will be saved, the node joins the library, and it can be placed on the current canvas in the same step.
+
+Besides agents and control flow, the library has deterministic steps that run no AI and spend no tokens: **Redact** masks patterns, **Validate** parses JSON and checks required keys (valid/invalid exits), **Compare** tests exact, contains, or regex (match/mismatch with a line diff), **Assert** runs a named checklist (pass/fail), and **Discover** lists files from a read-only glob for a For each. Their reasons, failed checks, and diffs are published in the node's outputs. **Design Quality Gate** is described under **Design quality gate**.
+
 ## Node settings
 
 Select a node to open the inspector. The tabs are:
@@ -74,6 +78,8 @@ References are written with double braces and are filled from the run:
 - `{{project.cwd}}` — the project folder.
 
 Unknown references fail the node. A reference to a node that has not run yet reads as empty text, which makes later steps and loop-backs safe.
+
+A Script or Code node can declare **Outputs**: names it prints as `NAME=value` on their own line of stdout (the last line for a name wins). Each becomes `{{nodes.<id>.outputs.NAME}}` and a port on the node; drag from that socket to hand the value to the next node as `{{in.NAME}}`. Declared names stay out of the text unless printed.
 
 ## Plain output or named port?
 
@@ -137,20 +143,28 @@ A **Design Quality Gate** is a deterministic, evidence-based validation node —
 
 A loop wire is any wire that points back to an earlier node. Its connection label sets the maximum rounds and what happens when the limit is reached. Loop nodes and For each nodes also bound their own loops.
 
-- A **Review** node has **good** and **bad** exits. The reviewer returns a JSON issue list; only `critical` and `major` issues block. A review that lists nits still takes the good exit. The verdict is also available as `{{nodes.<id>.outputs.verdict}}`; blocking issues are available as `outputs.issues`.
+- A **Review** node has **good** and **bad** exits. The reviewer ends its reply with one JSON block (`issues`, `summary`, `checklist`); only `critical` and `major` issues block, so a review that lists nits still takes the good exit. Severity aliases such as `blocker`/`p0`, `high`/`p1` and `nit` normalize, and a missing severity counts as major. The last usable JSON block wins. The verdict is also available as `{{nodes.<id>.outputs.verdict}}`; blocking issues are available as `outputs.issues`. Both exits must be connected, and a reply with neither JSON nor a verdict fails the node.
 - **Router** picks one named route and exits through it. **Best of N** runs several answers and keeps the best.
 - An **Approval** node pauses the run and opens a window with the full text. Approve passes the response on; Reject saves it as the note. Loop the reject exit to send the note back as feedback.
 - An approval can also declare an **Answer form**: fields the person fills in before the run continues. A field can be free text, a number, a checkbox, one or several choices, a slider, a date, a file path, or a note shown without an answer. `showWhen` hides a field until another answer matches, and `defaultFrom` prefills it. Required fields, choices, ranges and dates are checked before the answers are published as `{{nodes.<id>.outputs.form}}`.
+- **When rounds run out** on a loop wire chooses what happens at the budget: **Fail run** (the default), **Continue** through the other exit, or **Take exhausted exit**. Review, Router, Condition, For each and branching Script/Code nodes show an **exhausted** handle; Approval and Loop do not. An exhausted exit cannot loop back, and it must be connected when selected.
+- **Continue one provider session across loop rounds** in Execution settings keeps one CLI conversation for that node. Later rounds send the **Continuation prompt** instead of the full prompt and skills, and **Rounds per session** (default 5) starts a fresh conversation after that many rounds. The provider must support sessions, Best of N and role reviewers never reuse one, and a conversation the provider no longer knows falls back to a fresh session for that round. A long conversation can cost more than a fresh prompt, so compare the node's token usage.
 
 Role review nodes run several reviewers at once, each with its own focus, model, and effort; one blocking role blocks the node.
 
 ## Runs & retries
 
-A run records every node's resolved input, final output, stdout/stderr, errors, token usage, and loop rounds. Select a run in **Run history** to inspect it; use the inspector's **Input** and **Output** tabs to read one node.
+A run records every node's resolved input, final output, stdout/stderr, errors, token usage, and loop rounds. Select a run in **Run history** to inspect it; use the inspector's **Input** and **Output** tabs to read one node. Agent nodes record token usage (input, output, cache reads/writes, and cost when the CLI reports it); custom CLIs and runs stopped before the CLI reports usage show an estimate marked **≈**. The End node totals usage per provider across loop rounds and sub-workflows.
 
 Each new run started from the app also writes a readable artifact folder beside its saved record: `manifest.json`, one Markdown file per producing node (a plan, a review, a script's output), and the source of Code nodes. The activity panel's **Files** tab opens a file or reveals the folder. Artifacts are a copy for reading; the run record stays authoritative, and sub-workflows nest their files under `sub-<node>/`.
 
 If a node fails, **Retry** re-runs it with the saved upstream context instead of starting the workflow again. Successful nodes whose output was reused are labelled. A retry uses the node's current settings, so a provider or command repair applies immediately.
+
+### Safety and stopping a run
+
+Orc is not a sandbox: agents and scripts run with your user permissions and can change files in the project folder. Pick a permission mode that matches the work, and review what a workflow will run before starting it. Arguments are passed as separate argv entries, never through a shell.
+
+**Stop workflow** cancels the run and terminates its active process group. Stopping one node from Node details pauses the run at that node and offers **Start again**, which reruns it as a fresh attempt. Quitting Orc cancels active runs and waits for them to save final state; a run left running by a crash is marked failed on the next start. A run that is still going picks up saved config edits before the next node starts, but the graph structure and project folder stay frozen on the run snapshot.
 
 **Running workflows** in the header shows runs that are still going, including runs in other workflows and projects. Waiting approvals notify you and can be reviewed from the header.
 
@@ -193,11 +207,22 @@ A skill is reusable Markdown instructions. Attach one to a node by dragging it f
 
 Skills can be created, edited, imported, exported, duplicated, and reset to their built-in text. A skill attached to a reference-only node is labelled **Reference only** because that node does not start a process.
 
+Skill instructions are inserted literally, so placeholders inside them are not expanded, and a skill cannot install tools or load files it references. Editing a skill affects future runs; a run snapshot keeps the exact definitions it started with.
+
+## Preferences & updates
+
+The bottom of the left rail opens **Preferences**, with four tabs: **General**, **Appearance**, **Providers**, and **Support**.
+
+- **General → Updates** — packaged builds check GitHub at startup and every six hours and download new versions in the background. Restart when you are ready to install one. Turn off **Automatically check for updates** to keep manual checks only; development builds never check automatically.
+- **Appearance** — choose one light and one dark theme, then **Light**, **Dark**, or **Auto**. Auto follows the system appearance while Orc is open. Both theme choices are saved even when only one mode is active.
+- **Providers** — configure the CLIs described under **Providers & models**. Provider drafts stay intact when switching tabs; **Save providers** commits them and closes Preferences.
+- **Support** — links to the GitHub repository and optional sponsorship.
+
 ## Projects & storage
 
-A project is a folder plus its workflows, runs, skills, and provider settings. Projects are saved by the app; a workflow file is only written when you save it. The project path is visible in the title bar.
+A project is a folder plus its workflows, runs, skills, and provider settings. Projects are saved by the app; a workflow file is only written when you save it. The project path is visible in the title bar. Removing a project deletes only its saved Orc record; the folder and its files stay, and active runs must finish or stop first.
 
-Workflows, runs, and preferences are stored in the app's data directory. Exporting a workflow writes a JSON file that can be imported elsewhere. Exporting a skill writes Markdown with its metadata.
+Workflows, runs, and preferences are stored in the app's data directory. Exporting a workflow writes a JSON file that can be imported elsewhere; import accepts Orc and Wires JSON files. Exporting a skill writes Markdown with its metadata; a plain Markdown import takes its name from the filename and the whole text as instructions.
 
 ## Troubleshooting
 

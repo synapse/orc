@@ -60,6 +60,7 @@ export const DOCS_TREE: DocsGroup[] = [
     label: 'Reference',
     entries: [
       { id: 'providers-and-models' },
+      { id: 'preferences-and-updates' },
       { id: 'skills' },
       { id: 'projects-and-storage' },
       { id: 'troubleshooting' },
