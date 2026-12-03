@@ -47,3 +47,15 @@ export function loadBuiltinWorkflows(input: unknown, library: LibraryEntry[], sk
       ...node, config: { ...structuredClone(entry.config), ...structuredClone(config ?? {}) }, ui: { icon: entry.icon, color: entry.color, ...ui } };
   }) }, skills));
 }
+
+/** Move a workflow to a new position in the array, returning the reordered copy. Same array back when there is no change. */
+export function moveWorkflow(workflows: Workflow[], id: string, toIndex: number): Workflow[] {
+  const from = workflows.findIndex((workflow) => workflow.id === id);
+  if (from === -1) return workflows;
+  const clamped = Math.max(0, Math.min(Math.trunc(toIndex), workflows.length - 1));
+  if (clamped === from) return workflows;
+  const next = [...workflows];
+  const [item] = next.splice(from, 1);
+  next.splice(clamped, 0, item);
+  return next;
+}

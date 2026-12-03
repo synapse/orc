@@ -18,6 +18,7 @@ interface WorkflowContentProps {
   issues: Issue[];
   children: ReactNode;
   onSwitchWorkflow: (id: string) => void;
+  onReorderWorkflow: (id: string, toIndex: number) => void;
   onAddWorkflow: () => void;
   onOpenSettings: () => void;
   onSave: () => void;
@@ -38,6 +39,7 @@ export function WorkflowContent({
   issues,
   children,
   onSwitchWorkflow,
+  onReorderWorkflow,
   onAddWorkflow,
   onOpenSettings,
   onSave,
@@ -66,6 +68,7 @@ export function WorkflowContent({
             busy={busy}
             runs={runs}
             onAdd={onAddWorkflow}
+            onReorder={onReorderWorkflow}
           />
         )}
         <TabsContent value={meta?.id ?? ''} className="flex min-h-0 flex-1 flex-col">

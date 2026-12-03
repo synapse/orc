@@ -1,4 +1,4 @@
-import { WORKFLOW_TEMPLATES } from '../core/catalogs.ts';
+import { BUILTIN_SKILLS, WORKFLOW_TEMPLATES } from '../core/catalogs.ts';
 import { BUILTIN_LIBRARY, NODE_ICONS } from '../core/library.ts';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -122,7 +122,7 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
   };
   try {
     await wait(`document.querySelector('.wf-title') && document.querySelector('.wf-title').textContent.trim()`, 'workspace initial load');
-    await check(`(await window.orc.getBuiltinCatalog()).nodes.length===${BUILTIN_LIBRARY.length} && (await window.orc.getBuiltinCatalog()).skills.length===27 && (await window.orc.getBuiltinCatalog()).workflows.length===${WORKFLOW_TEMPLATES.length}`, 'built-in JSON catalogs and Markdown skill instructions load through the main process');
+    await check(`(await window.orc.getBuiltinCatalog()).nodes.length===${BUILTIN_LIBRARY.length} && (await window.orc.getBuiltinCatalog()).skills.length===${BUILTIN_SKILLS.length} && (await window.orc.getBuiltinCatalog()).workflows.length===${WORKFLOW_TEMPLATES.length}`, 'built-in JSON catalogs and Markdown skill instructions load through the main process');
     await snap('');
     await check(`document.querySelector('.running-workflows-trigger').textContent.includes('0 running workflows') && !document.querySelector('.local-indicator') && !document.querySelector('.titlebar [aria-label="Manage providers"]')`, 'header shows the global running-workflows button');
     await click('.running-workflows-trigger');
@@ -158,8 +158,8 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     // Help is a searchable guide rendered from Markdown, not a separate documentation window.
     await click('.nav-rail [aria-label="Help and docs"]');
     await wait(`document.querySelector('.help-dialog[data-state="open"]')`, 'help dialog opens');
-    await check(`document.querySelectorAll('.help-dialog nav[aria-label="Help sections"] button').length >= 12`, 'help lists the guide sections in a table of contents');
-    await textClick('.help-dialog nav[aria-label="Help sections"] button', 'Node settings');
+    await check(`document.querySelectorAll('.help-dialog nav[aria-label="Documentation sections"] button').length >= 12`, 'help lists the guide sections in a table of contents');
+    await textClick('.help-dialog nav[aria-label="Documentation sections"] button', 'Node settings');
     await check(`document.querySelector('.markdown-body')?.innerHTML.includes('<code>')`, 'help renders Markdown as HTML');
     await snap('-help');
     await fill('.help-dialog input[type="search"]', 'output port');
@@ -170,7 +170,7 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await fill('.help-dialog input[type="search"]', 'zzzz');
     await check(`document.querySelector('.help-dialog')?.textContent.includes('No sections match')`, 'help search reports no matches');
     await fill('.help-dialog input[type="search"]', '');
-    await textClick('.help-dialog nav[aria-label="Help sections"] button', 'Troubleshooting');
+    await textClick('.help-dialog nav[aria-label="Documentation sections"] button', 'Troubleshooting');
     await check(`document.querySelector('.markdown-body')?.textContent.includes('Validate reports a port problem')`, 'help table of contents opens the selected section');
     await click('.help-dialog [aria-label="Close dialog"]');
     await wait(`!document.querySelector('.help-dialog')`, 'help dialog closes');
@@ -202,6 +202,36 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await check(`(() => { const list = document.querySelector('[aria-label="Project workflows"]'); const strip = list.parentElement; const add = document.querySelector('.new-workflow-tab'); const style = getComputedStyle(strip); return style.overflowX === 'auto' && style.overflowY === 'hidden' && Math.abs(strip.clientHeight - list.getBoundingClientRect().height) <= 1 && !strip.contains(add); })()`, 'workflow tabs scroll horizontally only, keep their content height, and Add workflow stays pinned');
     await check(`(() => { const tab = document.querySelector('.workflow-tab[aria-selected="true"]'); const panel = tab && document.getElementById(tab.getAttribute('aria-controls') ?? ''); return !!panel && panel.getAttribute('role') === 'tabpanel' && panel.getAttribute('aria-labelledby') === tab.id && !!panel.querySelector('[data-testid="canvas-drop"]'); })()`, 'the selected workflow tab controls the canvas tab panel');
     await check(`(await window.orc.getProject(document.querySelector('[data-testid="project-name"]').dataset.projectId)).workflows.map(w=>w.id).filter((id,i,a)=>a.indexOf(id)===i).length === 2`, 'workflow instance IDs are independent');
+    // Drag-to-reorder the workflow tab strip: reordering must persist in the project, and a drop onto the
+    // dragged tab's own slot must be a no-op.
+    const stripOrder = `[...document.querySelectorAll('.workflow-tab')].map(tab => tab.id.split('-trigger-').pop()).join(',')`;
+    const projectOrder = `(await window.orc.getProject(document.querySelector('[data-testid="project-name"]').dataset.projectId)).workflows.map(w => w.id).join(',')`;
+    const [firstId, secondId] = await js<string[]>(`return (await window.orc.getProject(document.querySelector('[data-testid="project-name"]').dataset.projectId)).workflows.map(w => w.id);`);
+    // Drop a tab on a point of the target, given as a fraction across the target tab (past midpoint = drop on the second half).
+    const dragTab = (sourceIndex: number, targetIndex: number, fraction: number) => js(`
+      const tabs = [...document.querySelectorAll('.workflow-tab')];
+      const src = tabs[${sourceIndex}];
+      const dst = tabs[${targetIndex}];
+      if (!src || !dst) throw new Error('missing workflow tabs');
+      const transfer = new DataTransfer();
+      src.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: transfer }));
+      const rect = dst.getBoundingClientRect();
+      const x = rect.left + rect.width * ${fraction};
+      const y = rect.top + rect.height / 2;
+      dst.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: transfer, clientX: x, clientY: y }));
+      dst.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer, clientX: x, clientY: y }));
+    `);
+    // Reorder persists in the project; a drop onto the dragged tab's own slot is a no-op.
+    await dragTab(0, 1, 0.75);
+    await wait(`${stripOrder}==='${secondId},${firstId}'`, 'dragging the first tab under the second reorders the strip');
+    await check(`${projectOrder}==='${secondId},${firstId}'`, 'the reordered strip order persists in the project');
+    await dragTab(0, 0, 0.75);
+    await check(`${stripOrder}==='${secondId},${firstId}'`, 'dropping onto its own slot leaves the order unchanged');
+    await check(`${projectOrder}==='${secondId},${firstId}'`, 'the no-op drag does not rewrite the persisted order');
+    // Restore the original order for the steps below.
+    await dragTab(0, 1, 0.75);
+    await wait(`${stripOrder}==='${firstId},${secondId}'`, 'dragging the tab back restores the original order');
+    await check(`${projectOrder}==='${firstId},${secondId}'`, 'the original order is restored in the project');
     await click('.run-button');
     await wait(`document.querySelector('.run-dialog[data-state="open"]')`, 'run dialog');
     await wait(`document.querySelectorAll('.run-inputs textarea').length === 1`, 'ask shows one run input');
@@ -304,7 +334,7 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await check(`(await window.orc.getLibrary()).length === ${BUILTIN_LIBRARY.length} && !!(await window.orc.getLibrary()).find(entry=>entry.id==='project-tests')`, 'dropping never mutates the library');
     await click('[aria-label="Close node inspector"]');
     await click('.nav-rail [aria-label="Skills library"]');
-    await check(`document.querySelectorAll('.library-skill').length === 27`, '27 independent skills render in their own library');
+    await check(`document.querySelectorAll('.library-skill').length === ${BUILTIN_SKILLS.length}`, `${BUILTIN_SKILLS.length} independent skills render in their own library`);
     await textClick('.lib-item', 'Frontend UI engineering');
     await wait(`document.querySelector('.skill-editor[data-state="open"]')`, 'skill editor');
     await snap('-skill-editor');

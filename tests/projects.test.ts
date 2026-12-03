@@ -7,7 +7,8 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import skillManifest from '../src/core/data/skill-manifest.json' with { type: 'json' };
 import { createStore } from '../src/core/store.ts';
-import { createProject, instantiateWorkflow } from '../src/core/projects.ts';
+import { createProject, instantiateWorkflow, moveWorkflow } from '../src/core/projects.ts';
+import type { Workflow } from '../src/core/schema.ts';
 import { BUILTIN_LIBRARY } from '../src/core/library.ts';
 import { validate } from '../src/core/graph.ts';
 
@@ -213,4 +214,29 @@ test('workflow node information and model overrides persist independently of the
   assert.equal(saved.workflows[0].nodes[1].config.model, 'custom-model');
   assert.notEqual(saved.workflows[1].nodes[1].config.prompt, 'Only in this workflow');
   assert.notEqual(store.getLibrary().find((n) => n.id === 'planner')?.config.prompt, 'Only in this workflow');
+});
+
+test('moveWorkflow reorders a workflow and returns the same array for no-ops', () => {
+  const workflows = [
+    { id: 'a', name: 'A' },
+    { id: 'b', name: 'B' },
+    { id: 'c', name: 'C' },
+    { id: 'd', name: 'D' },
+  ] as Workflow[];
+
+  const moved = moveWorkflow(workflows, 'a', 2);
+  assert.deepEqual(moved.map((w) => w.id), ['b', 'c', 'a', 'd']);
+
+  const toEnd = moveWorkflow(workflows, 'a', 3);
+  assert.deepEqual(toEnd.map((w) => w.id), ['b', 'c', 'd', 'a']);
+
+  const toStart = moveWorkflow(workflows, 'd', 0);
+  assert.deepEqual(toStart.map((w) => w.id), ['d', 'a', 'b', 'c']);
+
+  // No-op: same position or unknown id returns the same array instance
+  assert.equal(moveWorkflow(workflows, 'b', 1), workflows);
+  assert.equal(moveWorkflow(workflows, 'missing', 2), workflows);
+
+  // Out-of-range target clamps to the last position
+  assert.deepEqual(moveWorkflow(workflows, 'a', 99).map((w) => w.id), ['b', 'c', 'd', 'a']);
 });

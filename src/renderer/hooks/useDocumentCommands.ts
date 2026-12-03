@@ -1,6 +1,6 @@
 import { useCallback, useState, type Dispatch, type DragEvent, type SetStateAction } from 'react';
 import type { LibraryEntry } from '../../core/library.ts';
-import { instantiateWorkflow, type Project } from '../../core/projects.ts';
+import { instantiateWorkflow, moveWorkflow, type Project } from '../../core/projects.ts';
 import { isAgentType, type Workflow } from '../../core/schema.ts';
 import { orc } from '../api.ts';
 import type { Notify } from '../components/Notifications.tsx';
@@ -178,6 +178,28 @@ export function useDocumentCommands({
     await addWorkflow(template);
   };
 
+  const reorderWorkflow = async (id: string, toIndex: number) => {
+    setBusy(true);
+
+    try {
+      const saved = await doc.persist();
+
+      if (!saved) {
+        return;
+      }
+
+      const workflows = moveWorkflow(saved.workflows, id, toIndex);
+
+      if (workflows === saved.workflows) {
+        return;
+      }
+
+      await saveProject({ ...saved, workflows });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const removeWorkflow = async () => {
     if (!doc.meta || !project) {
       return;
@@ -254,6 +276,7 @@ export function useDocumentCommands({
     saveNode,
     onDrop,
     switchWorkflow,
+    reorderWorkflow,
     addWorkflow,
     addBlankWorkflow,
     removeWorkflow,
