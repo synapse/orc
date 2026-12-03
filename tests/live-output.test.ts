@@ -63,6 +63,20 @@ test('Pi message updates replace cumulative text and plain lines keep their orde
   assert.equal(entries[2].text, 'warning one\nwarning two');
 });
 
+test('OpenCode text parts replace in place and tool parts show their output', () => {
+  const part = (type: string, id: string, extra: Record<string, unknown>) => json({ type, sessionID: 'ses_1', part: { id, type, ...extra } });
+  const events = [
+    stdout(part('text', 'prt_1', { text: 'Hel' })),
+    stdout(part('text', 'prt_1', { text: 'Hello' })),
+    stdout(part('tool_use', 'call_1', { tool: 'read', state: { status: 'completed', input: { path: 'a.ts' }, output: 'file body' } })),
+  ];
+  const entries = liveEntries(events);
+  assert.deepEqual(entries.map((entry) => entry.kind), ['text', 'code']);
+  assert.equal(entries[0].text, 'Hello');
+  assert.match(entries[1].text, /^read\n\{/);
+  assert.match(entries[1].text, /file body$/);
+});
+
 test('a result-only provider run remains visible while system metadata is hidden', () => {
   const events = [
     stdout('{"type":"system","subtype":"init","session_id":"s"}'),

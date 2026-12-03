@@ -61,7 +61,8 @@ test('catalog invocations preserve complete CLI argument order and optional sett
   assert.deepEqual(build('pi').args, ['-p', '-a', '--mode', 'json', '--no-session', '--no-skills', '--model', 'chosen model', '--thinking', 'high', '--extra', 'one argument', 'Full task']);
   assert.deepEqual(build('omp').args, ['-p', '--auto-approve', '--mode', 'json', '--no-session', '--no-skills', '--model', 'chosen model', '--thinking', 'high', '--extra', 'one argument', 'Full task']);
   assert.deepEqual(build('hermes').args, ['chat', '-q', 'Full task', '--format', 'stream-json', '--yolo', '--ignore-rules', '-m', 'chosen model', '--reasoning', 'high', '--extra', 'one argument']);
-  for (const kind of ['claude', 'codex', 'pi', 'omp', 'hermes'] as const) assert.equal(build(kind).stdin, undefined);
+  assert.deepEqual(build('opencode').args, ['run', '--format', 'json', '--model', 'chosen model', '--auto', '--extra', 'one argument', 'Full task']);
+  for (const kind of ['claude', 'codex', 'pi', 'omp', 'hermes', 'opencode'] as const) assert.equal(build(kind).stdin, undefined);
   const custom = resolveProvider({ ...config, provider: 'custom' }, BUILTIN_PROVIDERS);
   assert.deepEqual(adapters.custom.build(custom, 'Task'), { cmd: '', args: [], stdin: 'Task' });
 });

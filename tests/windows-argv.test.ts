@@ -16,7 +16,7 @@ function withPlatform<T>(platform: NodeJS.Platform, run: () => T): T {
 test('Windows moves an oversized prompt to stdin for CLIs that read a piped prompt', () => {
   const prompt = `Task\n${'x'.repeat(20_000)}`;
   withPlatform('win32', () => {
-    for (const kind of ['claude', 'codex', 'pi', 'omp'] as const) {
+    for (const kind of ['claude', 'codex', 'pi', 'omp', 'opencode'] as const) {
       const invocation = build(kind, prompt);
       assert.equal(invocation.stdin, prompt, `${kind}: the prompt rides stdin`);
       assert.ok(!invocation.args.includes(prompt), `${kind}: argv no longer carries the prompt`);

@@ -38,7 +38,7 @@ test('without a Start provider, the first enabled provider is the default', () =
   assert.equal(resolveProvider(nodeConfig, withDisabled('claude')).def.id, 'codex', 'skips the disabled entry');
   assert.equal(resolveProvider(nodeConfig, withDisabled('claude', 'codex')).def.id, 'pi');
   assert.deepEqual(validate(inherited, withDisabled('claude')).issues.filter(issue => /disabled|unknown provider|no provider/i.test(issue.message)), []);
-  for (const none of [withDisabled('claude', 'codex', 'pi', 'omp', 'hermes', 'custom'), []]) {
+  for (const none of [withDisabled('claude', 'codex', 'pi', 'omp', 'hermes', 'opencode', 'custom'), []]) {
     assert.throws(() => resolveProvider(nodeConfig, none), /no provider available/i);
   }
 });
@@ -93,11 +93,11 @@ test('user provider order persists and drives the default', () => {
 test('disabling the first enabled provider moves it under the last enabled one', () => {
   const disable = (id: string) => BUILTIN_PROVIDERS.map((p) => (p.id === id ? ProviderDef.parse({ ...p, enabled: false }) : p));
   const demoted = demoteDisabledProvider(disable('claude'), 'claude');
-  assert.deepEqual(demoted.map((p) => p.id), ['codex', 'pi', 'omp', 'hermes', 'custom', 'claude'], 'the disabled default lands under the last enabled provider');
+  assert.deepEqual(demoted.map((p) => p.id), ['codex', 'pi', 'omp', 'hermes', 'opencode', 'custom', 'claude'], 'the disabled default lands under the last enabled provider');
   assert.equal(demoted.find((p) => p.id === 'claude')!.enabled, false, 'the demoted entry keeps its disabled state');
   assert.deepEqual(demoteDisabledProvider(disable('pi'), 'pi'), disable('pi'), 'disabling a non-first provider does not reorder');
   const allDisabled = BUILTIN_PROVIDERS.map((p) => ProviderDef.parse({ ...p, enabled: false }));
-  assert.deepEqual(demoteDisabledProvider(allDisabled, 'claude').map((p) => p.id), ['codex', 'pi', 'omp', 'hermes', 'custom', 'claude'], 'with nothing else enabled it appends at the end');
+  assert.deepEqual(demoteDisabledProvider(allDisabled, 'claude').map((p) => p.id), ['codex', 'pi', 'omp', 'hermes', 'opencode', 'custom', 'claude'], 'with nothing else enabled it appends at the end');
   const single = [ProviderDef.parse({ id: 'solo', name: 'Solo', kind: 'custom', command: 'cat', enabled: false })];
   assert.deepEqual(demoteDisabledProvider(single, 'solo'), single, 'a single provider list is unchanged');
   assert.deepEqual(demoteDisabledProvider(BUILTIN_PROVIDERS, 'ghost'), BUILTIN_PROVIDERS, 'an unknown id is a no-op');
@@ -127,7 +127,7 @@ test('order file with unknown or stale ids is ignored', () => {
   try {
     createStore(dir).saveProviders(BUILTIN_PROVIDERS);
     fs.writeFileSync(path.join(dir, 'provider-order.json'), JSON.stringify(['ghost', 'claude', 'ghost2', 'custom']));
-    assert.deepEqual(createStore(dir).getProviders().map((p) => p.id), ['claude', 'custom', 'codex', 'pi', 'omp', 'hermes'], 'unknown ids are skipped and unordered providers keep their relative order after the known ones');
+    assert.deepEqual(createStore(dir).getProviders().map((p) => p.id), ['claude', 'custom', 'codex', 'pi', 'omp', 'hermes', 'opencode'], 'unknown ids are skipped and unordered providers keep their relative order after the known ones');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

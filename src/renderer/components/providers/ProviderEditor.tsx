@@ -18,6 +18,7 @@ const PROMPT_FORM: Record<AdapterKind, string> = {
   pi: 'pi -p … <prompt>',
   omp: 'omp -p … <prompt>',
   hermes: 'hermes chat -q <prompt>',
+  opencode: 'opencode run … <prompt>',
   custom: '',
 };
 

@@ -4,7 +4,7 @@
 
 **Visual orchestrator for CLI agents**
 
-Draw a graph of agent (Claude Code, Codex, Pi, OMP, Hermes, or any CLI) and script nodes, run it locally, and inspect every step.
+Draw a graph of agent (Claude Code, Codex, Pi, OMP, Hermes, OpenCode, or any CLI) and script nodes, run it locally, and inspect every step.
 
 ![GitHub stars](https://img.shields.io/github/stars/synapse/orc?style=flat-square&color=yellow)
 ![GitHub issues](https://img.shields.io/github/issues/synapse/orc?style=flat-square&color=red)
@@ -13,7 +13,7 @@ Draw a graph of agent (Claude Code, Codex, Pi, OMP, Hermes, or any CLI) and scri
 
 ## Introduction
 
-Orc turns multi-step agent work into a visual, inspectable workflow. You draw a graph of agent nodes (Claude Code, Codex, Pi, OMP, Hermes, or any CLI), script nodes, control-flow nodes, and deterministic checks — then run it in your own project folder and watch every step, token, and artifact land where you expect.
+Orc turns multi-step agent work into a visual, inspectable workflow. You draw a graph of agent nodes (Claude Code, Codex, Pi, OMP, Hermes, OpenCode, or any CLI), script nodes, control-flow nodes, and deterministic checks — then run it in your own project folder and watch every step, token, and artifact land where you expect.
 
 It is built for developers who already work with CLI coding agents and want one place to compose, run, retry, and audit agent pipelines instead of chaining one-shot CLI calls by hand.
 
@@ -272,7 +272,7 @@ as a warning — a port nothing reads.
 Open the sidebar gear to access **Preferences**. **General** offers Light, Dark, and Auto appearance; changes apply immediately and persist on this device. Auto follows system appearance changes while the app is open. **Providers** retains the existing CLI configuration and management tools. Provider drafts stay intact when switching tabs; Save providers commits them and closes Preferences. Interface padding is slightly tighter while text sizes stay unchanged.
 
 ## Providers
-Built-in providers come from the JSON array in `src/core/data/providers.json`. Edit it before starting the source app, or rebuild with `npm run build:app` for the standalone app. Add an entry with a unique `id`; it appears in Preferences and node provider choices. Use `kind: "custom"` for a new CLI whose plain stdout is the answer. Choose `claude`, `codex`, `pi`, `omp`, or `hermes` only for a CLI that speaks that adapter's output format.
+Built-in providers come from the JSON array in `src/core/data/providers.json`. Edit it before starting the source app, or rebuild with `npm run build:app` for the standalone app. Add an entry with a unique `id`; it appears in Preferences and node provider choices. Use `kind: "custom"` for a new CLI whose plain stdout is the answer. Choose `claude`, `codex`, `pi`, `omp`, `hermes`, or `opencode` only for a CLI that speaks that adapter's output format.
 
 Each entry holds `command`, `models` (first = default), `enabled`, `efforts`, `permissions`, `args`, `env`, `useHooks`, `useCliSkills`, and an optional `defaultPermissionMode`. `invocation.args` defines the full ordered argument list, including all built-in flags. Each string is one argument, so spaces inside strings are preserved. For example, add this object to the array:
 
@@ -309,7 +309,7 @@ Workflow calls disable automatically discovered CLI skills by default: Claude us
 Skill flags were verified using the installed Claude Code 2.1.96 and Pi 0.80.10 help. Codex CLI 0.137.0 accepts the overrides documented in its [official configuration schema](https://developers.openai.com/codex/config-schema.json); `codex debug prompt-input` confirmed that automatic skill instructions disappear while the supplied task prompt remains.
 
 Agent nodes pick a **provider**: a named CLI configuration (Preferences → Providers). Each has a type
-(Claude Code / Codex / Pi / Custom CLI — decides how it's invoked and parsed), executable, default model, default
+(Claude Code / Codex / Pi / OMP / Hermes / OpenCode / Custom CLI — decides how it's invoked and parsed), executable, default model, default
 permission mode, extra args (custom: an argument template with `{{prompt}}` / `{{model}}` / `{{effort}}`) and non-secret env.
 CLI arguments are specific to the selected provider. When switching from Claude Code to Codex, review node Execution settings: Claude’s `--allowedTools` / `--disallowedTools` flags and permission modes such as `acceptEdits` are not supported by Codex. Codex uses `read-only`, `workspace-write`, or `danger-full-access` sandbox modes. Orc shows incompatible settings in the node editor and rejects them during workflow preflight; it does not silently drop tool approval or restriction lists.
 
@@ -428,8 +428,9 @@ results, and instructions it already loaded.
 
 - **Provider support**: Claude Code (`--session-id` on the first round, `--resume` after), Codex (`exec resume <id>`),
   Pi (`--session-id`, which creates or continues the conversation), OMP (`--resume <id>` after the first round,
-  which the CLI names), and Hermes (`--resume <id>` after the first round; a fresh run reports its session id in
-  the terminal result event). A provider needs `{{sessionId}}` in its invocation template; preflight rejects reuse otherwise.
+  which the CLI names), Hermes (`--resume <id>` after the first round; a fresh run reports its session id in
+  the terminal result event), and OpenCode (`--session <id>` after the first round; a fresh run reports its session
+  id on every stream event). A provider needs `{{sessionId}}` in its invocation template; preflight rejects reuse otherwise.
   Best-of-N nodes never reuse a session. Hermes freezes model, reasoning effort and working directory into the
   conversation at creation: later rounds repeat those values but cannot change them, so editing a node's model or
   effort mid-conversation does not reconfigure it.

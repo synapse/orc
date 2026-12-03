@@ -6,5 +6,6 @@ export const KIND_LABEL: Record<AdapterKind, string> = {
   pi: 'Pi',
   omp: 'OMP',
   hermes: 'Hermes',
+  opencode: 'OpenCode',
   custom: 'Custom CLI',
 };

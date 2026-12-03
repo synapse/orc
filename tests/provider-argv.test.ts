@@ -35,7 +35,7 @@ const SECOND_TEXT = `--- SKILL: ${SECOND.name} ---\n${SECOND.instructions}\n--- 
 /** What every provider receives: task plus both skills in attachment order. */
 const PROMPT = `${TASK}\n\nADDITIONAL INSTRUCTIONS:\n\n${SKILL_TEXT}\n\n${SECOND_TEXT}`;
 
-type ProviderId = 'claude' | 'codex' | 'pi' | 'omp' | 'hermes' | 'custom';
+type ProviderId = 'claude' | 'codex' | 'pi' | 'omp' | 'hermes' | 'opencode' | 'custom';
 const builtin = (id: ProviderId) => BUILTIN_PROVIDERS.find((p) => p.id === id)!;
 const provider = (id: ProviderId, patch: Partial<ProviderDef> = {}) => ProviderDef.parse({ ...builtin(id), ...patch });
 
@@ -87,6 +87,10 @@ test('default argv for every provider carries both skills in the prompt', posixO
   const hermes = await capture('hermes-default', provider('hermes'));
   assert.deepEqual(hermes.argv, ['chat', '-q', PROMPT, '--format', 'stream-json', '--yolo', '--ignore-rules'], 'hermes: skills stay in the prompt');
   assert.equal(hermes.argv.filter((arg) => arg === PROMPT).length, 1, 'hermes: the whole prompt is one argument');
+
+  const opencode = await capture('opencode-default', provider('opencode'));
+  assert.deepEqual(opencode.argv, ['run', '--format', 'json', PROMPT], 'opencode: the prompt is the final argument');
+  assert.equal(opencode.run.nodes.agent.inputs?.prompt, PROMPT);
 });
 
 test('configured argv keeps model, effort, permissions and extra args around the prompt', posixOnly, async () => {
@@ -104,6 +108,9 @@ test('configured argv keeps model, effort, permissions and extra args around the
 
   const hermes = await capture('hermes-configured', provider('hermes', { useHooks: true, useCliSkills: true }), { model: 'test-model', effort: 'high', permissionMode: '', args: ['--extra', 'value'] });
   assert.deepEqual(hermes.argv, ['chat', '-q', PROMPT, '--format', 'stream-json', '--yolo', '-m', 'test-model', '--reasoning', 'high', '--extra', 'value']);
+
+  const opencode = await capture('opencode-configured', provider('opencode', { useHooks: true, useCliSkills: true }), { model: 'test-model', effort: 'high', permissionMode: 'auto', args: ['--extra', 'value'] });
+  assert.deepEqual(opencode.argv, ['run', '--format', 'json', '--model', 'test-model', '--auto', '--extra', 'value', PROMPT], 'opencode: effort has no flag; auto opts into approvals');
 });
 
 test('custom CLI argv can inline the prompt or stream it over stdin', posixOnly, async () => {

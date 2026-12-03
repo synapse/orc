@@ -375,6 +375,24 @@ function piBlocks(event: StdoutEvent, data: Obj, state: NodeState): Block[] {
   return [];
 }
 
+function opencodeBlocks(event: StdoutEvent, data: Obj, state: NodeState): Block[] {
+  const part = object(data.part);
+  if (!part) return [];
+  const id = text(part.id) ?? `${text(part.messageID) ?? event.seq}`;
+  if (data.type === 'text') {
+    const body = text(part.text);
+    if (!body) return [];
+    state.hadText = true;
+    return [{ key: keyFor(event.nodeId, `opencode:${id}`, 0, 'text'), nodeId: event.nodeId, kind: 'text', text: body, mode: 'replace' }];
+  }
+  if (data.type === 'tool_use') {
+    const statePart = object(part.state) ?? {};
+    const body = [toolText(part.tool, statePart.input), textFrom(statePart.output)].filter(Boolean).join('\n\n');
+    return body ? [{ key: keyFor(event.nodeId, `opencode:${id}`, 0, 'code'), nodeId: event.nodeId, kind: 'code', text: body, language: 'json', mode: 'replace' }] : [];
+  }
+  return [];
+}
+
 function parseStdout(line: string, event: StdoutEvent, state: NodeState): Block[] | undefined {
   let parsed: unknown;
   try { parsed = JSON.parse(line); } catch { return undefined; }
@@ -384,6 +402,8 @@ function parseStdout(line: string, event: StdoutEvent, state: NodeState): Block[
   if (['stream_event', 'assistant', 'result', 'system', 'user'].includes(type)) return claudeBlocks(event, data, state);
   if (type.startsWith('item.') || type.startsWith('turn.') || type === 'thread.started' || type === 'error') return codexBlocks(event, data, state);
   if (['session', 'agent_start', 'agent_end', 'turn_start', 'turn_end', 'message_start', 'message_update', 'message_end', 'tool_execution_start', 'tool_execution_update', 'tool_execution_end'].includes(type)) return piBlocks(event, data, state);
+  // Hermes also emits a bare `text` event; OpenCode's parts always carry a sessionID.
+  if (type === 'step_start' || type === 'step_finish' || ((type === 'text' || type === 'tool_use') && typeof data.sessionID === 'string')) return opencodeBlocks(event, data, state);
   return undefined;
 }
 

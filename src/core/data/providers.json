@@ -357,6 +357,55 @@
     "enabled": true
   },
   {
+    "id": "opencode",
+    "name": "OpenCode",
+    "kind": "opencode",
+    "command": "opencode",
+    "efforts": [],
+    "permissions": [
+      "auto"
+    ],
+    "permissionLabel": "Permissions",
+    "permissionLabels": {
+      "auto": "auto-approve ⚠"
+    },
+    "invocation": {
+      "args": [
+        "run",
+        "--format",
+        "json",
+        {
+          "when": "model",
+          "args": [
+            "--model",
+            "{{model}}"
+          ]
+        },
+        {
+          "when": "permissionMode",
+          "args": [
+            "--auto"
+          ]
+        },
+        {
+          "when": "sessionResume",
+          "args": [
+            "--session",
+            "{{sessionId}}"
+          ]
+        },
+        "{{args}}",
+        "{{prompt}}"
+      ]
+    },
+    "models": [],
+    "args": [],
+    "env": {},
+    "useHooks": false,
+    "useCliSkills": false,
+    "enabled": true
+  },
+  {
     "id": "custom",
     "name": "Custom CLI (set per node)",
     "kind": "custom",

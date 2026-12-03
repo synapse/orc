@@ -54,7 +54,7 @@ const templateFor = (c: AgentConfig) => c.def.invocation ?? defaultsFor(c.kind)?
 // ENAMETOOLONG). The estimate below is deliberately generous: every argument may need quotes and its
 // backslashes doubled. Leave headroom for the executable path and quoting.
 const WINDOWS_COMMAND_LINE_LIMIT = 32_000;
-const STDIN_PROMPT_KINDS: ReadonlySet<AdapterKind> = new Set(['claude', 'codex', 'pi', 'omp']);
+const STDIN_PROMPT_KINDS: ReadonlySet<AdapterKind> = new Set(['claude', 'codex', 'pi', 'omp', 'opencode']);
 
 function windowsCommandLineLength(cmd: string, args: string[]): number {
   return args.reduce((length, arg) => length + arg.length * 2 + 3, cmd.length + 1);
@@ -163,6 +163,27 @@ const piOutput = (line: string): Parsed => {
   }
   return {};
 };
+// OpenCode's JSON stream carries the session id on every event, assistant text as completed `text` parts,
+// and one cumulative usage record per step (`step_finish`). The last text part is the final answer.
+const opencodeOutput = (line: string): Parsed => {
+  const e = json(line);
+  if (!e) return {};
+  const sessionId = typeof e.sessionID === 'string' && e.sessionID ? e.sessionID : undefined;
+  const parsed: Parsed = sessionId ? { sessionId } : {};
+  if (e.type === 'text' && typeof e.part?.text === 'string' && e.part.text) {
+    parsed.text = e.part.text;
+    parsed.final = e.part.text;
+  } else if (e.type === 'step_finish' && e.part?.tokens) {
+    parsed.usage = {
+      input: tokenCount(e.part.tokens.input),
+      output: tokenCount(e.part.tokens.output) + tokenCount(e.part.tokens.reasoning),
+      cacheRead: tokenCount(e.part.tokens.cache?.read),
+      cacheWrite: tokenCount(e.part.tokens.cache?.write),
+      ...costField(e.part.cost),
+    };
+  }
+  return parsed;
+};
 export const adapters: Record<AdapterKind, Adapter> = {
   claude: {
     defaultCommand: defaultsFor('claude')?.command ?? '',
@@ -216,6 +237,11 @@ export const adapters: Record<AdapterKind, Adapter> = {
     defaultCommand: defaultsFor('hermes')?.command ?? '',
     build: buildInvocation,
     parseLine: hermesOutput,
+  },
+  opencode: {
+    defaultCommand: defaultsFor('opencode')?.command ?? '',
+    build: buildInvocation,
+    parseLine: opencodeOutput,
   },
   custom: {
     defaultCommand: defaultsFor('custom')?.command ?? '',
