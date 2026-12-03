@@ -43,9 +43,8 @@ npm run release -- --dry-run
 npm run release
 ```
 
-The interactive command asks for a minor or major release, suggests a version,
-and permits editing it. Enter `q` to cancel. For explicit versions or patch
-releases, use:
+The interactive command asks for a patch, minor, or major release, suggests a
+version, and permits editing it. Enter `q` to cancel. For explicit versions, use:
 
 ```sh
 npm run desktop:release -- patch --dry-run

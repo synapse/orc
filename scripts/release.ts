@@ -18,7 +18,7 @@ try {
     `Orc ${current} — ${dryRun ? "release preview" : "build and publish to GitHub"}`,
   );
   console.log(
-    "Choose minor for new features or major for breaking changes. Enter q at either prompt to cancel.",
+    "Choose patch for bug fixes, minor for new features, or major for breaking changes. Enter q at either prompt to cancel.",
   );
   const readline = createInterface({ input: stdin, output: stdout });
   const cancellation = new AbortController();

@@ -20,21 +20,35 @@ async function choose(answers: string[], current = "0.1.1") {
   return { version, prompts, errors };
 }
 
-test("minor and major release prompts suggest the correct next version", async () => {
-  assert.equal((await choose(["1", ""])).version, "0.2.0");
-  assert.equal((await choose(["2", ""])).version, "1.0.0");
-  assert.equal((await choose(["MINOR", ""], "2.9.7")).version, "2.10.0");
+test("patch, minor and major release prompts suggest the correct next version", async () => {
+  assert.equal((await choose(["1", ""])).version, "0.1.2");
+  assert.equal((await choose(["2", ""])).version, "0.2.0");
+  assert.equal((await choose(["3", ""])).version, "1.0.0");
+  assert.equal((await choose(["PATCH", ""], "2.9.7")).version, "2.9.8");
+  assert.equal((await choose(["minor", ""], "2.9.7")).version, "2.10.0");
   assert.equal((await choose(["major", ""], "2.9.7")).version, "3.0.0");
 });
 
 test("explicit release numbers may skip ahead within the selected bump", async () => {
+  assert.equal((await choose(["patch", "0.1.4"])).version, "0.1.4");
   assert.equal((await choose(["minor", "0.5.0"])).version, "0.5.0");
   assert.equal((await choose(["major", "3.0.0"])).version, "3.0.0");
 });
 
 test("invalid kinds, versions, downgrades, and mismatched bumps are reprompted", async () => {
-  const minor = await choose([
+  const patch = await choose([
+    "feature",
     "patch",
+    "garbage",
+    "0.1.1",
+    "0.2.1",
+    "0.1.0",
+    "0.1.5",
+  ]);
+  assert.equal(patch.version, "0.1.5");
+  assert.equal(patch.errors.length, 5);
+  const minor = await choose([
+    "feature",
     "minor",
     "garbage",
     "0.1.1",
@@ -50,7 +64,12 @@ test("invalid kinds, versions, downgrades, and mismatched bumps are reprompted",
 });
 
 test("cancellation at either prompt never returns a publishable version", async () => {
-  for (const answers of [["q"], ["minor", "cancel"], ["major", "quit"]])
+  for (const answers of [
+    ["q"],
+    ["patch", "cancel"],
+    ["minor", "cancel"],
+    ["major", "quit"],
+  ])
     await assert.rejects(choose(answers), ReleaseCancelled);
 });
 
