@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { normalizeTheme, serializeTheme, resolveTheme, type ThemePreference } from '../core/theme.ts';
+import { activeThemeName, normalizeTheme, serializeTheme, resolveTheme, type ThemePreference } from '../core/theme.ts';
 
 const system = window.matchMedia('(prefers-color-scheme: dark)');
 let preference: ThemePreference = normalizeTheme(null);
@@ -14,7 +14,7 @@ const notify = () => { for (const listener of listeners) listener(); };
 
 const apply = () => {
   const resolved = resolveTheme(preference, system.matches);
-  document.documentElement.dataset.theme = preference.theme;
+  document.documentElement.dataset.theme = activeThemeName(preference, system.matches);
   document.documentElement.classList.toggle('dark', resolved === 'dark');
   notify();
 };

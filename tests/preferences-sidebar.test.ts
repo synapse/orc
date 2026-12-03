@@ -18,12 +18,12 @@ test('ui/sidebar.tsx exports Sidebar and SidebarContent alongside the existing p
   }
 });
 
-test('preferences dialog renders tabs with General, Providers and Support sections', () => {
+test('preferences dialog renders tabs with General, Appearance, Providers and Support sections', () => {
   assert.doesNotMatch(providersSource, /ui\/sidebar/, 'sidebar imports are gone');
   assert.match(providersSource, /from '@\/components\/ui\/tabs'/, 'imports shadcn tabs');
   assert.match(providersSource, /<TabsList/, 'tab list is rendered');
   assert.match(providersSource, /<TabsTrigger/, 'tab triggers are rendered');
-  for (const section of ['general', 'providers', 'support']) {
+  for (const section of ['general', 'appearance', 'providers', 'support']) {
     assert.match(providersSource, new RegExp(`preferences-${section}-tab`), `${section} trigger exists`);
     assert.match(providersSource, new RegExp(`id="preferences-${section}"`), `${section} section exists`);
     assert.match(providersSource, new RegExp(`aria-labelledby="preferences-${section}-tab"`), `${section} panel labelled by its tab`);
@@ -31,6 +31,7 @@ test('preferences dialog renders tabs with General, Providers and Support sectio
   assert.match(providersSource, /role="tabpanel"/, 'panels carry tabpanel role');
   assert.match(providersSource, /hidden=\{tab !== /, 'panels hide inactive sections');
   assert.match(providersSource, /querySelector<HTMLElement>\('#preferences-general-tab'\)/, 'first tab is the autofocus target');
+  assert.match(providersSource, /<AppearancePreferences/, 'appearance panel is rendered');
   assert.match(providersSource, /<SupportPreferences/, 'support panel is rendered');
   assert.doesNotMatch(providersSource, /preferences-nav-/, 'sidebar nav ids are gone');
   assert.doesNotMatch(providersSource, /aria-current=/, 'aria-current nav pattern is gone');
@@ -48,18 +49,25 @@ test('support section carries the exact copy and safe external links', () => {
   }
 });
 
-test('styles.css defines light and dark palettes for every named theme', () => {
-  for (const name of ['oled', 'ocean']) {
-    assert.match(stylesSource, new RegExp(`:root\\[data-theme="${name}"\\]`), `${name} light variant`);
-    assert.match(stylesSource, new RegExp(`\\.dark\\[data-theme="${name}"\\]`), `${name} dark variant`);
+test('styles.css defines a subtree-scoped palette for every light and dark theme', () => {
+  // The neutral light palette must also match a preview element, not only :root.
+  assert.match(stylesSource, /:root,\s*\[data-theme="neutral"\] \{/);
+  assert.doesNotMatch(stylesSource, /:root\[data-theme=/, 'named light palettes must work inside a preview subtree');
+  for (const name of ['oled', 'ocean', 'sage', 'rose', 'sand', 'lavender', 'mint', 'sky', 'clay']) {
+    assert.match(stylesSource, new RegExp(`\\n\\[data-theme="${name}"\\] \\{[^}]*--background:`), `${name} light palette`);
   }
-  for (const block of [':root', '.dark']) {
-    assert.match(stylesSource, new RegExp(`${block.replace('.', '\\.')} \\{[^}]*--background:`), `${block} defines a background`);
+  for (const name of ['oled', 'ocean', 'forest', 'plum', 'ember', 'slate', 'wine', 'teal', 'rust']) {
+    assert.match(stylesSource, new RegExp(`\\.dark\\[data-theme="${name}"\\] \\{[^}]*--background:`), `${name} dark palette`);
   }
+  assert.match(stylesSource, /:root[^{]*\{[^}]*--background:/, 'base light palette defines a background');
+  assert.match(stylesSource, /\.dark \{[^}]*--background:/, 'base dark palette defines a background');
 });
 
-test('general preferences picker offers named themes and a light/dark/auto mode', () => {
-  assert.match(generalSource, /THEME_OPTIONS/, 'theme list exists');
-  assert.match(generalSource, /\bmode\b/, 'mode selection exists');
-  assert.match(generalSource, /setThemePreference/, 'selection persists');
+test('General keeps update controls while Appearance owns theme choices', () => {
+  const appearanceSource = read('../src/renderer/components/AppearancePreferences.tsx');
+  assert.match(generalSource, /<UpdatePreferences/);
+  assert.doesNotMatch(generalSource, /setThemePreference/);
+  assert.match(appearanceSource, /LIGHT_THEMES/);
+  assert.match(appearanceSource, /DARK_THEMES/);
+  assert.match(appearanceSource, /setThemePreference/);
 });

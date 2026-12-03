@@ -50,6 +50,26 @@ const textBlocks = (content: unknown): string =>
 const defaultsFor = (kind: AdapterKind) => BUILTIN_PROVIDERS.find(p => p.kind === kind);
 const templateFor = (c: AgentConfig) => c.def.invocation ?? defaultsFor(c.kind)?.invocation;
 
+// CreateProcessW rejects a command line over 32,767 UTF-16 units before the CLI starts (Node reports
+// ENAMETOOLONG). The estimate below is deliberately generous: every argument may need quotes and its
+// backslashes doubled. Leave headroom for the executable path and quoting.
+const WINDOWS_COMMAND_LINE_LIMIT = 32_000;
+const STDIN_PROMPT_KINDS: ReadonlySet<AdapterKind> = new Set(['claude', 'codex', 'pi', 'omp']);
+
+function windowsCommandLineLength(cmd: string, args: string[]): number {
+  return args.reduce((length, arg) => length + arg.length * 2 + 3, cmd.length + 1);
+}
+
+/** Windows-only: return argv without the prompt argument when the prompt can ride stdin instead.
+ * Only providers whose CLI reads a piped prompt when no prompt argument is given qualify. */
+function moveOversizedPromptToStdin(kind: AdapterKind, cmd: string, args: string[], prompt: string): string[] | undefined {
+  if (process.platform !== 'win32' || !prompt || windowsCommandLineLength(cmd, args) <= WINDOWS_COMMAND_LINE_LIMIT) return undefined;
+  if (!STDIN_PROMPT_KINDS.has(kind)) return undefined;
+  const index = args.lastIndexOf(prompt);
+  if (index < 0) return undefined;
+  return [...args.slice(0, index), ...args.slice(index + 1)];
+}
+
 /** Every template entry that can carry a placeholder, including custom CLI args. */
 function templateArgs(c: AgentConfig): string[] {
   const template = templateFor(c);
@@ -84,6 +104,8 @@ function buildInvocation(c: AgentConfig, prompt: string): Invocation {
     ? c.args.map(value => ({ arg: value, template: c.kind === 'custom' }))
     : [{ arg, template: true }]);
   const args = entries.map((entry) => entry.template ? substitute(entry.arg) : entry.arg);
+  const stdinArgs = usesPrompt ? moveOversizedPromptToStdin(c.kind, c.command, args, prompt) : undefined;
+  if (stdinArgs) return { cmd: c.command, args: stdinArgs, stdin: prompt };
   return { cmd: c.command, args, ...(usesPrompt ? {} : { stdin: prompt }) };
 }
 
