@@ -305,6 +305,17 @@ export interface EvaluateOptions {
   runBuild?: (command: string, cwd: string) => Promise<{ exitCode: number | null; output: string }>;
 }
 
+const STATE_BY_DECISION: Record<GateDecision, GateState> = {
+  approved: 'APPROVED',
+  'needs-refinement': 'NEEDS_REFINEMENT',
+  blocked: 'BLOCKED',
+  failed: 'FAILED',
+};
+
+/** Report label for a check/artifact/screenshot result. */
+const statusLabel = (status: 'pass' | 'fail' | 'unverifiable' | 'skip', unverifiable = 'NOT VERIFIED'): string =>
+  status === 'pass' ? 'PASS' : status === 'fail' ? 'FAIL' : unverifiable;
+
 export function evaluateQualityGate(ctx: GateContext, options: EvaluateOptions = {}): Promise<GateResult> {
   return evaluate(ctx, options);
 }
@@ -523,8 +534,7 @@ async function evaluate(ctx: GateContext, options: EvaluateOptions): Promise<Gat
   else if (remainingBlocked.length) { decision = 'needs-refinement'; }
   else { decision = 'approved'; }
 
-  const finalState: GateState =
-    decision === 'approved' ? 'APPROVED' : decision === 'needs-refinement' ? 'NEEDS_REFINEMENT' : decision === 'blocked' ? 'BLOCKED' : 'FAILED';
+  const finalState: GateState = STATE_BY_DECISION[decision];
 
   // ---- 7. Report ----------------------------------------------------------
   const iterationsUsed = iterations;
@@ -585,13 +595,13 @@ function renderReport(r: {
   line(`Refinement Iterations: ${r.iterations}`);
   line('');
   line('## Artifact Validation');
-  if (r.artifacts.length) for (const a of r.artifacts) line(`- ${a.label}: ${a.status === 'pass' ? 'PASS' : 'FAIL'} (${a.evidence})`);
+  if (r.artifacts.length) for (const a of r.artifacts) line(`- ${a.label}: ${statusLabel(a.status)} (${a.evidence})`);
   else line('- (no artifacts configured)');
   line('');
   const checks = r.checks.filter((c) => !c.id.startsWith('screenshot:'));
   if (checks.length) {
     line('## Gate Checks');
-    for (const c of checks) line(`- ${c.label}: ${c.status === 'pass' ? 'PASS' : c.status === 'fail' ? 'FAIL' : 'NOT VERIFIED'} (${c.evidence})`);
+    for (const c of checks) line(`- ${c.label}: ${statusLabel(c.status)} (${c.evidence})`);
     line('');
   }
   line('## Visual Issues');
@@ -609,21 +619,20 @@ function renderReport(r: {
   else line('- (none)');
   line('');
   line('## Browser Verification');
-  for (const s of r.screenshots) line(`- ${s.device[0].toUpperCase()}${s.device.slice(1)}: ${s.status === 'pass' ? 'PASS' : s.status === 'fail' ? 'FAIL' : 'SKIP'} (${s.evidence})`);
+  for (const s of r.screenshots) line(`- ${s.device[0].toUpperCase()}${s.device.slice(1)}: ${statusLabel(s.status, 'SKIP')} (${s.evidence})`);
   if (!r.screenshots.length) line('- (not required at this validation level)');
   line('');
   line('## Build Verification');
-  line(`- Build: ${r.build.status === 'pass' ? 'PASS' : r.build.status === 'fail' ? 'FAIL' : 'NOT VERIFIED'} (${r.build.evidence})`);
+  line(`- Build: ${statusLabel(r.build.status)} (${r.build.evidence})`);
   line('');
   line('## Final Decision');
-  const verb = r.state === 'APPROVED' ? 'APPROVED' : r.state === 'NEEDS_REFINEMENT' ? 'NEEDS_REFINEMENT' : r.state === 'BLOCKED' ? 'BLOCKED' : 'FAILED';
-  line(verb);
-  const reason = r.state === 'APPROVED' ? 'The workflow satisfied all configured validation requirements.'
-    : r.state === 'NEEDS_REFINEMENT'
-      ? `Unresolved issues remain (${r.remainingIssues.length}); route back to the Design Refiner.`
-      : r.blockedReasons.length ? r.blockedReasons.join('; ')
-        : r.iterationsExhausted ? `Maximum refinement iterations (${r.maxIterations}) exhausted.`
-          : 'The quality gate could not complete validation.';
+  line(r.state);
+  let reason: string;
+  if (r.state === 'APPROVED') reason = 'The workflow satisfied all configured validation requirements.';
+  else if (r.state === 'NEEDS_REFINEMENT') reason = `Unresolved issues remain (${r.remainingIssues.length}); route back to the Design Refiner.`;
+  else if (r.blockedReasons.length) reason = r.blockedReasons.join('; ');
+  else if (r.iterationsExhausted) reason = `Maximum refinement iterations (${r.maxIterations}) exhausted.`;
+  else reason = 'The quality gate could not complete validation.';
   line('');
   line(reason);
   line('');

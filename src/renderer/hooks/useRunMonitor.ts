@@ -8,6 +8,14 @@ import { eventLog } from '../eventLog.ts';
 
 export type WaitingApproval = { id: string; attempt: number; message: string; text: string; form?: NonNullable<NodeRun['waiting']>['form'] };
 
+/** Title and notification kind for a run that left the running state. */
+function completionMessage(name: string, status: string): { title: string; kind: 'error' | 'success' | 'info' } {
+  if (status === 'succeeded') return { title: `${name} completed`, kind: 'success' };
+  if (status === 'cancelled') return { title: `${name} cancelled`, kind: 'info' };
+  if (status === 'failed') return { title: `${name} failed`, kind: 'error' };
+  return { title: `${name} failed`, kind: 'info' };
+}
+
 /** The run on screen, the run list, and the approval flow that pauses a run. */
 export function useRunMonitor({ notify, workflowId, projectNameOf, onReveal }: {
   notify: Notify;
@@ -104,11 +112,8 @@ export function useRunMonitor({ notify, workflowId, projectNameOf, onReveal }: {
       if (record.id === focusRun.current) setRun(record);
       if (record.status !== 'running' && !completed.current.has(record.id)) {
         completed.current.add(record.id);
-        notify(
-          record.status === 'succeeded' ? `${record.snapshot.name} completed` : record.status === 'cancelled' ? `${record.snapshot.name} cancelled` : `${record.snapshot.name} failed`,
-          record.status === 'failed' ? 'error' : record.status === 'succeeded' ? 'success' : 'info',
-          [projectNameOf(record.workflowId), record.error].filter(Boolean).join(' · ') || undefined,
-        );
+        const completion = completionMessage(record.snapshot.name, record.status);
+        notify(completion.title, completion.kind, [projectNameOf(record.workflowId), record.error].filter(Boolean).join(' · ') || undefined);
       }
     });
     return () => { offEvent(); offUpdate(); };

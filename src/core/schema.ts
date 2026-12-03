@@ -29,6 +29,12 @@ const ProviderInvocation = z.object({
   }).strict()])),
 }).strict();
 
+/** Prefer the explicit model list; fall back to the legacy defaultModel, else empty. */
+function normalizeModels(models: string[], defaultModel: string | undefined): string[] {
+  const list = models.length ? models : defaultModel ? [defaultModel] : [];
+  return list.map((m) => m.trim()).filter(Boolean);
+}
+
 export const ProviderDef = z.object({
   id,
   name: z.string().min(1),
@@ -52,7 +58,7 @@ export const ProviderDef = z.object({
   useCliSkills: z.boolean().optional(), // opt in to skills automatically discovered by the CLI
 }).transform(({ defaultModel, ...p }) => ({
   ...p,
-  models: (p.models.length ? p.models : defaultModel ? [defaultModel] : []).map((m) => m.trim()).filter(Boolean),
+  models: normalizeModels(p.models, defaultModel),
   efforts: (p.efforts ?? DEFAULT_EFFORTS[p.kind]).map((e) => e.trim()).filter(Boolean),
 }));
 export type ProviderDef = z.output<typeof ProviderDef>;

@@ -8,7 +8,7 @@ import { RunCtx } from './RunContext.tsx';
 import { orc } from '../api.ts';
 import './node-colors.css';
 import './OrcNode.css';
-import { PORT_HANDLE, approvalWaiting, exitTone, KIND, STATUS, TYPE_LABEL, portHandles, type FNode } from './workflow-model.ts';
+import { PORT_HANDLE, approvalWaiting, exitTone, KIND, STATUS, TYPE_LABEL, portHandles, type Data, type FNode } from './workflow-model.ts';
 import { Elapsed, formatElapsed } from './elapsed.tsx';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -54,6 +54,16 @@ const GATE_STATE_TONE: Record<string, string> = {
   VALIDATING: 'text-info border-info/40 bg-info/10',
   PENDING: 'text-muted-foreground border-border bg-secondary',
 };
+
+/** Secondary line on the card: provider for start/agent nodes, otherwise a node-specific summary. */
+function subtitleFor(type: NodeType, data: Data, providerNames: Record<string, string>, providerId: string): string {
+  if (type === 'start' || isAgentType(type)) return providerNames[providerId] ?? providerId;
+  if (type === 'script') return data.config.command.split('/').pop() ?? '';
+  if (type === 'code') return data.config.language;
+  if (type === 'vote') return `×${data.config.count}`;
+  if (type === 'loop') return `×${data.config.maxCycles}`;
+  return '';
+}
 
 /** The gate's own status line: level, iteration, unresolved count, and a link to the report. */
 function GateFooter({ node, config, runId }: { node: NodeRunLike | undefined; config: any; runId: string | null }) {
@@ -101,12 +111,7 @@ function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
   const referenceOnly = !isAgentType(type);
   const providerId = data.config.provider ?? defaultProvider;
   // Workflow settings own the default provider; agents without an override resolve to it.
-  const sub = type === 'start' || isAgentType(type) ? providerNames[providerId] ?? providerId
-    : type === 'script' ? data.config.command.split('/').pop()
-    : type === 'code' ? data.config.language
-    : type === 'vote' ? `×${data.config.count}`
-    : type === 'loop' ? `×${data.config.maxCycles}`
-    : '';
+  const sub = subtitleFor(type, data, providerNames, providerId);
   const exits = exitsOf({ type, config: data.config });
   // Only nodes that can hand a loop over offer the exhausted exit. An Approval edge saved before this rule keeps its
   // handle, so it stays visible and can be removed; validation reports it.
@@ -155,6 +160,8 @@ function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
     }
   };
 
+  const ariaLabel = `${type} node ${data.name || id}${status ? `, ${stopped ? 'Stopped' : STATUS[status].label}` : ''}${issues.has(id) ? ', has problems' : ''}`;
+
   return (
     <Card
       onDragOver={dragOver}
@@ -171,7 +178,7 @@ function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
         status === 'succeeded' && 'border-success/60',
         status === 'failed' && 'border-destructive/60',
       )}
-      aria-label={`${type} node ${data.name || id}${status ? `, ${stopped ? 'Stopped' : STATUS[status].label}` : ''}${issues.has(id) ? ', has problems' : ''}`}
+      aria-label={ariaLabel}
     >
       <div className="node-header flex items-center gap-1.5 px-2.5 py-1">
         <Icon name={data.ui?.icon ?? KIND[type]} size={12} className="shrink-0 text-(--nc)" />

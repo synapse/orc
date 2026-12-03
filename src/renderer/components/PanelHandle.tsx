@@ -2,6 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { TrackedPanel } from '../hooks/usePanelLayout.ts';
 import { ResizableHandle } from './ui/resizable.tsx';
 
+// +1 = the panel before the handle grows (handle moves right, or moves down).
+const VERTICAL_SIGN: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
+const HORIZONTAL_SIGN: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1 };
+
 /**
  * Resize handle with app-level keyboard steps. react-resizable-panels' own keyboardResizeBy
  * prop is never re-read after mount (v2 committed-values bug), so arrow keys are intercepted
@@ -17,13 +21,11 @@ export function PanelHandle({ pane, vertical = false, homePanel, step = 20, ...p
   homePanel: 'first' | 'second'; step?: number;
 } & { 'aria-label': string } & Omit<React.ComponentProps<typeof ResizableHandle>, 'onDragging'>) {
   const { groupRef, size, min: homeMin, max: homeMax, setDragging } = pane;
+  const [node, setNode] = useState<HTMLDivElement | null>(null);
   const handler = useRef<((event: KeyboardEvent) => void) | null>(null);
   handler.current = (event) => {
     const key = event.key;
-    // +1 = the panel before the handle grows (handle moves right, or moves down).
-    const sign = vertical
-      ? key === 'ArrowDown' ? 1 : key === 'ArrowUp' ? -1 : 0
-      : key === 'ArrowRight' ? 1 : key === 'ArrowLeft' ? -1 : 0;
+    const sign = (vertical ? VERTICAL_SIGN : HORIZONTAL_SIGN)[key] ?? 0;
     if (!sign && key !== 'Home' && key !== 'End') return;
     event.preventDefault();
     event.stopPropagation();
@@ -40,7 +42,8 @@ export function PanelHandle({ pane, vertical = false, homePanel, step = 20, ...p
       // A group only accepts a layout that adds up to 100%, so the tracked panel takes the target
       // size and the others share what is left, in proportion to their current widths.
       const target = homePanel === 'first' ? 0 : 1;
-      const percent = Math.max(0, Math.min(100, ((key === 'Home' ? homeMin : homeMax) / live) * 100));
+      const homeBound = key === 'Home' ? homeMin : homeMax;
+      const percent = Math.max(0, Math.min(100, (homeBound / live) * 100));
       const rest = layout.reduce((sum, value, index) => index === target ? sum : sum + value, 0);
       next[target] = percent;
       for (let index = 0; index < next.length; index++) {
@@ -54,7 +57,6 @@ export function PanelHandle({ pane, vertical = false, homePanel, step = 20, ...p
     }
     group.setLayout(next);
   };
-  const [node, setNode] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!node) return;
     const listener = (event: KeyboardEvent) => handler.current?.(event);
