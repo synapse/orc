@@ -173,6 +173,9 @@ test('adapters parse the verified CLI event formats and survive malformed lines'
   assert.deepEqual(adapters.codex.parseLine('{"type":"turn.completed","usage":{"input_tokens":7,"cached_input_tokens":2,"output_tokens":3,"reasoning_output_tokens":1}}'), { usage: { input: 7, output: 3, cacheRead: 2, cacheWrite: 0 } });
   assert.deepEqual(adapters.pi.parseLine('{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"hi"}]}}'), { text: 'hi', final: 'hi' });
   assert.deepEqual(adapters.pi.parseLine('{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"hi"}],"usage":{"input":5,"output":6,"cacheRead":1,"cacheWrite":0,"totalTokens":12,"cost":{"total":0.02}}}}'), { text: 'hi', final: 'hi', usage: { input: 5, output: 6, cacheRead: 1, cacheWrite: 0, costUsd: 0.02 } });
+  assert.deepEqual(adapters.opencode.parseLine('{"type":"step_start","sessionID":"ses_1","part":{"id":"prt_1","type":"step-start"}}'), { sessionId: 'ses_1' }, 'opencode: the first step binds the session');
+  assert.deepEqual(adapters.opencode.parseLine('{"type":"text","sessionID":"ses_1","part":{"id":"prt_2","type":"text","text":"hi"}}'), { sessionId: 'ses_1', text: 'hi', final: 'hi' });
+  assert.deepEqual(adapters.opencode.parseLine('{"type":"step_finish","sessionID":"ses_1","part":{"type":"step-finish","cost":0.02,"tokens":{"input":5,"output":6,"reasoning":1,"cache":{"read":2,"write":3}}}}'), { sessionId: 'ses_1', usage: { input: 5, output: 7, cacheRead: 2, cacheWrite: 3, costUsd: 0.02 } }, 'opencode: reasoning tokens count as output');
   for (const a of Object.values(adapters)) a.parseLine('{"type":"result", broken'); // must not throw
   const inv = adapters.custom.build({ def: {} as any, kind: 'custom', command: 'x', args: ['--q', '{{prompt}}'], env: {} }, 'hello');
   assert.deepEqual([inv.args, inv.stdin], [['--q', 'hello'], undefined]);
@@ -316,7 +319,7 @@ test('session reuse needs a provider whose invocation carries {{sessionId}}', ()
 });
 
 test('every built-in agent provider can carry a session id', () => {
-  for (const kind of ['claude', 'codex', 'pi', 'omp', 'hermes'] as const) {
+  for (const kind of ['claude', 'codex', 'pi', 'omp', 'hermes', 'opencode'] as const) {
     const def = BUILTIN_PROVIDERS.find((provider) => provider.kind === kind)!;
     assert.ok(usesSessions({ def, kind, command: def.command ?? '', args: def.args, env: {} }), `${kind} declares {{sessionId}}`);
   }
@@ -1048,10 +1051,10 @@ test('unknown provider is a validation error on the node', () => {
 
 test('provider store saves built-in edits and custom providers', () => {
   const s = createStore(tmp());
-  assert.deepEqual(s.getProviders().map((p) => p.id), ['claude', 'codex', 'pi', 'omp', 'hermes', 'custom']);
+  assert.deepEqual(s.getProviders().map((p) => p.id), ['claude', 'codex', 'pi', 'omp', 'hermes', 'opencode', 'custom']);
   s.saveProviders([...s.getProviders().filter(p => p.id !== 'claude'), { id: 'claude', name: 'Claude', kind: 'codex', command: '/opt/claude', args: [], env: {} }, { id: 'aider', name: 'Aider', kind: 'custom', command: 'aider', args: ['--message', '{{prompt}}'], env: {} }]);
   const ps = s.getProviders();
-  assert.deepEqual(ps.map((p) => p.id), ['codex', 'pi', 'omp', 'hermes', 'custom', 'claude', 'aider'], 'the saved order is kept');
+  assert.deepEqual(ps.map((p) => p.id), ['codex', 'pi', 'omp', 'hermes', 'opencode', 'custom', 'claude', 'aider'], 'the saved order is kept');
   const edited = ps.find((p) => p.id === 'claude')!;
   assert.equal(edited.kind, 'claude', 'built-in kind cannot be changed');
   assert.equal(edited.command, '/opt/claude');
