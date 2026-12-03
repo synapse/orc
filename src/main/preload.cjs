@@ -11,6 +11,8 @@ const listen = (ch) => (cb) => {
 contextBridge.exposeInMainWorld('orc', {
   getUpdateState: invoke('updates:state'),
   updateAction: invoke('updates:action'),
+  getUpdatePreferences: invoke('updates:preferences'),
+  setAutoUpdate: invoke('updates:set-auto'),
   onUpdateState: listen('updates:changed'),
   getBuiltinCatalog: invoke('catalog:get'),
   listProjects: invoke('project:list'),

@@ -9,6 +9,8 @@ function fixture(
   overrides: Partial<ConstructorParameters<typeof UpdateManager>[0]> = {},
 ) {
   const revealed: string[] = [];
+  const installed: string[] = [];
+  let quits = 0;
   let checks = 0,
     downloads = 0;
   const manager = new UpdateManager({
@@ -22,13 +24,19 @@ function fixture(
       downloads++;
       return "/private/verified.zip";
     },
+    install: async (file) => {
+      installed.push(file);
+    },
+    quit: () => {
+      quits++;
+    },
     reveal: (file) => {
       revealed.push(file);
     },
     publish: () => {},
     ...overrides,
   });
-  return { manager, revealed, counts: () => [checks, downloads] };
+  return { manager, revealed, installed, quits: () => quits, counts: () => [checks, downloads] };
 }
 test("verified update can be dismissed, revealed and reopened without automatic repeat downloads", async () => {
   const s = fixture();
@@ -106,6 +114,31 @@ test("development, current release, failed authentication and shutdown states", 
   assert.notEqual(cancelled.manager.state.status, "ready");
   assert.throws(() => cancelled.manager.showDownload());
 });
+test("only a ready verified update installs once and then quits", async () => {
+  const s = fixture();
+  await assert.rejects(() => s.manager.install(), /No verified update/);
+  await s.manager.check();
+  await s.manager.install();
+  assert.deepEqual(s.installed, ["/private/verified.zip"]);
+  assert.equal(s.quits(), 1);
+  assert.equal(s.manager.state.status, "installing");
+  assert.match(s.manager.state.message, /Restarting to install Orc 0\.3\.0/);
+  await assert.rejects(() => s.manager.install(), /already running/);
+});
+
+test("install failure reports an error and no longer pretends to restart", async () => {
+  const s = fixture({
+    install: async () => {
+      throw new Error("Cannot replace the application.");
+    },
+  });
+  await s.manager.check();
+  await s.manager.install();
+  assert.equal(s.quits(), 0);
+  assert.equal(s.manager.state.status, "error");
+  assert.match(s.manager.state.message, /Cannot replace/);
+});
+
 test("update IPC origin allows only the exact local application origin", () => {
   const origin = "http://127.0.0.1:4310";
   assert.equal(trustedUpdateOrigin(origin + "/?chat=123", origin), true);

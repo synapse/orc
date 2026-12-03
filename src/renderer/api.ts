@@ -3,6 +3,7 @@ import type { Issue } from '../core/graph.ts';
 import type { ArtifactFile, WorkflowSummary } from '../core/store.ts';
 import type { LibraryEntry } from '../core/library.ts';
 import type { DesktopUpdateAction, DesktopUpdateState } from '../core/updates.ts';
+import type { AppPreferences } from '../core/preferences.ts';
 export type { ArtifactFile, WorkflowSummary };
 import type { SkillDefinition, ProviderDef, RunEvent, RunRecord, RunStatus, Workflow } from '../core/schema.ts';
 
@@ -13,6 +14,8 @@ export interface ProviderInfo { id: string; available: boolean; version: string;
 export interface OrcApi {
   getUpdateState(): Promise<DesktopUpdateState>;
   updateAction(action: DesktopUpdateAction): Promise<void>;
+  getUpdatePreferences(): Promise<AppPreferences>;
+  setAutoUpdate(enabled: boolean): Promise<AppPreferences>;
   onUpdateState(cb: (state: DesktopUpdateState) => void): () => void;
   getBuiltinCatalog(): Promise<{ nodes: LibraryEntry[]; skills: SkillDefinition[]; workflows: Workflow[] }>;
   listProjects(): Promise<ProjectSummary[]>;
