@@ -7,6 +7,17 @@ import { marked } from 'marked';
 const source = fs.readFileSync(new URL('../src/renderer/help.md', import.meta.url), 'utf8');
 const section = (title: string) => source.split(/^## /m).find((part) => part.startsWith(title));
 
+test('the guide covers run safety, script outputs, and the preferences tabs', () => {
+  const safety = section('Runs & retries');
+  assert.ok(safety, 'the runs section exists');
+  assert.match(safety, /not a sandbox/, 'the permission boundary is stated');
+  assert.match(safety, /Stop workflow/, 'cancellation is named');
+  assert.match(section('Data passing') ?? '', /NAME=value/, 'script output declarations are explained');
+  const preferences = section('Preferences & updates');
+  assert.ok(preferences, 'preferences are discoverable in the table of contents');
+  assert.match(preferences, /Automatically check for updates/, 'the update preference matches the UI');
+});
+
 test('the guide explains choosing an inference provider with one-argument-per-line extra arguments', () => {
   const part = section('Providers & models');
   assert.ok(part, 'the providers section is discoverable');
