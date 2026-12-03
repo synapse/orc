@@ -37,8 +37,21 @@ test('preferences dialog renders tabs with General, Appearance, Providers and Su
   assert.doesNotMatch(providersSource, /aria-current=/, 'aria-current nav pattern is gone');
 });
 
+test('preferences header is separated from the tabs with a bottom border', () => {
+  const headerTags = providersSource.match(/<header\b[^>]*>/g) ?? [];
+  const header = headerTags.find((tag) => tag.includes('shrink-0 items-center justify-between'));
+  assert.ok(header, 'preferences header exists');
+  assert.match(header, /className="[^"]*\bborder-b\b/, 'header carries a bottom border');
+});
+
+test('preferences tab strip is centered', () => {
+  const tabList = providersSource.match(/<TabsList\b[^>]*>/)?.[0];
+  assert.ok(tabList, 'tab list tag exists');
+  assert.match(tabList, /\bmx-auto\b|\bself-center\b/, 'tab list is centered');
+});
+
 test('support section carries the exact copy and safe external links', () => {
-  assert.match(supportSource, /Financial support is never expected\. A star on GitHub helps more people discover Vorssaint and makes a real difference to its development\./);
+  assert.match(supportSource, /Financial support is never expected\. A star on GitHub helps more people discover Orc and makes a real difference to its development\./);
   assert.match(supportSource, /href="https:\/\/buymeacoffee\.com\/orcapp"/, 'links to buymeacoffee');
   assert.match(supportSource, /href="https:\/\/github\.com\/synapse\/orc"/, 'links to the GitHub repo');
   const links = supportSource.match(/<a\b[^>]*>/g) ?? [];

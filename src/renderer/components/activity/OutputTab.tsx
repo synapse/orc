@@ -1,7 +1,7 @@
 import type { RefObject } from 'react';
 import type { RunEvent, RunRecord } from '../../../core/schema.ts';
 import { MAX_EVENTS } from '../../eventLog.ts';
-import { eventText, formatTime } from '../../utils/activity.ts';
+import { eventText, formatTime, outputLines } from '../../utils/activity.ts';
 import { Icon } from '../Icon.tsx';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -22,9 +22,9 @@ export function OutputTab({ run, events, raw, onRawChange, onCopy, onDownload, e
   onDownload: (text: string) => void;
   end: RefObject<HTMLDivElement | null>;
 }) {
-  const shown = events.filter((event) => raw
+  const shown = outputLines(events.filter((event) => raw
     ? event.type === 'stdout' || event.type === 'stderr'
-    : event.type !== 'stdout');
+    : event.type !== 'stdout'));
   const hidden = Math.max(0, shown.length - VISIBLE_ROWS);
   const visible = hidden ? shown.slice(hidden) : shown;
   const fullText = () => shown.map(eventText).join('\n');

@@ -7,6 +7,22 @@ export function eventText(event: RunEvent) {
   return `${event.nodeId} · ${event.text}`;
 }
 
+/** Fold consecutive decoded `text` events from the same node into one row: providers that stream deltas
+ * (Hermes emits one `text` record per chunk) would otherwise render the reply as one fragment per line.
+ * Chunks are concatenated verbatim — they carry their own whitespace. */
+export function outputLines(events: RunEvent[]): RunEvent[] {
+  const rows: RunEvent[] = [];
+  for (const event of events) {
+    const tail = rows[rows.length - 1];
+    if (event.type === 'text' && tail?.type === 'text' && tail.nodeId === event.nodeId) {
+      rows[rows.length - 1] = { ...tail, text: tail.text + event.text };
+      continue;
+    }
+    rows.push(event);
+  }
+  return rows;
+}
+
 export const statusIcon = (status?: string) => status === 'succeeded' ? 'circle-check'
   : status === 'failed' ? 'circle-alert'
   : status === 'running' ? 'refresh-cw'

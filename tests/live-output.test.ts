@@ -77,6 +77,44 @@ test('OpenCode text parts replace in place and tool parts show their output', ()
   assert.match(entries[1].text, /file body$/);
 });
 
+test('Hermes text deltas fold into one chat message and tool calls keep their results', () => {
+  const event = (value: Record<string, unknown>) => json({ timestamp: 1796307793389, ...value });
+  const events = [
+    stdout(event({ type: 'system', subtype: 'init', session_id: 's' })),
+    stdout(event({ type: 'text', text: 'Reviewed' })),
+    stdout(event({ type: 'text', text: ' the diff' })),
+    stdout(event({ type: 'tool_use', name: 'search_files', tool_call_id: 'call_1', input: { pattern: 'border' } })),
+    stdout(event({ type: 'tool_result', name: 'search_files', tool_call_id: 'call_1', output: 'styles.css', is_error: false })),
+    stdout(event({ type: 'tool_use', name: 'terminal', tool_call_id: 'call_2', input: { command: 'npm test' } })),
+    stdout(event({ type: 'tool_result', name: 'terminal', tool_call_id: 'call_2', output: 'ok', is_error: false })),
+    stdout(event({ type: 'text', text: 'No issues.' })),
+    stdout(event({ type: 'result', session_id: 's', exit_code: 0, text: 'Reviewed the diff\n\nNo issues.', tokens: {} })),
+  ];
+  const groups = liveGroups(events);
+  assert.deepEqual(groups.map((group) => group.kind), ['chat', 'tools', 'chat']);
+  assert.equal(groups[0].entries[0].text, 'Reviewed the diff');
+  assert.equal(groups[1].entries.length, 2);
+  assert.match(groups[1].entries[0].text, /^search_files\n\{/);
+  assert.match(groups[1].entries[0].text, /styles\.css$/);
+  assert.match(groups[1].entries[1].text, /^terminal\n\{/);
+  assert.match(groups[1].entries[1].text, /ok$/);
+  assert.equal(groups[2].entries[0].text, 'No issues.');
+});
+
+test('a Hermes result-only run stays visible and a failed result reports its error', () => {
+  const event = (value: Record<string, unknown>) => json({ timestamp: 1796307793389, ...value });
+  const entries = liveEntries([
+    stdout(event({ type: 'system', subtype: 'init', session_id: 's' })),
+    stdout(event({ type: 'result', session_id: 's', exit_code: 0, text: 'call 1\nVERDICT: GOOD', tokens: {} })),
+  ]);
+  assert.deepEqual(entries.map((entry) => entry.kind), ['text']);
+  assert.equal(entries[0].text, 'call 1\nVERDICT: GOOD');
+
+  const failed = liveEntries([stdout(event({ type: 'result', session_id: 's', exit_code: 1, text: '', error: 'rate limited' }))]);
+  assert.deepEqual(failed.map((entry) => entry.kind), ['error']);
+  assert.equal(failed[0].text, 'rate limited');
+});
+
 test('a result-only provider run remains visible while system metadata is hidden', () => {
   const events = [
     stdout('{"type":"system","subtype":"init","session_id":"s"}'),
