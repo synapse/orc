@@ -26,6 +26,26 @@ test('the guide explains choosing an inference provider with one-argument-per-li
   assert.match(part, /OpenCode/, 'the CLI without a --provider flag is called out');
 });
 
+test('the guide explains how to set up and manage a scheduled workflow', () => {
+  const part = section('Automations');
+  assert.ok(part, 'the automations section is discoverable in the table of contents');
+  assert.match(part, /Workflow settings → Schedule/, 'both places to add a schedule are named');
+  assert.match(part, /\*\*New automation\*\*/, 'the sidebar entry point matches the UI');
+  assert.match(part, /\*\*Repeat\*\*/, 'the timing field is named');
+  assert.match(part, /Once, after a delay/, 'the first repeat option matches the UI');
+  assert.match(part, /Every week/, 'the weekly repeat option matches the UI');
+  assert.match(part, /\*\*Minutes\*\*/, 'the interval field is named');
+  assert.match(part, /\*\*Date and time\*\*/, 'the one-shot date field is named');
+  assert.match(part, /\*\*Time zone\*\*/, 'the explicit zone field is named');
+  assert.match(part, /\*\*Days\*\*/, 'the weekly day picker is named');
+  assert.match(part, /\*\*Enabled\*\*/, 'the enable control is named');
+  assert.match(part, /Create schedule/, 'the first save button matches the UI');
+  assert.match(part, /Run now/, 'manual firing is explained');
+  assert.match(part, /Pause/, 'pausing an existing schedule is explained');
+  assert.match(part, /only while Orc is open/, 'the in-app scheduling boundary is stated');
+  assert.match(part, /saved workflow is what a run executes/, 'the saved-document requirement is stated');
+});
+
 test('the guide explains plain output versus a named port with a diagram and a worked example', () => {
   const part = section('Plain output or named port?');
   assert.ok(part, 'the section is discoverable in the table of contents');
