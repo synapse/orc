@@ -10,6 +10,7 @@ import { SkillDefinition } from './schema.ts';
 import { skillFilename } from './sharing.ts';
 import { BUILTIN_PROVIDERS, ProviderDef, Workflow, type RunEvent, type RunRecord } from './schema.ts';
 import { DEFAULT_PREFERENCES, type AppPreferences } from './preferences.ts';
+import { Automation } from './schedule.ts';
 
 /**
  * File-based persistence: <dir>/workflows/<id>.json, <dir>/runs/<runId>.json + <runId>.events.jsonl.
@@ -79,6 +80,25 @@ export function createStore(dir: string) {
     try { return Preferences.parse(readJson(preferenceFile)); } catch { return { ...DEFAULT_PREFERENCES }; }
   };
   const jsonFiles = (d: string) => fs.readdirSync(d).filter((f) => f.endsWith('.json'));
+
+  // ── Automations: one host-wide file. A deleted project/workflow disables (never deletes) its schedules,
+  // so the record survives to be inspected and removed by the user.
+  const automationFile = path.join(dir, 'automations.json');
+  const readAutomations = (): Automation[] => {
+    try { return z.array(Automation).parse(readJson(automationFile)); } catch { return []; }
+  };
+  const writeAutomations = (list: Automation[]) => writeJson(automationFile, list);
+  const disableAutomations = (predicate: (automation: Automation) => boolean, reason: string) => {
+    const list = readAutomations();
+    let changed = false;
+    const now = new Date().toISOString();
+    const next = list.map((automation) => {
+      if (!automation.active || !predicate(automation)) return automation;
+      changed = true;
+      return { ...automation, active: false, updatedAt: now, lastSkippedAt: now, skipReason: reason };
+    });
+    if (changed) writeAutomations(next);
+  };
 
   // ── Run index: the expensive part of every list operation is parsing every run file (hundreds of MB).
   // A small sibling index caches each run's summary; it is validated lazily against the runs directory
@@ -151,10 +171,22 @@ export function createStore(dir: string) {
       } catch { return []; }
     }).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
     getProject: (id: string): Project => Project.parse(readJson(path.join(projectDir, `${safe(id)}.json`))),
-    deleteProject: (id: string) => fs.rmSync(path.join(projectDir, `${safe(id)}.json`), { force: true }),
+    deleteProject: (id: string) => {
+      fs.rmSync(path.join(projectDir, `${safe(id)}.json`), { force: true });
+      disableAutomations((automation) => automation.projectId === id, 'project removed');
+    },
     saveProject: (doc: unknown): Project => {
       const project = Project.parse(doc);
-      writeJson(path.join(projectDir, `${safe(project.id)}.json`), project);
+      const file = path.join(projectDir, `${safe(project.id)}.json`);
+      let previous: Project | null = null;
+      try { previous = Project.parse(readJson(file)); } catch { /* first save */ }
+      writeJson(file, project);
+      // A workflow removed from the project leaves its schedule disabled, never silently deleted.
+      for (const workflow of previous?.workflows ?? []) {
+        if (!project.workflows.some((next) => next.id === workflow.id)) {
+          disableAutomations((automation) => automation.workflowId === workflow.id, 'workflow removed');
+        }
+      }
       return project;
     },
     /** Library view: summary + last run per workflow, most recently edited first. */
@@ -184,7 +216,34 @@ export function createStore(dir: string) {
       writeJson(path.join(wfDir, `${safe(w.id)}.json`), w);
       return w;
     },
-    deleteWorkflow: (id: string) => fs.rmSync(path.join(wfDir, `${safe(id)}.json`), { force: true }),
+    deleteWorkflow: (id: string) => {
+      fs.rmSync(path.join(wfDir, `${safe(id)}.json`), { force: true });
+      disableAutomations((automation) => automation.workflowId === id, 'workflow removed');
+    },
+    /** The saved workflow behind a schedule, wherever it lives (workflows are stored inside their project). */
+    findWorkflow: (workflowId: string): { projectId: string; workflow: Workflow } | null => {
+      for (const file of jsonFiles(projectDir)) {
+        try {
+          const project = Project.parse(readJson(path.join(projectDir, file)));
+          const workflow = project.workflows.find((item) => item.id === workflowId);
+          if (workflow) return { projectId: project.id, workflow };
+        } catch { /* skip unreadable project */ }
+      }
+      return null;
+    },
+
+    listAutomations: (): Automation[] => readAutomations(),
+    getAutomation: (id: string): Automation => {
+      const found = readAutomations().find((automation) => automation.id === safe(id));
+      if (!found) throw new Error('Automation not found');
+      return found;
+    },
+    saveAutomation: (doc: unknown): Automation => {
+      const automation = Automation.parse(doc);
+      writeAutomations([...readAutomations().filter((item) => item.id !== automation.id), automation]);
+      return automation;
+    },
+    deleteAutomation: (id: string) => writeAutomations(readAutomations().filter((automation) => automation.id !== safe(id))),
 
     /** Saved overrides plus removal markers keep catalog providers from reappearing after restart. */
     getProviders: (): ProviderDef[] => {

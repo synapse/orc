@@ -32,6 +32,7 @@ It is built for developers who already work with CLI coding agents and want one 
 - [Approval nodes](#approval-nodes)
 - [Run artifacts](#run-artifacts)
 - [Retrying a failed node](#retrying-a-failed-node)
+- [Automations](#automations)
 - [Workflow library](#workflow-library)
 - [Drafting an agent](#drafting-an-agent)
 - [Nodes and skills](#nodes-and-skills)
@@ -167,6 +168,15 @@ Correct the failed node’s configuration in its inspector, then choose **Retry 
 Retry uses current settings for the selected node, later steps, and any earlier steps that a loop can repeat. Completed steps reuse their original saved outputs, and the original task and run inputs stay intact. Execution settings on steps that cannot run again do not block retry. Current provider definitions are used. New runs save original `{{ask:Title}}` answers and their `{{vars.name}}` values for retry; questions without saved answers must be replaced with their values in the inspector or supplied in a fresh run. Changing node IDs/types, connections, loop limits, or the project folder requires a new full run. Missing saved outputs also prevent reuse. New runs save loop feedback and round counts for retry; older runs that already traversed a loop without that checkpoint require a fresh run. Retry restores workflow context, rather than the agent’s filesystem state. A node that reuses a provider session resumes the conversation the failed attempt ran in (the failed attempt counts as the first round of that conversation); if the provider no longer knows the conversation, the retry falls back to a fresh one.
 
 Connections use horizontal/vertical legs with rounded corners, directional arrowheads, and strokes that remain visible when zoomed out. Loop returns use an overhead lane; branches between rows use the gap between nodes. Verdict labels, loop budgets, selection, and deletion stay on the connections.
+
+## Automations
+An automation starts a saved workflow on a schedule without pressing **Run**. Open a workflow's **Workflow settings → Schedule** tab, or use the **Automations** destination in the left sidebar to see every schedule across projects. Each workflow instance has at most one schedule, and each schedule stores its own title, timing rule, saved run inputs, and enabled state.
+
+Timing rules are **once after a delay**, **once at a date and time**, **every N minutes** (minimum 60 seconds), **daily**, or **weekly**. Daily and weekly rules store an explicit IANA time zone, so daylight-saving changes keep the wall-clock time. One-shot rules retire after they fire. Scheduled runs are ordinary runs: they appear in Run history, the activity panel, notifications, and the running-workflows popover, and they use the same provider, approval, and cancellation paths as a manual run.
+
+Automations run **only while Orc is open** — this is an in-app scheduler, not an OS-level launch agent. On startup, a missed repeating occurrence fires once if it was due within the last 24 hours; otherwise the schedule advances to its next future occurrence. If the same workflow is already running when a schedule fires, that tick is skipped and the reason is shown in the Automations list.
+
+`{{ask}}` inputs cannot block a scheduled run, so the schedule editor saves their answers and the run applies them each time it fires. A workflow with an approval or plan-review node is allowed but pauses at that node until someone decides, exactly like a manual run.
 
 ## Workflow library
 Twenty-nine starter templates cover Plan & build, Requirements first, Feature development, Parallel code review, Debug & recover, Plan approve & build each task, Triage & route, Explore options, Fix until tests pass, Design & build UI, Pre-ship check, Security & hardening audit, Refactor & simplify, Migration & deprecation, Double-check / verify, CI/CD setup, Performance, Release & commit, Factory, Blank workflow, and five gated frontend presets — Premium Website Creation, Website Redesign & Transformation, Visual Polish & Design Review, Frontend Quality Audit, and Design System Architect — each of which ends with a Design Quality Gate. Existing saved workflows remain available as templates. Use Workflow settings to duplicate an instance, save it to the global library, export it, or remove it from the project. Import accepts Orc and Wires JSON files.

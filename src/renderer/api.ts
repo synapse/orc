@@ -4,6 +4,7 @@ import type { ArtifactFile, WorkflowSummary } from '../core/store.ts';
 import type { LibraryEntry } from '../core/library.ts';
 import type { DesktopUpdateAction, DesktopUpdateState } from '../core/updates.ts';
 import type { AppPreferences } from '../core/preferences.ts';
+import type { Automation } from '../core/schedule.ts';
 export type { ArtifactFile, WorkflowSummary };
 import type { SkillDefinition, ProviderDef, RunEvent, RunRecord, RunStatus, Workflow } from '../core/schema.ts';
 
@@ -54,6 +55,10 @@ export interface OrcApi {
   openArtifact(request: { runId: string; name: string }): Promise<void>;
   revealArtifacts(runId: string): Promise<void>;
   exportLogs(request: { name: string; text: string }): Promise<boolean>;
+  listAutomations(): Promise<Automation[]>;
+  saveAutomation(draft: unknown): Promise<Automation>;
+  deleteAutomation(id: string): Promise<void>;
+  runAutomation(id: string): Promise<string>;
   /** Called with one batch of events per ~100ms flush. */
   onRunEvent(cb: (events: RunEvent[]) => void): () => void;
   onRunUpdate(cb: (r: RunRecord) => void): () => void;

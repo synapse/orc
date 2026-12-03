@@ -52,6 +52,7 @@ export const DOCS_TREE: DocsGroup[] = [
       { id: 'design-quality-gate' },
       { id: 'loops-reviews-and-approvals' },
       { id: 'runs-and-retries' },
+      { id: 'automations' },
     ],
   },
   {
