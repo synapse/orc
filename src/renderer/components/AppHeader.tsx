@@ -4,6 +4,7 @@ import './AppHeader.css';
 import logoUrl from '../../../assets/icons/orc.svg?url';
 import { Icon } from './Icon.tsx';
 import { RunningWorkflows } from './RunningWorkflows.tsx';
+import { UpdateButton } from './UpdateButton.tsx';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
@@ -36,6 +37,7 @@ export function AppHeader({ project, libraryHidden, onToggleLibrary, running, di
         <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground max-[1180px]:hidden" title={project?.cwd}>{project?.cwd || 'Choose a folder to start'}</span>
       </div>
       <span className="min-w-1 flex-1" />
+      <UpdateButton />
       <RunningWorkflows items={running} disabled={disabled} onSelect={onOpenRunningWorkflow} />
     </header>
   );
