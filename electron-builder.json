@@ -35,7 +35,7 @@
     "signExecutable": false
   },
   "linux": {
-    "icon": "assets/icons/orc.png",
+    "icon": "assets/icons/orc-1024.png",
     "category": "Development",
     "target": [
       "AppImage"
