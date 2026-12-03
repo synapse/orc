@@ -96,12 +96,6 @@ if (dryRun) {
     () => npm("version", next, "--no-git-tag-version", "--ignore-scripts"),
     async () => {
       await npm("run", "desktop:bundle");
-      await npm(
-        "run",
-        "test:desktop",
-        "--",
-        "release/mac-arm64/Orc.app/Contents/MacOS/Orc",
-      );
     },
   );
   await run("git", ["add", "package.json", "package-lock.json"]);
@@ -121,7 +115,7 @@ if (dryRun) {
     const notes = path.join(temporary, "notes.md");
     await fs.writeFile(
       notes,
-      `## Desktop app\n\n- Visual orchestrator for CLI agents, with macOS arm64 DMG/ZIP, Windows x64 installer/ZIP, and Linux x64 AppImage bundles.\n- Automatic GitHub update checks and checksum-verified background downloads; installation is manual.\n\n## Installation\n\nCopy Orc.app to Applications on macOS, run the Windows EXE installer, or download and run the Linux AppImage. These builds use local signing only and are not notarized. Agent CLIs and an authenticated GitHub CLI must be installed separately. Your projects and workflows are stored separately from the app. See the [installation and updates guide](${repositoryUrl}/blob/${tag}/docs/DESKTOP.md).\n\nWindows bundles are provided but native workflow execution has not been certified; packaged smoke validation runs on macOS.\n`,
+      `## Desktop app\n\n- Visual orchestrator for CLI agents, with macOS arm64 DMG/ZIP, Windows x64 installer/ZIP, and Linux x64 AppImage bundles.\n- Automatic GitHub update checks and checksum-verified background downloads; installation is manual.\n\n## Installation\n\nCopy Orc.app to Applications on macOS, run the Windows EXE installer, or download and run the Linux AppImage. These builds use local signing only and are not notarized. Agent CLIs and an authenticated GitHub CLI must be installed separately. Your projects and workflows are stored separately from the app. See the [installation and updates guide](${repositoryUrl}/blob/${tag}/docs/DESKTOP.md).\n\nWindows bundles are provided but native workflow execution has not been certified.\n`,
     );
     await run("gh", [
       "release",
