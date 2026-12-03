@@ -80,6 +80,159 @@
   color-scheme: dark;
 }
 
+/* --- Additional themes. Each named theme overrides the full variable set for
+   both its light and dark variants; the base `:root` and `.dark` blocks remain
+   the neutral default. `data-theme` carries the theme name and the `.dark`
+   class selects the dark variant. --- */
+
+/* OLED — true-black dark variant, warm paper light variant */
+:root[data-theme="oled"] {
+  --background: #faf9f7;
+  --foreground: #171512;
+  --card: #ffffff;
+  --card-foreground: #171512;
+  --popover: #ffffff;
+  --popover-foreground: #171512;
+  --primary: #171512;
+  --primary-foreground: #faf9f7;
+  --secondary: #f0eee9;
+  --secondary-foreground: #171512;
+  --muted: #f0eee9;
+  --muted-foreground: #6f6a60;
+  --accent: #f0eee9;
+  --accent-foreground: #171512;
+  --destructive: #e7000b;
+  --destructive-foreground: #ffffff;
+  --border: #e5e1da;
+  --input: #e5e1da;
+  --ring: #a8a49e;
+  --success: #15803d;
+  --warning: #b45309;
+  --info: #1d4ed8;
+  --sidebar: #f5f3ef;
+  --chart-1: #3f6b52;
+  --chart-2: #2e5f8a;
+  --chart-3: #7a589c;
+  --chart-4: #9a6430;
+  --chart-5: #a1464a;
+  --canvas: #efece6;
+  --canvas-dot: #d9d4ca;
+  --edge: #a8a49e;
+  --minimap-node: #d9d4ca;
+  --node-selection: #6f6a60;
+  color-scheme: light;
+}
+.dark[data-theme="oled"] {
+  --background: #000000;
+  --foreground: #fafafa;
+  --card: #0a0a0a;
+  --card-foreground: #fafafa;
+  --popover: #0d0d0d;
+  --popover-foreground: #fafafa;
+  --primary: #fafafa;
+  --primary-foreground: #000000;
+  --secondary: #161616;
+  --secondary-foreground: #fafafa;
+  --muted: #161616;
+  --muted-foreground: #a3a3a3;
+  --accent: #161616;
+  --accent-foreground: #fafafa;
+  --destructive: #ff6369;
+  --destructive-foreground: #ffffff;
+  --border: #1c1c1c;
+  --input: #1c1c1c;
+  --ring: #404040;
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --info: #60a5fa;
+  --sidebar: #050505;
+  --chart-1: #85c999;
+  --chart-2: #85bce9;
+  --chart-3: #c6a3e9;
+  --chart-4: #e5b080;
+  --chart-5: #ff9690;
+  --canvas: #000000;
+  --canvas-dot: #262626;
+  --edge: #404040;
+  --minimap-node: #1c1c1c;
+  --node-selection: #737373;
+  color-scheme: dark;
+}
+
+/* Ocean — blue-tinted light variant, deep navy dark variant */
+:root[data-theme="ocean"] {
+  --background: #f2f7fb;
+  --foreground: #0f2233;
+  --card: #ffffff;
+  --card-foreground: #0f2233;
+  --popover: #ffffff;
+  --popover-foreground: #0f2233;
+  --primary: #123a52;
+  --primary-foreground: #f0f7fc;
+  --secondary: #e4edf4;
+  --secondary-foreground: #123a52;
+  --muted: #e4edf4;
+  --muted-foreground: #4f6e85;
+  --accent: #e4edf4;
+  --accent-foreground: #123a52;
+  --destructive: #e7000b;
+  --destructive-foreground: #ffffff;
+  --border: #d3e0ea;
+  --input: #d3e0ea;
+  --ring: #7fa3c0;
+  --success: #15803d;
+  --warning: #b45309;
+  --info: #1d4ed8;
+  --sidebar: #e9f0f7;
+  --chart-1: #2f7a68;
+  --chart-2: #2e6f9e;
+  --chart-3: #6a5b9e;
+  --chart-4: #9a6430;
+  --chart-5: #a1464a;
+  --canvas: #e9f0f7;
+  --canvas-dot: #c2d3e0;
+  --edge: #7fa3c0;
+  --minimap-node: #c2d3e0;
+  --node-selection: #4f6e85;
+  color-scheme: light;
+}
+.dark[data-theme="ocean"] {
+  --background: #0a1622;
+  --foreground: #e8eff6;
+  --card: #101f2d;
+  --card-foreground: #e8eff6;
+  --popover: #16232f;
+  --popover-foreground: #e8eff6;
+  --primary: #6db3dd;
+  --primary-foreground: #08131d;
+  --secondary: #16232f;
+  --secondary-foreground: #e8eff6;
+  --muted: #16232f;
+  --muted-foreground: #8fa7ba;
+  --accent: #16232f;
+  --accent-foreground: #e8eff6;
+  --destructive: #ff6369;
+  --destructive-foreground: #ffffff;
+  --border: #1e3244;
+  --input: #1e3244;
+  --ring: #2f4b63;
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --info: #60a5fa;
+  --sidebar: #0d1a27;
+  --chart-1: #6fc39a;
+  --chart-2: #7cbfe6;
+  --chart-3: #bda3e9;
+  --chart-4: #e2b184;
+  --chart-5: #ff9690;
+  --canvas: #08131d;
+  --canvas-dot: #1e3244;
+  --edge: #2f4b63;
+  --minimap-node: #1e3244;
+  --node-selection: #8fa7ba;
+  color-scheme: dark;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

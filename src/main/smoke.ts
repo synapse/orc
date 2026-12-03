@@ -603,17 +603,17 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await click('[aria-label="Close node inspector"]');
     await click('[aria-label="Preferences"]');
     await wait(`document.querySelector('[data-testid="preferences-dialog"][data-state="open"]')`, 'preferences open');
-    await check(`document.querySelector('#preferences-general-tab').getAttribute('aria-selected')==='true' && document.querySelector('#preferences-providers').hidden`, 'General is the default preferences tab');
+    await check(`document.querySelector('#preferences-general-tab').getAttribute('aria-selected')==='true' && document.querySelector('#preferences-providers').hidden && document.querySelector('#preferences-support').hidden`, 'General is the default preferences section');
     await press('#preferences-general-tab');
     await focusWidget('#preferences-general-tab');
-    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Right' });
-    await wait(`document.activeElement?.id==='preferences-providers-tab'`, 'arrow key moves focus to the Providers tab');
+    await js(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))`);
+    await wait(`document.activeElement?.id==='preferences-providers-tab'`, 'ArrowRight moves focus to the Providers tab');
     await press('#preferences-providers-tab');
-    await wait(`document.querySelector('#preferences-providers-tab').getAttribute('aria-selected')==='true'`, 'arrow key opens Providers tab');
+    await wait(`document.querySelector('#preferences-providers-tab').getAttribute('aria-selected')==='true'`, 'Providers section opens');
     await check(`document.querySelector('#preferences-general').hidden && !document.querySelector('#preferences-providers').hidden`, 'only selected preferences panel is visible');
     await press('#preferences-general-tab');
-    await click('[data-testid="theme-dark"]');
-    await check(`document.documentElement.dataset.theme==='dark' && localStorage.getItem('orc-theme')==='dark'`, 'dark theme applies and persists immediately');
+    await click('[data-testid="mode-dark"]');
+    await check(`document.documentElement.dataset.theme==='neutral' && document.documentElement.classList.contains('dark') && JSON.parse(localStorage.getItem('orc-theme')).mode==='dark'`, 'dark theme applies and persists immediately');
     await check(`document.documentElement.classList.contains('dark') && getComputedStyle(document.body).backgroundColor==='rgb(10, 10, 10)'`, 'shadcn dark tokens apply alongside the theme attribute');
     await snap('-preferences-dark');
     await press('#preferences-general-tab');
@@ -625,7 +625,7 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await wait(`!document.querySelector('.update-notice')`, 'update notification can be dismissed');
     await check(`!(await window.orc.getUpdateState()).visible`, 'update dismissal persists in the main process');
     await press('#preferences-providers-tab');
-    await wait(`document.querySelector('#preferences-providers-tab').getAttribute('aria-selected')==='true'`, 'Providers tab opens');
+    await wait(`document.querySelector('#preferences-providers-tab').getAttribute('aria-selected')==='true'`, 'Providers section opens');
     await check(`new Set([...document.querySelectorAll('.providers-body nav .pname')].map(el=>Math.round(el.getBoundingClientRect().left))).size===1`, 'provider names have consistent left alignment');
       const providerPermissionValues = await selectOptions('.providers-body', 'Default *');
   const catalogPermissionValues = await js<string[]>(`return (await window.orc.listProviders())[0].permissions`);
@@ -644,26 +644,26 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await fill('.providers-body .pane .field input', originalProviderName);
     await snap('-providers');
     await press('#preferences-general-tab');
-    await click('[data-testid="theme-light"]');
-    await check(`document.documentElement.dataset.theme==='light'`, 'light theme applies');
+    await click('[data-testid="mode-light"]');
+    await check(`!document.documentElement.classList.contains('dark')`, 'light theme applies');
     await snap('-preferences-light');
-    await click('[data-testid="theme-auto"]');
+    await click('[data-testid="mode-auto"]');
     const previousSystemTheme = nativeTheme.themeSource;
     try {
       nativeTheme.themeSource = 'dark';
-      await wait(`document.documentElement.dataset.theme==='dark'`, 'Auto follows system dark appearance live');
+      await wait(`document.documentElement.classList.contains('dark')`, 'Auto follows system dark appearance live');
       nativeTheme.themeSource = 'light';
-      await wait(`document.documentElement.dataset.theme==='light'`, 'Auto follows system light appearance live');
-      await click('[data-testid="theme-dark"]');
-      await check(`document.documentElement.dataset.theme==='dark'`, 'explicit appearance overrides the system');
+      await wait(`!document.documentElement.classList.contains('dark')`, 'Auto follows system light appearance live');
+      await click('[data-testid="mode-dark"]');
+      await check(`document.documentElement.classList.contains('dark')`, 'explicit appearance overrides the system');
     } finally { nativeTheme.themeSource = previousSystemTheme; }
     await click('[aria-label="Close preferences"]');
     await wait(`!document.querySelector('[data-testid="preferences-dialog"]')`, 'preferences close');
     await snap('-workspace-dark');
     await check(`(() => { const tab = document.querySelector('.workflow-tab[aria-selected="true"]'); const list = tab && tab.closest('[data-slot="tabs-list"]'); if (!tab || !list) return false; const ctx = document.createElement('canvas').getContext('2d'); const rgba = (value) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = value; ctx.fillRect(0, 0, 1, 1); return [...ctx.getImageData(0, 0, 1, 1).data]; }; const over = (fg, bg) => [0, 1, 2].map((i) => Math.round(fg[i] * (fg[3] / 255) + bg[i] * (1 - fg[3] / 255))); const lum = ([r, g, b]) => { const lin = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b); }; const page = over(rgba(getComputedStyle(document.body).backgroundColor), [255, 255, 255]); const listBg = over(rgba(getComputedStyle(list).backgroundColor), page); const tabBg = over(rgba(getComputedStyle(tab).backgroundColor), listBg); const [hi, lo] = [lum(tabBg), lum(listBg)].sort((a, b) => b - a); return (hi + 0.05) / (lo + 0.05) >= 1.25; })()`, 'the selected workflow tab keeps its own surface against the dark tab strip');
     await click('[aria-label="Preferences"]');
-    await check(`document.querySelector('[data-testid="theme-dark"]').getAttribute('data-state')==='checked'`, 'appearance selection survives reopening preferences');
-    await click('[data-testid="theme-light"]');
+    await check(`document.querySelector('[data-testid="mode-dark"]').getAttribute('data-state')==='checked'`, 'appearance selection survives reopening preferences');
+    await click('[data-testid="mode-light"]');
     await click('[aria-label="Close preferences"]');
     // Remove through the UI and real IPC without touching the linked folder.
     await click('.nav-rail [aria-label="Projects"]');

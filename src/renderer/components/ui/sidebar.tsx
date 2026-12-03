@@ -9,6 +9,26 @@ import { cn } from "@/lib/utils"
  * CSS variables, which the app does not define.
  */
 
+function Sidebar({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="sidebar"
+      className={cn("flex h-full min-h-0 w-full shrink-0 flex-col border-r bg-sidebar", className)}
+      {...props}
+    />
+  )
+}
+
+function SidebarContent({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="sidebar-content"
+      className={cn("flex min-h-0 w-full flex-1 flex-col gap-1 overflow-y-auto p-2", className)}
+      {...props}
+    />
+  )
+}
+
 function SidebarGroup({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -130,6 +150,8 @@ function SidebarMenuSubButton({
 }
 
 export {
+  Sidebar,
+  SidebarContent,
   SidebarGroup,
   SidebarGroupLabel,
   SidebarMenu,

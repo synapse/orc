@@ -3,6 +3,7 @@ import { BUILTIN_PROVIDERS, type ProviderDef } from '../core/schema.ts';
 import { demoteDisabledProvider, moveProvider } from '../core/adapters.ts';
 import { orc, type ProviderInfo } from './api.ts';
 import { GeneralPreferences } from './components/GeneralPreferences.tsx';
+import { SupportPreferences } from './components/SupportPreferences.tsx';
 import { Icon } from './components/Icon.tsx';
 import { ProviderEditor } from './components/providers/ProviderEditor.tsx';
 import { ProviderHelp } from './components/providers/ProviderHelp.tsx';
@@ -13,6 +14,14 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
+type SectionId = 'general' | 'providers' | 'support';
+
+const SECTIONS: { id: SectionId; label: string; icon: string }[] = [
+  { id: 'general', label: 'General', icon: 'panels-top-left' },
+  { id: 'providers', label: 'Providers', icon: 'terminal' },
+  { id: 'support', label: 'Support', icon: 'star' },
+];
+
 interface Props {
   providers: ProviderDef[];
   status: ProviderInfo[];
@@ -22,7 +31,7 @@ interface Props {
 
 export function PreferencesDialog({ providers, status, onClose, onSaved }: Props) {
   const confirm = useConfirm();
-  const [tab, setTab] = useState<'general' | 'providers'>('general');
+  const [tab, setTab] = useState<SectionId>('general');
   const [draft, setDraft] = useState<ProviderDef[]>(() => structuredClone(providers));
   const [selId, setSelId] = useState(providers[0]?.id);
   const [tests, setTests] = useState<Record<string, ProviderInfo | 'testing'>>({});
@@ -68,7 +77,6 @@ export function PreferencesDialog({ providers, status, onClose, onSaved }: Props
   const remove = () => {
     if (!selected) return;
     const drop = () => {
-      if (!selected) return;
       const remaining = draft.filter((provider) => provider.id !== selected.id);
       setDraft(remaining);
       setSelId(remaining[Math.min(draft.findIndex((provider) => provider.id === selected.id), remaining.length - 1)]?.id);
@@ -165,78 +173,82 @@ export function PreferencesDialog({ providers, status, onClose, onSaved }: Props
             <Icon name="x" size={16} />
           </Button>
         </header>
-        <Tabs value={tab} onValueChange={(value) => setTab(value as typeof tab)} className="shrink-0 px-5">
-          <TabsList aria-label="Preferences sections">
-            {(['general', 'providers'] as const).map((item) => (
-              <TabsTrigger key={item} value={item} id={`preferences-${item}-tab`} className="flex-none gap-1.5 px-2.5 text-xs">
-                <Icon name={item === 'general' ? 'panels-top-left' : 'terminal'} size={14} />{item === 'general' ? 'General' : 'Providers'}
+        <Tabs value={tab} onValueChange={(value) => setTab(value as SectionId)} className="shrink-0 px-5">
+          <TabsList aria-label="Preferences sections" className="max-[600px]:w-full max-[600px]:overflow-x-auto">
+            {SECTIONS.map((section) => (
+              <TabsTrigger
+                key={section.id}
+                value={section.id}
+                id={`preferences-${section.id}-tab`}
+                className="flex-none gap-1.5 px-2.5 text-xs"
+              >
+                <Icon name={section.icon} size={14} />
+                {section.label}
               </TabsTrigger>
             ))}
           </TabsList>
         </Tabs>
-        <section
-          className="flex min-h-0 flex-1 flex-col"
-          id="preferences-general"
-          role="tabpanel"
-          aria-labelledby="preferences-general-tab"
-          hidden={tab !== 'general'}
-          tabIndex={0}
-        >
-          <GeneralPreferences />
-        </section>
-        <section className="flex min-h-0 flex-1 flex-col" id="preferences-providers" role="tabpanel" aria-labelledby="preferences-providers-tab" hidden={tab !== 'providers'} tabIndex={0}>
-          <header className="shrink-0 px-5 py-4">
-            <div className="flex items-center gap-2">
-              <h2 className="text-sm font-semibold">Providers</h2>
-              <ProviderHelp />
+        <div className="flex min-h-0 flex-1 flex-col">
+          <section className="flex min-h-0 flex-1 flex-col" id="preferences-general" role="tabpanel" aria-labelledby="preferences-general-tab" hidden={tab !== 'general'} tabIndex={0}>
+            <GeneralPreferences />
+          </section>
+          <section className="flex min-h-0 flex-1 flex-col" id="preferences-providers" role="tabpanel" aria-labelledby="preferences-providers-tab" hidden={tab !== 'providers'} tabIndex={0}>
+            <header className="shrink-0 px-5 py-4">
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-semibold">Providers</h2>
+                <ProviderHelp />
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">Named CLI configurations. Agent nodes pick one; node settings override the defaults here. Stored on this machine, never in workflow files.</p>
+            </header>
+            <div className="providers-body grid min-h-0 flex-1 grid-cols-[230px_1fr] max-[600px]:grid-cols-1 max-[600px]:grid-rows-[minmax(100px,27%)_1fr]">
+              <ProviderList
+                providers={draft}
+                selectedId={selId}
+                info={info}
+                onSelect={(id) => { setSelId(id); setError(''); }}
+                onMove={move}
+                onAdd={add}
+                onRestoreBuiltins={restoreBuiltins}
+                removedBuiltinsCount={removedBuiltins.length}
+              />
+              {!selected && (
+                <div className="pane min-h-0 overflow-hidden">
+                  <ScrollArea className="h-full">
+                    <p className="p-5 text-xs text-muted-foreground">No providers configured. Add a provider or restore the built-ins to run agent nodes.</p>
+                  </ScrollArea>
+                </div>
+              )}
+              {selected && (
+                <div className="pane min-h-0 overflow-hidden">
+                  <ScrollArea className="h-full">
+                    <div className="p-5">
+                      <ProviderEditor
+                        provider={selected}
+                        savedIds={savedIds}
+                        info={selectedInfo}
+                        testing={tests[selected.id] === 'testing'}
+                        onUpdate={update}
+                        onTest={test}
+                        onRenameId={renameId}
+                        onDuplicate={duplicate}
+                        onRemove={remove}
+                        onReset={reset}
+                      />
+                    </div>
+                  </ScrollArea>
+                </div>
+              )}
             </div>
-            <p className="mt-1 text-xs text-muted-foreground">Named CLI configurations. Agent nodes pick one; node settings override the defaults here. Stored on this machine, never in workflow files.</p>
-          </header>
-          <div className="providers-body grid min-h-0 flex-1 grid-cols-[230px_1fr] max-[600px]:grid-cols-1 max-[600px]:grid-rows-[minmax(100px,27%)_1fr]">
-            <ProviderList
-              providers={draft}
-              selectedId={selId}
-              info={info}
-              onSelect={(id) => { setSelId(id); setError(''); }}
-              onMove={move}
-              onAdd={add}
-              onRestoreBuiltins={restoreBuiltins}
-              removedBuiltinsCount={removedBuiltins.length}
-            />
-            {!selected && (
-              <div className="pane min-h-0 overflow-hidden">
-                <ScrollArea className="h-full">
-                  <p className="p-5 text-xs text-muted-foreground">No providers configured. Add a provider or restore the built-ins to run agent nodes.</p>
-                </ScrollArea>
-              </div>
-            )}
-            {selected && (
-              <div className="pane min-h-0 overflow-hidden">
-                <ScrollArea className="h-full">
-                  <div className="p-5">
-                    <ProviderEditor
-                      provider={selected}
-                      savedIds={savedIds}
-                      info={selectedInfo}
-                      testing={tests[selected.id] === 'testing'}
-                      onUpdate={update}
-                      onTest={test}
-                      onRenameId={renameId}
-                      onDuplicate={duplicate}
-                      onRemove={remove}
-                      onReset={reset}
-                    />
-                  </div>
-                </ScrollArea>
-              </div>
-            )}
-          </div>
-        </section>
+          </section>
+          <section className="flex min-h-0 flex-1 flex-col" id="preferences-support" role="tabpanel" aria-labelledby="preferences-support-tab" hidden={tab !== 'support'} tabIndex={0}>
+            <SupportPreferences />
+          </section>
+        </div>
         <footer className="flex shrink-0 items-center gap-2 border-t px-5 py-2.5">
           {error && <span className="text-xs text-destructive" role="alert">{error}</span>}
           <span className="flex-1" />
-          <Button variant="outline" size="sm" onClick={close}>{tab === 'general' ? 'Done' : 'Cancel'}</Button>
-          {dirty && tab === 'general' && <span className="text-xs text-muted-foreground">Unsaved provider changes</span>}
+          <Button variant="outline" size="sm" onClick={close}>{tab === 'providers' ? 'Cancel' : 'Done'}</Button>
+          {dirty && tab !== 'providers' && <span className="text-xs text-muted-foreground">Unsaved provider changes</span>}
           {tab === 'providers' && <Button size="sm" onClick={save} disabled={!dirty}>Save providers</Button>}
         </footer>
       </DialogContent>
