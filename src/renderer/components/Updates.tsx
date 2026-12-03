@@ -16,7 +16,7 @@ function actionLabel(state: DesktopUpdateState, busy: boolean) {
 export function UpdatePreferences() {
   const { state, action, busy } = useUpdates();
   const { autoUpdate, saving, error, setAutoUpdate } = useUpdatePreferences();
-  return <section className="update-preferences mt-6 border-t pt-5" aria-labelledby="updates-title">
+  return <section className="update-preferences pt-5" aria-labelledby="updates-title">
     <h3 id="updates-title" className="text-sm font-semibold">Updates</h3>
     <p className="mt-1 text-xs text-muted-foreground">Orc checks for updates at startup and every six hours, and downloads new versions in the background. Restart when you are ready to install one.</p>
     <p className="text-xs text-muted-foreground">Private updates require GitHub CLI signed in to your GitHub Enterprise account.</p>
