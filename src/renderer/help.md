@@ -170,11 +170,32 @@ Orc is not a sandbox: agents and scripts run with your user permissions and can 
 
 ## Automations
 
-An automation starts a saved workflow on a time rule without pressing **Run**. Add one from **Workflow settings → Schedule**, or from the **Automations** destination in the left sidebar to see every schedule across projects. One schedule is allowed per workflow instance.
+An automation starts a saved workflow on a time rule without pressing **Run**. Add one from **Workflow settings → Schedule** for the workflow you have open, or from the **Automations** destination in the left sidebar to see and create schedules across projects. One schedule is allowed per workflow instance.
 
-The rule can be once after a delay, once at a date and time, every N minutes (at least 60 seconds), daily, or weekly. Daily and weekly rules store an explicit time zone. Missed runs are coalesced: when Orc starts, a repeating schedule fires at most once for a missed occurrence due within the last 24 hours, then advances; one-shot rules retire after firing.
+### Setting up a schedule
 
-Automations run only while Orc is open. A scheduled run is a normal run: it appears in Run history, activity, notifications, and the header's running list, and it can wait for approval. If the workflow is already running when the schedule fires, that tick is skipped and the reason appears in the Automations list. Answers for `{{ask}}` inputs are saved with the schedule and applied on every fire.
+1. Save the workflow first. A schedule points at the saved document, so **Workflow settings → Schedule** shows **Open a saved workflow to schedule it** until the workflow exists on disk. From the sidebar, press **New automation**, then choose the workflow under **Workflow** (listed as project · workflow).
+2. Keep the default **Title** (the workflow name) or rename it for the job.
+3. Choose a **Repeat** rule:
+   - **Once, after a delay** — one run after the number of **Minutes** shown, counted from when you save the rule.
+   - **Once, at a specific time** — one run at **Date and time**, entered in your local time.
+   - **Every N minutes** — a repeating run at the **Minutes** interval (at least 1).
+   - **Every day** — a run at **Time** on the 24-hour clock, in the chosen **Time zone**.
+   - **Every week** — the same, on the selected **Days**.
+4. Keep **Enabled** checked to arm the schedule now, or clear it to save it paused.
+5. Press **Create schedule** the first time, or **Save schedule** when editing. The preview above the buttons shows the resolved **Next run**.
+
+Daily and weekly rules store an explicit **Time zone** (the field suggests your local zone), so a daylight-saving change does not silently shift the run. If the workflow has `{{ask}}` inputs, fill them in the form: the answers are saved with the schedule and applied on every fire.
+
+### Managing schedules
+
+The **Automations** pane lists every schedule with its rule, next occurrence, last result, and the reason a run was skipped. **Run now** starts it immediately (even while paused); **Pause** and **Resume** change whether the clock fires it; **Edit** reopens the form; the trash button deletes the schedule while keeping runs already in history. The **Schedule** tab offers **Add schedule** when the workflow has none, and **Run now** or **Delete** for the one it has.
+
+Editing only the title or `{{ask}}` answers keeps the committed next occurrence; changing the rule re-arms it from the moment you save. The saved workflow is what a run executes, so save canvas edits before the next fire. Removing the workflow or its project disables its schedule instead of deleting it, with the reason shown in the list.
+
+### When schedules fire
+
+Orc checks schedules about once a minute. Automations run only while Orc is open. A scheduled run is a normal run: it appears in Run history, activity, notifications, and the header's running list, and it can wait for approval. Missed repeating runs are coalesced: at startup, an occurrence due within the last 24 hours fires at most once, then the rule advances from the current time, and older misses are skipped. A one-shot rule retires after it fires. If the workflow is already running when the schedule fires, that tick is skipped and the reason appears in the Automations list.
 
 ## Providers & models
 
