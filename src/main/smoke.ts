@@ -643,8 +643,11 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await check(`document.documentElement.classList.contains('dark') && getComputedStyle(document.body).backgroundColor==='rgb(10, 10, 10)'`, 'shadcn dark tokens apply alongside the theme attribute');
     await snap('-preferences-dark');
     await press('#preferences-general-tab');
-    await check(`document.querySelector('.update-preferences button').textContent==='Check for updates'`, 'update controls render in General preferences');
-    await click('.update-preferences button');
+    await check(`document.querySelector('.update-actions button').textContent==='Check for updates'`, 'update controls render in General preferences');
+    await wait(`document.querySelector('[data-testid="auto-update"]')?.getAttribute('aria-checked')==='true'`, 'automatic updates default on');
+    await click('[data-testid="auto-update"]');
+    await wait(`document.querySelector('[data-testid="auto-update"]').getAttribute('aria-checked')==='false'`, 'automatic updates can be disabled from General preferences');
+    await click('.update-actions button');
     await wait(`document.querySelector('.update-status').textContent.includes('packaged builds')`, 'manual update check reports development/smoke mode without network access');
     await check(`document.querySelector('.update-notice').textContent.includes('packaged builds')`, 'update state reaches the notification through the preload bridge');
     await click('[aria-label="Dismiss update notification"]');
