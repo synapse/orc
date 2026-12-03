@@ -149,7 +149,12 @@ export function useWorkflowDocument({ project, saveProject, notify, providers, o
 
   /** Add a skill to a node, unless it is already attached. */
   const addSkill = (nodeId: string, skillId: string) => {
-    setNodes((items) => items.map((item) => item.id === nodeId && !item.data.skillIds?.includes(skillId) ? { ...item, data: { ...item.data, skillIds: [...(item.data.skillIds ?? []), skillId] } } : item));
+    setNodes((items) => items.map((item) => {
+      if (item.id !== nodeId) return item;
+      const skillIds = item.data.skillIds ?? [];
+      if (skillIds.includes(skillId)) return item;
+      return { ...item, data: { ...item.data, skillIds: [...skillIds, skillId] } };
+    }));
     markDirty();
   };
 

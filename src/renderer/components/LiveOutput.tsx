@@ -154,20 +154,24 @@ function FlatView({ group }: { group: LiveGroup }) {
   const entry = group.entries[0];
   const isError = entry.kind === 'error';
   const time = timeLabel(entry.ts);
-  return <Collapsible className={cn(
-    'live-message min-w-0 rounded-md border border-dashed bg-background/60 font-mono text-[10px] leading-relaxed',
-    isError ? 'text-destructive' : 'text-muted-foreground',
-  )}>
-    <CollapsibleTrigger className="group flex w-full min-w-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-left hover:bg-muted/50">
-      <Icon name={isError ? 'circle-alert' : 'terminal'} size={11} className="shrink-0" />
-      <span className="min-w-0 flex-1 truncate font-medium text-foreground/80">{liveGroupHeader(group)}</span>
-      {time && <time className="ml-auto shrink-0 text-[9px] text-muted-foreground">{time}</time>}
-      <Icon name="chevron-down" size={12} className="shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
-    </CollapsibleTrigger>
-    <CollapsibleContent>
-      <div className="min-w-0 border-t px-2.5 py-2 whitespace-pre-wrap wrap-break-word">{entry.text}</div>
-    </CollapsibleContent>
-  </Collapsible>;
+  return (
+    <Collapsible
+      className={cn(
+        'live-message min-w-0 rounded-md border border-dashed bg-background/60 font-mono text-[10px] leading-relaxed',
+        isError ? 'text-destructive' : 'text-muted-foreground',
+      )}
+    >
+      <CollapsibleTrigger className="group flex w-full min-w-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-left hover:bg-muted/50">
+        <Icon name={isError ? 'circle-alert' : 'terminal'} size={11} className="shrink-0" />
+        <span className="min-w-0 flex-1 truncate font-medium text-foreground/80">{liveGroupHeader(group)}</span>
+        {time && <time className="ml-auto shrink-0 text-[9px] text-muted-foreground">{time}</time>}
+        <Icon name="chevron-down" size={12} className="shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <div className="min-w-0 border-t px-2.5 py-2 whitespace-pre-wrap wrap-break-word">{entry.text}</div>
+      </CollapsibleContent>
+    </Collapsible>
+  );
 }
 
 /** Dispatch a group to the view for its kind; flat groups carry logs and errors. */

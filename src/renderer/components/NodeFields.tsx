@@ -214,11 +214,12 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', def
   const provider = providers.find((p) => p.id === (draft.config.provider || defaultProvider));
   // Provider selects share one shape: a placeholder, a stale/disabled selection, then the enabled providers.
   const providerOptions = (placeholder: string) => {
-    const selected = providers.find((p) => p.id === draft.config.provider);
-    const stale = selected && selected.enabled === false ? 'disabled' : 'missing';
+    const selected = draft.config.provider ? providers.find((p) => p.id === draft.config.provider) : undefined;
+    const staleLabel = selected?.enabled === false ? 'disabled' : 'missing';
+    const needsStaleOption = !!draft.config.provider && (!selected || selected.enabled === false);
     return [
       { value: '', label: placeholder },
-      ...(draft.config.provider && !selected || selected?.enabled === false ? [{ value: draft.config.provider, label: `${selected?.name ?? draft.config.provider} (${stale})`, disabled: true }] : []),
+      ...(needsStaleOption ? [{ value: draft.config.provider, label: `${selected?.name ?? draft.config.provider} (${staleLabel})`, disabled: true }] : []),
       ...providers.filter((p) => p.enabled !== false).map((p) => ({ value: p.id, label: p.name })),
     ];
   };

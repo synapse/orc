@@ -189,7 +189,9 @@ export function ActivityPanel({
               end={end}
             />
           )}
-          {tab === 'live' && <LiveOutput events={events} end={end} pending={livePending} />}
+          {tab === 'live' && (
+            <LiveOutput events={events} end={end} pending={livePending} />
+          )}
           {tab === 'runs' && (
             <RunsTab
               runs={runs}
