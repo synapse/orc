@@ -32,7 +32,7 @@ const MemoizedOrcEdge = memo(function OrcEdge({ id, sourceX, sourceY, targetX, t
 
   return (
     <>
-      <BaseEdge id={id} path={path} markerEnd={markerEnd} style={style} interactionWidth={24} />
+      <BaseEdge id={id} path={path} markerEnd={markerEnd} style={style} interactionWidth={24} data-testid="edge-path" data-loop={loop ? 'true' : undefined} />
       <EdgeLabelRenderer>
         <div className="edge-ctl nodrag nopan flex items-center gap-1" style={{ transform: `translate(-50%, -50%) translate(${x}px, ${y}px)` }}>
           {(label || loop) && (

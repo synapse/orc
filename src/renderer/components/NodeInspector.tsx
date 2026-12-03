@@ -21,7 +21,7 @@ export function NodeInspector({ entry, providers, defaultProvider, defaultModel 
   const rename = () => {
     try { onRename(id.trim()); setError(''); } catch (e) { setError((e as Error).message); }
   };
-  return <aside className="node-inspector flex h-full w-full flex-col bg-card" aria-label="Workflow node inspector" onKeyDown={(e) => {
+  return <aside className="node-inspector flex h-full w-full flex-col bg-card" data-testid="node-inspector" aria-label="Workflow node inspector" onKeyDown={(e) => {
     if (e.key === 'Escape' && !e.defaultPrevented) { e.stopPropagation(); onClose(); }
   }}>
     <header className="flex shrink-0 items-center justify-between gap-3 border-b px-4 py-3">
@@ -38,7 +38,7 @@ export function NodeInspector({ entry, providers, defaultProvider, defaultModel 
         <Button variant="ghost" size="icon-sm" aria-label="Close node inspector" title="Close · Escape" onClick={onClose}><Icon name="x" size={17} /></Button>
       </div>
     </header>
-    <ScrollArea className="inspector-body min-h-0 flex-1">
+    <ScrollArea className="inspector-body min-h-0 flex-1" data-testid="inspector-body">
       <div className="px-4 pt-3 pb-4 text-sm">
         <NodeFields compact draft={entry} update={onChange} providers={providers} defaultProvider={defaultProvider} defaultModel={defaultModel} defaultEffort={defaultEffort} defaultTimeoutMs={defaultTimeoutMs} wiredPorts={wiredPorts} loopModes={loopModes} tab={tab} onTabChange={onTabChange} runPanels={{ input: <NodeInput run={run} nodeId={entry.id} onCopy={onCopy} />, output: <NodeOutput run={run} nodeId={entry.id} onCopy={onCopy} /> }} idField={
           <Field label="Node ID" hint="Renaming also updates connections and prompt references in this workflow.">

@@ -25,7 +25,7 @@ export function RunningWorkflows({ items, disabled, onSelect }: RunningWorkflows
   return <div className="running-workflows">
     <Popover open={open} onOpenChange={(next) => { setOpen(next); if (!next) setError(''); }}>
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className={cn('running-workflows-trigger h-8 text-xs', items.length ? 'border-info/40 bg-info/10 text-info' : 'text-muted-foreground')} aria-haspopup="dialog">
+        <Button variant="outline" size="sm" className={cn('running-workflows-trigger h-8 text-xs', items.length ? 'border-info/40 bg-info/10 text-info' : 'text-muted-foreground')} aria-haspopup="dialog" data-testid="running-workflows-trigger">
           <Icon name="activity" size={15} /><span>{items.length} running workflow{items.length === 1 ? '' : 's'}</span><Icon name="chevron-down" size={13} />
         </Button>
       </PopoverTrigger>
@@ -37,7 +37,7 @@ export function RunningWorkflows({ items, disabled, onSelect }: RunningWorkflows
         {error && <p className="px-3.5 pt-2 text-xs text-destructive" role="alert">{error}</p>}
         <div className="scrollbar-thin max-h-[min(480px,calc(100dvh-160px))] overflow-y-auto">
           {items.length ? <ul className="p-1.5">{items.map((item) => <li key={item.runId}>
-            <Button variant="ghost" className="running-workflow-item h-auto w-full items-start justify-start gap-3 rounded-md px-2 py-2 text-left" disabled={disabled || pending !== null || !item.projectId} onClick={() => void select(item)}>
+            <Button variant="ghost" className="running-workflow-item h-auto w-full items-start justify-start gap-3 rounded-md px-2 py-2 text-left" data-testid="running-workflow-item" disabled={disabled || pending !== null || !item.projectId} onClick={() => void select(item)}>
               <span className="grid size-8 shrink-0 place-items-center rounded-md bg-info/10 text-info"><Icon name="workflow" size={16} /></span>
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <strong className="text-xs font-semibold break-all">{item.workflowName}</strong>
@@ -48,7 +48,7 @@ export function RunningWorkflows({ items, disabled, onSelect }: RunningWorkflows
               </span>
               {pending === item.runId ? <Icon name="refresh-cw" className="animate-spin text-muted-foreground" size={14} /> : <Icon name="arrow-right" size={14} className="text-muted-foreground" />}
             </Button>
-          </li>)}</ul> : <div className="running-workflows-empty flex flex-col items-center gap-1 px-6 py-7 text-center"><Icon name="workflow" size={22} className="text-muted-foreground" /><strong className="text-xs text-foreground">No workflows running</strong><p className="text-[11px] text-muted-foreground">Start a workflow in any project to follow it here.</p></div>}
+          </li>)}</ul> : <div className="running-workflows-empty flex flex-col items-center gap-1 px-6 py-7 text-center" data-testid="running-workflows-empty"><Icon name="workflow" size={22} className="text-muted-foreground" /><strong className="text-xs text-foreground">No workflows running</strong><p className="text-[11px] text-muted-foreground">Start a workflow in any project to follow it here.</p></div>}
         </div>
         {items.length > 0 && <footer className="border-t px-3.5 py-2 text-[10px] text-muted-foreground">Select a run to open its workflow and live output.</footer>}
       </PopoverContent>

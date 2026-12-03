@@ -114,14 +114,14 @@ function FormFields({ form, values, setValue, disabled }: {
   form: FormSpec; values: Record<string, Answer>; setValue: (key: string, value: Answer) => void; disabled: boolean;
 }) {
   return (
-    <div className="approval-fields grid gap-4">
+    <div className="approval-fields grid gap-4" data-testid="approval-fields">
       {form.fields.filter((field) => visible(field, values)).map((field) => (
-        <div className="field" key={field.key}>
+        <div className="field" key={field.key} data-testid="field">
           {field.type === 'note'
             ? <Control field={field} values={values} setValue={setValue} disabled={disabled} />
             : (
               <>
-                <div className="field-heading mb-1.5 flex items-center gap-1.5 text-sm font-medium">
+                <div className="field-heading mb-1.5 flex items-center gap-1.5 text-sm font-medium" data-testid="field-heading">
                   <Label htmlFor={`approval-${field.key}`}>{field.label || field.key}</Label>
                   {field.required && <span className="text-destructive" aria-label="required">*</span>}
                 </div>
@@ -192,14 +192,14 @@ export function ApprovalDialog({ nodeName, message, defaultText, form, markdown,
     <Modal
       title={`Approval needed: ${nodeName}`}
       description={form?.title || 'This run is paused. Read the full text, then edit the response and approve or reject.'}
-      className="approval-dialog sm:max-w-[min(900px,calc(100vw-32px))]"
+      className="approval-dialog sm:max-w-[min(900px,calc(100vw-32px))]" dataTestId="approval-dialog"
       onClose={close}
       footer={(
         <>
           <Button variant="outline" size="sm" onClick={close} disabled={pending}>Decide later</Button>
           <span className="flex-1" />
           <Button variant="outline" size="sm" onClick={() => { if (markdown) { setRejectOpen(true); setReason(''); } else void decide(false); }} disabled={pending}>Reject</Button>
-          <Button size="sm" className="primary" onClick={() => void decide(true)} disabled={pending}>{pending ? 'Saving…' : 'Approve'}</Button>
+          <Button size="sm" className="primary" data-testid="primary-action" onClick={() => void decide(true)} disabled={pending}>{pending ? 'Saving…' : 'Approve'}</Button>
         </>
       )}
     >
@@ -212,7 +212,7 @@ export function ApprovalDialog({ nodeName, message, defaultText, form, markdown,
           </div>
         </div>
       )}
-      <div className="approval-message scrollbar-thin mb-4 max-h-[min(46dvh,420px)] max-[600px]:max-h-[34dvh] overflow-y-auto rounded-lg border bg-secondary" role="document" aria-label={markdown ? 'Plan text' : 'Approval text'} tabIndex={0} data-autofocus>
+      <div className="approval-message scrollbar-thin mb-4 max-h-[min(46dvh,420px)] max-[600px]:max-h-[34dvh] overflow-y-auto rounded-lg border bg-secondary" data-testid="approval-message" role="document" aria-label={markdown ? 'Plan text' : 'Approval text'} tabIndex={0} data-autofocus>
         {markdown ? (
           view === 'preview'
             ? <div className="markdown-body p-3.5 text-sm" dangerouslySetInnerHTML={{ __html: renderMarkdown(markdownDocument) }} />
@@ -238,14 +238,14 @@ export function ApprovalDialog({ nodeName, message, defaultText, form, markdown,
           <Textarea id="plan-reject-reason" rows={3} aria-label="Why is this plan rejected?" value={reason} disabled={pending} onChange={(event) => setReason(event.target.value)} placeholder="Tell the planner what to fix…" />
           <div className="flex justify-end gap-2">
             <Button variant="outline" size="sm" disabled={pending} onClick={() => { setRejectOpen(false); setReason(''); }}>Cancel</Button>
-            <Button size="sm" className="primary" disabled={pending || rejectNote(reason) === null} onClick={() => void decide(false, reason)}>Send back</Button>
+            <Button size="sm" className="primary" data-testid="primary-action" disabled={pending || rejectNote(reason) === null} onClick={() => void decide(false, reason)}>Send back</Button>
           </div>
         </div>
       )}
       {!markdown && (
-        <div className="approval-fields mt-4 grid gap-4">
-          <div className="field">
-            <div className="field-heading mb-1.5 flex items-center justify-between gap-2 text-sm font-medium">
+        <div className="approval-fields mt-4 grid gap-4" data-testid="approval-fields">
+          <div className="field" data-testid="field">
+            <div className="field-heading mb-1.5 flex items-center justify-between gap-2 text-sm font-medium" data-testid="field-heading">
               <span>Response</span>
               {text !== defaultText && <Button variant="ghost" size="xs" className="text-muted-foreground" disabled={pending} onClick={() => setText(defaultText)}>Restore original</Button>}
             </div>

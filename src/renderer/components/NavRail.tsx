@@ -20,7 +20,7 @@ export function NavRail({ mode, onSelectMode, onOpenPreferences, onOpenHelp }: {
   onOpenHelp: () => void;
 }) {
   return (
-    <nav className="nav-rail flex w-14 flex-col items-center gap-2 border-r bg-card py-3.5 max-[960px]:w-12" aria-label="Workspace navigation">
+    <nav className="nav-rail flex w-14 flex-col items-center gap-2 border-r bg-card py-3.5 max-[960px]:w-12" data-testid="nav-rail" aria-label="Workspace navigation">
       {NAV_ITEMS.map((item) => {
         const active = mode === item.id;
         return (

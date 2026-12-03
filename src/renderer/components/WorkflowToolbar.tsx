@@ -16,8 +16,8 @@ export function WorkflowToolbar({ meta, dirty, busy, currentRunning, onOpenSetti
   onRun: () => void;
 }) {
   return (
-    <div className="canvas-toolbar flex min-h-12.5 items-center gap-2 border-b bg-background px-5">
-      <h1 className="wf-title min-w-0 truncate text-[17px] font-semibold tracking-tight">{meta.name || 'Untitled workflow'}</h1>
+    <div className="canvas-toolbar flex min-h-12.5 items-center gap-2 border-b bg-background px-5" data-testid="canvas-toolbar">
+      <h1 className="wf-title min-w-0 truncate text-[17px] font-semibold tracking-tight" data-testid="workflow-title">{meta.name || 'Untitled workflow'}</h1>
       <span className="flex-1 max-[600px]:hidden" />
       <Tooltip>
         <TooltipTrigger asChild>
@@ -26,11 +26,11 @@ export function WorkflowToolbar({ meta, dirty, busy, currentRunning, onOpenSetti
         <TooltipContent>Workflow settings</TooltipContent>
       </Tooltip>
       <Button variant="outline" size="sm" onClick={onSave} disabled={busy} title="Save project · ⌘S"><Icon name={dirty ? 'save' : 'check'} size={14} />{dirty ? 'Save' : 'Saved'}</Button>
-      <Button variant="outline" size="sm" className="validate-button max-[1180px]:hidden" onClick={onValidate}><Icon name="shield-check" size={14} />Validate</Button>
+      <Button variant="outline" size="sm" className="validate-button max-[1180px]:hidden" data-testid="validate-button" onClick={onValidate}><Icon name="shield-check" size={14} />Validate</Button>
       {currentRunning ? (
         <Button size="sm" variant="destructive" className="stop-button px-3.5" aria-label="Stop workflow run" onClick={onCancel} title="Stop workflow · ⌘Enter"><Icon name="square" size={13} />Stop workflow</Button>
       ) : (
-        <Button size="sm" className="run-button px-3.5" disabled={busy} onClick={onRun} title="Run workflows · ⌘Enter"><Icon name="play" size={14} />Run workflow</Button>
+        <Button size="sm" className="run-button px-3.5" data-testid="run-button" disabled={busy} onClick={onRun} title="Run workflows · ⌘Enter"><Icon name="play" size={14} />Run workflow</Button>
       )}
     </div>
   );

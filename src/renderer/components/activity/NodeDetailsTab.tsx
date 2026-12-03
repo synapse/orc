@@ -38,7 +38,7 @@ export function NodeDetailsTab({ run, selectedNode, node, failedNode, retryDisab
             {node.reusedFromRunId && <p className="mt-1 text-[11px] text-muted-foreground">Output reused from the previous run.</p>}
             {node.error && <p className="mt-1 text-[11px] text-destructive">{node.error}</p>}
             {failedNode === selectedNode && (
-              <div className="retry-node-details mt-2">
+              <div className="retry-node-details mt-2" data-testid="retry-node-details">
                 <Button variant="outline" size="sm" disabled={retryDisabled} onClick={() => onRetry(failedNode)}><Icon name="refresh-cw" size={13} /> Retry node</Button>
                 <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">Reuses the saved outputs of completed steps. This node and any later steps use their current settings; steps repeated by a loop do too. Creates a new run and preserves this history.</p>
               </div>

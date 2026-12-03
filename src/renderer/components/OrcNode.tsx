@@ -164,6 +164,9 @@ function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
 
   return (
     <Card
+      data-testid="canvas-node"
+      data-node-id={id}
+      data-selected={selected ? 'true' : undefined}
       onDragOver={dragOver}
       onDragLeave={dragLeave}
       onDrop={drop}
@@ -189,7 +192,7 @@ function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
         {description && (
           <Tooltip>
             <TooltipTrigger asChild>
-              <button type="button" className="node-info nodrag nopan shrink-0 cursor-help text-muted-foreground hover:text-foreground" aria-label={`About ${data.name || id}`}>
+              <button type="button" className="node-info nodrag nopan shrink-0 cursor-help text-muted-foreground hover:text-foreground" data-testid="node-info" aria-label={`About ${data.name || id}`}>
                 <Icon name="info" size={12} />
               </button>
             </TooltipTrigger>
@@ -201,28 +204,28 @@ function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
       {(type !== 'start' || anchors.length > 0) && (
         <div className="node-sockets flex flex-col py-0.5">
           {type !== 'start' && (
-            <div className="node-socket nodrag nopan relative flex w-full items-center gap-1 px-3 py-0.5 text-left text-[9px] text-muted-foreground">
+            <div className="node-socket nodrag nopan relative flex w-full items-center gap-1 px-3 py-0.5 text-left text-[9px] text-muted-foreground" data-testid="node-socket">
               <SocketHint hint="What earlier steps hand over. The prompt reads it as {{input}}.">
-                <Handle type="target" position={Position.Left} tabIndex={0} aria-label="Node input" />
+                <Handle type="target" position={Position.Left} tabIndex={0} aria-label="Node input" data-testid="node-handle" />
               </SocketHint>
               <span>in</span>
             </div>
           )}
           {anchors.map((anchor) => (
-            <div key={anchor.handle ?? anchor.label} className="node-socket nodrag nopan relative flex w-full items-center justify-end gap-1 px-3 py-0.5 text-[9px] text-muted-foreground">
+            <div key={anchor.handle ?? anchor.label} className="node-socket nodrag nopan relative flex w-full items-center justify-end gap-1 px-3 py-0.5 text-[9px] text-muted-foreground" data-testid="node-socket">
               <span className={TONE_TEXT[anchor.tone]}>{anchor.label}</span>
               <SocketHint hint={socketHint(anchor)}>
-                <Handle type="source" id={anchor.handle} position={Position.Right} className={`h-${anchor.tone}`} tabIndex={0} aria-label={`${anchor.label} output`} />
+                <Handle type="source" id={anchor.handle} position={Position.Right} className={`h-${anchor.tone}`} tabIndex={0} aria-label={`${anchor.label} output`} data-testid="node-handle" />
               </SocketHint>
             </div>
           ))}
         </div>
       )}
       {hasFooter && (
-        <div className="node-footer flex flex-col gap-1.5 border-t px-3 py-2">
+        <div className="node-footer flex flex-col gap-1.5 border-t px-3 py-2" data-testid="node-footer">
           {skillIds.length > 0 && (
             <div className="node-skills nodrag nopan flex flex-wrap gap-1" aria-label={referenceOnly ? 'Reference-only skills' : 'Attached skills'}>
-              {referenceOnly && <span className="skill-reference-label w-full text-[9px] text-muted-foreground">Reference only</span>}
+              {referenceOnly && <span className="skill-reference-label w-full text-[9px] text-muted-foreground" data-testid="skill-reference-label">Reference only</span>}
               {skillIds.slice(0, 3).map((skillId) => {
                 const skill = skills.find((item) => item.id === skillId);
                 return (
@@ -230,7 +233,7 @@ function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
                     variant="outline"
                     size="xs"
                     key={skillId}
-                    className={cn('skill-chip h-5 justify-start rounded-md px-1.5 text-[9px] font-normal', !skill && 'text-destructive')}
+                    className={cn('skill-chip h-5 justify-start rounded-md px-1.5 text-[9px] font-normal', !skill && 'text-destructive')} data-testid="skill-chip"
                     title={skill ? `${skill.name}: ${skill.description}` : `Missing skill: ${skillId}`}
                     onClick={(event) => { event.stopPropagation(); if (skill) onEdit(skill); }}
                   >
@@ -239,7 +242,7 @@ function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
                 );
               })}
               {skillIds.length > 3 && (
-                <Badge variant="secondary" className="skill-chip h-5 rounded-md px-1.5 text-[9px] font-normal" title="Select the node to manage all attached skills">
+                <Badge variant="secondary" className="skill-chip h-5 rounded-md px-1.5 text-[9px] font-normal" data-testid="skill-chip" title="Select the node to manage all attached skills">
                   +{skillIds.length - 3} more
                 </Badge>
               )}
@@ -255,12 +258,12 @@ function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
                   </span>)}
               {elapsed && <span className="tabular-nums">{elapsed}</span>}
               {details && <span>{details}</span>}
-              {run?.reusedFromRunId && <span className="node-reused inline-flex items-center gap-1"><Icon name="copy" size={10} />Saved output reused</span>}
+              {run?.reusedFromRunId && <span className="node-reused inline-flex items-center gap-1" data-testid="node-reused"><Icon name="copy" size={10} />Saved output reused</span>}
               {!status && issues.has(id) && <span className="text-warning">⚠ Needs attention</span>}
             </div>
           )}
           {waiting && onReviewApproval && (
-            <div className="approval-waiting nodrag nopan flex items-center gap-1.5 rounded-md bg-info/10 px-1.5 py-1 text-[10px] text-info" onClick={(event) => event.stopPropagation()}>
+            <div className="approval-waiting nodrag nopan flex items-center gap-1.5 rounded-md bg-info/10 px-1.5 py-1 text-[10px] text-info" data-testid="approval-waiting" onClick={(event) => event.stopPropagation()}>
               <span className="min-w-0 flex-1 truncate">Approval needed</span>
               <Button size="xs" className="primary h-5 px-2 text-[9px]" aria-label={`Review approval for ${data.name || id}`} onClick={() => onReviewApproval(id)}>Review approval</Button>
             </div>
@@ -269,7 +272,7 @@ function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
             <Button
               variant="outline"
               size="sm"
-              className="node-retry nodrag nopan self-stretch h-6 px-2 text-[10px]"
+              className="node-retry nodrag nopan self-stretch h-6 px-2 text-[10px]" data-testid="node-retry"
               disabled={retrying}
               aria-label={`Retry node ${data.name || id}`}
               title="Retry with saved upstream context and current node settings"

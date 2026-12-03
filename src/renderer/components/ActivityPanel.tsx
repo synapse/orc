@@ -145,11 +145,11 @@ export function ActivityPanel({
   };
 
   return (
-    <section className="activity-panel flex h-full min-h-0 flex-col bg-card" aria-label="Workflow activity">
+    <section className="activity-panel flex h-full min-h-0 flex-col bg-card" aria-label="Workflow activity" data-testid="activity-panel">
       <header className="activity-header flex h-10 min-h-10 shrink-0 items-center gap-2.5 border-b px-3.5 max-[600px]:gap-1.5 max-[600px]:px-2.5">
         <Icon name="terminal" size={15} className="max-[600px]:hidden text-muted-foreground" />
         <Tabs value={tab} className="min-w-0" onValueChange={(value) => { setTab(value as ActivityTab); if (collapsed) onToggle(); }}>
-          <TabsList variant="line" className="activity-tabs h-auto min-w-0 items-stretch justify-start gap-3 overflow-x-auto rounded-none bg-transparent p-0 max-[600px]:gap-2">
+          <TabsList variant="line" className="activity-tabs h-auto min-w-0 items-stretch justify-start gap-3 overflow-x-auto rounded-none bg-transparent p-0 max-[600px]:gap-2" data-testid="activity-tabs">
             {(['output', 'live', 'runs', 'node', 'files'] as const).map((item) => (
               <TabsTrigger key={item} value={item} className="shrink-0 rounded-none border-0 px-0.5 text-xs whitespace-nowrap max-[600px]:px-0 max-[600px]:text-[9px]">
                 {TAB_LABELS[item]}
@@ -160,7 +160,7 @@ export function ActivityPanel({
         </Tabs>
         <span className="flex-1" />
         {run && (
-          <span className={cn('status-label inline-flex items-center gap-1.5 text-[10px] capitalize max-[600px]:hidden', `st-${run.status}`)}>
+          <span className={cn('status-label inline-flex items-center gap-1.5 text-[10px] capitalize max-[600px]:hidden', `st-${run.status}`)} data-testid="status-label" data-status={run.status}>
             <Icon name={statusIcon(run.status)} size={13} className={run.status === 'running' ? 'animate-spin' : ''} />{run.status}
           </span>
         )}

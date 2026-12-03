@@ -18,12 +18,12 @@ export function ProjectLibrary({ projects, runs, currentProject, currentWorkflow
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="library-heading flex items-center justify-between px-4 pb-3.5 pt-5 text-muted-foreground">
+      <div className="library-heading flex items-center justify-between px-4 pb-3.5 pt-5 text-muted-foreground" data-testid="library-heading">
         <div><h2 className="text-base font-semibold tracking-tight text-foreground">Projects</h2><p className="text-[11px]">A home for every set of workflows</p></div>
         <Icon name="folder-open" size={17} />
       </div>
       <div className="library-search px-3 pb-2"><SearchInput value={query} onChange={setQuery} placeholder="Search projects…" /></div>
-      <ScrollArea className="library-scroll min-h-0 flex-1">
+      <ScrollArea className="library-scroll min-h-0 flex-1" data-testid="library-scroll">
         <div className="px-3 pb-3.5 pt-2">
           <div className="library-section-title mb-2 flex items-center justify-between px-1 text-[10px] font-semibold tracking-[0.09em] text-muted-foreground"><span>YOUR PROJECTS</span><span className="tabular-nums">{filtered.length}</span></div>
           {filtered.map((project) => (
@@ -49,7 +49,7 @@ export function ProjectLibrary({ projects, runs, currentProject, currentWorkflow
           )}
         </div>
       </ScrollArea>
-      <div className="library-footer border-t px-3.5 pb-3.5 pt-2.5">
+      <div className="library-footer border-t px-3.5 pb-3.5 pt-2.5" data-testid="library-footer">
         <p className="mb-3 flex items-center gap-1.5 text-[10px] text-muted-foreground"><Icon name="activity" size={13} className="shrink-0" /><span className="min-w-0">Agents keep running when you switch</span></p>
         <div><Button variant="outline" size="sm" className="w-full text-xs" onClick={onNew} disabled={disabled}><Icon name="plus" size={14} /> New project</Button></div>
       </div>

@@ -15,7 +15,7 @@ export function IssuesBanner({ issues, onDismiss }: { issues: Issue[]; onDismiss
   if (warnings) summary += ` · ${warnings} warning${warnings === 1 ? '' : 's'}`;
 
   return (
-    <Alert className="issues-banner flex items-start gap-2.5 rounded-none border-y-0 border-b border-warning/30 bg-warning/10 px-4 py-2 text-warning [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:text-warning" role="alert">
+    <Alert className="issues-banner flex items-start gap-2.5 rounded-none border-y-0 border-b border-warning/30 bg-warning/10 px-4 py-2 text-warning [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:text-warning" role="alert" data-testid="issues-banner">
       <Icon name="circle-alert" size={16} />
       <Collapsible defaultOpen className="max-h-40 min-w-0 flex-1 overflow-auto">
         <CollapsibleTrigger className="text-left text-xs leading-6 font-medium">{summary}</CollapsibleTrigger>

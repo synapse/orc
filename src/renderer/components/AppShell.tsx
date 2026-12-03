@@ -105,7 +105,7 @@ function WorkspaceMain({ panels, content, inspector }: {
 }) {
   return (
     <div className="workspace-main flex h-full min-h-0 min-w-0 flex-1 flex-col">
-      <div ref={panels.attachBody} className="workspace-body relative flex min-h-0 min-w-0 flex-1">
+      <div ref={panels.attachBody} className="workspace-body relative flex min-h-0 min-w-0 flex-1" data-testid="workspace-body">
         {panels.isCompact ? (
           <>
             {content}

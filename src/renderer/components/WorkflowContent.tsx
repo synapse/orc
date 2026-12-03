@@ -49,7 +49,7 @@ export function WorkflowContent({
   onDismissIssues,
 }: WorkflowContentProps) {
   return (
-    <div className="workspace-content flex h-full min-h-0 min-w-0 flex-1 flex-col">
+    <div className="workspace-content flex h-full min-h-0 min-w-0 flex-1 flex-col" data-testid="workspace-content">
       <Tabs
         value={meta?.id ?? ''}
         onValueChange={(id) => {

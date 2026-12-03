@@ -103,6 +103,7 @@ export function WorkflowTabs({ workflows, currentId, currentName, dirty, busy, r
                     setDragId(workflow.id);
                   }}
                   onDragEnd={clearDrag}
+                  data-testid="workflow-tab"
                   className={cn(
                     'workflow-tab flex-none max-[960px]:px-2.5',
                     canDrag && 'cursor-grab',
@@ -121,7 +122,7 @@ export function WorkflowTabs({ workflows, currentId, currentName, dirty, busy, r
           })}
         </TabsList>
       </div>
-      <Button variant="ghost" size="sm" className="new-workflow-tab flex-none text-xs text-muted-foreground" disabled={busy} onClick={onAdd}>
+      <Button variant="ghost" size="sm" className="new-workflow-tab flex-none text-xs text-muted-foreground" data-testid="new-workflow-tab" disabled={busy} onClick={onAdd}>
         <Icon name="plus" size={14} /> Add workflow
       </Button>
     </div>

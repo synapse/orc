@@ -209,7 +209,7 @@ export function PreferencesDialog({ providers, status, onClose, onSaved }: Props
               </div>
               <p className="mt-1 text-xs text-muted-foreground">Named CLI configurations. Agent nodes pick one; node settings override the defaults here. Stored on this machine, never in workflow files.</p>
             </header>
-            <div className="providers-body grid min-h-0 flex-1 grid-cols-[230px_1fr] max-[600px]:grid-cols-1 max-[600px]:grid-rows-[minmax(100px,27%)_1fr]">
+            <div className="providers-body grid min-h-0 flex-1 grid-cols-[230px_1fr] max-[600px]:grid-cols-1 max-[600px]:grid-rows-[minmax(100px,27%)_1fr]" data-testid="providers-body">
               <ProviderList
                 providers={draft}
                 selectedId={selId}
@@ -221,14 +221,14 @@ export function PreferencesDialog({ providers, status, onClose, onSaved }: Props
                 removedBuiltinsCount={removedBuiltins.length}
               />
               {!selected && (
-                <div className="pane min-h-0 overflow-hidden">
+                <div className="pane min-h-0 overflow-hidden" data-testid="provider-pane">
                   <ScrollArea className="h-full">
                     <p className="p-5 text-xs text-muted-foreground">No providers configured. Add a provider or restore the built-ins to run agent nodes.</p>
                   </ScrollArea>
                 </div>
               )}
               {selected && (
-                <div className="pane min-h-0 overflow-hidden">
+                <div className="pane min-h-0 overflow-hidden" data-testid="provider-pane">
                   <ScrollArea className="h-full">
                     <div className="p-5">
                       <ProviderEditor
@@ -253,7 +253,7 @@ export function PreferencesDialog({ providers, status, onClose, onSaved }: Props
             <SupportPreferences />
           </section>
         </div>
-        <footer className="flex shrink-0 items-center gap-2 border-t px-5 py-2.5">
+        <footer className="flex shrink-0 items-center gap-2 border-t px-5 py-2.5" data-testid="preferences-footer">
           {error && <span className="text-xs text-destructive" role="alert">{error}</span>}
           <span className="flex-1" />
           <Button variant="outline" size="sm" onClick={close}>{tab === 'providers' ? 'Cancel' : 'Done'}</Button>
