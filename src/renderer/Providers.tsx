@@ -166,30 +166,34 @@ export function PreferencesDialog({ providers, status, onClose, onSaved }: Props
           (event.currentTarget as HTMLElement).querySelector<HTMLElement>('#preferences-general-tab')?.focus();
         }}
       >
-        <header className="flex shrink-0 items-center justify-between px-5 pb-2 pt-5">
-          <div>
+        <header className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-b px-5 pb-2.5 pt-5">
+          <div className="min-w-0">
             <DialogTitle className="text-base leading-tight font-semibold">Preferences</DialogTitle>
             <p className="mt-0.5 text-xs text-muted-foreground">Make Orc work your way.</p>
           </div>
-          <Button variant="ghost" size="icon-sm" aria-label="Close preferences" onClick={close}>
-            <Icon name="x" size={16} />
-          </Button>
+          <div data-testid="preferences-tabs" className="min-w-0">
+            <Tabs value={tab} onValueChange={(value) => setTab(value as SectionId)}>
+              <TabsList aria-label="Preferences sections" className="mx-auto max-[600px]:w-full max-[600px]:overflow-x-auto">
+                {SECTIONS.map((section) => (
+                  <TabsTrigger
+                    key={section.id}
+                    value={section.id}
+                    id={`preferences-${section.id}-tab`}
+                    className="flex-none gap-1.5 px-2.5 text-xs"
+                  >
+                    <Icon name={section.icon} size={14} />
+                    {section.label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          </div>
+          <div className="flex justify-end">
+            <Button variant="ghost" size="icon-sm" aria-label="Close preferences" onClick={close}>
+              <Icon name="x" size={16} />
+            </Button>
+          </div>
         </header>
-        <Tabs value={tab} onValueChange={(value) => setTab(value as SectionId)} className="shrink-0 px-5">
-          <TabsList aria-label="Preferences sections" className="max-[600px]:w-full max-[600px]:overflow-x-auto">
-            {SECTIONS.map((section) => (
-              <TabsTrigger
-                key={section.id}
-                value={section.id}
-                id={`preferences-${section.id}-tab`}
-                className="flex-none gap-1.5 px-2.5 text-xs"
-              >
-                <Icon name={section.icon} size={14} />
-                {section.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
         <div className="flex min-h-0 flex-1 flex-col">
           <section className="flex min-h-0 flex-1 flex-col" id="preferences-general" role="tabpanel" aria-labelledby="preferences-general-tab" hidden={tab !== 'general'} tabIndex={0}>
             <GeneralPreferences />

@@ -37,11 +37,23 @@ test('preferences dialog renders tabs with General, Appearance, Providers and Su
   assert.doesNotMatch(providersSource, /aria-current=/, 'aria-current nav pattern is gone');
 });
 
-test('preferences header is separated from the tabs with a bottom border', () => {
+test('preferences header is separated from the content with a bottom border', () => {
   const headerTags = providersSource.match(/<header\b[^>]*>/g) ?? [];
-  const header = headerTags.find((tag) => tag.includes('shrink-0 items-center justify-between'));
+  const header = headerTags.find((tag) => tag.includes('border-b'));
   assert.ok(header, 'preferences header exists');
   assert.match(header, /className="[^"]*\bborder-b\b/, 'header carries a bottom border');
+});
+
+test('preferences tabs live in the dialog header between the title and close button', () => {
+  const start = providersSource.indexOf('<header');
+  const end = providersSource.indexOf('</header>', start);
+  assert.ok(start >= 0 && end > start, 'preferences header exists');
+  const header = providersSource.slice(start, end);
+  const center = header.indexOf('<div data-testid="preferences-tabs"');
+  assert.ok(center >= 0, 'header hosts the preferences-tabs region');
+  assert.match(header.slice(center), /<TabsList/, 'tab list renders inside the header');
+  const afterHeader = providersSource.slice(end);
+  assert.doesNotMatch(afterHeader.slice(0, afterHeader.indexOf('id="preferences-general"')), /<TabsList/, 'no tab strip outside the header');
 });
 
 test('preferences tab strip is centered', () => {
