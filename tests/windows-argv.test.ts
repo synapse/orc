@@ -1,0 +1,42 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { BUILTIN_PROVIDERS } from '../src/core/schema.ts';
+import { adapters, resolveProvider } from '../src/core/adapters.ts';
+
+const config = { prompt: '', args: [], retries: 0 };
+const build = (provider: string, prompt: string) =>
+  adapters[provider as keyof typeof adapters].build(resolveProvider({ ...config, provider }, BUILTIN_PROVIDERS), prompt);
+
+function withPlatform<T>(platform: NodeJS.Platform, run: () => T): T {
+  const descriptor = Object.getOwnPropertyDescriptor(process, 'platform')!;
+  Object.defineProperty(process, 'platform', { ...descriptor, value: platform });
+  try { return run(); } finally { Object.defineProperty(process, 'platform', descriptor); }
+}
+
+test('Windows moves an oversized prompt to stdin for CLIs that read a piped prompt', () => {
+  const prompt = `Task\n${'x'.repeat(20_000)}`;
+  withPlatform('win32', () => {
+    for (const kind of ['claude', 'codex', 'pi', 'omp'] as const) {
+      const invocation = build(kind, prompt);
+      assert.equal(invocation.stdin, prompt, `${kind}: the prompt rides stdin`);
+      assert.ok(!invocation.args.includes(prompt), `${kind}: argv no longer carries the prompt`);
+    }
+  });
+});
+
+test('Windows keeps a prompt that fits within the command-line limit in argv', () => {
+  withPlatform('win32', () => {
+    const invocation = build('claude', 'Full task');
+    assert.deepEqual(invocation.args, ['-p', 'Full task', '--output-format', 'stream-json', '--verbose', '--settings', '{"disableAllHooks":true}', '--disable-slash-commands']);
+    assert.equal(invocation.stdin, undefined);
+  });
+});
+
+test('other platforms keep the prompt in argv regardless of size', () => {
+  const prompt = `Task\n${'x'.repeat(20_000)}`;
+  withPlatform('linux', () => {
+    const invocation = build('claude', prompt);
+    assert.ok(invocation.args.includes(prompt));
+    assert.equal(invocation.stdin, undefined);
+  });
+});
