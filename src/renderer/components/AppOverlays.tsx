@@ -145,11 +145,11 @@ export function AppOverlays({
           meta={doc.meta}
           providers={providerDefs}
           onClose={() => ui.setSettings(false)}
-          onSave={(next) => {
+          onSave={(next) => perform(async () => {
             doc.setMeta(next);
-            doc.markDirty();
+            await doc.persistWithMeta(next);
             ui.setSettings(false);
-          }}
+          })}
           onRemove={() => perform(async () => {
             await documentCommands.removeWorkflow();
             ui.setSettings(false);
