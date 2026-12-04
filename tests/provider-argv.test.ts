@@ -69,11 +69,11 @@ async function capture(runId: string, providerDef: ProviderDef, config: Record<s
 
 test('default argv for every provider carries both skills in the prompt', posixOnly, async () => {
   const claude = await capture('claude-default', provider('claude'));
-  assert.deepEqual(claude.argv, ['-p', PROMPT, '--output-format', 'stream-json', '--verbose', '--settings', '{"disableAllHooks":true}', '--disable-slash-commands']);
+  assert.deepEqual(claude.argv, ['-p', PROMPT, '--output-format', 'stream-json', '--verbose', '--settings', '{"disableAllHooks":true}', '--disable-slash-commands', '--model', 'opus']);
   assert.equal(claude.argv.filter((arg) => arg === PROMPT).length, 1, 'claude: the whole prompt is one argument');
 
   const codex = await capture('codex-default', provider('codex'));
-  assert.deepEqual(codex.argv, ['exec', '--json', '--skip-git-repo-check', '-c', 'skills.include_instructions=false', '-c', 'skills.bundled.enabled=false', PROMPT]);
+  assert.deepEqual(codex.argv, ['exec', '--json', '--skip-git-repo-check', '-c', 'skills.include_instructions=false', '-c', 'skills.bundled.enabled=false', '-m', 'deepseek-v4.1-flash:cloud', PROMPT]);
   assert.equal(codex.argv.filter((arg) => arg === PROMPT).length, 1, 'codex: the whole prompt is one argument');
 
   const pi = await capture('pi-default', provider('pi'));

@@ -9,6 +9,7 @@ import { Icon } from './components/Icon.tsx';
 import { ProviderEditor } from './components/providers/ProviderEditor.tsx';
 import { ProviderHelp } from './components/providers/ProviderHelp.tsx';
 import { ProviderList } from './components/providers/ProviderList.tsx';
+import { builtinCopy } from './components/providers/builtins.ts';
 import { useConfirm } from './components/ConfirmProvider.tsx';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -92,11 +93,13 @@ export function PreferencesDialog({ providers, status, onClose, onSaved }: Props
     }).then((ok) => { if (ok) drop(); });
   };
 
-  const removedBuiltins = BUILTIN_PROVIDERS.filter((builtin) => !draft.some((provider) => provider.id === builtin.id));
+  const builtins = BUILTIN_PROVIDERS.filter((builtin) => builtin.id !== 'custom');
 
-  const restoreBuiltins = () => {
-    setDraft((items) => [...items, ...structuredClone(removedBuiltins)]);
-    setSelId(removedBuiltins[0]?.id);
+  const addBuiltin = (id: string) => {
+    const provider = builtinCopy(id, draft);
+    if (!provider) return;
+    setDraft((items) => [...items, provider]);
+    setSelId(provider.id);
   };
 
   const reset = () => selected && update(BUILTIN_PROVIDERS.find((builtin) => builtin.id === selected.id)!);
@@ -217,13 +220,13 @@ export function PreferencesDialog({ providers, status, onClose, onSaved }: Props
                 onSelect={(id) => { setSelId(id); setError(''); }}
                 onMove={move}
                 onAdd={add}
-                onRestoreBuiltins={restoreBuiltins}
-                removedBuiltinsCount={removedBuiltins.length}
+                builtins={builtins}
+                onAddBuiltin={addBuiltin}
               />
               {!selected && (
                 <div className="pane min-h-0 overflow-hidden" data-testid="provider-pane">
                   <ScrollArea className="h-full">
-                    <p className="p-5 text-xs text-muted-foreground">No providers configured. Add a provider or restore the built-ins to run agent nodes.</p>
+                    <p className="p-5 text-xs text-muted-foreground">No providers configured. Add a provider or add a built-in to run agent nodes.</p>
                   </ScrollArea>
                 </div>
               )}
