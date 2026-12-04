@@ -8,6 +8,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
 import { adapters } from '../core/adapters.ts';
+import { ACP_PACKAGES, acpSettingsFor } from '../core/acp-config.ts';
+import { acpExecutable } from '../core/acp.ts';
 import { runWorkflow, type RunOptions } from '../core/engine.ts';
 import { retryNodeStates, prepareRetry } from '../core/retry.ts';
 import { validate } from '../core/graph.ts';
@@ -15,7 +17,7 @@ import { importWiresFormat, isWiresFormat } from '../core/import.ts';
 import { BUILTIN_LIBRARY, LibraryEntry } from '../core/library.ts';
 import { exportNodeDocument, importNodeDocument, exportSkillMarkdown, importSkillMarkdown, skillFilename } from '../core/sharing.ts';
 import { bundleSkills, importSkills } from '../core/skills.ts';
-import { runProcess } from '../core/process.ts';
+import { runProcess, findExecutable } from '../core/process.ts';
 import { ProviderDef, SkillDefinition, Workflow, type RunEvent, type RunRecord } from '../core/schema.ts';
 import { createStore } from '../core/store.ts';
 import { Project } from '../core/projects.ts';
@@ -26,6 +28,7 @@ import { seedSmoke, runSmoke } from './smoke.ts';
 import { UpdateManager, trustedUpdateOrigin } from './update-manager.ts';
 import { checkLatest, downloadUpdate } from './updates.ts';
 import { installUpdate } from './install-update.ts';
+import { installAcpAdapter } from './acp-install.ts';
 import { desktopTarget } from './release-config.ts';
 
 // Apps launched from Finder/Dock get a minimal PATH; borrow the login shell's so `claude`, `codex`, `pi` resolve.
@@ -223,8 +226,6 @@ handle('dialog:dir', None, async () => {
   return r.canceled ? null : r.filePaths[0];
 });
 
-const which = (cmd: string) => process.env.PATH!.split(path.delimiter).map((d) => path.join(d, cmd)).find((f) => fs.existsSync(f));
-
 /** Probe a provider's executable with --version. Custom CLIs may not support it; that's reported, not fatal. */
 async function detect(def: ProviderDef) {
   await loginShellProbe;
@@ -232,7 +233,7 @@ async function detect(def: ProviderDef) {
   const cmd = def.command || adapters[def.kind].defaultCommand;
   if (!cmd) return { id: def.id, available: false, version: 'executable set per node' }; // neutral: nothing to probe
   const p = await runProcess({ cmd, args: ['--version'], timeoutMs: 10_000 });
-  const resolved = path.isAbsolute(cmd) ? (fs.existsSync(cmd) ? cmd : undefined) : which(cmd);
+  const resolved = findExecutable(cmd);
   return { id: def.id, path: resolved, available: !p.error && p.exitCode === 0, version: (p.stdout || p.stderr).trim().split('\n')[0].slice(0, 120), error: p.error ?? (p.exitCode !== 0 ? `--version exited ${p.exitCode}` : undefined) };
 }
 // Single-node sharing: { format: 'orc-node', version: 1, node: <library entry> }.
@@ -269,6 +270,33 @@ handle('providers:list', None, () => store.getProviders());
 handle('providers:save', z.array(ProviderDef), (list) => { store.saveProviders(list); return store.getProviders(); });
 handle('providers:detect', None, () => Promise.all(store.getProviders().map(detect)));
 handle('providers:test', ProviderDef, (def) => detect(def));
+/** Is the provider's ACP command present? Presence only — initialization is verified when a run starts. */
+handle('providers:acp-status', ProviderDef, async (def) => {
+  await loginShellProbe;
+  const settings = acpSettingsFor(def);
+  if (!settings) return { available: false, command: '', error: 'No ACP command is configured for this provider.' };
+  const executable = acpExecutable(settings.command);
+  return {
+    available: !!executable.path,
+    command: settings.command,
+    args: settings.args,
+    ...(executable.path ? { path: executable.path } : { error: executable.error ?? `ACP executable not found: ${settings.command}` }),
+  };
+});
+/** Install an adapter into Orc's data folder and return the node + bin command that runs it. */
+const acpInstalls = new Set<string>();
+handle('providers:acp-install', ProviderDef, async (def) => {
+  await loginShellProbe;
+  const pkg = ACP_PACKAGES[def.kind];
+  if (!pkg) return { ok: false, error: 'This provider supports ACP natively; there is no adapter to install.' };
+  if (acpInstalls.has(def.id)) return { ok: false, error: 'This adapter is already being installed.' };
+  acpInstalls.add(def.id);
+  try {
+    return await installAcpAdapter({ pkg, dir: path.join(app.getPath('userData'), 'acp', def.id) });
+  } finally {
+    acpInstalls.delete(def.id);
+  }
+});
 
 interface StartRunOptions {
   retry?: RunOptions['retry'];

@@ -74,6 +74,16 @@ test('support section carries the exact copy and safe external links', () => {
   }
 });
 
+test('support panel is centered and shows the Orc logo above the title', () => {
+  assert.match(supportSource, /import logoUrl from '.*orc-1024\.png\?url'/, 'the app logo is used');
+  assert.match(supportSource, /className="[^"]*\bm-auto\b[^"]*"/, 'the support content is centered in the panel');
+  assert.match(supportSource, /className="[^"]*\btext-center\b[^"]*"/, 'the support copy is centered');
+  assert.match(supportSource, /width=\{100\}[\s\S]{0,80}height=\{100\}/, 'the logo is 100 by 100 pixels');
+  const logo = supportSource.indexOf('<img');
+  const title = supportSource.indexOf('Support Orc');
+  assert.ok(logo >= 0 && logo < title, 'the logo appears above the title');
+});
+
 test('styles.css defines a subtree-scoped palette for every light and dark theme', () => {
   // The neutral light palette must also match a preview element, not only :root.
   assert.match(stylesSource, /:root,\s*\[data-theme="neutral"\] \{/);

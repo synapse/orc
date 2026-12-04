@@ -177,7 +177,7 @@ test('adapters parse the verified CLI event formats and survive malformed lines'
   assert.deepEqual(adapters.opencode.parseLine('{"type":"text","sessionID":"ses_1","part":{"id":"prt_2","type":"text","text":"hi"}}'), { sessionId: 'ses_1', text: 'hi', final: 'hi' });
   assert.deepEqual(adapters.opencode.parseLine('{"type":"step_finish","sessionID":"ses_1","part":{"type":"step-finish","cost":0.02,"tokens":{"input":5,"output":6,"reasoning":1,"cache":{"read":2,"write":3}}}}'), { sessionId: 'ses_1', usage: { input: 5, output: 7, cacheRead: 2, cacheWrite: 3, costUsd: 0.02 } }, 'opencode: reasoning tokens count as output');
   for (const a of Object.values(adapters)) a.parseLine('{"type":"result", broken'); // must not throw
-  const inv = adapters.custom.build({ def: {} as any, kind: 'custom', command: 'x', args: ['--q', '{{prompt}}'], env: {} }, 'hello');
+  const inv = adapters.custom.build({ def: {} as any, kind: 'custom', command: 'x', args: ['--q', '{{prompt}}'], env: {}, execution: 'cli' }, 'hello');
   assert.deepEqual([inv.args, inv.stdin], [['--q', 'hello'], undefined]);
 });
 
@@ -321,7 +321,7 @@ test('session reuse needs a provider whose invocation carries {{sessionId}}', ()
 test('every built-in agent provider can carry a session id', () => {
   for (const kind of ['claude', 'codex', 'pi', 'omp', 'hermes', 'opencode'] as const) {
     const def = BUILTIN_PROVIDERS.find((provider) => provider.kind === kind)!;
-    assert.ok(usesSessions({ def, kind, command: def.command ?? '', args: def.args, env: {} }), `${kind} declares {{sessionId}}`);
+    assert.ok(usesSessions({ def, kind, command: def.command ?? '', args: def.args, env: {}, execution: 'cli' }), `${kind} declares {{sessionId}}`);
   }
 });
 

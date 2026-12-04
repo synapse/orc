@@ -4,6 +4,14 @@ export function eventText(event: RunEvent) {
   if (event.type === 'run') return `Workflow ${event.status}${event.error ? `: ${event.error}` : ''}`;
   if (event.type === 'node') return `${event.nodeId} · ${event.status}${event.error ? `: ${event.error}` : ''}`;
   if (event.type === 'loop') return `${event.nodeId} → ${event.target} · round ${event.cycle}/${event.maxCycles}${event.exhausted ? ' · exhausted' : ''}`;
+  if (event.type === 'acp') {
+    const update = event.update;
+    if (update.kind === 'message') return `${event.nodeId} · ${update.text}`;
+    if (update.kind === 'thought') return `${event.nodeId} · thinking: ${update.text}`;
+    if (update.kind === 'tool') return `${event.nodeId} · tool ${update.title}${update.status ? ` (${update.status})` : ''}`;
+    if (update.kind === 'plan') return `${event.nodeId} · plan: ${update.entries.map((entry) => `[${entry.status}] ${entry.content}`).join('; ')}`;
+    return `${event.nodeId} · ${update.title}${update.description ? `: ${update.description}` : ''}`;
+  }
   return `${event.nodeId} · ${event.text}`;
 }
 

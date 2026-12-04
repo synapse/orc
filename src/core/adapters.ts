@@ -1,4 +1,5 @@
 import { BUILTIN_PROVIDERS, type AdapterKind, type AgentNode, type ProviderDef, type TokenUsage } from './schema.ts';
+import { acpSettingsFor, type AcpExecutableResult, type AcpSettings } from './acp-config.ts';
 
 /** Node config merged with its provider's defaults: what an adapter actually runs. */
 export interface Resolved {
@@ -12,6 +13,23 @@ export interface Resolved {
   env: Record<string, string>;
   /** Set when this invocation runs in a provider conversation instead of a fresh one. */
   session?: { id: string; resume: boolean };
+  /** How the agent is launched: the existing one-shot CLI, or an ACP client connection. */
+  execution: 'cli' | 'acp';
+  acp?: AcpSettings;
+}
+
+/** Explicit ACP must be installed; AUTO only prefers ACP when its command resolves and otherwise keeps the CLI.
+ * `executable` is supplied by node-side callers (graph validation, engine) so this module stays renderer-safe. */
+function resolveExecution(def: ProviderDef, acp: AcpSettings | undefined, executable: ((command: string) => AcpExecutableResult) | undefined): 'cli' | 'acp' {
+  const execution = def.execution ?? 'cli';
+  if (execution === 'cli') return 'cli';
+  const checked = acp && executable ? executable(acp.command) : undefined;
+  if (execution === 'auto') return checked?.path ? 'acp' : 'cli';
+  if (!acp) throw new Error(`Provider "${def.name}" is set to ACP but has no ACP command configured. Set one in Preferences → Providers or switch it back to CLI.`);
+  if (executable && !checked?.path) {
+    throw new Error(`${checked?.error ?? `ACP executable not found: ${acp.command}`}. Set the ACP command in Preferences → Providers, or switch this provider back to CLI.`);
+  }
+  return 'acp';
 }
 type AgentConfig = Resolved;
 
@@ -294,13 +312,16 @@ export const pickEffort = (c: { effort?: string }): string | undefined => c.effo
 export const pickPermissionMode = (c: { permissionMode?: string }, def: ProviderDef): string | undefined =>
   c.permissionMode || def.defaultPermissionMode;
 
-/** Merge a node's agent config with its provider. Throws for unknown or missing providers. */
-export function resolveProvider(c: AgentNode['config'], providers: ProviderDef[], startChoice?: string): Resolved {
+/** Merge a node's agent config with its provider. Throws for unknown or missing providers.
+ * `acpCheck` is optional so the renderer can resolve display fields without filesystem access. */
+export function resolveProvider(c: AgentNode['config'], providers: ProviderDef[], startChoice?: string, acpCheck?: (command: string) => AcpExecutableResult): Resolved {
   const id = c.provider || startChoice || firstEnabledProvider(providers);
   if (!id) throw new Error('no provider available (add or enable one in Preferences → Providers)');
   const def = providers.find((p) => p.id === id);
   if (!def) throw new Error(`unknown provider "${id}" (add it under Providers)`);
   if (def.enabled === false) throw new Error(`provider "${def.name}" is disabled (enable it in Preferences → Providers or choose another provider)`);
+  const acp = acpSettingsFor(def);
+  const execution = resolveExecution(def, acp, acpCheck);
   const resolved: Resolved = {
     def,
     kind: def.kind,
@@ -310,6 +331,8 @@ export function resolveProvider(c: AgentNode['config'], providers: ProviderDef[]
     permissionMode: pickPermissionMode(c, def),
     args: def.kind === 'custom' ? (c.args.length ? c.args : def.args) : [...def.args, ...c.args],
     env: def.env,
+    execution,
+    ...(execution === 'acp' && acp ? { acp } : {}),
   };
   if (resolved.kind === 'codex') {
     const issues: string[] = [];

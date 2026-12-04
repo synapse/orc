@@ -26,6 +26,17 @@ test('the guide explains choosing an inference provider with one-argument-per-li
   assert.match(part, /OpenCode/, 'the CLI without a --provider flag is called out');
 });
 
+test('the guide explains the optional ACP execution backend and its safe default', () => {
+  const part = section('Providers & models');
+  assert.match(part ?? '', /### Agent Client Protocol \(ACP\)/, 'the ACP subsection lives inside the providers section');
+  assert.match(part ?? '', /\*\*ACP\*\* tab/, 'the ACP tab is named');
+  assert.match(part ?? '', /\*\*Execution\*\*/, 'the execution choice matches the Preferences UI');
+  assert.match(part ?? '', /Auto \(ACP if available\)/, 'the auto option matches the UI');
+  assert.match(part ?? '', /\*\*Tool permissions\*\* defaults to \*\*Reject\*\*/, 'the non-interactive permission default is stated');
+  assert.match(part ?? '', /opencode acp/, 'the native OpenCode command is documented');
+  assert.match(part ?? '', /\*\*Install ACP adapter\*\*/, 'the local adapter install action is documented');
+});
+
 test('the guide explains how to set up and manage a scheduled workflow', () => {
   const part = section('Automations');
   assert.ok(part, 'the automations section is discoverable in the table of contents');

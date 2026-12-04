@@ -7,6 +7,7 @@ import { fillAsks, findAsks } from './asks.ts';
 import { adapters, resolveProvider, usesSessions } from './adapters.ts';
 import { fullPrompt, render, startProvider, validate } from './graph.ts';
 import { runProcess, type ProcResult } from './process.ts';
+import { runAcpPrompt, acpExecutable } from './acp.ts';
 import type { EventBody, NodeRun, RunEvent, NodeStatus, RunRecord, RunStatus, WorkflowNode, Workflow, AgentNode, ReviewNode, RouterNode, VoteNode, ScriptNode, CodeNode, ProviderDef, TokenUsage, ApprovalForm, ApprovalNode, PlanNode } from './schema.ts';
 import { BUILTIN_PROVIDERS, ERROR_EXIT, EXHAUSTED_EXIT, canTakeExhaustedExit, exitsOf } from './schema.ts';
 import { addUsage, addUsageByProvider, estimateUsage, formatUsage } from './usage.ts';
@@ -340,7 +341,7 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
             }),
             parents: [...(o.parents ?? []), snapshot.id],
             onEvent: (e) => {
-              if (e.type === 'text' || e.type === 'stdout' || e.type === 'stderr') emit({ ...e, nodeId: id });
+              if (e.type === 'text' || e.type === 'stdout' || e.type === 'stderr' || e.type === 'acp') emit({ ...e, nodeId: id });
               else if (e.type === 'node' && e.status !== 'pending') emit({ type: 'stdout', nodeId: id, text: `[${e.nodeId}] ${e.status}${e.error ? `: ${e.error}` : ''}` });
             },
           }),
@@ -1358,12 +1359,13 @@ const sessionGone = (stderr: string) =>
 
 async function runAgent(n: AgentNode | ReviewNode | RouterNode | VoteNode, ctx: Ctx, call: AgentCall = {}): Promise<NodeResult> {
   const c = n.config;
-  const resolved = resolveProvider({ ...c, model: c.model ?? ctx.doc.settings.model, effort: c.effort ?? ctx.doc.settings.effort }, ctx.providers, startProvider(ctx.doc));
+  const resolved = resolveProvider({ ...c, model: c.model ?? ctx.doc.settings.model, effort: c.effort ?? ctx.doc.settings.effort }, ctx.providers, startProvider(ctx.doc), acpExecutable);
   const adapter = adapters[resolved.kind];
-  const reuse = call.session !== false && c.reuseSession && usesSessions(resolved);
+  // ACP sessions are named by the agent; only CLI templates need an id invented up front.
+  const reuse = call.session !== false && c.reuseSession && (resolved.execution === 'acp' || usesSessions(resolved));
   const prior = reuse ? ctx.session : undefined;
   const resume = !!prior;
-  const sessionId = reuse ? prior?.id ?? crypto.randomUUID() : undefined;
+  const sessionId = reuse && resolved.execution === 'cli' ? prior?.id ?? crypto.randomUUID() : undefined;
   const full = fullPrompt(c);
   const resumeText = resume && c.resumePrompt?.trim() ? c.resumePrompt : '';
   const promptFor = (resumeMode: boolean) => {
@@ -1390,6 +1392,40 @@ async function runAgent(n: AgentNode | ReviewNode | RouterNode | VoteNode, ctx: 
   const timeoutMs = c.timeoutMs ?? ctx.doc.settings.defaultTimeoutMs;
 
   const invoke = async (prompt: string, session: { id: string; resume: boolean } | undefined) => {
+    if (resolved.execution === 'acp' && resolved.acp) {
+      const acp = resolved.acp;
+      const inputs = {
+        prompt, cwd, command: [acp.command, ...acp.args], provider: `${resolved.def.name} (acp)`, model: resolved.model, effort: resolved.effort,
+        permissionMode: resolved.permissionMode, providerEnv: [...Object.keys(resolved.env), ...Object.keys(acp.env)],
+        execution: 'acp', ...(session ? { sessionId: session.id, ...(session.resume ? { sessionResumed: true } : {}) } : {}),
+      };
+      ctx.setInputs(inputs);
+      const result = await runAcpPrompt({
+        cmd: acp.command,
+        args: acp.args,
+        cwd,
+        env: { ...process.env, ...resolved.env, ...acp.env },
+        prompt,
+        timeoutMs,
+        signal: ctx.signal,
+        killGraceMs: ctx.killGraceMs,
+        permission: acp.permission,
+        ...(session ? { sessionId: session.id, resume: session.resume } : {}),
+        onSpawn: ctx.setPid,
+        onUpdate: (update) => ctx.emit({ type: 'acp', nodeId: n.id, update }),
+        onStderr: (text) => ctx.emit({ type: 'stderr', nodeId: n.id, text }),
+      });
+      const p: ProcResult = {
+        exitCode: result.exitCode, timedOut: result.timedOut, cancelled: result.cancelled,
+        error: result.error, stdout: '', stderr: result.stderr,
+      };
+      return {
+        p, inputs,
+        outputs: { text: result.text.trim(), stdout: '', stderr: result.stderr },
+        usage: undefined,
+        sessionId: result.sessionId ?? (session?.resume ? session.id : undefined),
+      };
+    }
     const inv = adapter.build({ ...resolved, session, args: resolved.args.map((a) => render(a, keep)) }, prompt);
     const inputs = {
       prompt, cwd, command: [inv.cmd, ...inv.args], provider: `${resolved.def.name} (${resolved.kind})`, model: resolved.model, effort: resolved.effort,

@@ -131,6 +131,7 @@ export function PreferencesDialog({ providers, status, onClose, onSaved }: Props
       const saved = await orc.saveProviders(draft.map((provider) => ({
         ...provider,
         args: provider.args.filter(Boolean),
+        ...(provider.acp ? { acp: { ...provider.acp, args: provider.acp.args.filter(Boolean) } } : {}),
         models: provider.models.map((model) => model.trim()).filter(Boolean),
         efforts: provider.efforts.map((effort) => effort.trim()).filter(Boolean),
       })));
@@ -205,7 +206,7 @@ export function PreferencesDialog({ providers, status, onClose, onSaved }: Props
             <AppearancePreferences />
           </section>
           <section className="flex min-h-0 flex-1 flex-col" id="preferences-providers" role="tabpanel" aria-labelledby="preferences-providers-tab" hidden={tab !== 'providers'} tabIndex={0}>
-            <header className="shrink-0 px-5 py-4">
+            <header className="shrink-0 border-b px-5 py-4">
               <div className="flex items-center gap-2">
                 <h2 className="text-sm font-semibold">Providers</h2>
                 <ProviderHelp />
@@ -232,22 +233,18 @@ export function PreferencesDialog({ providers, status, onClose, onSaved }: Props
               )}
               {selected && (
                 <div className="pane min-h-0 overflow-hidden" data-testid="provider-pane">
-                  <ScrollArea className="h-full">
-                    <div className="p-5">
-                      <ProviderEditor
-                        provider={selected}
-                        savedIds={savedIds}
-                        info={selectedInfo}
-                        testing={tests[selected.id] === 'testing'}
-                        onUpdate={update}
-                        onTest={test}
-                        onRenameId={renameId}
-                        onDuplicate={duplicate}
-                        onRemove={remove}
-                        onReset={reset}
-                      />
-                    </div>
-                  </ScrollArea>
+                  <ProviderEditor
+                    provider={selected}
+                    savedIds={savedIds}
+                    info={selectedInfo}
+                    testing={tests[selected.id] === 'testing'}
+                    onUpdate={update}
+                    onTest={test}
+                    onRenameId={renameId}
+                    onDuplicate={duplicate}
+                    onRemove={remove}
+                    onReset={reset}
+                  />
                 </div>
               )}
             </div>
