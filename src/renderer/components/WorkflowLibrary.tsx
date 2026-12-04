@@ -12,23 +12,25 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 
 const templateIcon = (id: string) => id.includes('review') ? 'scan-eye' : id.includes('debug') ? 'bug' : id.includes('design') ? 'panels-top-left' : id.includes('blank') ? 'plus' : 'workflow';
 
-export function WorkflowLibrary({ templates, onAdd, onNew, onImport, disabled = false, scrollList = false }: {
+export function WorkflowLibrary({ templates, onAdd, onNew, onImport, disabled = false, scrollList = false, twoColumn = false }: {
   templates: Workflow[]; onAdd: (template: Workflow) => void; onNew: () => void; onImport: () => void; disabled?: boolean;
   /** Bound the template list to the available height so the modal's search and actions stay put. */
   scrollList?: boolean;
+  /** Pair template cards two per row; wide hosts only (the sidebar pane stays single-column). */
+  twoColumn?: boolean;
 }) {
   const [query, setQuery] = useState('');
   const filtered = templates.filter((workflow) => `${workflow.name} ${workflow.description ?? ''}`.toLowerCase().includes(query.toLowerCase()));
   const cards = (
     <>
-      <div className="workflow-cards grid grid-cols-1 gap-3">
+      <div className={`workflow-cards grid gap-3 ${twoColumn ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'}`}>
         {filtered.map((template) => (
-          <Card className="workflow-card min-w-0 gap-0 rounded-lg py-0 transition-colors hover:border-ring/60" key={template.id} data-testid="workflow-card">
+          <Card className="workflow-card flex h-full min-w-0 flex-col gap-0 rounded-lg py-0 transition-colors hover:border-ring/60" key={template.id} data-testid="workflow-card">
             <div className="flex items-center justify-between px-3.5 pt-3.5">
               <span className="grid size-9 place-items-center rounded-md bg-secondary text-foreground"><Icon name={templateIcon(template.id)} size={17} /></span>
               <Badge variant="secondary" className="font-normal">{template.nodes.length} nodes</Badge>
             </div>
-            <div className="px-3.5 pt-2.5">
+            <div className="flex-1 px-3.5 pt-2.5">
               <h3 className="text-sm font-semibold">{template.name}</h3>
               <p className="mt-1 min-h-9 text-[11px] leading-[1.6] text-muted-foreground">{template.description || 'Your saved workflow, ready to reuse in any project.'}</p>
             </div>
