@@ -1,6 +1,6 @@
 {
   "name": "orc",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Visual orchestrator for CLI agents",
   "main": "src/main/main.ts",
   "scripts": {
