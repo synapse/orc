@@ -48,3 +48,14 @@ test('the per-node remount key is unchanged', () => {
 test('inspector tab resets when the inspector closes', () => {
   assert.match(workspaceSurface, /useEffect\(\(\) => \{\s*if \(!selectedNode\) setInspectorTab\(null\);/);
 });
+
+test('the inspector scrolls its tab body, keeping the tab strip fixed', () => {
+  // NodeInspector delegates scrolling to NodeFields via bodyScroll: the tab strip stays
+  // pinned while only the tabpanel scrolls. The smoke reset targets the inspector-body
+  // testid (src/main/smoke.ts), which must stay on the ScrollArea inside NodeFields.
+  assert.match(nodeInspector, /<NodeFields compact bodyScroll /);
+  assert.doesNotMatch(nodeInspector, /ScrollArea/);
+  assert.match(nodeFields, /<ScrollArea className="inspector-body min-h-0 flex-1" data-testid="inspector-body">/);
+  assert.match(nodeFields, /bodyScroll && 'shrink-0 px-4 pt-3'/);
+  assert.match(nodeFields, /cn\('flex flex-col', bodyScroll && 'min-h-0 flex-1'\)/);
+});
