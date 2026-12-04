@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { NodeRun, RunRecord } from '../../core/schema.ts';
 import { formatUsage } from '../../core/usage.ts';
 import './run-states.css';
-import { Elapsed } from './elapsed.tsx';
+import { Elapsed, formatElapsed } from './elapsed.tsx';
 import { portsInto } from './node-wiring.ts';
 import { nodeOutputPorts } from './workflow-model.ts';
 import { Icon } from './Icon.tsx';
@@ -16,8 +16,8 @@ function FoldedSection({ title, className, children }: { title: string; classNam
   return (
     <Collapsible className={className}>
       <CollapsibleTrigger asChild>
-        <Button variant="outline" size="xs" className="group flex h-auto w-full items-center justify-between gap-2 whitespace-normal py-1 text-left">
-          {title}
+        <Button variant="outline" size="xs" className="group flex h-auto w-full items-center justify-between gap-2 whitespace-nowrap py-1 text-left">
+          <span className="min-w-0 truncate">{title}</span>
           <Icon name="chevron-down" size={13} className="shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
         </Button>
       </CollapsibleTrigger>
@@ -111,11 +111,32 @@ export function NodeOutput({ run, nodeId, onCopy }: { run: RunRecord | null; nod
       )}
       <NamedOutputs run={run} nodeId={nodeId} node={node} onCopy={onCopy} />
       {node.history?.map((round, index) => (
-        <FoldedSection key={index} className="mt-3" title={`Round ${index + 1} · ${round.status}${round.usage ? ` · ${formatUsage(round.usage)}` : ''}${round.inputs?.sessionResumed ? ' · resumed session' : ''}`}>
-          <pre className="mt-1">{round.outputs?.text || round.error || '(empty)'}</pre>
-        </FoldedSection>
+        <RoundSection key={index} index={index} round={round} />
       ))}
     </div>
+  );
+}
+
+/** One loop round: a single-line status button; tokens, session and the rest of the run record sit above the output. */
+function RoundSection({ round, index }: { round: Omit<NodeRun, 'history'>; index: number }) {
+  const duration = round.startedAt && round.finishedAt
+    ? formatElapsed(new Date(round.finishedAt).getTime() - new Date(round.startedAt).getTime())
+    : undefined;
+  return (
+    <FoldedSection className="mt-3" title={`Round ${index + 1} ${round.status}`}>
+      <div className="mt-2 space-y-0.5 font-sans text-[10px] text-muted-foreground" data-testid="round-meta">
+        {round.usage && <p className="node-usage">{formatUsage(round.usage)}</p>}
+        {round.sessionId && <p>Provider session {round.sessionId.slice(0, 8)}{round.inputs?.sessionResumed ? ' · continued' : ''}</p>}
+        {round.attempt > 1 && <p>Attempt {round.attempt}</p>}
+        {round.exitCode != null && <p>Exit code {round.exitCode}</p>}
+        {round.exit && <p>Exit {round.exit}</p>}
+        {duration && <p>Duration {duration}</p>}
+        {round.reusedFromRunId && <p>Output reused from the previous run.</p>}
+        {round.error && <p className="text-destructive" role="alert">{round.error}</p>}
+      </div>
+      <p className="mt-2 font-sans text-[10px] font-medium text-muted-foreground">Output</p>
+      <pre className="mt-1">{round.outputs?.text || round.error || '(empty)'}</pre>
+    </FoldedSection>
   );
 }
 
