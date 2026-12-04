@@ -1015,11 +1015,16 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await check(`(await window.orc.listProviders()).length===0`, 'all providers can be removed');
     await click('[aria-label="Preferences"]');
     await press('#preferences-providers-tab');
-    await textClick('[data-testid="providers-body"] nav button', 'Restore built-in providers');
-    await check(`document.querySelectorAll('[data-testid="providers-body"] nav [data-testid="pname"]').length===${BUILTIN_PROVIDERS.length}`, 'removed built-ins can be restored');
+    const offeredBuiltins = BUILTIN_PROVIDERS.filter((builtin) => builtin.id !== 'custom').length;
+    for (const name of ['Claude Code', 'Codex', 'Pi', 'OMP', 'Hermes', 'OpenCode']) {
+      await textClick('[data-testid="providers-body"] nav button', '+ Add provider');
+      await wait(`!!document.querySelector('[data-testid="providers-add-popover"]')`, `add provider popover opens for ${name}`);
+      await click(`[data-testid="providers-add-popover"] button[aria-label="Add ${name}"]`);
+    }
+    await check(`document.querySelectorAll('[data-testid="providers-body"] nav [data-testid="pname"]').length===${offeredBuiltins}`, 'built-in providers can be added back');
     await textClick('[data-testid="preferences-footer"] button', 'Save providers');
     await wait(`!document.querySelector('[data-testid="preferences-dialog"]')`, 'restored providers saved');
-    await check(`(await window.orc.listProviders()).length===${BUILTIN_PROVIDERS.length}`, 'restored provider definitions persist');
+    await check(`(await window.orc.listProviders()).length===${offeredBuiltins}`, 'added provider definitions persist');
     // Dragging reorders the provider list; the saved order drives the default; disabling the first demotes it.
     const dragProvider = (source: string, target: string, below: boolean) => js(`
       const rows = [...document.querySelectorAll('[data-testid="providers-body"] nav li')];
@@ -1041,19 +1046,19 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await check(`[...document.querySelectorAll('[data-testid="preferences-footer"] button')].find((b) => b.textContent.includes('Save providers')).disabled===true`, 'dragging a provider onto its own slot leaves Save disabled');
     await dragProvider('Claude Code', 'Codex', true);
     await wait(`document.querySelector('[data-testid="providers-body"] nav li [data-testid="pname"] > span')?.textContent.trim()==='Codex'`, 'dragging the first provider under the second reorders the list');
-    await check(`${rowOrder}==='Codex,Claude Code,Pi,OMP,Hermes,OpenCode,Custom CLI (set per node)'`, 'the reordered provider list keeps every other row in place');
+    await check(`${rowOrder}==='Codex,Claude Code,Pi,OMP,Hermes,OpenCode'`, 'the reordered provider list keeps every other row in place');
     await saveProvidersClick();
     await wait(`!document.querySelector('[data-testid="preferences-dialog"]')`, 'reordered providers saved');
-    await check(`(await window.orc.listProviders()).map((p) => p.id).join(',')==='codex,claude,pi,omp,hermes,opencode,custom'`, 'the dragged provider order persists in the store');
+    await check(`(await window.orc.listProviders()).map((p) => p.id).join(',')==='codex,claude,pi,omp,hermes,opencode'`, 'the dragged provider order persists in the store');
     await click('[aria-label="Preferences"]');
     await press('#preferences-providers-tab');
     await check(`${rowOrder}.startsWith('Codex,Claude Code')`, 'the persisted order is shown again after reopening');
     await textClick('[data-testid="providers-body"] nav li button', 'Codex');
     await click('#provider-enabled');
-    await wait(`${rowOrder}==='Claude Code,Pi,OMP,Hermes,OpenCode,Custom CLI (set per node),Codex'`, 'disabling the first provider demotes it under the last enabled one');
+    await wait(`${rowOrder}==='Claude Code,Pi,OMP,Hermes,OpenCode,Codex'`, 'disabling the first provider demotes it under the last enabled one');
     await saveProvidersClick();
     await wait(`!document.querySelector('[data-testid="preferences-dialog"]')`, 'demoted provider order saved');
-    await check(`(await window.orc.listProviders()).map((p) => p.id).join(',')==='claude,pi,omp,hermes,opencode,custom,codex' && (await window.orc.listProviders()).find((p) => p.id==='codex').enabled===false`, 'the demoted provider persists under the last enabled one');
+    await check(`(await window.orc.listProviders()).map((p) => p.id).join(',')==='claude,pi,omp,hermes,opencode,codex' && (await window.orc.listProviders()).find((p) => p.id==='codex').enabled===false`, 'the demoted provider persists under the last enabled one');
     await check(`!document.querySelector('dialog, [popover]') && !document.querySelector('[popover-open]')`, 'no native dialog or popover elements remain');
     // The provider sections above end on the failure workflow; the selection below needs an agent node.
     await click('[data-testid="nav-rail"] [aria-label="Projects"]');

@@ -27,7 +27,7 @@ test('Windows moves an oversized prompt to stdin for CLIs that read a piped prom
 test('Windows keeps a prompt that fits within the command-line limit in argv', () => {
   withPlatform('win32', () => {
     const invocation = build('claude', 'Full task');
-    assert.deepEqual(invocation.args, ['-p', 'Full task', '--output-format', 'stream-json', '--verbose', '--settings', '{"disableAllHooks":true}', '--disable-slash-commands']);
+    assert.deepEqual(invocation.args, ['-p', 'Full task', '--output-format', 'stream-json', '--verbose', '--settings', '{"disableAllHooks":true}', '--disable-slash-commands', '--model', 'opus']);
     assert.equal(invocation.stdin, undefined);
   });
 });

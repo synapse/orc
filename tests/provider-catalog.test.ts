@@ -112,3 +112,15 @@ test('permission choices and labels load from JSON and saved legacy providers in
     assert.deepEqual(store.getProviders()[0].permissions, ['plan']);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('claude and codex built-ins ship with a non-empty model list, first is the default', () => {
+  const claude = BUILTIN_PROVIDERS.find(p => p.id === 'claude')!;
+  const codex = BUILTIN_PROVIDERS.find(p => p.id === 'codex')!;
+  assert.ok(claude.models.length > 0, 'claude offers models');
+  assert.ok(codex.models.length > 0, 'codex offers models');
+  assert.equal(claude.models[0], 'opus', 'claude default stays first');
+  for (const p of BUILTIN_PROVIDERS) {
+    if (p.id === 'claude' || p.id === 'codex') continue;
+    assert.deepEqual(p.models, [], `${p.id} stays without a default model list`);
+  }
+});
