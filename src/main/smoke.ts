@@ -125,8 +125,10 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await check(`(await window.orc.getBuiltinCatalog()).nodes.length===${BUILTIN_LIBRARY.length} && (await window.orc.getBuiltinCatalog()).skills.length===${BUILTIN_SKILLS.length} && (await window.orc.getBuiltinCatalog()).workflows.length===${WORKFLOW_TEMPLATES.length}`, 'built-in JSON catalogs and Markdown skill instructions load through the main process');
     await snap('');
     await check(`document.querySelector('[data-testid="running-workflows-trigger"]').textContent.includes('0 running workflows') && !document.querySelector('.local-indicator') && !document.querySelector('[data-testid="titlebar"] [aria-label="Manage providers"]')`, 'header shows the global running-workflows button');
+    await check(`(() => { const label = document.querySelector('[data-testid="running-workflows-label"]'); const style = getComputedStyle(label); return label.textContent.includes('0 running workflows') && style.opacity === '0' && label.getBoundingClientRect().width === 0; })()`, 'running count label stays collapsed in the idle state');
     await click('[data-testid="running-workflows-trigger"]');
     await wait(`document.querySelector('[data-testid="running-workflows-popover"][data-state="open"]')`, 'running workflow popover');
+    await wait(`(() => { const label = document.querySelector('[data-testid="running-workflows-label"]'); return label.getBoundingClientRect().width > 0 && getComputedStyle(label).opacity === '1'; })()`, 'running count label reveals with the open popover');
     await check(`document.querySelector('[data-testid="running-workflows-empty"]').textContent.includes('No workflows running')`, 'empty running-workflows state');
     win.webContents.sendInputEvent({type:'keyDown',keyCode:'Escape'});
     await wait(`document.querySelector('[data-testid="running-workflows-trigger"]').getAttribute('aria-expanded')==='false'`, 'Escape closes running popover');

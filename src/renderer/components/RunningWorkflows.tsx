@@ -16,17 +16,38 @@ export function RunningWorkflows({ items, disabled, onSelect }: RunningWorkflows
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState('');
+
+  const label = `${items.length} running workflow${items.length === 1 ? '' : 's'}`;
+  const labelClasses = cn(
+    'running-workflows-label ml-0 max-w-0 -translate-x-1 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-200 motion-reduce:transition-none',
+    'group-hover:ml-1.5 group-hover:max-w-40 group-hover:translate-x-0 group-hover:opacity-100',
+    'group-focus-within:ml-1.5 group-focus-within:max-w-40 group-focus-within:translate-x-0 group-focus-within:opacity-100',
+    open && 'ml-1.5 max-w-40 translate-x-0 opacity-100',
+  );
   const select = async (item: RunningWorkflow) => {
     setPending(item.runId); setError('');
     try { await onSelect(item); setOpen(false); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setPending(null); }
   };
+
   return <div className="running-workflows">
     <Popover open={open} onOpenChange={(next) => { setOpen(next); if (!next) setError(''); }}>
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className={cn('running-workflows-trigger h-8 text-xs', items.length ? 'border-info/40 bg-info/10 text-info' : 'text-muted-foreground')} aria-haspopup="dialog" data-testid="running-workflows-trigger">
-          <Icon name="activity" size={15} /><span>{items.length} running workflow{items.length === 1 ? '' : 's'}</span><Icon name="chevron-down" size={13} />
+        <Button
+          variant="outline"
+          size="sm"
+          className={cn(
+            'group running-workflows-trigger h-8 gap-0 text-xs',
+            items.length ? 'border-info/40 bg-info/10 text-info' : 'text-muted-foreground',
+          )}
+          aria-haspopup="dialog"
+          aria-label={label}
+          data-testid="running-workflows-trigger"
+        >
+          <Icon name="activity" size={15} />
+          <span aria-hidden="true" data-testid="running-workflows-label" className={labelClasses}>{label}</span>
+          <Icon name="chevron-down" size={13} className="ml-1.5" />
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" sideOffset={8} className="running-workflows-popover w-[min(360px,calc(100vw-24px))] p-0" role="dialog" aria-label="Running workflows" data-testid="running-workflows-popover">
