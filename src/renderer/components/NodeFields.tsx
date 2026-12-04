@@ -190,7 +190,7 @@ function SettingsBody({ scroll, children }: { scroll?: boolean; children: ReactN
   if (!scroll) return <>{children}</>;
   return (
     <ScrollArea className="inspector-body min-h-0 flex-1" data-testid="inspector-body">
-      <div className="px-4 pt-3 pb-4 text-sm">{children}</div>
+      <div className="px-4 pb-4 text-sm">{children}</div>
     </ScrollArea>
   );
 }
