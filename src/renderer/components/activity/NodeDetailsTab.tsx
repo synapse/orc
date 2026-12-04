@@ -2,6 +2,7 @@ import type { NodeRun, RunRecord } from '../../../core/schema.ts';
 import { formatUsage } from '../../../core/usage.ts';
 import '../run-states.css';
 import { Icon } from '../Icon.tsx';
+import { MarkdownBlock } from '../MarkdownText.tsx';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
@@ -58,8 +59,8 @@ export function NodeDetailsTab({ run, selectedNode, node, failedNode, retryDisab
             {node.outputs && (
               <>
                 <h3 className="mt-3 text-xs font-semibold">Output</h3>
-                <pre className="mt-1.5">{node.outputs.text || '(empty)'}</pre>
-                <Button variant="outline" size="sm" className="mt-1.5" onClick={() => onCopy(node.outputs!.text ?? '')}><Icon name="copy" size={13} /> Copy output</Button>
+                <MarkdownBlock className="mt-1.5" maxHeightClass="max-h-60" text={node.outputs.text || '(empty)'} />
+                <Button variant="outline" size="xs" className="mt-1.5" onClick={() => onCopy(node.outputs!.text ?? '')}><Icon name="copy" size={12} /> Copy output</Button>
               </>
             )}
             <Collapsible className="mt-2">
@@ -73,7 +74,7 @@ export function NodeDetailsTab({ run, selectedNode, node, failedNode, retryDisab
                 </CollapsibleTrigger>
                 <CollapsibleContent>
                   {!!Object.keys(round.inputs ?? {}).length && <><p className="mt-1 text-[10px] font-medium text-muted-foreground">Inputs</p><pre className="mt-1">{JSON.stringify(round.inputs, null, 2)}</pre></>}
-                  <p className="mt-1 text-[10px] font-medium text-muted-foreground">Output</p><pre className="mt-1">{round.outputs?.text || round.error || '(empty)'}</pre>
+                  <p className="mt-1 text-[10px] font-medium text-muted-foreground">Output</p><MarkdownBlock className="mt-1" maxHeightClass="max-h-60" text={round.outputs?.text || round.error || '(empty)'} />
                 </CollapsibleContent>
               </Collapsible>
             ))}

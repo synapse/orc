@@ -6,6 +6,7 @@ import { Elapsed, formatElapsed } from './elapsed.tsx';
 import { portsInto } from './node-wiring.ts';
 import { nodeOutputPorts } from './workflow-model.ts';
 import { Icon } from './Icon.tsx';
+import { MarkdownBlock } from './MarkdownText.tsx';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -97,12 +98,12 @@ export function NodeOutput({ run, nodeId, onCopy }: { run: RunRecord | null; nod
       ))}
       <div className="node-output-toolbar mt-3 flex items-center justify-between gap-2 font-sans" data-testid="node-output-toolbar">
         <strong className="text-xs font-semibold">Output</strong>
-        <Button variant="outline" size="sm" type="button" disabled={!text} onClick={() => onCopy(text)}>
-          <Icon name="copy" size={13} /> Copy output
+        <Button variant="outline" size="xs" type="button" disabled={!text} onClick={() => onCopy(text)}>
+          <Icon name="copy" size={12} /> Copy output
         </Button>
       </div>
       {text
-        ? <div className="scrollbar-thin mt-1.5 max-h-80 overflow-y-auto rounded-lg border bg-secondary"><pre className="node-output-text p-3" data-testid="node-output-text">{text}</pre></div>
+        ? <MarkdownBlock className="mt-1.5" maxHeightClass="max-h-80" testId="node-output-text" text={text} />
         : <p className="mt-1 font-sans text-muted-foreground">{empty}</p>}
       {node.outputs?.stderr && (
         <FoldedSection title="Standard error" className="mt-3">
@@ -135,7 +136,7 @@ function RoundSection({ round, index }: { round: Omit<NodeRun, 'history'>; index
         {round.error && <p className="text-destructive" role="alert">{round.error}</p>}
       </div>
       <p className="mt-2 font-sans text-[10px] font-medium text-muted-foreground">Output</p>
-      <pre className="mt-1">{round.outputs?.text || round.error || '(empty)'}</pre>
+      <MarkdownBlock className="mt-1" maxHeightClass="max-h-60" text={round.outputs?.text || round.error || '(empty)'} />
     </FoldedSection>
   );
 }
@@ -169,7 +170,7 @@ function NamedOutputs({ run, nodeId, node, onCopy }: { run: RunRecord; nodeId: s
               </div>
               {value !== undefined
                 ? (value
-                  ? <div className="scrollbar-thin mt-1 max-h-40 overflow-y-auto rounded-lg border bg-secondary"><pre className="node-port-value p-2 text-[10px]" data-testid="node-port-value">{value}</pre></div>
+                  ? <MarkdownBlock className="mt-1" maxHeightClass="max-h-40" bodyClassName="text-[10px]" testId="node-port-value" text={value} />
                   : <p className="mt-1 text-[10px] text-muted-foreground">Empty value.</p>)
                 : <p className="mt-1 text-[10px] text-muted-foreground">{pending ? 'Not produced yet.' : 'Declared, but this node published no value for it.'}</p>}
             </li>
@@ -211,7 +212,7 @@ function NamedInputs({ run, nodeId, round, onCopy }: { run: RunRecord; nodeId: s
                 )}
               </div>
               {value
-                ? <div className="scrollbar-thin mt-1 max-h-60 overflow-y-auto rounded-lg border bg-secondary"><pre className="node-port-value p-3" data-testid="node-port-value">{value}</pre></div>
+                ? <MarkdownBlock className="mt-1" maxHeightClass="max-h-60" bodyClassName="text-[10px]" testId="node-port-value" text={value} />
                 : <p className="mt-1 text-[10px] text-muted-foreground">{value === '' ? 'empty' : missing}</p>}
             </li>
           );
@@ -220,6 +221,9 @@ function NamedInputs({ run, nodeId, round, onCopy }: { run: RunRecord; nodeId: s
     </div>
   );
 }
+
+/** Resolved-input keys that hold prose; other keys (command, cwd, provider, model, permissionMode, …) are metadata. */
+const PROSE_INPUTS = new Set(['prompt', 'input', 'message', 'text', 'note']);
 
 /** The selected run's resolved inputs: what the previous step handed to this node, for every round it ran. */
 export function NodeInput({ run, nodeId, onCopy }: { run: RunRecord | null; nodeId: string; onCopy?: (text: string) => void }) {
@@ -258,7 +262,9 @@ export function NodeInput({ run, nodeId, onCopy }: { run: RunRecord | null; node
                 {inputs.map(([key, text]) => (
                   <div key={key}>
                     <p className="font-sans text-[10px] font-medium text-muted-foreground">{key}</p>
-                    <div className="scrollbar-thin mt-1 max-h-60 overflow-y-auto rounded-lg border bg-secondary"><pre className="node-input-text p-3" data-testid="node-input-text">{text}</pre></div>
+                    {PROSE_INPUTS.has(key)
+                      ? <MarkdownBlock className="mt-1" maxHeightClass="max-h-60" testId="node-input-text" text={text} />
+                      : <div className="scrollbar-thin mt-1 max-h-60 overflow-y-auto rounded-lg border bg-secondary"><pre className="node-input-text p-3" data-testid="node-input-text">{text}</pre></div>}
                   </div>
                 ))}
               </div>

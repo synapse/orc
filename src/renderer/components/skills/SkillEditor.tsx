@@ -7,7 +7,7 @@ import { useConfirm } from '../ConfirmProvider.tsx';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
+import { MarkdownTextarea } from '../MarkdownText.tsx';
 
 export function SkillEditor({ skill, onSave, onClose, onDelete, onReset, onDuplicate, onExport }: {
   skill: SkillDefinition; onSave: (skill: SkillDefinition) => Promise<void>; onClose: () => void;
@@ -55,7 +55,7 @@ export function SkillEditor({ skill, onSave, onClose, onDelete, onReset, onDupli
       <div className="flex flex-col gap-4">
         <Field label="Skill name"><Input value={draft.name} onChange={(event) => update({ name: event.target.value })} /></Field>
         <Field label="Description"><Input value={draft.description} onChange={(event) => update({ description: event.target.value })} /></Field>
-        <Field label="Instructions" hint="Markdown added literally to the node’s agent prompt. Execution settings belong to the node."><Textarea className="prompt min-h-80" data-testid="prompt-textarea" spellCheck={false} rows={16} value={draft.instructions} onChange={(event) => update({ instructions: event.target.value })} /></Field>
+        <Field label="Instructions" hint="Markdown added literally to the node’s agent prompt. Execution settings belong to the node."><MarkdownTextarea className="prompt min-h-80" previewClassName="min-h-80" data-testid="prompt-textarea" rows={16} value={draft.instructions} onChange={(instructions) => update({ instructions })} /></Field>
         <Collapsible className="advanced rounded-lg border px-3">
           <CollapsibleTrigger className="advanced-summary group flex w-full items-center justify-between py-2.5 text-left text-sm font-medium">Appearance<Icon name="chevron-down" size={15} className="text-muted-foreground transition-transform group-data-[state=open]:rotate-180" /></CollapsibleTrigger>
           <CollapsibleContent>
