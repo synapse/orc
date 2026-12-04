@@ -276,432 +276,432 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', def
         </TabsList>
       </Tabs>
       <SettingsBody scroll={bodyScroll}>
-      <section role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${activeTab}`} tabIndex={0} className="flex flex-col gap-4">
-        {activeTab === 'input' ? inputPanel
-          : activeTab === 'output' ? outputPanel
-          : activeTab === 'appearance' ? (
-            <>
-              <Field label="Icon"><IconPicker value={draft.icon} onChange={(icon) => update({ icon })} /></Field>
-              <Field label="Color"><ColorPicker value={draft.color} onChange={(color) => update({ color })} /></Field>
-            </>
-          )
-          : activeTab === 'prompting' ? (
-            <>
-              {draft.type === 'start' && (
-                <>
-                  <Field label="Task prompt" help={<>Start holds the task text and passes it on as <code>{'{{start}}'}</code> — no AI runs here. Use <code>{'{{ask:Question}}'}</code> to collect an answer when a run starts; <code>{'{{ask[askName]:Question}}'}</code> saves it for every node as <code>{'{{vars.askName}}'}</code>.</>}>
-                    <MarkdownTextarea className="prompt" rows={10} value={draft.config.text ?? ''} onChange={(text) => config({ text })} />
-                  </Field>
-                  <TokenInsert tokens={['{{ask:Task}}', '{{ask[task]:Task}}', '{{project.cwd}}']} onInsert={(token) => config({ text: (draft.config.text ?? '') + token })} />
-                </>
-              )}
-              {isAgent && (
-                <>
-                  <PromptTabs draft={draft} config={config} wiredPorts={wiredPorts} />
-                  {library && (draft.type === 'review' || draft.type === 'router' || draft.type === 'vote') && (
-                    <Collapsible className="advanced rounded-lg border px-3">
-                      <CollapsibleTrigger className="advanced-summary group flex w-full items-center justify-between py-2.5 text-left text-sm font-medium">
-                        Routing prompt<Icon name="chevron-down" size={15} className="text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
-                      </CollapsibleTrigger>
-                      <CollapsibleContent>
-                        <Alert data-testid="notice" data-tone="warn" className="notice warn" role="note">
-                          <AlertDescription>Advanced. This text tells the agent how to answer so Orc can pick the exit ({draft.type === 'review' ? 'a final "VERDICT: GOOD" or "VERDICT: BAD" line' : draft.type === 'router' ? 'a final "ROUTE: <name>" line' : 'a final "BEST: <number>" line'}). Changing that format can break this node.</AlertDescription>
-                        </Alert>
-                        <Field label="Routing prompt" hint={draft.type === 'router' ? '{{routes}} becomes the route names.' : draft.type === 'vote' ? '{{request}} is the prompt, {{answers}} the numbered answers, {{count}} how many.' : 'Appended after the prompt.'}>
-                          <MarkdownTextarea className="prompt" rows={6} value={draft.config.routingPrompt ?? ''} placeholder="Empty: the built-in default" onChange={(routingPrompt) => config({ routingPrompt: routingPrompt || undefined })} />
-                        </Field>
-                      </CollapsibleContent>
-                    </Collapsible>
-                  )}
-                  {draft.type === 'review' && (
-                    <Collapsible className="advanced rounded-lg border px-3">
-                      <CollapsibleTrigger className="advanced-summary group flex w-full items-center justify-between py-2.5 text-left text-sm font-medium">
-                        Roles<Icon name="chevron-down" size={15} className="text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
-                      </CollapsibleTrigger>
-                      <CollapsibleContent>
-                        <Field label="Reviewer roles" hint={<>A JSON array of <code>{'{"key","label","focus","model?","effort?"}'}</code>. One independent reviewer runs per role, each with its own focus and optionally its own model; their findings merge into one verdict, with the role on every issue.</>}>
-                          <JsonValue rows={6} value={draft.config.roles ?? null} onChange={(roles) => config({ roles: Array.isArray(roles) && roles.length ? roles : undefined })} valid={(v) => v === null || (Array.isArray(v) && v.every((role) => role && typeof role === 'object' && typeof role.key === 'string'))} />
-                        </Field>
-                      </CollapsibleContent>
-                    </Collapsible>
-                  )}
-                  {isAgentType(draft.type) && (
-                    <Collapsible className="advanced rounded-lg border px-3">
-                      <CollapsibleTrigger className="mode-toggle advanced-summary group flex w-full items-center justify-start gap-1.5 py-2.5 text-left text-sm font-medium" data-testid="mode-toggle">
-                        <span>Mode directives</span>{(draft.config.modeDirectives && Object.keys(draft.config.modeDirectives).length > 0) && <span className="rounded-full bg-secondary px-1.5 text-[10px] font-normal text-muted-foreground">{Object.keys(draft.config.modeDirectives).length}</span>}<Icon name="chevron-down" size={15} className="ml-auto text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
-                      </CollapsibleTrigger>
-                      <CollapsibleContent className="space-y-3 pb-4">
-                        <Alert data-testid="notice" data-tone="warn" className="notice warn mb-1" role="note">
-                          <AlertDescription>Only a loop round uses this. When a wire loops back into this node, the round starts with <code className="whitespace-nowrap">## Mode: &lt;name&gt;</code> and the matching instruction, followed by the feedback text. The first pass sends neither.</AlertDescription>
-                        </Alert>
-                        <NamedValues
-                          label="Mode directives"
-                          value={draft.config.modeDirectives ?? {}}
-                          onChange={(modeDirectives) => config({ modeDirectives: Object.keys(modeDirectives).length ? modeDirectives : undefined })}
-                          addLabel="Add mode"
-                          newName="mode"
-                          namePlaceholder="revise"
-                          valuePlaceholder="What to do differently on the re-run…"
-                          valueRows={4}
-                          suggestions={loopModes ? ['revise', ...loopModes] : ['revise']}
-                          description={loopModes === undefined
-                            ? <>Name a row after the label on a loop wire back into this node, or <code>revise</code> for any other loop round. A loop wire's label is the output port it was dragged from.</>
-                            : loopModes.length > 0
-                              ? <>Name a row after a loop wire's label ({loopModes.map((mode, index) => <span key={mode}>{index > 0 && ', '}<code>{mode}</code></span>)}), or <code>revise</code> for any other loop round.</>
-                              : <>No loop wire back into this node carries a label yet. <code>revise</code> still applies to every loop round.</>}
-                          help={<>One node can plan and re-plan, or review and re-review: the first pass gets the prompt alone, the loop round gets the mode instruction and the feedback. Leave it empty for the plain feedback block.</>}
-                          empty="No modes yet. Add one named revise to tell a loop round what to change."
-                          rowNote={(mode) => mode === 'revise'
-                            ? <>Used when no loop wire names another mode.</>
-                            : loopModes === undefined ? <>Sent when a loop sends the work back.</>
-                            : loopModes.includes(mode) ? <>Matches the loop wire labelled <code>{mode}</code>.</>
-                            : <>No loop wire into this node is labelled <code>{mode}</code>; it still applies when it is the only mode.</>}
-                        />
-                      </CollapsibleContent>
-                    </Collapsible>
-                  )}
-                </>
-              )}
-            </>
-          )
-          : activeTab === 'execution' ? (
-            <>
-              {isAgent && (
-                <>
-                  <div className="grid gap-3">
-                    <Field label="Provider">
-                      <AppSelect ariaLabel="Provider" value={draft.config.provider ?? ''} onValueChange={(value) => config({ provider: value || undefined, model: undefined, permissionMode: undefined, command: undefined })} options={providerOptions(`Workflow default${defaultProvider ? ` (${providers.find((p) => p.id === defaultProvider)?.name ?? defaultProvider})` : ''}`)} />
+        <section role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${activeTab}`} tabIndex={0} className="flex flex-col gap-4">
+          {activeTab === 'input' ? inputPanel
+            : activeTab === 'output' ? outputPanel
+            : activeTab === 'appearance' ? (
+              <>
+                <Field label="Icon"><IconPicker value={draft.icon} onChange={(icon) => update({ icon })} /></Field>
+                <Field label="Color"><ColorPicker value={draft.color} onChange={(color) => update({ color })} /></Field>
+              </>
+            )
+            : activeTab === 'prompting' ? (
+              <>
+                {draft.type === 'start' && (
+                  <>
+                    <Field label="Task prompt" help={<>Start holds the task text and passes it on as <code>{'{{start}}'}</code> — no AI runs here. Use <code>{'{{ask:Question}}'}</code> to collect an answer when a run starts; <code>{'{{ask[askName]:Question}}'}</code> saves it for every node as <code>{'{{vars.askName}}'}</code>.</>}>
+                      <MarkdownTextarea className="prompt" rows={10} value={draft.config.text ?? ''} onChange={(text) => config({ text })} />
                     </Field>
-                    <Field label="Model">
-                      <div className="model-field flex">
-                        <Input aria-label="Model" value={draft.config.model ?? ''} list={modelsId} placeholder={defaultModel || provider?.models[0] || 'Provider default'} onChange={(e) => config({ model: e.target.value || undefined })} />
-                        <datalist id={modelsId}>
-                          {provider?.models.map((m) => <option key={m}>{m}</option>)}
-                        </datalist>
-                      </div>
+                    <TokenInsert tokens={['{{ask:Task}}', '{{ask[task]:Task}}', '{{project.cwd}}']} onInsert={(token) => config({ text: (draft.config.text ?? '') + token })} />
+                  </>
+                )}
+                {isAgent && (
+                  <>
+                    <PromptTabs draft={draft} config={config} wiredPorts={wiredPorts} />
+                    {library && (draft.type === 'review' || draft.type === 'router' || draft.type === 'vote') && (
+                      <Collapsible className="advanced rounded-lg border px-3">
+                        <CollapsibleTrigger className="advanced-summary group flex w-full items-center justify-between py-2.5 text-left text-sm font-medium">
+                          Routing prompt<Icon name="chevron-down" size={15} className="text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+                        </CollapsibleTrigger>
+                        <CollapsibleContent>
+                          <Alert data-testid="notice" data-tone="warn" className="notice warn" role="note">
+                            <AlertDescription>Advanced. This text tells the agent how to answer so Orc can pick the exit ({draft.type === 'review' ? 'a final "VERDICT: GOOD" or "VERDICT: BAD" line' : draft.type === 'router' ? 'a final "ROUTE: <name>" line' : 'a final "BEST: <number>" line'}). Changing that format can break this node.</AlertDescription>
+                          </Alert>
+                          <Field label="Routing prompt" hint={draft.type === 'router' ? '{{routes}} becomes the route names.' : draft.type === 'vote' ? '{{request}} is the prompt, {{answers}} the numbered answers, {{count}} how many.' : 'Appended after the prompt.'}>
+                            <MarkdownTextarea className="prompt" rows={6} value={draft.config.routingPrompt ?? ''} placeholder="Empty: the built-in default" onChange={(routingPrompt) => config({ routingPrompt: routingPrompt || undefined })} />
+                          </Field>
+                        </CollapsibleContent>
+                      </Collapsible>
+                    )}
+                    {draft.type === 'review' && (
+                      <Collapsible className="advanced rounded-lg border px-3">
+                        <CollapsibleTrigger className="advanced-summary group flex w-full items-center justify-between py-2.5 text-left text-sm font-medium">
+                          Roles<Icon name="chevron-down" size={15} className="text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+                        </CollapsibleTrigger>
+                        <CollapsibleContent>
+                          <Field label="Reviewer roles" hint={<>A JSON array of <code>{'{"key","label","focus","model?","effort?"}'}</code>. One independent reviewer runs per role, each with its own focus and optionally its own model; their findings merge into one verdict, with the role on every issue.</>}>
+                            <JsonValue rows={6} value={draft.config.roles ?? null} onChange={(roles) => config({ roles: Array.isArray(roles) && roles.length ? roles : undefined })} valid={(v) => v === null || (Array.isArray(v) && v.every((role) => role && typeof role === 'object' && typeof role.key === 'string'))} />
+                          </Field>
+                        </CollapsibleContent>
+                      </Collapsible>
+                    )}
+                    {isAgentType(draft.type) && (
+                      <Collapsible className="advanced rounded-lg border px-3">
+                        <CollapsibleTrigger className="mode-toggle advanced-summary group flex w-full items-center justify-start gap-1.5 py-2.5 text-left text-sm font-medium" data-testid="mode-toggle">
+                          <span>Mode directives</span>{(draft.config.modeDirectives && Object.keys(draft.config.modeDirectives).length > 0) && <span className="rounded-full bg-secondary px-1.5 text-[10px] font-normal text-muted-foreground">{Object.keys(draft.config.modeDirectives).length}</span>}<Icon name="chevron-down" size={15} className="ml-auto text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+                        </CollapsibleTrigger>
+                        <CollapsibleContent className="space-y-3 pb-4">
+                          <Alert data-testid="notice" data-tone="warn" className="notice warn mb-1" role="note">
+                            <AlertDescription>Only a loop round uses this. When a wire loops back into this node, the round starts with <code className="whitespace-nowrap">## Mode: &lt;name&gt;</code> and the matching instruction, followed by the feedback text. The first pass sends neither.</AlertDescription>
+                          </Alert>
+                          <NamedValues
+                            label="Mode directives"
+                            value={draft.config.modeDirectives ?? {}}
+                            onChange={(modeDirectives) => config({ modeDirectives: Object.keys(modeDirectives).length ? modeDirectives : undefined })}
+                            addLabel="Add mode"
+                            newName="mode"
+                            namePlaceholder="revise"
+                            valuePlaceholder="What to do differently on the re-run…"
+                            valueRows={4}
+                            suggestions={loopModes ? ['revise', ...loopModes] : ['revise']}
+                            description={loopModes === undefined
+                              ? <>Name a row after the label on a loop wire back into this node, or <code>revise</code> for any other loop round. A loop wire's label is the output port it was dragged from.</>
+                              : loopModes.length > 0
+                                ? <>Name a row after a loop wire's label ({loopModes.map((mode, index) => <span key={mode}>{index > 0 && ', '}<code>{mode}</code></span>)}), or <code>revise</code> for any other loop round.</>
+                                : <>No loop wire back into this node carries a label yet. <code>revise</code> still applies to every loop round.</>}
+                            help={<>One node can plan and re-plan, or review and re-review: the first pass gets the prompt alone, the loop round gets the mode instruction and the feedback. Leave it empty for the plain feedback block.</>}
+                            empty="No modes yet. Add one named revise to tell a loop round what to change."
+                            rowNote={(mode) => mode === 'revise'
+                              ? <>Used when no loop wire names another mode.</>
+                              : loopModes === undefined ? <>Sent when a loop sends the work back.</>
+                              : loopModes.includes(mode) ? <>Matches the loop wire labelled <code>{mode}</code>.</>
+                              : <>No loop wire into this node is labelled <code>{mode}</code>; it still applies when it is the only mode.</>}
+                          />
+                        </CollapsibleContent>
+                      </Collapsible>
+                    )}
+                  </>
+                )}
+              </>
+            )
+            : activeTab === 'execution' ? (
+              <>
+                {isAgent && (
+                  <>
+                    <div className="grid gap-3">
+                      <Field label="Provider">
+                        <AppSelect ariaLabel="Provider" value={draft.config.provider ?? ''} onValueChange={(value) => config({ provider: value || undefined, model: undefined, permissionMode: undefined, command: undefined })} options={providerOptions(`Workflow default${defaultProvider ? ` (${providers.find((p) => p.id === defaultProvider)?.name ?? defaultProvider})` : ''}`)} />
+                      </Field>
+                      <Field label="Model">
+                        <div className="model-field flex">
+                          <Input aria-label="Model" value={draft.config.model ?? ''} list={modelsId} placeholder={defaultModel || provider?.models[0] || 'Provider default'} onChange={(e) => config({ model: e.target.value || undefined })} />
+                          <datalist id={modelsId}>
+                            {provider?.models.map((m) => <option key={m}>{m}</option>)}
+                          </datalist>
+                        </div>
+                      </Field>
+                    </div>
+                    <Field label="Thinking">
+                      <AppSelect ariaLabel="Thinking" value={draft.config.effort ?? ''} onValueChange={(value) => config({ effort: value || undefined })} options={[{ value: '', label: defaultEffort ? `Workflow default (${defaultEffort})` : 'Provider default' }, ...(provider?.efforts ?? []).map((e) => ({ value: e, label: e }))]} />
                     </Field>
-                  </div>
-                  <Field label="Thinking">
-                    <AppSelect ariaLabel="Thinking" value={draft.config.effort ?? ''} onValueChange={(value) => config({ effort: value || undefined })} options={[{ value: '', label: defaultEffort ? `Workflow default (${defaultEffort})` : 'Provider default' }, ...(provider?.efforts ?? []).map((e) => ({ value: e, label: e }))]} />
+                    {configurationError && (
+                      <Alert variant="destructive" data-testid="notice" data-tone="error" className="notice error" role="alert">
+                        <AlertDescription>{configurationError}</AlertDescription>
+                      </Alert>
+                    )}
+                    {/* Repair only ever renders on stale/imported data: the live repair path is Preferences → Providers → Extra arguments (no node-args field exists on agent nodes). */}
+                    {provider?.kind === 'codex' && <CodexSettingsRepair args={draft.config.args ?? []} permissionMode={draft.config.permissionMode} onRepair={config} />}
+                  </>
+                )}
+                {isAgentType(draft.type) && check('fan-out', !!draft.config.fanOut, (checked) => config({ fanOut: checked }), ' Parallel research inside this agent', 'Adds a fan-out block: send independent dispatches in one message and never wait for a lane with sleep or polling.')}
+                <ExecutionTabs draft={draft} config={config} permissionOptions={permissionOptions} defaultTimeoutMs={defaultTimeoutMs} />
+              </>
+            )
+            : (
+              <div className="contents">
+                <div className={cn('grid gap-3', allowTypeChange && 'sm:grid-cols-2')}>
+                  <Field label="Node name">
+                    <Input value={draft.name} onChange={(e) => update({ name: e.target.value })} />
                   </Field>
-                  {configurationError && (
-                    <Alert variant="destructive" data-testid="notice" data-tone="error" className="notice error" role="alert">
-                      <AlertDescription>{configurationError}</AlertDescription>
-                    </Alert>
+                  {allowTypeChange && (
+                    <Field label="Node type">
+                      <AppSelect ariaLabel="Node type" value={draft.type} onValueChange={(value) => changeType(value as NodeType)} options={(Object.keys(TYPE_LABEL) as NodeType[]).filter((t) => t !== 'start' && t !== 'end').map((t) => ({ value: t, label: TYPE_LABEL[t] }))} />
+                    </Field>
                   )}
-                  {/* Repair only ever renders on stale/imported data: the live repair path is Preferences → Providers → Extra arguments (no node-args field exists on agent nodes). */}
-                  {provider?.kind === 'codex' && <CodexSettingsRepair args={draft.config.args ?? []} permissionMode={draft.config.permissionMode} onRepair={config} />}
-                </>
-              )}
-              {isAgentType(draft.type) && check('fan-out', !!draft.config.fanOut, (checked) => config({ fanOut: checked }), ' Parallel research inside this agent', 'Adds a fan-out block: send independent dispatches in one message and never wait for a lane with sleep or polling.')}
-              <ExecutionTabs draft={draft} config={config} permissionOptions={permissionOptions} defaultTimeoutMs={defaultTimeoutMs} />
-            </>
-          )
-          : (
-            <div className="contents">
-              <div className={cn('grid gap-3', allowTypeChange && 'sm:grid-cols-2')}>
-                <Field label="Node name">
-                  <Input value={draft.name} onChange={(e) => update({ name: e.target.value })} />
+                </div>
+                {!library && (idField ?? <Field label="Node ID"><Input readOnly value={draft.id} /></Field>)}
+                <Field label="Description">
+                  <Input value={draft.description} onChange={(e) => update({ description: e.target.value })} placeholder="What does this node do?" />
                 </Field>
-                {allowTypeChange && (
-                  <Field label="Node type">
-                    <AppSelect ariaLabel="Node type" value={draft.type} onValueChange={(value) => changeType(value as NodeType)} options={(Object.keys(TYPE_LABEL) as NodeType[]).filter((t) => t !== 'start' && t !== 'end').map((t) => ({ value: t, label: TYPE_LABEL[t] }))} />
+                {draft.type !== 'start' && draft.type !== 'approval' && draft.type !== 'plan' && <SkillAttachments ids={draft.skillIds ?? []} type={draft.type} onChange={skillIds => update({ skillIds })} />}
+                {isAgent && provider?.kind === 'custom' && (
+                  <Field label="Command" hint={<>The custom CLI this node runs. The provider “Custom CLI (set per node)” carries no command of its own, so each node sets its own.</>}>
+                    <Input value={draft.config.command ?? ''} placeholder="/path/to/agent" onChange={(e) => config({ command: e.target.value || undefined })} />
                   </Field>
                 )}
+                {draft.type === 'review' && <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>The agent returns GOOD or BAD. Connect both exits; connect BAD back to an earlier step to create a bounded review loop.</AlertDescription></Alert>}
+                {draft.type === 'end' && <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Completes this workflow path. Connect the final step to this node.</AlertDescription></Alert>}
+                {draft.type === 'router' && <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>The agent picks one route and exits through it. Describe in the prompt when to pick each route, and connect every exit.</AlertDescription></Alert>}
+                {draft.type === 'vote' && <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Runs the prompt several times at once, then a judge call keeps the best answer. Use it for read-only work: parallel runs share the project folder.</AlertDescription></Alert>}
+                {draft.type === 'foreach' && <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Splits its input into items (a JSON array, or one per line). The <b>each</b> exit runs once per item with <code>{'{{item}}'}</code> and <code>{'{{index}}'}</code>; connect the last step of that branch back here. <b>done</b> runs after the last item, with every result as its output.</AlertDescription></Alert>}
+                {draft.type === 'loop' && <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Runs the <b>body</b> branch the set number of times and passes the previous round’s result into the next. Connect the branch’s last step back here; <b>done</b> runs once after the last round with that result.</AlertDescription></Alert>}
+                {draft.type === 'parallel' && <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Passes its input on. The nodes connected to it run at the same time; join them with a Merge.</AlertDescription></Alert>}
+                {draft.type === 'merge' && <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Waits for every incoming branch and passes on their outputs, each under its node’s name.</AlertDescription></Alert>}
+                {draft.type === 'approval' && <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>The run pauses and opens an approval window with this text in full. Approve passes your response on; Reject sends it back as feedback. Loop the reject exit to have the work redone.</AlertDescription></Alert>}
+                {draft.type === 'plan' && <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>The run pauses and opens a plan review with this text in full as Markdown. Approve passes your edited plan on; Reject asks for a reason and sends it back as feedback. Loop the reject exit to have the plan redone.</AlertDescription></Alert>}
+                {draft.type === 'router' && (
+                  <Field label="Routes · one per line" hint="Letters, digits, _ and -. Each becomes an exit.">
+                    <Lines value={draft.config.routes ?? []} onChange={(routes) => config({ routes })} />
+                  </Field>
+                )}
+                {draft.type === 'vote' && (
+                  <Field label="Answers">
+                    <Input type="number" min={2} max={5} value={draft.config.count ?? 3} onChange={(e) => config({ count: Number(e.target.value) })} />
+                  </Field>
+                )}
+                {draft.type === 'code' && (
+                  <>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Field label="Language">
+                        <AppSelect ariaLabel="Language" value={draft.config.language} onValueChange={(value) => config({ language: value })} options={CodeLanguages.map((l) => ({ value: l, label: l === 'node' ? 'Node.js' : l === 'python' ? 'Python' : 'Bash' }))} />
+                      </Field>
+                      <Field label="Interpreter">
+                        <Input value={draft.config.command ?? ''} placeholder={draft.config.language === 'python' ? 'python3' : draft.config.language} onChange={(e) => config({ command: e.target.value || undefined })} />
+                      </Field>
+                    </div>
+                    <Field label="Outputs" help={<>Names this script prints as <code>NAME=value</code> on its own line of stdout (the last line for a name wins). Each becomes <code>{'{{nodes.<id>.outputs.NAME}}'}</code>, and a wire dragged from that port's socket hands it to <code>{'{{in.NAME}}'}</code>. One name per line.</>}>
+                      <Lines rows={2} value={draft.config.outputs ?? []} onChange={(outputs) => config({ outputs: outputs.map((name) => name.trim()).filter(Boolean) })} />
+                    </Field>
+                    <Field label="Code" hint="Runs in the project folder. The previous step arrives on stdin and in ORC_INPUT; also ORC_START, ORC_ITEM, ORC_INDEX, ORC_FEEDBACK, ORC_PROJECT. Printed output becomes {{input}} for the next step.">
+                      <Textarea className="prompt code" rows={16} spellCheck={false} value={draft.config.code ?? ''} onChange={(e) => config({ code: e.target.value })} />
+                    </Field>
+                  </>
+                )}
+                {(draft.type === 'script' || draft.type === 'code') && (
+                  <>
+                    {draft.type === 'script' && (
+                      <Field label="Executable">
+                        <Input value={draft.config.command ?? ''} placeholder="npm" onChange={(e) => config({ command: e.target.value })} />
+                      </Field>
+                    )}
+                    <Field label="Arguments · one per line">
+                      <Lines value={draft.config.args ?? []} onChange={(args) => config({ args })} />
+                    </Field>
+                    <Field label="Environment · KEY=value">
+                      <KV value={draft.config.env ?? {}} onChange={(env) => config({ env })} />
+                    </Field>
+                    {check('inherit-env', !!draft.config.inheritEnv, (checked) => config({ inheritEnv: checked }), ' Inherit app environment')}
+                    {check('branch-exit', !!draft.config.branch, (checked) => config({ branch: checked }), ' Branch on exit code (pass / fail exits instead of failing the run)')}
+                  </>
+                )}
+                {draft.type === 'condition' && (
+                  <>
+                    <Field label="Value" hint="What to test. Usually {{input}}.">
+                      <Input value={draft.config.value ?? ''} onChange={(e) => config({ value: e.target.value })} />
+                    </Field>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Field label="Match">
+                        <AppSelect ariaLabel="Match" value={draft.config.match ?? 'contains'} onValueChange={(value) => config({ match: value })} options={[{ value: 'contains', label: 'Contains' }, { value: 'equals', label: 'Equals' }, { value: 'regex', label: 'Regular expression' }]} />
+                      </Field>
+                      <Field label="Pattern">
+                        <Input value={draft.config.pattern ?? ''} onChange={(e) => config({ pattern: e.target.value })} />
+                      </Field>
+                    </div>
+                    {check('ignore-case', draft.config.ignoreCase ?? true, (checked) => config({ ignoreCase: checked }), ' Ignore case')}
+                  </>
+                )}
+                {draft.type === 'foreach' && (
+                  <>
+                    <Field label="Items" hint="Usually {{input}}: the previous step's list.">
+                      <Input value={draft.config.items ?? ''} onChange={(e) => config({ items: e.target.value })} />
+                    </Field>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Field label="Split on" hint="Empty: JSON array or lines.">
+                        <Input value={draft.config.separator ?? ''} placeholder="---" onChange={(e) => config({ separator: e.target.value || undefined })} />
+                      </Field>
+                      <Field label="Maximum items">
+                        <Input type="number" min={1} max={100} value={draft.config.maxItems ?? 20} onChange={(e) => config({ maxItems: Number(e.target.value) })} />
+                      </Field>
+                    </div>
+                  </>
+                )}
+                {draft.type === 'loop' && (
+                  <Field label="Rounds" hint="How many times the body runs.">
+                    <Input type="number" min={1} max={50} value={draft.config.maxCycles ?? 3} onChange={(e) => config({ maxCycles: Number(e.target.value) })} />
+                  </Field>
+                )}
+                {draft.type === 'approval' && (
+                  <Field label="Dialog text" hint="Usually {{input}}: the work to read and approve. It is shown in full in the approval window. The response field there also accepts {{input}} and {{nodes.<id>.output}}.">
+                    <Textarea rows={3} value={draft.config.message ?? ''} onChange={(e) => config({ message: e.target.value })} />
+                  </Field>
+                )}
+                {draft.type === 'plan' && (
+                  <Field label="Plan text" hint="Usually {{input}}: the plan to read and approve. It is shown as rendered Markdown in the plan review window; the reviewer edits it there and approves. The response field there also accepts {{input}} and {{nodes.<id>.output}}.">
+                    <Textarea rows={3} value={draft.config.message ?? ''} onChange={(e) => config({ message: e.target.value })} />
+                  </Field>
+                )}
+                {draft.type === 'approval' && (
+                  <Field label="Answer form" hint={<>A JSON form the person fills in: <code>{'{"title","fields":[{"key","label","type","required","options","min","max","step","defaultFrom","showWhen":{"key","equals"}}]}'}</code>. Types: string, number, boolean, enum (options), multiselect (options), slider (min/max/step), date, file, and note (shown, no answer). <code>defaultFrom</code> prefills from a reference; <code>showWhen</code> hides a field until another answer equals its value. Required, choice, range and date answers are checked before the run continues; the answers reach the next node as <code>{'{{nodes.<id>.outputs.form}}'}</code> (JSON).</>}>
+                    <JsonValue rows={6} value={draft.config.form ?? null} onChange={(form) => config({ form: form && typeof form === 'object' && Array.isArray(form.fields) && form.fields.length ? form : undefined })} valid={(v) => v === null || (!!v && typeof v === 'object' && !Array.isArray(v) && Array.isArray(v.fields))} />
+                  </Field>
+                )}
+                {draft.type === 'subworkflow' && (
+                  <>
+                    <Field label="Workflow">
+                      <AppSelect ariaLabel="Workflow" value={draft.config.workflowId ?? ''} onValueChange={(value) => config({ workflowId: value })} options={[
+                        { value: '', label: 'Choose a saved workflow…' },
+                        ...(draft.config.workflowId && !workflows.some((w) => w.id === draft.config.workflowId) ? [{ value: draft.config.workflowId, label: draft.config.workflowId }] : []),
+                        ...workflows.map((w) => ({ value: w.id, label: w.name })),
+                      ]} />
+                    </Field>
+                    <Field label="Input" hint="Answers every {{ask}} question in that workflow.">
+                      <Input value={draft.config.input ?? ''} onChange={(e) => config({ input: e.target.value })} />
+                    </Field>
+                  </>
+                )}
+                {draft.type === 'text' && (
+                  <>
+                    <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Builds text from <code>{'{{…}}'}</code> references without calling an agent, e.g. to combine earlier outputs into one input.</AlertDescription></Alert>
+                    <Field label="Template" hint="{{input}}, {{start}}, {{nodes.<id>.output}}, {{ask:Question}}, {{ask[name]:Question}}, {{vars.name}}…">
+                      <Textarea className="prompt" rows={10} spellCheck={false} value={draft.config.template ?? ''} onChange={(e) => config({ template: e.target.value })} />
+                    </Field>
+                    <TokenInsert tokens={['{{input}}', '{{start}}', '{{ask[name]:Question}}', '{{vars.name}}', '{{item}}', '{{project.cwd}}', '{{loop.feedback}}', '{{nodes.<id>.output}}']} onInsert={(token) => config({ template: (draft.config.template ?? '') + token })} />
+                  </>
+                )}
+                {draft.type === 'notify' && (
+                  <>
+                    <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Sends a desktop notification and/or posts to a webhook, then passes its input on. Waiting approvals notify you automatically.</AlertDescription></Alert>
+                    <Field label="Title">
+                      <Input value={draft.config.title ?? ''} onChange={(e) => config({ title: e.target.value })} />
+                    </Field>
+                    <Field label="Message">
+                      <Textarea rows={4} value={draft.config.message ?? ''} onChange={(e) => config({ message: e.target.value })} />
+                    </Field>
+                    {check('desktop-notification', draft.config.desktop ?? true, (checked) => config({ desktop: checked }), ' Desktop notification')}
+                    <Field label="Webhook" hint={'Posts {"text": …} (works with Slack incoming webhooks). Use $ENV_VAR to keep the URL out of the workflow file.'}>
+                      <Input value={draft.config.webhook ?? ''} placeholder="$SLACK_WEBHOOK_URL" onChange={(e) => config({ webhook: e.target.value || undefined })} />
+                    </Field>
+                  </>
+                )}
+                {draft.type === 'redact' && (
+                  <>
+                    <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Rewrites text deterministically: every rule's pattern is replaced with its replacement. Rules that do not parse stop the run. Non-branching; its output passes on unchanged.</AlertDescription></Alert>
+                    <Field label="Value" hint="Usually {{input}}: the text to transform.">
+                      <Input value={draft.config.value ?? '{{input}}'} onChange={(e) => config({ value: e.target.value || undefined })} />
+                    </Field>
+                    <Field label="Rules" help={<>A JSON array of <code>{'{"pattern","mode","replacement"}'}</code>. <code>mode</code> is <code>regex</code> (default) or <code>literal</code> (the pattern is matched as fixed text). <code>replacement</code> defaults to <code>[redacted]</code>. Up to 20 rules; a rule that does not parse fails the run.</>}>
+                      <JsonValue rows={8} value={draft.config.rules ?? null} onChange={(rules) => config({ rules: Array.isArray(rules) && rules.length ? rules : undefined })} valid={(v) => Array.isArray(v) && v.length >= 1 && v.length <= 20 && v.every((r) => r && typeof r === 'object' && typeof r.pattern === 'string' && r.pattern.length >= 1 && (r.mode === undefined || r.mode === 'regex' || r.mode === 'literal') && (r.replacement === undefined || typeof r.replacement === 'string'))} />
+                    </Field>
+                  </>
+                )}
+                {draft.type === 'validate' && (
+                  <>
+                    <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Parses the rendered value as JSON; optionally requires dot-path keys (e.g. <code>items.0.name</code>) to exist. Exits <b>valid</b> or <b>invalid</b> and publishes the reason.</AlertDescription></Alert>
+                    <Field label="Value" hint="Usually {{input}}: the JSON under test. A ```json fence is tolerated.">
+                      <Input value={draft.config.value ?? '{{input}}'} onChange={(e) => config({ value: e.target.value || undefined })} />
+                    </Field>
+                    <Field label="Required keys · one dot-path per line" hint="Keys that must exist, e.g. summary, items.0.name. Empty: any parseable JSON passes.">
+                      <Lines rows={3} value={draft.config.requireKeys ?? []} onChange={(keys) => config({ requireKeys: keys.map((k) => k.trim()).filter(Boolean) })} />
+                    </Field>
+                  </>
+                )}
+                {draft.type === 'compare' && (
+                  <>
+                    <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Compares two rendered values and exits <b>match</b> or <b>mismatch</b>. On mismatch the output becomes a line diff of the two values. In regex mode the right side is a pattern to test against the left.</AlertDescription></Alert>
+                    <Field label="Left" hint="Usually {{input}}: the value under test.">
+                      <Input value={draft.config.left ?? '{{input}}'} onChange={(e) => config({ left: e.target.value || undefined })} />
+                    </Field>
+                    <Field label="Right" hint={draft.config.mode === 'regex' ? 'A regular expression pattern to test against the left side.' : 'The expected value.'}>
+                      <Input value={draft.config.right ?? ''} onChange={(e) => config({ right: e.target.value || undefined })} />
+                    </Field>
+                    <Field label="Mode">
+                      <AppSelect ariaLabel="Mode" value={draft.config.mode ?? 'exact'} onValueChange={(value) => config({ mode: value })} options={[{ value: 'exact', label: 'Exact' }, { value: 'contains', label: 'Contains' }, { value: 'regex', label: 'Regular expression' }]} />
+                    </Field>
+                    <div className="flex flex-wrap items-center gap-4">
+                      {check('trim', draft.config.trim ?? true, (checked) => config({ trim: checked }), ' Trim')}
+                      {check('ignore-case-compare', !!draft.config.ignoreCase, (checked) => config({ ignoreCase: checked }), ' Ignore case')}
+                    </div>
+                  </>
+                )}
+                {draft.type === 'assert' && (
+                  <>
+                    <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>A named checklist of checks against the rendered value. Exits <b>pass</b> when every check holds, <b>fail</b> otherwise; the output and <code>failedChecks</code> say which checks failed.</AlertDescription></Alert>
+                    <Field label="Value" hint="Usually {{input}}: the text under test.">
+                      <Input value={draft.config.value ?? '{{input}}'} onChange={(e) => config({ value: e.target.value || undefined })} />
+                    </Field>
+                    {check('ignore-case-assert', draft.config.ignoreCase ?? true, (checked) => config({ ignoreCase: checked }), ' Ignore case')}
+                    <Field label="Checks" help={<>A JSON array of <code>{'{"name","pattern","match"}'}</code>. <code>match</code> is <code>regex</code> (default) or <code>contains</code> (the pattern is matched as fixed text). Up to 20 checks.</>}>
+                      <JsonValue rows={8} value={draft.config.checks ?? null} onChange={(checks) => config({ checks: Array.isArray(checks) && checks.length ? checks : undefined })} valid={(v) => Array.isArray(v) && v.length >= 1 && v.length <= 20 && v.every((c) => c && typeof c === 'object' && typeof c.name === 'string' && c.name.trim().length >= 1 && typeof c.pattern === 'string' && c.pattern.length >= 1 && (c.match === undefined || c.match === 'regex' || c.match === 'contains'))} />
+                    </Field>
+                  </>
+                )}
+                {draft.type === 'quality-gate' && (
+                  <>
+                    <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Workflow-level gate. Runs no agent and makes no claims about the work — it checks the run's actual evidence (required nodes, artifacts, structured outputs, critique issues, refinement iterations, accessibility and QA) and exits <b>approved</b> or <b>needs-refinement</b>. BLOCKED and FAILED stop the run with the report attached. Frontend rules live in this config, not in the gate.</AlertDescription></Alert>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Field label="Validation level">
+                        <AppSelect ariaLabel="Validation level" value={draft.config.validationLevel ?? 'standard'} onValueChange={(value) => config({ validationLevel: value })} options={[{ value: 'basic', label: 'Basic' }, { value: 'standard', label: 'Standard' }, { value: 'strict', label: 'Strict' }]} />
+                      </Field>
+                      <Field label="Max refinement iterations" hint="0 disables the backstop.">
+                        <Input type="number" min={0} max={50} value={draft.config.maxRefinementIterations ?? 2} onChange={(e) => config({ maxRefinementIterations: Math.max(0, Number(e.target.value)) })} />
+                      </Field>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Field label="Level meaning" hint={<>Standard blocks critical and high (major) issues; Strict also blocks medium (minor) and requires screenshots, console errors and a passing build.</>}>
+                        <span className="text-[10px] text-muted-foreground">Standard blocks critical &amp; high (major); Strict also blocks medium (minor) and requires screenshots, console errors and a passing build.</span>
+                      </Field>
+                      <div className="flex items-end">
+                        {check('block-medium', !!draft.config.blockMedium, (checked) => config({ blockMedium: checked }), ' Block on medium (minor) issues (Standard)')}
+                      </div>
+                    </div>
+                    <Field label="Required nodes · one per line" hint="Node ids that must have completed successfully before the gate can pass.">
+                      <Lines value={draft.config.requiredNodes ?? []} onChange={(requiredNodes) => config({ requiredNodes: requiredNodes.map((n) => n.trim()).filter(Boolean) })} />
+                    </Field>
+                    <Field label="Artifacts" hint={<>A JSON array of <code>{'{"path": "…", "label": "…"}'}</code> checked in the project folder.</>}>
+                      <JsonValue rows={4} value={draft.config.requireArtifacts ?? null} onChange={(requireArtifacts) => config({ requireArtifacts: Array.isArray(requireArtifacts) && requireArtifacts.length ? requireArtifacts : undefined })} valid={(v) => v === null || (Array.isArray(v) && v.every((a) => a && typeof a === 'object' && typeof a.path === 'string' && a.path.trim().length >= 1))} />
+                    </Field>
+                    <Field label="Structured outputs" hint={<>A JSON array of <code>{'{"nodeId": "…", "kind": "review | refinement-report | json"}'}</code>.</>}>
+                      <JsonValue rows={4} value={draft.config.requireOutputs ?? null} onChange={(requireOutputs) => config({ requireOutputs: Array.isArray(requireOutputs) && requireOutputs.length ? requireOutputs : undefined })} valid={(v) => v === null || (Array.isArray(v) && v.every((o) => o && typeof o === 'object' && typeof o.nodeId === 'string' && o.nodeId.trim().length >= 1 && ['review', 'refinement-report', 'json'].includes(o.kind)))} />
+                    </Field>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Field label="Critique node" hint="First visual critic (context for the report).">
+                        <Input value={draft.config.critiqueNode ?? ''} placeholder="critic-1" onChange={(e) => config({ critiqueNode: e.target.value || undefined })} />
+                      </Field>
+                      <Field label="Second critique node" hint="The independent re-check of the refinement.">
+                        <Input value={draft.config.secondCritiqueNode ?? ''} placeholder="critic-2" onChange={(e) => config({ secondCritiqueNode: e.target.value || undefined })} />
+                      </Field>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Field label="Refiner node" hint="The design refiner whose report cross-checks the issues.">
+                        <Input value={draft.config.refinerNode ?? ''} placeholder="refiner" onChange={(e) => config({ refinerNode: e.target.value || undefined })} />
+                      </Field>
+                      <Field label="Refinement loop edge id" hint="The loop edge whose firings count as iterations (gate needs-refinement → refiner).">
+                        <Input value={draft.config.refinementLoopId ?? ''} placeholder="refinement-loop" onChange={(e) => config({ refinementLoopId: e.target.value || undefined })} />
+                      </Field>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Field label="Accessibility node" hint="Standard/Strict: must succeed with a good verdict.">
+                        <Input value={draft.config.accessibilityNode ?? ''} placeholder="accessibility" onChange={(e) => config({ accessibilityNode: e.target.value || undefined })} />
+                      </Field>
+                      <Field label="QA node" hint="Standard/Strict: must succeed and pass.">
+                        <Input value={draft.config.qaNode ?? ''} placeholder="qa" onChange={(e) => config({ qaNode: e.target.value || undefined })} />
+                      </Field>
+                    </div>
+                    <Field label="Screenshots" hint="Strict: desktop and mobile are required; paths are relative to the project folder.">
+                      <div className="flex flex-col gap-2">
+                        <Input placeholder="desktop/qa.png" value={draft.config.screenshots?.desktop ?? ''} onChange={(e) => config({ screenshots: { ...draft.config.screenshots, desktop: e.target.value || undefined } })} />
+                        <Input placeholder="mobile/qa.png" value={draft.config.screenshots?.mobile ?? ''} onChange={(e) => config({ screenshots: { ...draft.config.screenshots, mobile: e.target.value || undefined } })} />
+                        <Input placeholder="tablet/qa.png (optional)" value={draft.config.screenshots?.tablet ?? ''} onChange={(e) => config({ screenshots: { ...draft.config.screenshots, tablet: e.target.value || undefined } })} />
+                      </div>
+                    </Field>
+                    <Field label="Build command" hint="Strict: run for build evidence. Without it the gate cannot verify strict criteria and reports NOT VERIFIED — it never fabricates a pass.">
+                      <Input placeholder="npm test" value={draft.config.buildCommand ?? ''} onChange={(e) => config({ buildCommand: e.target.value || undefined })} />
+                    </Field>
+                    <Field label="Report name" hint="Written to the run's artifact folder.">
+                      <Input value={draft.config.reportName ?? 'design-quality-gate-report.md'} onChange={(e) => config({ reportName: e.target.value })} />
+                    </Field>
+                  </>
+                )}
+                {draft.type === 'discover' && (
+                  <>
+                    <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Lists files matching a relative glob, read-only, from the workflow's project folder. Symlinks are skipped. Over <b>maxFiles</b> is a hard failure. The output is the sorted file list, one per line — feed it to a For each.</AlertDescription></Alert>
+                    <Field label="Pattern" help={<>A relative glob, e.g. <code>{'src/**/*.ts'}</code>. <code>*</code> covers one path segment, <code>**</code> any depth, <code>?</code> one character. Must not be absolute or contain <code>..</code>.</>}>
+                      <Input value={draft.config.pattern ?? ''} placeholder="src/**" onChange={(e) => config({ pattern: e.target.value || undefined })} />
+                    </Field>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Field label="Maximum files">
+                        <Input type="number" min={1} max={500} value={draft.config.maxFiles ?? 100} onChange={(e) => config({ maxFiles: e.target.value ? Number(e.target.value) : undefined })} />
+                      </Field>
+                      <div className="flex items-end">
+                        {check('checksum', draft.config.checksum ?? true, (checked) => config({ checksum: checked }), ' Publish sha256 checksums', 'The output also carries a checksums map (path → sha256) in JSON form.')}
+                      </div>
+                    </div>
+                  </>
+                )}
+                {draft.type !== 'end' && draft.type !== 'start' && check('error-exit', !!draft.config.errorExit, (checked) => config({ errorExit: checked || undefined }), ' On failure, take the error exit instead of stopping the run', 'The node shows as failed, and the run continues through its error exit (the socket on the right edge). {{input}} downstream holds the error.')}
               </div>
-              {!library && (idField ?? <Field label="Node ID"><Input readOnly value={draft.id} /></Field>)}
-              <Field label="Description">
-                <Input value={draft.description} onChange={(e) => update({ description: e.target.value })} placeholder="What does this node do?" />
-              </Field>
-              {draft.type !== 'start' && draft.type !== 'approval' && draft.type !== 'plan' && <SkillAttachments ids={draft.skillIds ?? []} type={draft.type} onChange={skillIds => update({ skillIds })} />}
-              {isAgent && provider?.kind === 'custom' && (
-                <Field label="Command" hint={<>The custom CLI this node runs. The provider “Custom CLI (set per node)” carries no command of its own, so each node sets its own.</>}>
-                  <Input value={draft.config.command ?? ''} placeholder="/path/to/agent" onChange={(e) => config({ command: e.target.value || undefined })} />
-                </Field>
-              )}
-              {draft.type === 'review' && <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>The agent returns GOOD or BAD. Connect both exits; connect BAD back to an earlier step to create a bounded review loop.</AlertDescription></Alert>}
-              {draft.type === 'end' && <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Completes this workflow path. Connect the final step to this node.</AlertDescription></Alert>}
-              {draft.type === 'router' && <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>The agent picks one route and exits through it. Describe in the prompt when to pick each route, and connect every exit.</AlertDescription></Alert>}
-              {draft.type === 'vote' && <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Runs the prompt several times at once, then a judge call keeps the best answer. Use it for read-only work: parallel runs share the project folder.</AlertDescription></Alert>}
-              {draft.type === 'foreach' && <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Splits its input into items (a JSON array, or one per line). The <b>each</b> exit runs once per item with <code>{'{{item}}'}</code> and <code>{'{{index}}'}</code>; connect the last step of that branch back here. <b>done</b> runs after the last item, with every result as its output.</AlertDescription></Alert>}
-              {draft.type === 'loop' && <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Runs the <b>body</b> branch the set number of times and passes the previous round’s result into the next. Connect the branch’s last step back here; <b>done</b> runs once after the last round with that result.</AlertDescription></Alert>}
-              {draft.type === 'parallel' && <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Passes its input on. The nodes connected to it run at the same time; join them with a Merge.</AlertDescription></Alert>}
-              {draft.type === 'merge' && <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Waits for every incoming branch and passes on their outputs, each under its node’s name.</AlertDescription></Alert>}
-              {draft.type === 'approval' && <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>The run pauses and opens an approval window with this text in full. Approve passes your response on; Reject sends it back as feedback. Loop the reject exit to have the work redone.</AlertDescription></Alert>}
-              {draft.type === 'plan' && <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>The run pauses and opens a plan review with this text in full as Markdown. Approve passes your edited plan on; Reject asks for a reason and sends it back as feedback. Loop the reject exit to have the plan redone.</AlertDescription></Alert>}
-              {draft.type === 'router' && (
-                <Field label="Routes · one per line" hint="Letters, digits, _ and -. Each becomes an exit.">
-                  <Lines value={draft.config.routes ?? []} onChange={(routes) => config({ routes })} />
-                </Field>
-              )}
-              {draft.type === 'vote' && (
-                <Field label="Answers">
-                  <Input type="number" min={2} max={5} value={draft.config.count ?? 3} onChange={(e) => config({ count: Number(e.target.value) })} />
-                </Field>
-              )}
-              {draft.type === 'code' && (
-                <>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <Field label="Language">
-                      <AppSelect ariaLabel="Language" value={draft.config.language} onValueChange={(value) => config({ language: value })} options={CodeLanguages.map((l) => ({ value: l, label: l === 'node' ? 'Node.js' : l === 'python' ? 'Python' : 'Bash' }))} />
-                    </Field>
-                    <Field label="Interpreter">
-                      <Input value={draft.config.command ?? ''} placeholder={draft.config.language === 'python' ? 'python3' : draft.config.language} onChange={(e) => config({ command: e.target.value || undefined })} />
-                    </Field>
-                  </div>
-                  <Field label="Outputs" help={<>Names this script prints as <code>NAME=value</code> on its own line of stdout (the last line for a name wins). Each becomes <code>{'{{nodes.<id>.outputs.NAME}}'}</code>, and a wire dragged from that port's socket hands it to <code>{'{{in.NAME}}'}</code>. One name per line.</>}>
-                    <Lines rows={2} value={draft.config.outputs ?? []} onChange={(outputs) => config({ outputs: outputs.map((name) => name.trim()).filter(Boolean) })} />
-                  </Field>
-                  <Field label="Code" hint="Runs in the project folder. The previous step arrives on stdin and in ORC_INPUT; also ORC_START, ORC_ITEM, ORC_INDEX, ORC_FEEDBACK, ORC_PROJECT. Printed output becomes {{input}} for the next step.">
-                    <Textarea className="prompt code" rows={16} spellCheck={false} value={draft.config.code ?? ''} onChange={(e) => config({ code: e.target.value })} />
-                  </Field>
-                </>
-              )}
-              {(draft.type === 'script' || draft.type === 'code') && (
-                <>
-                  {draft.type === 'script' && (
-                    <Field label="Executable">
-                      <Input value={draft.config.command ?? ''} placeholder="npm" onChange={(e) => config({ command: e.target.value })} />
-                    </Field>
-                  )}
-                  <Field label="Arguments · one per line">
-                    <Lines value={draft.config.args ?? []} onChange={(args) => config({ args })} />
-                  </Field>
-                  <Field label="Environment · KEY=value">
-                    <KV value={draft.config.env ?? {}} onChange={(env) => config({ env })} />
-                  </Field>
-                  {check('inherit-env', !!draft.config.inheritEnv, (checked) => config({ inheritEnv: checked }), ' Inherit app environment')}
-                  {check('branch-exit', !!draft.config.branch, (checked) => config({ branch: checked }), ' Branch on exit code (pass / fail exits instead of failing the run)')}
-                </>
-              )}
-              {draft.type === 'condition' && (
-                <>
-                  <Field label="Value" hint="What to test. Usually {{input}}.">
-                    <Input value={draft.config.value ?? ''} onChange={(e) => config({ value: e.target.value })} />
-                  </Field>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <Field label="Match">
-                      <AppSelect ariaLabel="Match" value={draft.config.match ?? 'contains'} onValueChange={(value) => config({ match: value })} options={[{ value: 'contains', label: 'Contains' }, { value: 'equals', label: 'Equals' }, { value: 'regex', label: 'Regular expression' }]} />
-                    </Field>
-                    <Field label="Pattern">
-                      <Input value={draft.config.pattern ?? ''} onChange={(e) => config({ pattern: e.target.value })} />
-                    </Field>
-                  </div>
-                  {check('ignore-case', draft.config.ignoreCase ?? true, (checked) => config({ ignoreCase: checked }), ' Ignore case')}
-                </>
-              )}
-              {draft.type === 'foreach' && (
-                <>
-                  <Field label="Items" hint="Usually {{input}}: the previous step's list.">
-                    <Input value={draft.config.items ?? ''} onChange={(e) => config({ items: e.target.value })} />
-                  </Field>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <Field label="Split on" hint="Empty: JSON array or lines.">
-                      <Input value={draft.config.separator ?? ''} placeholder="---" onChange={(e) => config({ separator: e.target.value || undefined })} />
-                    </Field>
-                    <Field label="Maximum items">
-                      <Input type="number" min={1} max={100} value={draft.config.maxItems ?? 20} onChange={(e) => config({ maxItems: Number(e.target.value) })} />
-                    </Field>
-                  </div>
-                </>
-              )}
-              {draft.type === 'loop' && (
-                <Field label="Rounds" hint="How many times the body runs.">
-                  <Input type="number" min={1} max={50} value={draft.config.maxCycles ?? 3} onChange={(e) => config({ maxCycles: Number(e.target.value) })} />
-                </Field>
-              )}
-              {draft.type === 'approval' && (
-                <Field label="Dialog text" hint="Usually {{input}}: the work to read and approve. It is shown in full in the approval window. The response field there also accepts {{input}} and {{nodes.<id>.output}}.">
-                  <Textarea rows={3} value={draft.config.message ?? ''} onChange={(e) => config({ message: e.target.value })} />
-                </Field>
-              )}
-              {draft.type === 'plan' && (
-                <Field label="Plan text" hint="Usually {{input}}: the plan to read and approve. It is shown as rendered Markdown in the plan review window; the reviewer edits it there and approves. The response field there also accepts {{input}} and {{nodes.<id>.output}}.">
-                  <Textarea rows={3} value={draft.config.message ?? ''} onChange={(e) => config({ message: e.target.value })} />
-                </Field>
-              )}
-              {draft.type === 'approval' && (
-                <Field label="Answer form" hint={<>A JSON form the person fills in: <code>{'{"title","fields":[{"key","label","type","required","options","min","max","step","defaultFrom","showWhen":{"key","equals"}}]}'}</code>. Types: string, number, boolean, enum (options), multiselect (options), slider (min/max/step), date, file, and note (shown, no answer). <code>defaultFrom</code> prefills from a reference; <code>showWhen</code> hides a field until another answer equals its value. Required, choice, range and date answers are checked before the run continues; the answers reach the next node as <code>{'{{nodes.<id>.outputs.form}}'}</code> (JSON).</>}>
-                  <JsonValue rows={6} value={draft.config.form ?? null} onChange={(form) => config({ form: form && typeof form === 'object' && Array.isArray(form.fields) && form.fields.length ? form : undefined })} valid={(v) => v === null || (!!v && typeof v === 'object' && !Array.isArray(v) && Array.isArray(v.fields))} />
-                </Field>
-              )}
-              {draft.type === 'subworkflow' && (
-                <>
-                  <Field label="Workflow">
-                    <AppSelect ariaLabel="Workflow" value={draft.config.workflowId ?? ''} onValueChange={(value) => config({ workflowId: value })} options={[
-                      { value: '', label: 'Choose a saved workflow…' },
-                      ...(draft.config.workflowId && !workflows.some((w) => w.id === draft.config.workflowId) ? [{ value: draft.config.workflowId, label: draft.config.workflowId }] : []),
-                      ...workflows.map((w) => ({ value: w.id, label: w.name })),
-                    ]} />
-                  </Field>
-                  <Field label="Input" hint="Answers every {{ask}} question in that workflow.">
-                    <Input value={draft.config.input ?? ''} onChange={(e) => config({ input: e.target.value })} />
-                  </Field>
-                </>
-              )}
-              {draft.type === 'text' && (
-                <>
-                  <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Builds text from <code>{'{{…}}'}</code> references without calling an agent, e.g. to combine earlier outputs into one input.</AlertDescription></Alert>
-                  <Field label="Template" hint="{{input}}, {{start}}, {{nodes.<id>.output}}, {{ask:Question}}, {{ask[name]:Question}}, {{vars.name}}…">
-                    <Textarea className="prompt" rows={10} spellCheck={false} value={draft.config.template ?? ''} onChange={(e) => config({ template: e.target.value })} />
-                  </Field>
-                  <TokenInsert tokens={['{{input}}', '{{start}}', '{{ask[name]:Question}}', '{{vars.name}}', '{{item}}', '{{project.cwd}}', '{{loop.feedback}}', '{{nodes.<id>.output}}']} onInsert={(token) => config({ template: (draft.config.template ?? '') + token })} />
-                </>
-              )}
-              {draft.type === 'notify' && (
-                <>
-                  <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Sends a desktop notification and/or posts to a webhook, then passes its input on. Waiting approvals notify you automatically.</AlertDescription></Alert>
-                  <Field label="Title">
-                    <Input value={draft.config.title ?? ''} onChange={(e) => config({ title: e.target.value })} />
-                  </Field>
-                  <Field label="Message">
-                    <Textarea rows={4} value={draft.config.message ?? ''} onChange={(e) => config({ message: e.target.value })} />
-                  </Field>
-                  {check('desktop-notification', draft.config.desktop ?? true, (checked) => config({ desktop: checked }), ' Desktop notification')}
-                  <Field label="Webhook" hint={'Posts {"text": …} (works with Slack incoming webhooks). Use $ENV_VAR to keep the URL out of the workflow file.'}>
-                    <Input value={draft.config.webhook ?? ''} placeholder="$SLACK_WEBHOOK_URL" onChange={(e) => config({ webhook: e.target.value || undefined })} />
-                  </Field>
-                </>
-              )}
-              {draft.type === 'redact' && (
-                <>
-                  <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Rewrites text deterministically: every rule's pattern is replaced with its replacement. Rules that do not parse stop the run. Non-branching; its output passes on unchanged.</AlertDescription></Alert>
-                  <Field label="Value" hint="Usually {{input}}: the text to transform.">
-                    <Input value={draft.config.value ?? '{{input}}'} onChange={(e) => config({ value: e.target.value || undefined })} />
-                  </Field>
-                  <Field label="Rules" help={<>A JSON array of <code>{'{"pattern","mode","replacement"}'}</code>. <code>mode</code> is <code>regex</code> (default) or <code>literal</code> (the pattern is matched as fixed text). <code>replacement</code> defaults to <code>[redacted]</code>. Up to 20 rules; a rule that does not parse fails the run.</>}>
-                    <JsonValue rows={8} value={draft.config.rules ?? null} onChange={(rules) => config({ rules: Array.isArray(rules) && rules.length ? rules : undefined })} valid={(v) => Array.isArray(v) && v.length >= 1 && v.length <= 20 && v.every((r) => r && typeof r === 'object' && typeof r.pattern === 'string' && r.pattern.length >= 1 && (r.mode === undefined || r.mode === 'regex' || r.mode === 'literal') && (r.replacement === undefined || typeof r.replacement === 'string'))} />
-                  </Field>
-                </>
-              )}
-              {draft.type === 'validate' && (
-                <>
-                  <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Parses the rendered value as JSON; optionally requires dot-path keys (e.g. <code>items.0.name</code>) to exist. Exits <b>valid</b> or <b>invalid</b> and publishes the reason.</AlertDescription></Alert>
-                  <Field label="Value" hint="Usually {{input}}: the JSON under test. A ```json fence is tolerated.">
-                    <Input value={draft.config.value ?? '{{input}}'} onChange={(e) => config({ value: e.target.value || undefined })} />
-                  </Field>
-                  <Field label="Required keys · one dot-path per line" hint="Keys that must exist, e.g. summary, items.0.name. Empty: any parseable JSON passes.">
-                    <Lines rows={3} value={draft.config.requireKeys ?? []} onChange={(keys) => config({ requireKeys: keys.map((k) => k.trim()).filter(Boolean) })} />
-                  </Field>
-                </>
-              )}
-              {draft.type === 'compare' && (
-                <>
-                  <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Compares two rendered values and exits <b>match</b> or <b>mismatch</b>. On mismatch the output becomes a line diff of the two values. In regex mode the right side is a pattern to test against the left.</AlertDescription></Alert>
-                  <Field label="Left" hint="Usually {{input}}: the value under test.">
-                    <Input value={draft.config.left ?? '{{input}}'} onChange={(e) => config({ left: e.target.value || undefined })} />
-                  </Field>
-                  <Field label="Right" hint={draft.config.mode === 'regex' ? 'A regular expression pattern to test against the left side.' : 'The expected value.'}>
-                    <Input value={draft.config.right ?? ''} onChange={(e) => config({ right: e.target.value || undefined })} />
-                  </Field>
-                  <Field label="Mode">
-                    <AppSelect ariaLabel="Mode" value={draft.config.mode ?? 'exact'} onValueChange={(value) => config({ mode: value })} options={[{ value: 'exact', label: 'Exact' }, { value: 'contains', label: 'Contains' }, { value: 'regex', label: 'Regular expression' }]} />
-                  </Field>
-                  <div className="flex flex-wrap items-center gap-4">
-                    {check('trim', draft.config.trim ?? true, (checked) => config({ trim: checked }), ' Trim')}
-                    {check('ignore-case-compare', !!draft.config.ignoreCase, (checked) => config({ ignoreCase: checked }), ' Ignore case')}
-                  </div>
-                </>
-              )}
-              {draft.type === 'assert' && (
-                <>
-                  <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>A named checklist of checks against the rendered value. Exits <b>pass</b> when every check holds, <b>fail</b> otherwise; the output and <code>failedChecks</code> say which checks failed.</AlertDescription></Alert>
-                  <Field label="Value" hint="Usually {{input}}: the text under test.">
-                    <Input value={draft.config.value ?? '{{input}}'} onChange={(e) => config({ value: e.target.value || undefined })} />
-                  </Field>
-                  {check('ignore-case-assert', draft.config.ignoreCase ?? true, (checked) => config({ ignoreCase: checked }), ' Ignore case')}
-                  <Field label="Checks" help={<>A JSON array of <code>{'{"name","pattern","match"}'}</code>. <code>match</code> is <code>regex</code> (default) or <code>contains</code> (the pattern is matched as fixed text). Up to 20 checks.</>}>
-                    <JsonValue rows={8} value={draft.config.checks ?? null} onChange={(checks) => config({ checks: Array.isArray(checks) && checks.length ? checks : undefined })} valid={(v) => Array.isArray(v) && v.length >= 1 && v.length <= 20 && v.every((c) => c && typeof c === 'object' && typeof c.name === 'string' && c.name.trim().length >= 1 && typeof c.pattern === 'string' && c.pattern.length >= 1 && (c.match === undefined || c.match === 'regex' || c.match === 'contains'))} />
-                  </Field>
-                </>
-              )}
-              {draft.type === 'quality-gate' && (
-                <>
-                  <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Workflow-level gate. Runs no agent and makes no claims about the work — it checks the run's actual evidence (required nodes, artifacts, structured outputs, critique issues, refinement iterations, accessibility and QA) and exits <b>approved</b> or <b>needs-refinement</b>. BLOCKED and FAILED stop the run with the report attached. Frontend rules live in this config, not in the gate.</AlertDescription></Alert>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <Field label="Validation level">
-                      <AppSelect ariaLabel="Validation level" value={draft.config.validationLevel ?? 'standard'} onValueChange={(value) => config({ validationLevel: value })} options={[{ value: 'basic', label: 'Basic' }, { value: 'standard', label: 'Standard' }, { value: 'strict', label: 'Strict' }]} />
-                    </Field>
-                    <Field label="Max refinement iterations" hint="0 disables the backstop.">
-                      <Input type="number" min={0} max={50} value={draft.config.maxRefinementIterations ?? 2} onChange={(e) => config({ maxRefinementIterations: Math.max(0, Number(e.target.value)) })} />
-                    </Field>
-                  </div>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <Field label="Level meaning" hint={<>Standard blocks critical and high (major) issues; Strict also blocks medium (minor) and requires screenshots, console errors and a passing build.</>}>
-                      <span className="text-[10px] text-muted-foreground">Standard blocks critical &amp; high (major); Strict also blocks medium (minor) and requires screenshots, console errors and a passing build.</span>
-                    </Field>
-                    <div className="flex items-end">
-                      {check('block-medium', !!draft.config.blockMedium, (checked) => config({ blockMedium: checked }), ' Block on medium (minor) issues (Standard)')}
-                    </div>
-                  </div>
-                  <Field label="Required nodes · one per line" hint="Node ids that must have completed successfully before the gate can pass.">
-                    <Lines value={draft.config.requiredNodes ?? []} onChange={(requiredNodes) => config({ requiredNodes: requiredNodes.map((n) => n.trim()).filter(Boolean) })} />
-                  </Field>
-                  <Field label="Artifacts" hint={<>A JSON array of <code>{'{"path": "…", "label": "…"}'}</code> checked in the project folder.</>}>
-                    <JsonValue rows={4} value={draft.config.requireArtifacts ?? null} onChange={(requireArtifacts) => config({ requireArtifacts: Array.isArray(requireArtifacts) && requireArtifacts.length ? requireArtifacts : undefined })} valid={(v) => v === null || (Array.isArray(v) && v.every((a) => a && typeof a === 'object' && typeof a.path === 'string' && a.path.trim().length >= 1))} />
-                  </Field>
-                  <Field label="Structured outputs" hint={<>A JSON array of <code>{'{"nodeId": "…", "kind": "review | refinement-report | json"}'}</code>.</>}>
-                    <JsonValue rows={4} value={draft.config.requireOutputs ?? null} onChange={(requireOutputs) => config({ requireOutputs: Array.isArray(requireOutputs) && requireOutputs.length ? requireOutputs : undefined })} valid={(v) => v === null || (Array.isArray(v) && v.every((o) => o && typeof o === 'object' && typeof o.nodeId === 'string' && o.nodeId.trim().length >= 1 && ['review', 'refinement-report', 'json'].includes(o.kind)))} />
-                  </Field>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <Field label="Critique node" hint="First visual critic (context for the report).">
-                      <Input value={draft.config.critiqueNode ?? ''} placeholder="critic-1" onChange={(e) => config({ critiqueNode: e.target.value || undefined })} />
-                    </Field>
-                    <Field label="Second critique node" hint="The independent re-check of the refinement.">
-                      <Input value={draft.config.secondCritiqueNode ?? ''} placeholder="critic-2" onChange={(e) => config({ secondCritiqueNode: e.target.value || undefined })} />
-                    </Field>
-                  </div>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <Field label="Refiner node" hint="The design refiner whose report cross-checks the issues.">
-                      <Input value={draft.config.refinerNode ?? ''} placeholder="refiner" onChange={(e) => config({ refinerNode: e.target.value || undefined })} />
-                    </Field>
-                    <Field label="Refinement loop edge id" hint="The loop edge whose firings count as iterations (gate needs-refinement → refiner).">
-                      <Input value={draft.config.refinementLoopId ?? ''} placeholder="refinement-loop" onChange={(e) => config({ refinementLoopId: e.target.value || undefined })} />
-                    </Field>
-                  </div>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <Field label="Accessibility node" hint="Standard/Strict: must succeed with a good verdict.">
-                      <Input value={draft.config.accessibilityNode ?? ''} placeholder="accessibility" onChange={(e) => config({ accessibilityNode: e.target.value || undefined })} />
-                    </Field>
-                    <Field label="QA node" hint="Standard/Strict: must succeed and pass.">
-                      <Input value={draft.config.qaNode ?? ''} placeholder="qa" onChange={(e) => config({ qaNode: e.target.value || undefined })} />
-                    </Field>
-                  </div>
-                  <Field label="Screenshots" hint="Strict: desktop and mobile are required; paths are relative to the project folder.">
-                    <div className="flex flex-col gap-2">
-                      <Input placeholder="desktop/qa.png" value={draft.config.screenshots?.desktop ?? ''} onChange={(e) => config({ screenshots: { ...draft.config.screenshots, desktop: e.target.value || undefined } })} />
-                      <Input placeholder="mobile/qa.png" value={draft.config.screenshots?.mobile ?? ''} onChange={(e) => config({ screenshots: { ...draft.config.screenshots, mobile: e.target.value || undefined } })} />
-                      <Input placeholder="tablet/qa.png (optional)" value={draft.config.screenshots?.tablet ?? ''} onChange={(e) => config({ screenshots: { ...draft.config.screenshots, tablet: e.target.value || undefined } })} />
-                    </div>
-                  </Field>
-                  <Field label="Build command" hint="Strict: run for build evidence. Without it the gate cannot verify strict criteria and reports NOT VERIFIED — it never fabricates a pass.">
-                    <Input placeholder="npm test" value={draft.config.buildCommand ?? ''} onChange={(e) => config({ buildCommand: e.target.value || undefined })} />
-                  </Field>
-                  <Field label="Report name" hint="Written to the run's artifact folder.">
-                    <Input value={draft.config.reportName ?? 'design-quality-gate-report.md'} onChange={(e) => config({ reportName: e.target.value })} />
-                  </Field>
-                </>
-              )}
-              {draft.type === 'discover' && (
-                <>
-                  <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Lists files matching a relative glob, read-only, from the workflow's project folder. Symlinks are skipped. Over <b>maxFiles</b> is a hard failure. The output is the sorted file list, one per line — feed it to a For each.</AlertDescription></Alert>
-                  <Field label="Pattern" help={<>A relative glob, e.g. <code>{'src/**/*.ts'}</code>. <code>*</code> covers one path segment, <code>**</code> any depth, <code>?</code> one character. Must not be absolute or contain <code>..</code>.</>}>
-                    <Input value={draft.config.pattern ?? ''} placeholder="src/**" onChange={(e) => config({ pattern: e.target.value || undefined })} />
-                  </Field>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <Field label="Maximum files">
-                      <Input type="number" min={1} max={500} value={draft.config.maxFiles ?? 100} onChange={(e) => config({ maxFiles: e.target.value ? Number(e.target.value) : undefined })} />
-                    </Field>
-                    <div className="flex items-end">
-                      {check('checksum', draft.config.checksum ?? true, (checked) => config({ checksum: checked }), ' Publish sha256 checksums', 'The output also carries a checksums map (path → sha256) in JSON form.')}
-                    </div>
-                  </div>
-                </>
-              )}
-              {draft.type !== 'end' && draft.type !== 'start' && check('error-exit', !!draft.config.errorExit, (checked) => config({ errorExit: checked || undefined }), ' On failure, take the error exit instead of stopping the run', 'The node shows as failed, and the run continues through its error exit (the socket on the right edge). {{input}} downstream holds the error.')}
-            </div>
-          )}
-      </section>
+            )}
+        </section>
       </SettingsBody>
     </div>
   );
