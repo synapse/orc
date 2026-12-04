@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
+import { MarkdownTextarea } from './MarkdownText.tsx';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
@@ -66,11 +67,11 @@ const check = (id: string, checked: boolean, onChange: (checked: boolean) => voi
 const PromptFields = ({ draft, config }: FieldProps) => (
   <>
     <Field label="Prompt" help={<>Use <code>{'{{start}}'}</code> for the task, <code>{'{{input}}'}</code> for the previous step, <code>{'{{nodes.<id>.output}}'}</code> for any node (a node naming itself reads its previous loop pass; one that has not run yet reads as empty), <code>{'{{ask:Question}}'}</code> for a run input, or <code>{'{{vars.askName}}'}</code> for an answer saved by <code>{'{{ask[askName]:Question}}'}</code>.</>}>
-      <Textarea className="prompt" data-testid="prompt-textarea" rows={14} spellCheck={false} value={draft.config.prompt ?? ''} onChange={(e) => config({ prompt: e.target.value })} />
+      <MarkdownTextarea className="prompt" data-testid="prompt-textarea" rows={14} value={draft.config.prompt ?? ''} onChange={(prompt) => config({ prompt })} />
     </Field>
     <TokenInsert tucked={false} tokens={['{{start}}', '{{input}}', '{{ask:Task}}', '{{ask[task]:Task}}', '{{vars.name}}', '{{item}}', '{{project.cwd}}', '{{loop.feedback}}', '{{nodes.<id>.output}}', '{{in.<port>}}']} onInsert={(token) => config({ prompt: (draft.config.prompt ?? '') + token })} />
     <Field label="Prompt hints" hint={<>Added after the prompt, before attached skills. The round's loop mode and feedback, then the routing contract, come last.</>} help={<>Same <code>{'{{…}}'}</code> references as the prompt. Use it when one node type appears in several places: a reviewer told to check a plan, then one told to check a diff.</>}>
-      <Textarea className="prompt" rows={4} spellCheck={false} value={draft.config.promptHints ?? ''} placeholder="Optional. What this placement specifically needs." onChange={(e) => config({ promptHints: e.target.value || undefined })} />
+      <MarkdownTextarea className="prompt" rows={4} value={draft.config.promptHints ?? ''} placeholder="Optional. What this placement specifically needs." onChange={(promptHints) => config({ promptHints: promptHints || undefined })} />
     </Field>
     <TokenInsert tucked={false} tokens={['{{start}}', '{{input}}', '{{nodes.<id>.output}}', '{{loop.feedback}}']} onInsert={(token) => config({ promptHints: (draft.config.promptHints ?? '') + token })} />
   </>
@@ -107,7 +108,7 @@ const SessionReuseFields = ({ draft, config }: FieldProps) => (
     {draft.config.reuseSession && (
       <>
         <Field label="Continuation prompt" hint={<>Sent on later rounds instead of the prompt and skills. Usually <code>{'{{input}}'}</code> plus a short reminder.</>}>
-          <Textarea className="prompt" rows={6} spellCheck={false} value={draft.config.resumePrompt ?? ''} placeholder="Empty: send the full prompt again (the session still keeps the loaded project context)." onChange={(e) => config({ resumePrompt: e.target.value || undefined })} />
+          <MarkdownTextarea className="prompt" rows={6} value={draft.config.resumePrompt ?? ''} placeholder="Empty: send the full prompt again (the session still keeps the loaded project context)." onChange={(resumePrompt) => config({ resumePrompt: resumePrompt || undefined })} />
         </Field>
         <TokenInsert tucked={false} tokens={['{{input}}', '{{loop.feedback}}', '{{start}}', '{{item}}']} onInsert={(token) => config({ resumePrompt: (draft.config.resumePrompt ?? '') + token })} />
         <Field label="Rounds per session" hint="After this many rounds the node starts a fresh session, so the conversation cannot grow without bound.">
@@ -275,7 +276,7 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', def
               {draft.type === 'start' && (
                 <>
                   <Field label="Task prompt" help={<>Start holds the task text and passes it on as <code>{'{{start}}'}</code> — no AI runs here. Use <code>{'{{ask:Question}}'}</code> to collect an answer when a run starts; <code>{'{{ask[askName]:Question}}'}</code> saves it for every node as <code>{'{{vars.askName}}'}</code>.</>}>
-                    <Textarea className="prompt" rows={10} spellCheck={false} value={draft.config.text ?? ''} onChange={(e) => config({ text: e.target.value })} />
+                    <MarkdownTextarea className="prompt" rows={10} value={draft.config.text ?? ''} onChange={(text) => config({ text })} />
                   </Field>
                   <TokenInsert tokens={['{{ask:Task}}', '{{ask[task]:Task}}', '{{project.cwd}}']} onInsert={(token) => config({ text: (draft.config.text ?? '') + token })} />
                 </>
@@ -293,7 +294,7 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', def
                           <AlertDescription>Advanced. This text tells the agent how to answer so Orc can pick the exit ({draft.type === 'review' ? 'a final "VERDICT: GOOD" or "VERDICT: BAD" line' : draft.type === 'router' ? 'a final "ROUTE: <name>" line' : 'a final "BEST: <number>" line'}). Changing that format can break this node.</AlertDescription>
                         </Alert>
                         <Field label="Routing prompt" hint={draft.type === 'router' ? '{{routes}} becomes the route names.' : draft.type === 'vote' ? '{{request}} is the prompt, {{answers}} the numbered answers, {{count}} how many.' : 'Appended after the prompt.'}>
-                          <Textarea className="prompt" rows={6} spellCheck={false} value={draft.config.routingPrompt ?? ''} placeholder="Empty: the built-in default" onChange={(e) => config({ routingPrompt: e.target.value || undefined })} />
+                          <MarkdownTextarea className="prompt" rows={6} value={draft.config.routingPrompt ?? ''} placeholder="Empty: the built-in default" onChange={(routingPrompt) => config({ routingPrompt: routingPrompt || undefined })} />
                         </Field>
                       </CollapsibleContent>
                     </Collapsible>
