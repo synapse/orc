@@ -15,6 +15,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { MarkdownTextarea } from './MarkdownText.tsx';
@@ -184,9 +185,21 @@ function ExecutionTabs({ draft, config, permissionOptions, defaultTimeoutMs }: F
   );
 }
 
-export function NodeFields({ draft, update, providers, defaultProvider = '', defaultModel = '', defaultEffort = '', defaultTimeoutMs = 30 * 60_000, library = false, allowTypeChange = false, idField, compact = false, runPanels, wiredPorts, loopModes, tab: controlledTab, onTabChange }: {
+/** The inspector gives its tab content the scrollbar so the tab strip stays visible. */
+function SettingsBody({ scroll, children }: { scroll?: boolean; children: ReactNode }) {
+  if (!scroll) return <>{children}</>;
+  return (
+    <ScrollArea className="inspector-body min-h-0 flex-1" data-testid="inspector-body">
+      <div className="px-4 pt-3 pb-4 text-sm">{children}</div>
+    </ScrollArea>
+  );
+}
+
+export function NodeFields({ draft, update, providers, defaultProvider = '', defaultModel = '', defaultEffort = '', defaultTimeoutMs = 30 * 60_000, library = false, allowTypeChange = false, idField, compact = false, bodyScroll = false, runPanels, wiredPorts, loopModes, tab: controlledTab, onTabChange }: {
   draft: LibraryEntry; update: (patch: Partial<LibraryEntry>) => void; providers: ProviderDef[];
   defaultProvider?: string; defaultModel?: string; defaultEffort?: string; defaultTimeoutMs?: number; library?: boolean; allowTypeChange?: boolean; idField?: ReactNode; compact?: boolean; runPanels?: { input: ReactNode; output: ReactNode };
+  /** The host clips this component to a height (inspector panel): keep the tab strip fixed and scroll only the tab content. */
+  bodyScroll?: boolean;
   /** Workflow context: ports a wire carries, and loop return labels a mode can be named after. Absent in the library. */
   wiredPorts?: string[]; loopModes?: string[];
   /** Controlled tab (workflow inspector); absent in the library, which keeps its own internal tab. */
@@ -234,7 +247,7 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', def
   const changeType = (type: NodeType) => update({ type, config: structuredClone(BUILTIN_LIBRARY.find((e) => e.type === type && e.id !== 'tests')?.config ?? { prompt: '{{start}}\n\n{{input}}', output: '{{output}}', args: [], retries: 0 }) });
 
   return (
-    <>
+    <div className={cn('flex flex-col', bodyScroll && 'min-h-0 flex-1')}>
       {!compact && (
         <div className="mb-4 flex items-center gap-3 rounded-lg border bg-sidebar p-3">
           <span className={cn('node-icon size-10 rounded-lg', `c-${draft.color}`)}>
@@ -246,7 +259,7 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', def
           </div>
         </div>
       )}
-      <Tabs value={activeTab} onValueChange={(value) => (onTabChange ?? setInternalTab)(value as SettingsTab)} className="mb-4 w-full">
+      <Tabs value={activeTab} onValueChange={(value) => (onTabChange ?? setInternalTab)(value as SettingsTab)} className={cn('mb-4 w-full', bodyScroll && 'shrink-0 px-4 pt-3')}>
         <TabsList aria-label="Node settings" className="w-full">
           {tabs.map((item) => (
             <Tooltip key={item}>
@@ -262,6 +275,7 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', def
           ))}
         </TabsList>
       </Tabs>
+      <SettingsBody scroll={bodyScroll}>
       <section role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${activeTab}`} tabIndex={0} className="flex flex-col gap-4">
         {activeTab === 'input' ? inputPanel
           : activeTab === 'output' ? outputPanel
@@ -688,6 +702,7 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', def
             </div>
           )}
       </section>
-    </>
+      </SettingsBody>
+    </div>
   );
 }

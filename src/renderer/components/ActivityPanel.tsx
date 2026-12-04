@@ -149,7 +149,7 @@ export function ActivityPanel({
       <header className="activity-header flex h-10 min-h-10 shrink-0 items-center gap-2.5 border-b px-3.5 max-[600px]:gap-1.5 max-[600px]:px-2.5">
         <Icon name="terminal" size={15} className="max-[600px]:hidden text-muted-foreground" />
         <Tabs value={tab} className="min-w-0" onValueChange={(value) => { setTab(value as ActivityTab); if (collapsed) onToggle(); }}>
-          <TabsList variant="line" className="activity-tabs h-auto min-w-0 items-stretch justify-start gap-3 overflow-x-auto rounded-none bg-transparent p-0 max-[600px]:gap-2" data-testid="activity-tabs">
+          <TabsList variant="line" className="activity-tabs h-auto min-w-0 items-stretch justify-start gap-3 overflow-x-auto overflow-y-hidden rounded-none bg-transparent p-0 max-[600px]:gap-2" data-testid="activity-tabs">
             {(['output', 'live', 'runs', 'node', 'files'] as const).map((item) => (
               <TabsTrigger key={item} value={item} className="shrink-0 rounded-none border-0 px-0.5 text-xs whitespace-nowrap max-[600px]:px-0 max-[600px]:text-[9px]">
                 {TAB_LABELS[item]}
