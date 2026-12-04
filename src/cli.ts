@@ -58,6 +58,12 @@ const run = await runWorkflow(doc, {
     if (e.type === 'node') console.error(`[${e.nodeId}] ${e.status}${e.attempt > 1 ? ` (attempt ${e.attempt})` : ''}${e.error ? `: ${e.error}` : ''}`);
     else if (e.type === 'text') process.stdout.write(`[${e.nodeId}] ${e.text}\n`);
     else if (e.type === 'stderr') process.stderr.write(e.text);
+    else if (e.type === 'acp') {
+      const u = e.update;
+      if (u.kind === 'message') process.stdout.write(`[${e.nodeId}] ${u.text}`);
+      else if (u.kind === 'tool') console.error(`[${e.nodeId}] tool ${u.title}${u.status ? ` (${u.status})` : ''}`);
+      else if (u.kind === 'notice') console.error(`[${e.nodeId}] ${u.title}${u.description ? `: ${u.description}` : ''}`);
+    }
   },
 });
 console.error(`run ${run.status}${run.error ? `: ${run.error}` : ''}`);

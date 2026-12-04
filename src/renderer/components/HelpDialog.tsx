@@ -148,7 +148,7 @@ export function HelpDialog({ initialSection, onClose }: { initialSection?: strin
         {active ? <>
           <h2 className="mb-2 shrink-0 text-base font-semibold">{active.title}</h2>
           <div ref={content} className="markdown-body scrollbar-thin min-h-0 flex-1 overflow-y-auto pr-2" data-testid="markdown-body" onClick={followLink} dangerouslySetInnerHTML={{ __html: active.html }} />
-        </> : <div className="grid min-h-40 flex-1 place-items-center rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">No sections match “{query}”. Try a shorter word such as <strong>loop</strong>, <strong>provider</strong> or <strong>output</strong>.</div>}
+        </> : <div className="grid min-h-40 flex-1 place-items-center rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground"><p>No sections match “{query}”. Try a shorter word such as <strong>loop</strong>, <strong>provider</strong> or <strong>output</strong>.</p></div>}
       </section>
     </div>
   </Modal>;

@@ -10,6 +10,10 @@ import type { SkillDefinition, ProviderDef, RunEvent, RunRecord, RunStatus, Work
 
 export interface RunSummary { id: string; workflowId: string; status: RunStatus; startedAt: string; finishedAt?: string; error?: string }
 export interface ProviderInfo { id: string; available: boolean; version: string; path?: string; error?: string }
+/** Presence of a provider's ACP launch command. Protocol initialization happens when a run starts. */
+export interface AcpStatus { available: boolean; command: string; args?: string[]; path?: string; error?: string }
+/** Result of installing an ACP adapter locally. `command`/`args` are the node launch that replaces npx. */
+export interface AcpInstallResult { ok: boolean; command?: string; args?: string[]; env?: Record<string, string>; error?: string; output?: string }
 
 /** Typed view of the bridge exposed by src/main/preload.cjs. */
 export interface OrcApi {
@@ -43,6 +47,8 @@ export interface OrcApi {
   saveProviders(list: ProviderDef[]): Promise<ProviderDef[]>;
   detectProviders(): Promise<ProviderInfo[]>;
   testProvider(def: ProviderDef): Promise<ProviderInfo>;
+  acpStatus(def: ProviderDef): Promise<AcpStatus>;
+  installAcpAdapter(def: ProviderDef): Promise<AcpInstallResult>;
   startRun(doc: unknown): Promise<string>;
   retryRun(request: { runId: string; nodeId: string; workflow: Workflow }): Promise<string>;
   cancelRun(id: string): Promise<void>;

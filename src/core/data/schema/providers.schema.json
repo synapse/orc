@@ -27,6 +27,52 @@
       "command": {
         "type": "string"
       },
+      "execution": {
+        "type": "string",
+        "enum": [
+          "cli",
+          "acp",
+          "auto"
+        ]
+      },
+      "acp": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "string",
+            "minLength": 1
+          },
+          "args": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "env": {
+            "default": {},
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "permission": {
+            "default": "reject",
+            "type": "string",
+            "enum": [
+              "reject",
+              "allow"
+            ]
+          }
+        },
+        "required": [
+          "command"
+        ],
+        "additionalProperties": false
+      },
       "models": {
         "default": [],
         "type": "array",

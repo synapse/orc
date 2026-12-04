@@ -39,6 +39,8 @@ contextBridge.exposeInMainWorld('orc', {
   saveProviders: invoke('providers:save'),
   detectProviders: invoke('providers:detect'),
   testProvider: invoke('providers:test'),
+  acpStatus: invoke('providers:acp-status'),
+  installAcpAdapter: invoke('providers:acp-install'),
   startRun: invoke('run:start'),
   retryRun: invoke('run:retry'),
   cancelRun: invoke('run:cancel'),

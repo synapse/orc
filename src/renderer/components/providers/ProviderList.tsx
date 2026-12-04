@@ -23,6 +23,7 @@ function statusMark(provider: ProviderDef, status: ProviderInfo | undefined) {
 function metaLine(provider: ProviderDef) {
   return [
     KIND_LABEL[provider.kind],
+    provider.execution === 'acp' ? 'ACP' : provider.execution === 'auto' ? 'ACP auto' : null,
     provider.builtin ? 'built-in' : null,
     provider.enabled === false ? 'Disabled' : null,
   ].filter(Boolean).join(' · ');

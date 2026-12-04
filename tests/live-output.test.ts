@@ -29,6 +29,24 @@ test('Claude streamed messages update in place and expose thinking and tool code
   assert.match(entries[2].text, /^Read\n\{/);
 });
 
+test('ACP updates stream messages, then thinking, tool results and plans in order', () => {
+  const acp = (update: any): RunEvent => ({ runId: 'run', seq: seq++, ts: '2026-11-19T10:00:00Z', type: 'acp', nodeId: 'agent', update });
+  const events = [
+    acp({ kind: 'message', role: 'assistant', text: 'Hello ', messageId: 'm1' }),
+    acp({ kind: 'message', role: 'assistant', text: 'world', messageId: 'm1' }),
+    acp({ kind: 'thought', text: 'considering', messageId: 't1' }),
+    acp({ kind: 'tool', toolCallId: 'c1', title: 'Read a.ts', status: 'pending' }),
+    acp({ kind: 'tool', toolCallId: 'c1', title: 'Read a.ts', status: 'completed', content: 'const a = 1' }),
+    acp({ kind: 'plan', entries: [{ content: 'Read it', status: 'completed' }] }),
+  ];
+  const entries = liveEntries(events);
+  assert.deepEqual(entries.map((entry) => entry.kind), ['text', 'thinking', 'code', 'text']);
+  assert.equal(entries[0].text, 'Hello world');
+  assert.equal(entries[1].text, 'considering');
+  assert.equal(entries[2].text, 'Read a.ts\nconst a = 1');
+  assert.equal(entries[3].text, '- [completed] Read it');
+});
+
 test('Codex item updates replace the same command block instead of appending snapshots', () => {
   const item = (type: string, extra: Record<string, unknown>) => json({ type, item: { id: 'i1', ...extra } });
   const events = [

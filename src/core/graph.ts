@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { nodeSkills, runsAgent } from './skills.ts';
 import { resolveProvider, usesSessions } from './adapters.ts';
+import { acpExecutable } from './acp.ts';
 import { BUILTIN_PROVIDERS, ERROR_EXIT, EXHAUSTED_EXIT, Workflow, canTakeExhaustedExit, exitsOf, isAgentType, type ProviderDef, type WorkflowNode } from './schema.ts';
 
 /**
@@ -229,9 +230,10 @@ export function validate(input: unknown, providers: ProviderDef[] = BUILTIN_PROV
     if (executes(n) && agentLike && !fullPrompt(n.config).trim()) issues.push({ code: 'V25', severity: 'error', nodeId: n.id, message: `"${label}" needs a prompt` });
     if (executes(n) && agentLike) {
       try {
-        const r = resolveProvider({ ...n.config, prompt: '' }, providers, startProvider(doc));
-        if (!r.command.trim()) issues.push({ code: 'V26', severity: 'error', nodeId: n.id, message: `"${label}" needs an executable (set it on the node or on provider "${r.def.name}")` });
-        if (n.config.reuseSession && !usesSessions(r)) issues.push({ code: 'V27', severity: 'error', nodeId: n.id, message: `"${label}" reuses a provider session, but provider "${r.def.name}" has no {{sessionId}} in its invocation template` });
+        const r = resolveProvider({ ...n.config, prompt: '' }, providers, startProvider(doc), acpExecutable);
+        if (r.execution !== 'acp' && !r.command.trim()) issues.push({ code: 'V26', severity: 'error', nodeId: n.id, message: `"${label}" needs an executable (set it on the node or on provider "${r.def.name}")` });
+        // ACP sessions are created and named by the agent, so no invocation placeholder is needed.
+        if (n.config.reuseSession && r.execution !== 'acp' && !usesSessions(r)) issues.push({ code: 'V27', severity: 'error', nodeId: n.id, message: `"${label}" reuses a provider session, but provider "${r.def.name}" has no {{sessionId}} in its invocation template` });
         if (n.type === 'vote' && n.config.reuseSession) issues.push({ code: 'V28', severity: 'error', nodeId: n.id, message: `"${label}" runs several agents at once, so it cannot reuse one provider session` });
       } catch (e) { issues.push({ code: 'V29', severity: 'error', nodeId: n.id, message: `"${label}": ${(e as Error).message}` }); }
     }

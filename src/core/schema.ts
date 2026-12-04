@@ -35,11 +35,24 @@ function normalizeModels(models: string[], defaultModel: string | undefined): st
   return list.map((m) => m.trim()).filter(Boolean);
 }
 
+/** Agent Client Protocol (ACP) connection settings for one provider. Optional: absent = CLI only. */
+export const AcpConfig = z.object({
+  command: z.string().trim().min(1),
+  args: z.array(z.string()).default([]),
+  env: z.record(z.string(), z.string()).default({}),
+  // Workflow runs are non-interactive. Reject is the safe default; allow is an explicit opt-in that avoids
+  // every tool call failing on a permission prompt (ACP agents request permission before acting).
+  permission: z.enum(['reject', 'allow']).default('reject'),
+}).strict();
+
 export const ProviderDef = z.object({
   id,
   name: z.string().min(1),
   kind: z.enum(AdapterKinds),
   command: z.string().optional(), // executable path; default = kind's CLI name on PATH
+  // How this provider's agent is driven. Absent (legacy and default) = the existing CLI integration.
+  execution: z.enum(['cli', 'acp', 'auto']).optional(),
+  acp: AcpConfig.optional(), // overrides the adapter's ACP defaults; absent = use the catalog command for the kind
   models: z.array(z.string()).default([]), // the first is the default; empty = the CLI's own default
   efforts: z.array(z.string()).optional(), // reasoning levels offered on nodes; default per kind
   permissions: z.array(z.string().trim().min(1)).optional(), // offered modes; omitted = kind's catalog defaults
@@ -588,10 +601,22 @@ export interface RunRecord {
   };
 }
 
+/**
+ * ACP progress normalized into what the live output can show. The protocol stays behind the ACP backend:
+ * these are Orc's own shapes, not raw session/update payloads.
+ */
+export type AcpUpdate =
+  | { kind: 'message'; role: 'assistant'; text: string; messageId?: string }
+  | { kind: 'thought'; text: string; messageId?: string }
+  | { kind: 'tool'; toolCallId: string; title: string; status?: string; toolKind?: string; content?: string }
+  | { kind: 'plan'; entries: { content: string; status: string; priority?: string }[] }
+  | { kind: 'notice'; severity: string; title: string; description?: string };
+
 export type EventBody =
   | { type: 'run'; status: RunStatus; error?: string }
   | { type: 'node'; nodeId: string; status: NodeStatus; attempt: number; error?: string }
   | { type: 'stdout' | 'stderr' | 'text'; nodeId: string; text: string }
+  | { type: 'acp'; nodeId: string; update: AcpUpdate }
   | { type: 'loop'; nodeId: string; target: string; cycle: number; maxCycles: number; exhausted?: boolean };
 
 export type RunEvent = { runId: string; seq: number; ts: string } & EventBody;

@@ -71,6 +71,7 @@ interface Cursor {
 
 type Obj = Record<string, any>;
 type StdoutEvent = RunEvent & { type: 'stdout' };
+type AcpEvent = RunEvent & { type: 'acp' };
 const object = (value: unknown): Obj | undefined => value && typeof value === 'object' && !Array.isArray(value) ? value as Obj : undefined;
 const text = (value: unknown): string | undefined => typeof value === 'string' ? value : undefined;
 const count = (value: unknown): number | undefined => typeof value === 'number' && Number.isFinite(value) ? value : undefined;
@@ -170,6 +171,14 @@ export function liveGroups(events: RunEvent[]): LiveGroup[] {
       state.plainOpen = false;
       if (!state.stderrOpen) { state.stderrRun++; state.stderrOpen = true; }
       applyBlock(cursor, { key: `${event.nodeId}\u0000stderr\u0000${state.stderrRun}`, nodeId: event.nodeId, kind: 'error', text: event.text, mode: 'append', newline: true }, event);
+      continue;
+    }
+    if (event.type === 'acp') {
+      // ACP progress is already normalized by the backend; render it without re-parsing protocol payloads.
+      const cursor = cursorFor(event.nodeId);
+      cursor.state.plainOpen = false;
+      cursor.state.stderrOpen = false;
+      for (const block of acpBlocks(event, event.nodeId)) applyBlock(cursor, block, event);
       continue;
     }
     if (event.type !== 'stdout') continue;
@@ -434,6 +443,33 @@ function hermesBlocks(event: StdoutEvent, data: Obj, state: NodeState): Block[] 
     return error ? [{ key: keyFor(event.nodeId, `hermes:error:${event.seq}`, 0, 'error'), nodeId: event.nodeId, kind: 'error', text: error, mode: 'replace' }] : [];
   }
   return []; // system/init and any other protocol record carries nothing to show
+}
+
+/** ACP events are normalized by the backend: messages/thoughts stream, tool calls update in place, plans replace. */
+function acpBlocks(event: AcpEvent, nodeId: string): Block[] {
+  const update = event.update;
+  if (update.kind === 'message') {
+    if (!update.text) return [];
+    return [{ key: keyFor(nodeId, `acp:msg:${update.messageId ?? 'stream'}`, 0, 'text'), nodeId, kind: 'text', text: update.text, mode: 'append' }];
+  }
+  if (update.kind === 'thought') {
+    if (!update.text) return [];
+    return [{ key: keyFor(nodeId, `acp:thought:${update.messageId ?? 'stream'}`, 0, 'thinking'), nodeId, kind: 'thinking', text: update.text, mode: 'append' }];
+  }
+  if (update.kind === 'tool') {
+    const status = update.status && update.status !== 'completed' ? `[${update.status}]` : '';
+    const body = [update.title, status, update.content].filter(Boolean).join('\n');
+    return body ? [{ key: keyFor(nodeId, `acp:tool:${update.toolCallId}`, 0, 'code'), nodeId, kind: 'code', text: body, language: 'text', mode: 'replace' }] : [];
+  }
+  if (update.kind === 'plan') {
+    const body = update.entries.map((entry) => `- [${entry.status}] ${entry.content}`).join('\n');
+    return body ? [{ key: keyFor(nodeId, 'acp:plan', 0, 'text'), nodeId, kind: 'text', text: body, mode: 'replace' }] : [];
+  }
+  if (update.kind === 'notice') {
+    const text = update.description ? `${update.title} — ${update.description}` : update.title;
+    return [{ key: keyFor(nodeId, `acp:notice:${event.seq}`, 0, update.severity === 'error' ? 'error' : 'log'), nodeId, kind: update.severity === 'error' ? 'error' : 'log', text, mode: 'replace' }];
+  }
+  return [];
 }
 
 function parseStdout(line: string, event: StdoutEvent, state: NodeState): Block[] | undefined {

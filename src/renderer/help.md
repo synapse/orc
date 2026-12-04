@@ -222,6 +222,20 @@ Replace `provider-id` with the name your CLI uses (for example `openrouter`, `an
 - **Hermes** — `--provider` accepts a built-in provider name or one defined under `providers:` in your Hermes `config.yaml`.
 - **OpenCode** — there is no `--provider` flag; the provider is part of the model id. Put the full id (such as `provider/model`) under **Models** instead, and Orc passes it as `--model`.
 
+### Agent Client Protocol (ACP)
+
+ACP is an optional way to run a provider: instead of starting one CLI process per agent turn and parsing its output, Orc acts as an ACP client and talks to the agent over stdio. Existing CLI integrations are unchanged, and nothing switches to ACP on its own.
+
+In **Preferences → Providers**, a provider that has an ACP integration shows an **ACP** tab. Its **Execution** choice controls how that provider runs:
+
+- **CLI (existing)** — the current one-shot process. This is the default, including for older saved providers.
+- **ACP** — start the provider through ACP. If its command is missing, validation stops the run and names the command instead of silently falling back.
+- **Auto (ACP if available)** — use ACP only when its command is installed; otherwise keep the existing CLI path.
+
+The tab shows the **ACP command**, its arguments (one per line, never run through a shell), and a **Check** action that reports whether the command is present. Its notes explain the native-versus-adapter setup, the permission default, and how authentication and session reuse work. OpenCode speaks ACP natively (`opencode acp`); Codex, Claude Code, and Pi use an adapter package. **Install ACP adapter** downloads that package into Orc's own data folder: the copy is private to Orc, not on your PATH or in global npm, and Orc launches it directly with Node (including on Windows). Orc never installs an adapter for a provider that already speaks ACP.
+
+Workflow runs cannot ask you mid-turn, so **Tool permissions** defaults to **Reject**. Choose **Allow** only when you accept that the agent's tool calls run unattended. If the agent reports that it needs authentication, authenticate it in its own CLI and run again. ACP sessions are named by the agent; enable **Reuse session** on a looping node to continue one through `session/load` or `session/resume` when the agent supports it.
+
 ## Skills
 
 A skill is reusable Markdown instructions. Attach one to a node by dragging it from the **Skills library** onto the node card, or by choosing **Attach skill** in the inspector. Attached skills are appended after the prompt and hints.

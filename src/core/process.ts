@@ -1,4 +1,6 @@
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 
 export interface ProcResult {
   exitCode: number | null;
@@ -25,12 +27,70 @@ export interface ProcOptions {
 
 const isWin = process.platform === 'win32';
 
+/** Locate an executable the way the OS would, without a shell: absolute paths must exist, names are
+ * looked up on PATH (and, on Windows, through PATHEXT). Returns the path that spawn should receive. */
+export function findExecutable(cmd: string): string | undefined {
+  if (!cmd) return undefined;
+  if (path.isAbsolute(cmd) || cmd.includes('/') || cmd.includes('\\')) return fs.existsSync(cmd) ? cmd : undefined;
+  const extensions = isWin ? (process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean) : [''];
+  for (const dir of (process.env.PATH ?? '').split(path.delimiter)) {
+    if (!dir) continue;
+    for (const ext of extensions) {
+      const name = cmd.toLowerCase().endsWith(ext.toLowerCase()) ? cmd : cmd + ext;
+      const candidate = path.join(dir, name);
+      if (fs.existsSync(candidate)) return candidate;
+    }
+  }
+  return undefined;
+}
+
 /** Kill the whole process tree: agents spawn their own children, killing only the CLI leaves them running. */
-function killTree(pid: number, sig: NodeJS.Signals) {
+export function killProcessTree(pid: number, sig: NodeJS.Signals) {
   try {
     if (isWin) spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' });
     else process.kill(-pid, sig); // negative pid = the process group created by detached: true
   } catch { /* already gone */ }
+}
+
+/**
+ * Resolve a Windows npm-style .cmd/.bat shim to the Node script it launches. Shims written by npm
+ * reference their target as `%dp0%\node_modules\...`; spawning that script with node avoids a shell
+ * and works where CreateProcess cannot run a batch file directly.
+ */
+export function windowsShimTarget(shim: string): string | undefined {
+  let source: string;
+  try { source = fs.readFileSync(shim, 'utf8'); } catch { return undefined; }
+  const dir = path.dirname(shim);
+  const candidates: string[] = [];
+  for (const match of source.matchAll(/%[~]?dp0%[\\/]([^"\r\n]+)/gi)) {
+    const relative = match[1].trim().replace(/[\\/]+/g, path.sep);
+    const candidate = path.resolve(dir, relative);
+    try {
+      if (!fs.statSync(candidate).isFile() || /\.(exe|dll)$/i.test(candidate)) continue;
+    } catch { continue; }
+    candidates.push(candidate);
+  }
+  // A shim can mention node.exe and the script; prefer the package entry point.
+  return candidates.find((candidate) => candidate.includes('node_modules')) ?? candidates[0];
+}
+
+/** An Electron binary runs as Node when this is set; a real node binary ignores it. */
+export const ELECTRON_NODE_ENV = { ELECTRON_RUN_AS_NODE: '1' } as const;
+
+/** Prefer a real Node binary; fall back to the Electron executable in Node mode. */
+export function nodeLaunch(args: string[]): { cmd: string; args: string[]; env?: Record<string, string> } {
+  const node = findExecutable('node');
+  if (node && !/\.(cmd|bat)$/i.test(node)) return { cmd: node, args };
+  return { cmd: process.execPath, args, env: ELECTRON_NODE_ENV };
+}
+
+/** ACP launches must work on Windows too: translate a resolvable batch shim into `node <script>`. */
+export function prepareAcpSpawn(cmd: string, args: string[]): { cmd: string; args: string[]; env?: Record<string, string> } {
+  if (process.platform !== 'win32') return { cmd, args };
+  const resolved = findExecutable(cmd);
+  if (!resolved || !/\.(cmd|bat)$/i.test(resolved)) return { cmd, args };
+  const target = windowsShimTarget(resolved);
+  return target ? nodeLaunch([target, ...args]) : { cmd, args };
 }
 
 /** Spawn without a shell (args array, no interpolation). Resolves — never rejects — once all pipes close. */
@@ -49,8 +109,8 @@ export function runProcess(o: ProcOptions): Promise<ProcResult> {
     let killTimer: NodeJS.Timeout | undefined;
     const stop = () => {
       if (done || !child.pid) return;
-      killTree(child.pid, 'SIGTERM');
-      killTimer = setTimeout(() => killTree(child.pid!, 'SIGKILL'), o.killGraceMs ?? 3000);
+      killProcessTree(child.pid, 'SIGTERM');
+      killTimer = setTimeout(() => killProcessTree(child.pid!, 'SIGKILL'), o.killGraceMs ?? 3000);
     };
     const onAbort = () => { cancelled = true; stop(); };
     const timer = o.timeoutMs ? setTimeout(() => { timedOut = true; stop(); }, o.timeoutMs) : undefined;
@@ -74,7 +134,7 @@ export function runProcess(o: ProcOptions): Promise<ProcResult> {
       clearTimeout(timer);
       o.signal?.removeEventListener('abort', onAbort);
       // Leader exited; make sure no stragglers from the group survive a cancel/timeout.
-      if ((cancelled || timedOut) && child.pid) killTree(child.pid, 'SIGKILL');
+      if ((cancelled || timedOut) && child.pid) killProcessTree(child.pid, 'SIGKILL');
       clearTimeout(killTimer);
       if (partial) o.onStdoutLine?.(partial);
       resolve({ exitCode, timedOut, cancelled, error, stdout, stderr });
