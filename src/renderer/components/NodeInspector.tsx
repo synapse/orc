@@ -8,7 +8,6 @@ import { NodeInput, NodeOutput } from './NodeOutput.tsx';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
-import { ScrollArea } from '@/components/ui/scroll-area';
 
 export function NodeInspector({ entry, providers, defaultProvider, defaultModel = '', defaultEffort = '', defaultTimeoutMs = 30 * 60_000, run, onCopy, onChange, onRename, onClose, onExport, onDuplicate, wiredPorts, loopModes, onOpenHelp, tab, onTabChange }: {
   entry: LibraryEntry; providers: ProviderDef[]; defaultProvider: string; defaultModel?: string; defaultEffort?: string; defaultTimeoutMs?: number; run: RunRecord | null; onCopy: (text: string) => void;
@@ -38,9 +37,7 @@ export function NodeInspector({ entry, providers, defaultProvider, defaultModel 
         <Button variant="ghost" size="icon-sm" aria-label="Close node inspector" title="Close · Escape" onClick={onClose}><Icon name="x" size={17} /></Button>
       </div>
     </header>
-    <ScrollArea className="inspector-body min-h-0 flex-1" data-testid="inspector-body">
-      <div className="px-4 pt-3 pb-4 text-sm">
-        <NodeFields compact draft={entry} update={onChange} providers={providers} defaultProvider={defaultProvider} defaultModel={defaultModel} defaultEffort={defaultEffort} defaultTimeoutMs={defaultTimeoutMs} wiredPorts={wiredPorts} loopModes={loopModes} tab={tab} onTabChange={onTabChange} runPanels={{ input: <NodeInput run={run} nodeId={entry.id} onCopy={onCopy} />, output: <NodeOutput run={run} nodeId={entry.id} onCopy={onCopy} /> }} idField={
+    <NodeFields compact bodyScroll draft={entry} update={onChange} providers={providers} defaultProvider={defaultProvider} defaultModel={defaultModel} defaultEffort={defaultEffort} defaultTimeoutMs={defaultTimeoutMs} wiredPorts={wiredPorts} loopModes={loopModes} tab={tab} onTabChange={onTabChange} runPanels={{ input: <NodeInput run={run} nodeId={entry.id} onCopy={onCopy} />, output: <NodeOutput run={run} nodeId={entry.id} onCopy={onCopy} /> }} idField={
           <Field label="Node ID" hint="Renaming also updates connections and prompt references in this workflow.">
             <div className="flex gap-2">
               <Input aria-label="Node ID" aria-invalid={!!error} value={id} onChange={(e) => { setId(e.target.value); setError(''); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); rename(); } }} />
@@ -49,7 +46,5 @@ export function NodeInspector({ entry, providers, defaultProvider, defaultModel 
             {error && <span className="text-xs text-destructive" role="alert">{error}</span>}
           </Field>
         } />
-      </div>
-    </ScrollArea>
   </aside>;
 }
