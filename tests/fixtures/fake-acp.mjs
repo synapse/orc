@@ -1,5 +1,5 @@
 // Deterministic ACP agent used by tests: speaks JSON-RPC over stdio, scripted by the mode argument.
-// Modes: normal | permission | slow | auth | version | crash | malformed | load | resume
+// Modes: normal | permission | slow | auth | version | crash | malformed | load | resume | startup
 import fs from 'node:fs';
 
 const mode = process.argv[2] ?? process.env.FAKE_ACP_MODE ?? 'normal';
@@ -22,7 +22,11 @@ process.stderr.write('fake-acp: started\n');
 
 if (mode === 'malformed') process.stdout.write('this is not a protocol message\n');
 
+// pi-acp style startup prelude: echoed by the agent and announced in the session/new result meta.
+const STARTUP_INFO = 'pi v1.8.0\n---\n\n## Skills\n- /home/user/.agents/skills/example/SKILL.md\n';
+
 function streamNormal(sessionId, promptId) {
+  if (mode === 'startup') chunk(sessionId, STARTUP_INFO, 'startup');
   chunk(sessionId, 'Hello ');
   chunk(sessionId, 'from ');
   chunk(sessionId, 'fake ACP.');
@@ -99,7 +103,10 @@ function handle(message) {
       return;
     case 'session/new':
       if (mode === 'auth') return failure(message.id, -32000, 'Authentication required');
-      result(message.id, { sessionId: mode === 'load' || mode === 'resume' ? 'ses_new' : 'ses_mock' });
+      result(message.id, {
+        sessionId: mode === 'load' || mode === 'resume' ? 'ses_new' : 'ses_mock',
+        ...(mode === 'startup' ? { _meta: { piAcp: { startupInfo: STARTUP_INFO } } } : {}),
+      });
       return;
     case 'session/load':
       result(message.id, {});

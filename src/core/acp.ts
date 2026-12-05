@@ -117,6 +117,9 @@ export function runAcpPrompt(o: AcpOptions): Promise<AcpResult> {
     let cancelled = false;
     let stopReason: string | undefined;
     let sessionId: string | undefined;
+    // pi-acp announces a startup-info prelude as the first agent message after session/new;
+    // its text comes back in the session/new result meta, so we can drop exactly that chunk.
+    let suppressStartup: string | undefined;
     let sessionReady = false;
     let replaying = false;
     let nextId = 0;
@@ -235,6 +238,10 @@ export function runAcpPrompt(o: AcpOptions): Promise<AcpResult> {
         case 'agent_message_chunk': {
           const chunk = contentText(u.content);
           if (!chunk) return;
+          if (suppressStartup !== undefined && chunk === suppressStartup) {
+            suppressStartup = undefined;
+            return;
+          }
           text += chunk;
           emit({ kind: 'message', role: 'assistant', text: chunk, ...(typeof u.messageId === 'string' ? { messageId: u.messageId } : {}) });
           return;
@@ -365,6 +372,8 @@ export function runAcpPrompt(o: AcpOptions): Promise<AcpResult> {
       if (!id) {
         const created = await request('session/new', { cwd, mcpServers: [] });
         if (typeof created?.sessionId !== 'string' || !created.sessionId) throw new Error('ACP agent did not return a session id');
+        const prelude = created?._meta?.piAcp?.startupInfo;
+        if (typeof prelude === 'string' && prelude) suppressStartup = prelude;
         id = created.sessionId;
       }
       sessionId = id;

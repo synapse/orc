@@ -62,6 +62,14 @@ test('ACP initializes, streams text, thoughts, tool calls and a plan', async () 
   assert.equal(updates.find((update) => update.kind === 'plan').entries.length, 2);
 });
 
+test('a pi-acp startup-info prelude is dropped from the turn output', async () => {
+  const updates: any[] = [];
+  const result = await acp('startup', { onUpdate: (update: any) => updates.push(update) });
+  assert.equal(result.error, undefined);
+  assert.equal(result.text, 'Hello from fake ACP.', 'startup prelude does not leak into the node text');
+  assert.ok(!updates.some((update) => update.kind === 'message' && /## Skills/.test(update.text ?? '')), 'startup prelude is not emitted as a message');
+});
+
 test('permission requests reject by default and allow only when configured', async () => {
   for (const [policy, optionId] of [['reject', 'reject-once'], ['allow', 'allow-once']] as const) {
     const file = path.join(tmp(), 'permission.jsonl');
