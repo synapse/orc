@@ -1,0 +1,91 @@
+import type { SmokeEnv } from './utils.ts';
+
+
+export async function runWorkflows(env: SmokeEnv) {
+  const {
+    js, wait, check, click, fill, press, pressText, snap, os, win,
+  } = env;
+
+
+    await click('[data-testid="workspace-empty"] [data-testid="empty-cta"]');
+    await wait(`document.querySelector('[data-testid="workflow-picker"][data-state="open"]')`, 'workflow picker');
+    await snap('-workflows');
+    await js(`const card = [...document.querySelectorAll('[data-testid="workflow-picker"] [data-testid="workflow-card"]')].find(el=>el.textContent.includes('Smoke echo')); card.querySelector('[data-testid="add-workflow"]').click();`);
+    await wait(`document.querySelector('[data-testid="dialog"] input[aria-label="Workflow name"]')`, 'new template opens workflow settings');
+    await check(`document.querySelector('[data-workflow-tab="general"]')?.getAttribute('aria-selected')==='true' && !!document.querySelector('[aria-label="Default node timeout seconds"]')`, 'General has title, description and timeout');
+    await press('[data-workflow-tab="provider"]');
+    await check(`!!document.querySelector('[aria-label="Default provider"]') && !!document.querySelector('[aria-label="Default model"]') && !!document.querySelector('[aria-label="Default thinking"]')`, 'Provider has default provider, model and thinking');
+    await press('[data-workflow-tab="schedule"]');
+    await wait(`document.querySelector('[data-testid="schedule-empty"]')`, 'Schedule offers to add a schedule');
+    await check(`document.querySelector('[data-workflow-tab="schedule"]')?.getAttribute('aria-selected')==='true' && document.querySelector('[data-testid="schedule-empty"]')?.textContent.includes('while the app is running')`, 'Schedule tab explains in-app scheduling');
+    await js(`document.querySelector('[aria-label="More workflow actions"]').focus()`);
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
+    await wait(`document.querySelector('[role="menu"]')`, 'workflow actions menu opens');
+    await check(`['Duplicate in project','Save to workflow library','Export workflow'].every((name)=>[...document.querySelectorAll('[role="menuitem"]')].some((item)=>item.textContent?.trim()===name))`, 'workflow footer menu has the three exact action names');
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+    await pressText('button', 'Save changes');
+    await wait(`document.querySelector('[data-testid="workflow-title"]')?.textContent.trim() === 'Smoke echo'`, 'first workflow instance');
+    await click('[data-testid="new-workflow-tab"]');
+    await wait(`document.querySelector('[data-testid="workflow-picker"][data-state="open"]')`, 'reopen picker');
+    await js(`const card = [...document.querySelectorAll('[data-testid="workflow-picker"] [data-testid="workflow-card"]')].find(el=>el.textContent.includes('Smoke echo')); card.querySelector('[data-testid="add-workflow"]').click();`);
+    await wait(`document.querySelector('[data-testid="workflow-title"]')?.textContent.trim() === 'Smoke echo (2)'`, 'second instance');
+    // Adding a template also opens its settings (onWorkflowAdded); the instance was already committed on add,
+    // so Cancel is safe. Close it or its modal focus scope keeps stealing focus from the canvas below.
+    await wait(`document.querySelector('[data-testid="dialog"] input[aria-label="Workflow name"]')`, 'second instance opens workflow settings');
+    await pressText('[data-testid="dialog"] button', 'Cancel');
+    await wait(`!document.querySelector('[data-testid="dialog"][data-state="open"]')`, 'workflow settings closes after cancel');
+    await check(`document.querySelectorAll('[data-testid="workflow-tab"]').length === 2`, 'same workflow added twice');
+    await check(`(() => { const list = document.querySelector('[aria-label="Project workflows"]'); const strip = list.parentElement; const add = document.querySelector('[data-testid="new-workflow-tab"]'); const style = getComputedStyle(strip); return style.overflowX === 'auto' && style.overflowY === 'hidden' && Math.abs(strip.clientHeight - list.getBoundingClientRect().height) <= 1 && !strip.contains(add); })()`, 'workflow tabs scroll horizontally only, keep their content height, and Add workflow stays pinned');
+    await check(`(() => { const tab = document.querySelector('[data-testid="workflow-tab"][aria-selected="true"]'); const panel = tab && document.getElementById(tab.getAttribute('aria-controls') ?? ''); return !!panel && panel.getAttribute('role') === 'tabpanel' && panel.getAttribute('aria-labelledby') === tab.id && !!panel.querySelector('[data-testid="canvas-drop"]'); })()`, 'the selected workflow tab controls the canvas tab panel');
+    await check(`(await window.orc.getProject(document.querySelector('[data-testid="project-name"]').dataset.projectId)).workflows.map(w=>w.id).filter((id,i,a)=>a.indexOf(id)===i).length === 2`, 'workflow instance IDs are independent');
+    // Drag-to-reorder the workflow tab strip: reordering must persist in the project, and a drop onto the
+    // dragged tab's own slot must be a no-op.
+    const stripOrder = `[...document.querySelectorAll('[data-testid="workflow-tab"]')].map(tab => tab.id.split('-trigger-').pop()).join(',')`;
+    const projectOrder = `(await window.orc.getProject(document.querySelector('[data-testid="project-name"]').dataset.projectId)).workflows.map(w => w.id).join(',')`;
+    const [firstId, secondId] = await js<string[]>(`return (await window.orc.getProject(document.querySelector('[data-testid="project-name"]').dataset.projectId)).workflows.map(w => w.id);`);
+    // Drop a tab on a point of the target, given as a fraction across the target tab (past midpoint = drop on the second half).
+    const dragTab = (sourceIndex: number, targetIndex: number, fraction: number) => js(`
+      const tabs = [...document.querySelectorAll('[data-testid="workflow-tab"]')];
+      const src = tabs[${sourceIndex}];
+      const dst = tabs[${targetIndex}];
+      if (!src || !dst) throw new Error('missing workflow tabs');
+      const transfer = new DataTransfer();
+      src.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: transfer }));
+      const rect = dst.getBoundingClientRect();
+      const x = rect.left + rect.width * ${fraction};
+      const y = rect.top + rect.height / 2;
+      dst.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: transfer, clientX: x, clientY: y }));
+      dst.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer, clientX: x, clientY: y }));
+    `);
+    // Reorder persists in the project; a drop onto the dragged tab's own slot is a no-op.
+    await dragTab(0, 1, 0.75);
+    await wait(`${stripOrder}==='${secondId},${firstId}'`, 'dragging the first tab under the second reorders the strip');
+    await check(`${projectOrder}==='${secondId},${firstId}'`, 'the reordered strip order persists in the project');
+    await dragTab(0, 0, 0.75);
+    await check(`${stripOrder}==='${secondId},${firstId}'`, 'dropping onto its own slot leaves the order unchanged');
+    await check(`${projectOrder}==='${secondId},${firstId}'`, 'the no-op drag does not rewrite the persisted order');
+    // Restore the original order for the steps below.
+    await dragTab(0, 1, 0.75);
+    await wait(`${stripOrder}==='${firstId},${secondId}'`, 'dragging the tab back restores the original order');
+    await check(`${projectOrder}==='${firstId},${secondId}'`, 'the original order is restored in the project');
+    await click('[data-testid="run-button"]');
+    await wait(`document.querySelector('[data-testid="run-dialog"][data-state="open"]')`, 'run dialog');
+    await wait(`document.querySelectorAll('[data-testid="run-inputs"] textarea').length === 1`, 'ask shows one run input');
+    await fill('[data-testid="run-inputs"] textarea', 'workflow input');
+    await snap('-run-inputs');
+    await click('[data-testid="run-dialog"] [data-testid="dialog-footer"] [data-testid="primary-action"]');
+    await wait(`!document.querySelector('[data-testid="run-dialog"][data-state="open"]')`, 'launch completed');
+    await wait(`(await window.orc.listRuns()).filter(r=>r.status==='succeeded').length === 1`, 'run completes');
+    await wait(`[...document.querySelectorAll('[data-sonner-toast][data-type="success"]')].filter(n=>n.textContent.includes('completed')).length === 1`, 'completion notification');
+    await check(`(await window.orc.listRuns()).filter(r=>r.status==='succeeded').length === 1`, 'workflow instance ran successfully through IPC');
+    await check(`(await Promise.all((await window.orc.listRuns()).map(r=>window.orc.getRun(r.id)))).every(({run})=>run.snapshot.cwd === ${JSON.stringify(os.tmpdir())} && run.nodes.echo.outputs.text.includes('workflow input'))`, 'run uses the project folder and its run input');
+    await snap('-success');
+    await pressText('[data-testid="activity-tabs"] button', 'Files');
+    await wait(`document.querySelector('[data-testid="activity-panel"] [aria-label="Run artifacts"] [data-testid="run-artifact"]')`, 'Files tab lists run artifacts');
+    await check(`['manifest.json', 'echo.md', 'start.md'].every((name) => document.querySelector('[data-testid="activity-panel"] [aria-label="Run artifacts"]').textContent.includes(name))`, 'artifacts include the manifest, the task and each producing node');
+    await snap('-artifacts');
+    await pressText('[data-testid="activity-tabs"] button', 'Run history');
+    await check(`document.querySelectorAll('[data-testid="run-history-item"]').length === 1`, 'project run history contains the instance');
+}
+
+

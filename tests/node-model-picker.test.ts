@@ -1,11 +1,15 @@
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
 const nodeFields = read('../src/renderer/components/NodeFields.tsx');
-const smoke = read('../src/main/smoke.ts');
+// The smoke suite is split per section: read the entry point plus every section file.
+const e2eDir = new URL('../e2e/', import.meta.url);
+const smoke = ['../src/main/smoke.ts', ...readdirSync(e2eDir).filter((f) => f.endsWith('.e2e.ts')).sort().map((f) => `../e2e/${f}`)]
+  .map(read)
+  .join('\n');
 
 // The Execution tab's Model field is an AppSelect dropdown (like Provider/Thinking),
 // not a free-text Input with a datalist: the user picks a model from Preferences → Providers.

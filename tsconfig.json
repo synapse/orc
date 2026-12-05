@@ -16,5 +16,5 @@
     "types": ["node"],
     "paths": { "@/*": ["./src/renderer/*"] }
   },
-  "include": ["src/core", "src/main", "src/cli.ts", "tests", "scripts/**/*.ts", "vite.config.ts"]
+  "include": ["src/core", "src/main", "src/cli.ts", "tests", "scripts/**/*.ts", "vite.config.ts", "e2e"]
 }
