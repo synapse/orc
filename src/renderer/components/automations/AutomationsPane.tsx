@@ -107,6 +107,19 @@ export function AutomationsPane({ projects }: { projects: ProjectSummary[] }) {
     return `${automation.title} ${choice?.workflowName ?? ''} ${choice?.projectName ?? ''}`.toLowerCase().includes(query.toLowerCase());
   });
 
+  const hasAutomations = automations.length > 0;
+  const emptyTitle = hasAutomations ? 'No matching automations' : 'Nothing scheduled yet';
+  const emptyDescription = hasAutomations
+    ? 'Search by title, workflow, or project.'
+    : 'Pick a workflow and let Orc start it on a schedule while the app is open.';
+
+  const sectionTitle = (
+    <div className="library-section-title mb-2 flex items-center justify-between px-1 text-[10px] font-semibold tracking-[0.09em] text-muted-foreground">
+      <span>SCHEDULES</span>
+      <span className="tabular-nums">{filtered.length}</span>
+    </div>
+  );
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="library-heading flex items-center justify-between px-4 pb-3.5 pt-5 text-muted-foreground">
@@ -114,31 +127,35 @@ export function AutomationsPane({ projects }: { projects: ProjectSummary[] }) {
         <Icon name="calendar" size={17} />
       </div>
       <div className="library-search px-3 pb-2"><SearchInput value={query} onChange={setQuery} placeholder="Search automations…" /></div>
-      <ScrollArea className="library-scroll min-h-0 flex-1">
-        <div className="space-y-2 px-3 pb-3.5 pt-2">
-          <div className="library-section-title mb-2 flex items-center justify-between px-1 text-[10px] font-semibold tracking-[0.09em] text-muted-foreground"><span>SCHEDULES</span><span className="tabular-nums">{filtered.length}</span></div>
-          {filtered.map((automation) => (
-            <AutomationRow
-              key={automation.id}
-              automation={automation}
-              workflow={byWorkflow.get(automation.workflowId)}
-              onEdit={() => setDialog({ automation })}
-              save={save}
-              remove={remove}
-              runNow={runNow}
-            />
-          ))}
-          {!loading && !filtered.length && (
-            <Empty className="py-6">
-              <EmptyHeader>
-                <EmptyMedia><Icon name="calendar" /></EmptyMedia>
-                <EmptyTitle>{automations.length ? 'No matching automations' : 'Nothing scheduled yet'}</EmptyTitle>
-                <EmptyDescription>{automations.length ? 'Search by title, workflow, or project.' : 'Pick a workflow and let Orc start it on a schedule while the app is open.'}</EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          )}
+      {!loading && !filtered.length ? (
+        <div className="flex min-h-0 flex-1 flex-col px-3 pb-3.5 pt-2">
+          {sectionTitle}
+          <Empty className="flex-1 py-6">
+            <EmptyHeader>
+              <EmptyMedia><Icon name="calendar" /></EmptyMedia>
+              <EmptyTitle>{emptyTitle}</EmptyTitle>
+              <EmptyDescription>{emptyDescription}</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         </div>
-      </ScrollArea>
+      ) : (
+        <ScrollArea className="library-scroll min-h-0 flex-1">
+          <div className="space-y-2 px-3 pb-3.5 pt-2">
+            {sectionTitle}
+            {filtered.map((automation) => (
+              <AutomationRow
+                key={automation.id}
+                automation={automation}
+                workflow={byWorkflow.get(automation.workflowId)}
+                onEdit={() => setDialog({ automation })}
+                save={save}
+                remove={remove}
+                runNow={runNow}
+              />
+            ))}
+          </div>
+        </ScrollArea>
+      )}
       <div className="library-footer border-t px-3.5 pb-3.5 pt-2.5">
         <p className="mb-3 flex items-center gap-1.5 text-[10px] text-muted-foreground"><Icon name="info" size={13} className="shrink-0" /><span className="min-w-0">Runs only while Orc is open</span></p>
         <Button variant="outline" size="sm" className="w-full text-xs" disabled={loading || !available.length} onClick={() => setDialog({})}>
