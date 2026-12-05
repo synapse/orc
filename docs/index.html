@@ -4,10 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#0b0912">
-  <link rel="icon" type="image/svg+xml" href="assets/logo.png">
-  <meta name="description" content="Orc is a local-first visual orchestrator for CLI coding agents. Connect Claude Code, Codex, Pi, OMP, Hermes, and script nodes into inspectable workflows.">
+  <link rel="icon" type="image/png" href="assets/icons/orc.png">
+  <link rel="canonical" href="https://synapse.github.io/orc/">
+  <meta name="description" content="Orc is a local-first visual orchestrator for CLI coding agents. Connect Claude Code, Codex, OpenCode, Pi, OMP, Hermes, and scripts into inspectable workflows.">
   <meta property="og:title" content="Orc — Visual orchestrator for CLI agents">
-  <meta property="og:description" content="Draw a graph of CLI agent nodes, deterministic checks, and scripts. Run it locally in your project folder and inspect every step, token, and Markdown artifact.">
+  <meta property="og:description" content="Connect CLI coding agents, scripts, reviews, and deterministic checks into inspectable workflows. Run locally and keep every step auditable.">
+  <meta property="og:url" content="https://synapse.github.io/orc/">
   <meta property="og:type" content="website">
   <title>Orc — Visual orchestrator for CLI agents</title>
   <style>
@@ -341,6 +343,14 @@
       font-size: 12px;
       line-height: 1.4;
       text-align: left;
+    }
+
+    .app-preview-caption {
+      margin: 12px 4px 0;
+      color: var(--text-muted);
+      font-size: 11px;
+      text-align: right;
+      letter-spacing: 0.02em;
     }
 
     /* Top Window Titlebar */
@@ -882,12 +892,11 @@
 
     /* Exact node positions matching screenshot topology */
     .pos-start    { left: 1.5%; top: 108px; width: 102px; }
-    .pos-clarify  { left: 20%;  top: 108px; }
-    .pos-specrev  { left: 39%;  top: 108px; }
-    .pos-impl     { left: 58.5%; top: 108px; }
-    .pos-tests    { left: 77%;  top: 94px; width: 104px; }
-    .pos-fix      { left: 77%;  top: 202px; width: 104px; border-color: #fed7aa; background: #fffaf5; }
-    .pos-implrev  { left: 91%;  top: 108px; width: 98px; }
+    .pos-clarify  { left: 19%; top: 108px; width: 104px; }
+    .pos-specrev  { left: 36.6%; top: 108px; width: 104px; }
+    .pos-impl     { left: 54.3%; top: 108px; width: 104px; }
+    .pos-implrev  { left: 72%; top: 108px; width: 104px; }
+    .pos-fix      { left: 72%; top: 202px; width: 104px; border-color: #fed7aa; background: #fffaf5; }
 
     /* Floating Selection Bar + Zoom + Minimap */
     .rf-floating-bar {
@@ -938,7 +947,7 @@
     .rf-minimap {
       position: absolute;
       right: 12px;
-      bottom: 10px;
+      top: 10px;
       width: 96px;
       height: 54px;
       background: #ffffff;
@@ -1891,7 +1900,7 @@
     <div class="container nav-bar">
       <a class="brand" href="#" aria-label="Orc homepage">
         <span class="brand-icon" aria-hidden="true">
-          <img src="assets/logo.png" alt="" width="24" height="24" onerror="this.style.display='none';this.nextElementSibling.style.display='block';">
+          <img src="assets/icons/orc.png" alt="" width="24" height="24" onerror="this.style.display='none';this.nextElementSibling.style.display='block';">
           <svg style="display:none" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="6" cy="6" r="3"></circle>
             <circle cx="18" cy="12" r="3"></circle>
@@ -1913,7 +1922,7 @@
 
       <div class="nav-actions">
         <a class="btn btn-secondary btn-sm desktop-only" href="https://buymeacoffee.com/orcapp" target="_blank" rel="noopener">Support</a>
-        <a class="btn btn-primary btn-sm" href="https://github.com/synapse/orc/releases" target="_blank" rel="noopener">Get Orc <span aria-hidden="true">↗</span></a>
+        <a class="btn btn-primary btn-sm" href="https://github.com/synapse/orc" target="_blank" rel="noopener">View on GitHub <span aria-hidden="true">↗</span></a>
         <button class="mobile-menu-btn" id="mobileMenuBtn" type="button" aria-expanded="false" aria-controls="mobileDrawer" aria-label="Toggle navigation menu">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <line x1="4" y1="7" x2="20" y2="7"></line>
@@ -1941,14 +1950,14 @@
   </header>
 
   <main>
-    <!-- Hero + Interactive Orc Desktop App Replica -->
+    <!-- Hero + illustrative Orc workspace preview -->
     <section class="hero">
       <div class="container">
         <div class="hero-header">
           <div class="eyebrow">Visual orchestrator for CLI agents</div>
           <h1 class="hero-title">Compose CLI agents into <span>inspectable</span> workflows.</h1>
           <p class="hero-lead">
-            Orc is a local desktop and headless runner for developers using Claude Code, Codex, Pi, OMP, Hermes, and custom CLIs. Wire agent nodes, bounded review loops, and deterministic checks into a graph—then run it inside your project folder and inspect every prompt, token, and Markdown artifact.
+            Orc is a local desktop app and headless runner for developers using Claude Code, Codex, OpenCode, Pi, OMP, Hermes, and custom CLIs. Wire agent nodes, bounded review loops, and deterministic checks into a graph—then run it inside your project folder and inspect every prompt, token, and Markdown artifact.
           </p>
           <div class="hero-cta-row">
             <a class="btn btn-primary" href="https://github.com/synapse/orc" target="_blank" rel="noopener">Explore on GitHub <span aria-hidden="true">↗</span></a>
@@ -1957,7 +1966,7 @@
         </div>
 
         <!-- Orc Desktop Application Workspace Replica -->
-        <div class="app-frame" role="region" aria-label="Interactive Orc desktop application workspace">
+        <div class="app-frame" role="region" aria-label="Illustrative Orc desktop workspace preview">
           <!-- Window Titlebar -->
           <div class="app-titlebar">
             <div class="app-title-left">
@@ -1980,7 +1989,7 @@
               <span class="app-divider-v" aria-hidden="true"></span>
               <div class="app-project-crumb">
                 <strong>Orc</strong>
-                <span class="path">/Users/synapse/Projects/Personal/Orc</span>
+                <span class="path">/Users/dev/projects/orc</span>
               </div>
             </div>
             <div class="app-running-pill">
@@ -2070,9 +2079,9 @@
                     <span class="lib-item-ico ico-amber">⚒</span>
                     <div><div class="lib-item-name">Fixer</div><div class="lib-item-sub">Agent</div></div>
                   </button>
-                  <button type="button" class="lib-item" data-select-node="tests">
+                  <button type="button" class="lib-item" data-select-node="impl">
                     <span class="lib-item-ico ico-teal">☑</span>
-                    <div><div class="lib-item-name">Manual test checklist</div><div class="lib-item-sub">Agent</div></div>
+                    <div><div class="lib-item-name">Test-driven development</div><div class="lib-item-sub">Agent skill</div></div>
                   </button>
                   <button type="button" class="lib-item" data-select-node="implrev">
                     <span class="lib-item-ico ico-blue">▤</span>
@@ -2121,7 +2130,7 @@
 
                 <div class="rf-graph-stage">
                   <!-- Orthogonal Connections & Loop Budgets -->
-                  <svg class="rf-svg-wires" viewBox="0 0 720 305" preserveAspectRatio="none" aria-hidden="true">
+                  <svg class="rf-svg-wires" viewBox="0 0 644 305" preserveAspectRatio="none" aria-hidden="true">
                     <defs>
                       <marker id="rf-arr" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
                         <path d="M0,0 L6,3 L0,6 z" fill="#71717a"></path>
@@ -2134,31 +2143,22 @@
                       </marker>
                     </defs>
 
-                    <!-- Start -> Open questions -->
-                    <path d="M 112 135 L 144 135" stroke="#71717a" stroke-width="1.2" fill="none" marker-end="url(#rf-arr)"/>
-                    <!-- Open questions -> Specification review -->
-                    <path d="M 260 135 L 281 135" stroke="#71717a" stroke-width="1.2" fill="none" marker-end="url(#rf-arr)"/>
-                    <!-- Specification review -> Implement & test (good) -->
-                    <path d="M 397 135 L 421 135" stroke="#16a34a" stroke-width="1.2" fill="none" marker-end="url(#rf-arr-green)"/>
-                    <!-- Implement & test -> Run tests -->
-                    <path d="M 537 125 L 554 125" stroke="#71717a" stroke-width="1.2" fill="none" marker-end="url(#rf-arr)"/>
-                    <!-- Run tests -> Implementation review (good) -->
-                    <path d="M 658 125 L 656 125" stroke="#16a34a" stroke-width="1.2" fill="none"/>
+                    <!-- Start -> Open questions -> Specification review -> Implement -> Implementation review -->
+                    <path d="M 112 135 L 122 135" stroke="#71717a" stroke-width="1.2" fill="none" marker-end="url(#rf-arr)"/>
+                    <path d="M 226 135 L 236 135" stroke="#71717a" stroke-width="1.2" fill="none" marker-end="url(#rf-arr)"/>
+                    <path d="M 340 135 L 350 135" stroke="#16a34a" stroke-width="1.2" fill="none" marker-end="url(#rf-arr-green)"/>
+                    <path d="M 454 135 L 464 135" stroke="#71717a" stroke-width="1.2" fill="none" marker-end="url(#rf-arr)"/>
 
-                    <!-- Overhead loop: Specification review (bad · max 10) -> Open questions -->
-                    <path d="M 339 108 L 339 46 L 202 46 L 202 106" stroke="#dc2626" stroke-width="1.15" stroke-dasharray="3 2" fill="none" marker-end="url(#rf-arr-red)"/>
-                    <rect x="242" y="38" width="56" height="14" rx="4" fill="#ffffff" stroke="#fecaca"/>
-                    <text x="270" y="48" text-anchor="middle" class="rf-wire-pill" style="fill:#dc2626">bad · max 10</text>
+                    <!-- Specification review (bad · max 10) -> Open questions -->
+                    <path d="M 288 108 L 288 46 L 174 46 L 174 106" stroke="#dc2626" stroke-width="1.15" stroke-dasharray="3 2" fill="none" marker-end="url(#rf-arr-red)"/>
+                    <rect x="226" y="38" width="56" height="14" rx="4" fill="#ffffff" stroke="#fecaca"/>
+                    <text x="254" y="48" text-anchor="middle" class="rf-wire-pill" style="fill:#dc2626">bad · max 10</text>
 
-                    <!-- Overhead loop: Implementation review (bad · max 20) -> Implement & test -->
-                    <path d="M 692 108 L 692 32 L 479 32 L 479 106" stroke="#dc2626" stroke-width="1.15" stroke-dasharray="3 2" fill="none" marker-end="url(#rf-arr-red)"/>
-                    <rect x="556" y="24" width="58" height="14" rx="4" fill="#ffffff" stroke="#fecaca"/>
-                    <text x="585" y="34" text-anchor="middle" class="rf-wire-pill" style="fill:#dc2626">bad · max 20</text>
-
-                    <!-- Lower loop: Run tests (bad · max 10) -> Fix failing tests -> Run tests -->
-                    <path d="M 606 154 L 606 200" stroke="#dc2626" stroke-width="1.15" fill="none" marker-end="url(#rf-arr-red)"/>
-                    <rect x="578" y="168" width="56" height="14" rx="4" fill="#ffffff" stroke="#fecaca"/>
-                    <text x="606" y="178" text-anchor="middle" class="rf-wire-pill" style="fill:#dc2626">bad · max 10</text>
+                    <!-- Implementation review (bad · max 20) -> Fix review findings -> Implementation review -->
+                    <path d="M 516 168 L 516 202" stroke="#dc2626" stroke-width="1.15" fill="none" marker-end="url(#rf-arr-red)"/>
+                    <rect x="526" y="176" width="60" height="14" rx="4" fill="#ffffff" stroke="#fecaca"/>
+                    <text x="556" y="186" text-anchor="middle" class="rf-wire-pill" style="fill:#dc2626">bad · max 20</text>
+                    <path d="M 568 236 L 600 236 L 600 184 L 516 184 L 516 168" stroke="#16a34a" stroke-width="1.15" stroke-dasharray="3 2" fill="none" marker-end="url(#rf-arr-green)"/>
                   </svg>
 
                   <!-- Node 1: Start -->
@@ -2201,27 +2201,7 @@
                     <div class="rf-node-foot"><span>✓ Succeeded</span><span>34.1s</span></div>
                   </button>
 
-                  <!-- Node 5: Run tests -->
-                  <button type="button" class="rf-node pos-tests" data-app-node="tests">
-                    <div class="rf-node-head">
-                      <span class="rf-node-badge ico-amber">⌘</span>
-                      <span class="rf-node-title">Run tests</span>
-                    </div>
-                    <div class="rf-node-desc">npm run check</div>
-                    <div class="rf-node-foot"><span>✓ Succeeded</span><span>4.8s</span></div>
-                  </button>
-
-                  <!-- Node 6: Fix failing tests -->
-                  <button type="button" class="rf-node pos-fix" data-app-node="fix">
-                    <div class="rf-node-head">
-                      <span class="rf-node-badge ico-amber">⚒</span>
-                      <span class="rf-node-title">Fix failing tests</span>
-                    </div>
-                    <div class="rf-node-desc">Repairs failing assertions</div>
-                    <div class="rf-node-foot"><span style="color:#71717a">Skipped</span><span>—</span></div>
-                  </button>
-
-                  <!-- Node 7: Implementation review -->
+                  <!-- Node 5: Implementation review -->
                   <button type="button" class="rf-node pos-implrev" data-app-node="implrev">
                     <div class="rf-node-head">
                       <span class="rf-node-badge ico-purple">◈</span>
@@ -2229,6 +2209,16 @@
                     </div>
                     <div class="rf-node-desc">Audits diff &amp; checklist</div>
                     <div class="rf-node-foot"><span>✓ Succeeded</span><span>13.9s</span></div>
+                  </button>
+
+                  <!-- Review findings fixer: reached only on the review's bad exit -->
+                  <button type="button" class="rf-node pos-fix" data-app-node="fix">
+                    <div class="rf-node-head">
+                      <span class="rf-node-badge ico-amber">⚒</span>
+                      <span class="rf-node-title">Fix review findings</span>
+                    </div>
+                    <div class="rf-node-desc">Addresses critical and major issues</div>
+                    <div class="rf-node-foot"><span style="color:#71717a">Skipped</span><span>—</span></div>
                   </button>
 
                   <!-- Bottom Canvas Controls -->
@@ -2250,6 +2240,7 @@
                       <i style="left:38px;background:#4f46e5"></i>
                       <i style="left:54px"></i>
                       <i style="left:70px"></i>
+                      <i style="left:70px;top:30px;background:#d97706"></i>
                     </div>
                   </div>
                 </div>
@@ -2341,6 +2332,7 @@
               </label>
             </aside>
           </div>
+          <p class="app-preview-caption">Illustrative workspace preview · sample workflow and run data</p>
         </div>
       </div>
     </section>
@@ -2372,7 +2364,7 @@
             <span class="contrast-tag">Orc workflow graph</span>
             <h3>Explicit steps, typed data passing, bounded loops</h3>
             <ul class="contrast-list">
-              <li><span class="mark mark-accent">✓</span><span>Each node owns one role, provider, model, thinking effort, permission mode, and skill set.</span></li>
+              <li><span class="mark mark-accent">✓</span><span>Each agent node can define its role, provider, model, thinking level, execution settings, and attached skills.</span></li>
               <li><span class="mark mark-accent">✓</span><span>Outputs pass explicitly via <code>{{start}}</code>, <code>{{input}}</code>, <code>{{nodes.&lt;id&gt;.output}}</code>, and named port wires <code>{{in.&lt;port&gt;}}</code>.</span></li>
               <li><span class="mark mark-accent">✓</span><span>Review nodes parse structured JSON verdicts (<code>critical</code> / <code>major</code> issues block) and route bounded loops back to a fixer.</span></li>
               <li><span class="mark mark-accent">✓</span><span>Every run persists an immutable snapshot and writes readable Markdown artifacts per node.</span></li>
@@ -2387,9 +2379,9 @@
       <div class="container">
         <div class="section-head">
           <div class="eyebrow">Execution lifecycle</div>
-          <h2 class="section-title">Four steps from graph to verified artifacts.</h2>
+          <h2 class="section-title">Four steps from task to an inspectable run.</h2>
           <p class="section-desc">
-            Workflows are stored as plain JSON files. Build visually on the React Flow canvas or execute the same workflow file headlessly in CI or a terminal.
+            Workflows are stored as plain JSON files. Build visually on the React Flow canvas or execute the same workflow file headlessly in CI or a terminal. The in-app scheduler can launch saved workflows once, daily, weekly, or at intervals while Orc is open.
           </p>
         </div>
 
@@ -2454,8 +2446,8 @@
                 Configure providers once in <code>providers.json</code> or Preferences, then override model, reasoning effort, permission mode, or session reuse per node. Orc disables auto-discovered CLI skills by default so node prompts stay deterministic.
               </p>
               <ul class="cap-bullets">
-                <li>Built-in adapters for Claude Code, Codex, Pi, OMP, Hermes, plus any custom CLI via argument templates.</li>
-                <li>Optional <strong>Session reuse</strong> across loop rounds (<code>--resume</code> / <code>--session-id</code>) with a configurable round cap.</li>
+                <li>Built-in adapters for Claude Code, Codex, OpenCode, Pi, OMP, and Hermes, plus any custom CLI via argument templates.</li>
+                <li>Optional <strong>Session reuse</strong> across loop rounds, using each CLI's native session flags (for example, <code>--resume</code>, <code>--session-id</code>, or <code>--session</code>).</li>
                 <li>Preflight validation catches incompatible flags when switching a node between providers.</li>
               </ul>
             </div>
@@ -2465,7 +2457,7 @@
                 <thead>
                   <tr>
                     <th>Provider</th>
-                    <th>Non-Interactive Invocation Contract</th>
+                    <th>Adapter / invocation</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -2476,6 +2468,10 @@
                   <tr>
                     <td>Codex</td>
                     <td><code>codex exec --json --skip-git-repo-check -c skills.include_instructions=false</code></td>
+                  </tr>
+                  <tr>
+                    <td>OpenCode</td>
+                    <td>Built-in adapter; session reuse supported</td>
                   </tr>
                   <tr>
                     <td>Pi</td>
@@ -2617,7 +2613,7 @@
           <div class="eyebrow">Local-first &amp; safety model</div>
           <h2 class="section-title">Your files, your CLI credentials, your machine.</h2>
           <p class="section-desc">
-            Orc is a local orchestrator, not a cloud middleman. It does not require an account, host your code, or collect usage telemetry.
+            Orc runs locally and does not require an Orc account or an Orc-hosted backend. Any external model API traffic comes from the CLI provider you choose to run.
           </p>
         </div>
 
@@ -2675,7 +2671,7 @@
               <div class="eyebrow">Independent project</div>
               <h3>Support continued development</h3>
               <p>
-                Orc has no paid tiers, subscriptions, or enterprise upsells. If it saves you time orchestrating local CLI agents, you can support maintenance and new features on Buy Me a Coffee.
+                Orc is an independent project built in the open. If it saves you time orchestrating local CLI agents, you can support maintenance and new features on Buy Me a Coffee.
               </p>
             </div>
             <div class="community-links" style="justify-content: center;">
@@ -2698,7 +2694,7 @@
           <details class="faq-item">
             <summary>Which CLI agents work with Orc?</summary>
             <p>
-              Orc includes built-in adapters and output parsers for Claude Code, Codex, Pi, OMP, and Hermes, plus a Custom CLI provider type that invokes any executable using an argument template (<code>{{prompt}}</code>, <code>{{model}}</code>, <code>{{effort}}</code>, <code>{{permissionMode}}</code>, or stdin). You install and authenticate those CLIs yourself.
+              Orc includes built-in adapters and output parsers for Claude Code, Codex, OpenCode, Pi, OMP, and Hermes, plus a Custom CLI provider type that invokes any executable using an argument template (<code>{{prompt}}</code>, <code>{{model}}</code>, <code>{{effort}}</code>, <code>{{permissionMode}}</code>, or stdin). You install and authenticate those CLIs yourself.
             </p>
           </details>
 
@@ -2713,6 +2709,13 @@
             <summary>Can I run Orc workflows without the desktop GUI?</summary>
             <p>
               Yes. The workflow engine in <code>src/core/</code> has zero UI dependencies. You can run any workflow JSON headlessly from a terminal with <code>node src/cli.ts &lt;workflow.json&gt;</code> (and <code>--providers file.json</code> if needed).
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>Can Orc run workflows on a schedule?</summary>
+            <p>
+              Yes. The in-app scheduler supports one-time, interval, daily, and weekly schedules, with saved run inputs. Automations run only while Orc is open; it is not an operating-system background service.
             </p>
           </details>
 
@@ -2764,7 +2767,7 @@
       <nav class="footer-nav" aria-label="Footer navigation">
         <a href="https://github.com/synapse/orc" target="_blank" rel="noopener">GitHub</a>
         <a href="https://github.com/synapse/orc/issues" target="_blank" rel="noopener">Issues</a>
-        <a href="privacy.html">Privacy Policy</a>
+        <a href="#local-first">Local-first model</a>
         <a href="https://buymeacoffee.com/orcapp" target="_blank" rel="noopener">Buy Me a Coffee</a>
       </nav>
       <div>© <span id="currentYear"></span> Orc</div>
@@ -2948,7 +2951,7 @@
           routing: "Entry point. Passes {{start}} unchanged to connected nodes without spawning an AI CLI.",
           status: "✓ Succeeded",
           meta: "Feature development · 20:37:01 · Run input snapshot",
-          output: "Task: Add Codex provider repair preflight check and update workflow validation.\nWorking folder: /Users/synapse/Projects/Personal/Orc",
+          output: "Task: Add Codex provider repair preflight check and update workflow validation.\nWorking folder: /Users/dev/projects/orc",
           details: "Node ID: start\nType: Control (Start)\nDuration: 0ms\nTokens: 0"
         },
         clarify: {
@@ -2981,35 +2984,23 @@
           desc: "Implements approved specification and updates unit tests.",
           skillCount: "1",
           skillName: "◈ Test-driven development",
-          routing: "Agent node running with workspace-write permissions in /Users/synapse/Projects/Personal/Orc.",
+          routing: "Agent node running with workspace-write permissions in /Users/dev/projects/orc.",
           status: "✓ Succeeded",
           meta: "Feature development · 20:38:49 · Claude Code (claude-sonnet-4-6)",
           output: "Updated src/core/preflight.ts and added unit coverage in tests/provider-repair.test.ts.\nAll 394 tests pass under `npm test`.",
           details: "Node ID: implementer\nProvider: Claude Code\nPermission mode: acceptEdits\nDuration: 34.1s · Tokens: 9,420 in / 2,810 out"
         },
-        tests: {
-          name: "Run tests",
-          id: "run-tests",
-          desc: "Executes deterministic test suite and typecheck.",
-          skillCount: "0",
-          skillName: "Reference only",
-          routing: "Script node. Exits good on exit code 0, or routes through bad · max 10 to Fix failing tests.",
-          status: "✓ Succeeded",
-          meta: "Feature development · 20:38:54 · Local subprocess (0 tokens)",
-          output: "$ npm run check\n> tsc -p tsconfig.json && tsc -p tsconfig.renderer.json\n> node --test tests/*.test.ts\n# tests 394 · # pass 394 · # fail 0",
-          details: "Node ID: run-tests\nType: Script (non-AI)\nExit code: 0\nDuration: 4.8s · Tokens: 0"
-        },
         fix: {
-          name: "Fix failing tests",
-          id: "test-fixer",
-          desc: "Repairs failing assertions when Run tests exits bad.",
+          name: "Fix review findings",
+          id: "review-fixer",
+          desc: "Addresses critical and major findings from the implementation review.",
           skillCount: "1",
           skillName: "◈ Systematic debugging",
-          routing: "Reached only when Run tests exits bad. Loops back into Run tests up to max 10 rounds.",
+          routing: "Reached when Implementation review exits bad. Applies fixes, then loops back into review (max 20 rounds).",
           status: "Skipped",
-          meta: "Feature development · Branch not taken (Run tests exited good)",
-          output: "Node skipped because upstream Review/Script node exited through `good`.",
-          details: "Node ID: test-fixer\nStatus: Skipped\nUpstream branch: good"
+          meta: "Feature development · Branch not taken (Implementation review exited good)",
+          output: "Node skipped because Implementation review exited through `good`.",
+          details: "Node ID: review-fixer\nStatus: Skipped\nUpstream branch: good"
         },
         implrev: {
           name: "Implementation review",
@@ -3017,10 +3008,10 @@
           desc: "Audits git diff and checklist coverage before completion.",
           skillCount: "1",
           skillName: "◈ Code review and quality",
-          routing: "Review node (2 exits). Loops back to Implement & test on critical/major issues (max 20).",
+          routing: "Review node (2 exits). A bad verdict routes to Fix review findings, which loops back here (max 20 rounds).",
           status: "✓ Succeeded",
           meta: "Feature development · 20:39:08 · Codex CLI",
-          output: "{\n  \"issues\": [],\n  \"summary\": \"Diff matches approved plan; preflight checks and tests verified.\"\n}\n→ Routed through exit: good",
+          output: "{\n  \"issues\": [],\n  \"summary\": \"Diff matches the approved plan; no blocking findings remain.\"\n}\n→ Routed through exit: good",
           details: "Node ID: impl-reviewer\nProvider: Codex CLI\nLoop budget: bad · max 20\nVerdict: GOOD"
         }
       };
