@@ -14,10 +14,20 @@ test('the activity and chevron icons are smaller than the previous 15/13', () =>
   assert.match(source, /name="activity" size=\{12\}/);
 });
 
-test('a persistent count shows when at least one workflow is running', () => {
+test('the count shows when at least one workflow is running', () => {
   assert.match(source, /items\.length >= 1/);
   assert.match(source, /data-testid="running-workflows-count"/);
   assert.match(source, /aria-hidden="true"[\s\S]*?data-testid="running-workflows-count"/);
+});
+
+test('the trigger cancels the base flex gap so a hidden label leaves no gap', () => {
+  assert.match(source, /group running-workflows-trigger gap-0/);
+});
+
+test('the count collapses on hover, focus, or open so it never duplicates the label', () => {
+  assert.match(source, /running-workflows-count/);
+  assert.match(source, /group-hover:max-w-0/);
+  assert.match(source, /group-focus-within:max-w-0/);
 });
 
 test('the label starts collapsed with a transition (idle state is icon-only)', () => {
