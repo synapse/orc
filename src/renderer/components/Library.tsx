@@ -103,7 +103,7 @@ export function Library({ library, templates, mode, onEdit, onAddNode, onNewNode
           <div className="flex min-w-0 gap-2">
             <div className="min-w-0 flex-1"><Button variant="outline" size="sm" className="w-full text-xs" onClick={onNewNode}><Icon name="plus" size={14} /><span className="truncate">Create node</span></Button></div>
             <div className="min-w-0 flex-1"><Button variant="outline" size="sm" className="w-full text-xs" onClick={onDraftAgent} disabled={disabled}><Icon name="sparkles" size={14} /><span className="truncate">Draft agent</span></Button></div>
-            <Button variant="outline" size="icon-sm" className="icon-button" title="Import node" aria-label="Import node" onClick={onImportNode}><Icon name="arrow-down-to-line" size={15} /></Button>
+            <Button variant="outline" size="icon-sm" className="icon-button" title="Import node" aria-label="Import node" onClick={onImportNode}><Icon name="upload" size={15} /></Button>
           </div>
         </div>
       )}
