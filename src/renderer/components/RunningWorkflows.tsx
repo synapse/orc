@@ -24,6 +24,14 @@ export function RunningWorkflows({ items, disabled, onSelect }: RunningWorkflows
     'group-focus-within:ml-1.5 group-focus-within:max-w-40 group-focus-within:translate-x-0 group-focus-within:opacity-100',
     open && 'ml-1.5 max-w-40 translate-x-0 opacity-100',
   );
+
+  const countClasses = cn(
+    'running-workflows-count ml-1 max-w-10 overflow-hidden text-xs font-medium tabular-nums transition-all duration-200 motion-reduce:transition-none',
+    'group-hover:ml-0 group-hover:max-w-0 group-hover:opacity-0',
+    'group-focus-within:ml-0 group-focus-within:max-w-0 group-focus-within:opacity-0',
+    open && 'ml-0 max-w-0 opacity-0',
+  );
+
   const select = async (item: RunningWorkflow) => {
     setPending(item.runId); setError('');
     try { await onSelect(item); setOpen(false); }
@@ -38,7 +46,7 @@ export function RunningWorkflows({ items, disabled, onSelect }: RunningWorkflows
           variant="outline"
           size="xs"
           className={cn(
-            'group running-workflows-trigger',
+            'group running-workflows-trigger gap-0',
             items.length ? 'border-info/40 bg-info/10 text-info' : 'text-muted-foreground',
           )}
           aria-haspopup="dialog"
@@ -50,7 +58,7 @@ export function RunningWorkflows({ items, disabled, onSelect }: RunningWorkflows
             <span
               aria-hidden="true"
               data-testid="running-workflows-count"
-              className="running-workflows-count text-xs font-medium tabular-nums"
+              className={countClasses}
             >
               {items.length}
             </span>
