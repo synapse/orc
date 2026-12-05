@@ -172,6 +172,12 @@ export function App() {
     onStop: () => {
       if (currentRunning) perform(() => orc.cancelRun(currentRunning.id));
     },
+    onOpenPreferences: () => setShowPreferences(true),
+    onToggleSidebar: () => panels.setLibraryCollapsed(!panels.libraryHidden),
+    onSelectMode: (mode) => {
+      setMode(mode);
+      panels.setLibraryCollapsed(false);
+    },
   });
 
   return (

@@ -68,3 +68,21 @@ test('the guide explains plain output versus a named port with a diagram and a w
   assert.match(part, /targetPort/, 'the example shows the wire label');
   assert.match(part, /V49/, 'the failure mode is named');
 });
+
+test('the guide documents the global hotkeys', () => {
+  const part = section('Getting started');
+  assert.ok(part, 'the getting started section exists');
+  assert.match(part, /### Keyboard shortcuts/, 'the shortcuts subsection exists');
+  const labels = [
+    'Open Preferences',
+    'Toggle the left sidebar',
+    'Activate Workflows',
+    'Activate Automations',
+    'Activate Nodes',
+    'Activate Skills',
+    'Activate Projects',
+  ];
+  for (const label of labels) {
+    assert.match(part, new RegExp(label), `${label} is documented`);
+  }
+});

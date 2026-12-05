@@ -9,6 +9,22 @@ Orc is a visual orchestrator for CLI agents. You build a graph of steps, connect
 
 The left rail switches between **Workflows**, **Nodes library**, **Skills library**, and **Projects**. The bottom of the rail opens **Preferences** and this help.
 
+### Keyboard shortcuts
+
+Hold **Command** on macOS or **Ctrl** elsewhere, and use:
+
+| Shortcut | Action |
+| --- | --- |
+| `,` (comma) | Open Preferences |
+| `B` | Toggle the left sidebar |
+| `1` | Activate Workflows |
+| `2` | Activate Automations |
+| `3` | Activate Nodes |
+| `4` | Activate Skills |
+| `5` | Activate Projects |
+
+The same modifier works with **S** to save and **Enter** to run or stop a workflow. Shortcuts do not fire while a dialog is open.
+
 ## Workflows
 
 A workflow is a graph of nodes and wires. Tabs at the top of the canvas let several workflows from the same project stay open; each tab keeps its own save state.
