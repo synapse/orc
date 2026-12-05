@@ -41,7 +41,7 @@ export function Modal({ title, description, children, footer, onClose, className
       </div>
       {bodyScroll ? <div className="modal-body scrollbar-thin min-h-0 flex-1 overflow-y-auto" data-testid="modal-body">
         <div className="px-6 py-5 text-sm max-[600px]:px-3.5 max-[600px]:py-3.5">{children}</div>
-      </div> : <div className="modal-body flex min-h-0 flex-1 flex-col overflow-y-auto px-6 py-5 text-sm max-[600px]:px-3.5 max-[600px]:py-3.5" data-testid="modal-body">{children}</div>}
+      </div> : <div className="modal-body flex min-h-0 flex-1 flex-col overflow-y-auto text-sm" data-testid="modal-body">{children}</div>}
       {footer && <div className="modal-footer flex shrink-0 items-center gap-2 border-t px-6 py-3 max-[600px]:flex-wrap max-[600px]:px-3.5 max-[600px]:py-2.5" data-testid="dialog-footer">{footer}</div>}
     </DialogContent>
   </Dialog>;
