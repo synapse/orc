@@ -72,7 +72,7 @@ export function WorkflowLibrary({ templates, onAdd, onNew, onImport, disabled = 
       {scrollList ? <ScrollArea className="min-h-0 flex-1">{cards}</ScrollArea> : cards}
       <div className="mt-4 flex shrink-0 flex-wrap gap-2">
         <Button variant="outline" size="sm" className="flex-1 text-xs" onClick={onNew} disabled={disabled}><Icon name="plus" size={14} /> Blank workflow</Button>
-        <Button variant="outline" size="sm" className="flex-1 text-xs" onClick={onImport}><Icon name="arrow-down-to-line" size={14} /> Import</Button>
+        <Button variant="outline" size="sm" className="flex-1 text-xs" onClick={onImport}><Icon name="upload" size={14} /> Import</Button>
       </div>
     </div>
   );
