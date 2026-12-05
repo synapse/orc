@@ -1112,6 +1112,24 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await wait(`document.querySelector('[data-testid="run-dialog"][data-state="open"]')`, 'Cmd+Enter opens the run dialog');
     await textClick('[data-testid="run-dialog"] [data-testid="dialog-footer"] button', 'Cancel');
     await wait(`!document.querySelector('[data-testid="run-dialog"][data-state="open"]')`, 'run dialog closes without launching');
+    // Global hotkeys: comma opens preferences, b toggles the sidebar, digits pick sidebar modes.
+    await check(`!!document.querySelector('[data-testid="library-resize"]')`, 'sidebar starts open before the hotkey checks');
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: ',', modifiers: ['meta'] });
+    await wait(`document.querySelector('[data-testid="preferences-dialog"][data-state="open"]')`, 'Meta+, opens preferences');
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'b', modifiers: ['meta'] });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await check(`!!document.querySelector('[data-testid="library-resize"]')`, 'Meta+b is suppressed while a dialog is open');
+    await click('[aria-label="Close preferences"]');
+    await wait(`!document.querySelector('[data-testid="preferences-dialog"]')`, 'preferences closed for the hotkey test');
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'b', modifiers: ['meta'] });
+    await wait(`!document.querySelector('[data-testid="library-resize"]')`, 'Meta+b collapses the sidebar');
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'b', modifiers: ['meta'] });
+    await wait(`!!document.querySelector('[data-testid="library-resize"]')`, 'Meta+b reopens the sidebar');
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: '2', modifiers: ['meta'] });
+    await wait(`document.querySelector('[data-testid="nav-automations"]')?.getAttribute('data-state') === 'active'`, 'Meta+2 activates Automations');
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: '3', modifiers: ['meta'] });
+    await wait(`document.querySelector('[data-testid="nav-nodes"]')?.getAttribute('data-state') === 'active'`, 'Meta+3 activates Nodes');
+    await click('[data-testid="nav-rail"] [aria-label="Projects"]');
     await renameViaSettings('Plan & build');
     await js(`window.orc.setDirty(false)`);
     console.log('smoke: all project, modal, run, notification, keyboard and desktop layout checks passed');

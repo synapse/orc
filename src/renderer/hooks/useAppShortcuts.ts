@@ -1,4 +1,6 @@
 import { useEffect } from 'react';
+import type { WorkspaceMode } from '../components/NavRail.tsx';
+import { matchAppShortcut } from '../utils/app-shortcuts.ts';
 
 interface AppShortcutsOptions {
   canRun: boolean;
@@ -6,27 +8,46 @@ interface AppShortcutsOptions {
   onRun: () => void;
   canStop: boolean;
   onStop: () => void;
+  onOpenPreferences: () => void;
+  onToggleSidebar: () => void;
+  onSelectMode: (mode: WorkspaceMode) => void;
 }
 
-/** Save and run shortcuts. The effect re-registers each render so it always sees current state. */
-export function useAppShortcuts({ canRun, onSave, onRun, canStop, onStop }: AppShortcutsOptions) {
+const DIALOG_SELECTOR = '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]';
+
+function isDialogOpen(): boolean {
+  return window.document.querySelector(DIALOG_SELECTOR) !== null;
+}
+
+/** Save, run, navigation and preferences shortcuts. The effect re-registers each render so it always sees current state. */
+export function useAppShortcuts({
+  canRun, onSave, onRun, canStop, onStop,
+  onOpenPreferences, onToggleSidebar, onSelectMode,
+}: AppShortcutsOptions) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (window.document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]')) {
+      if (isDialogOpen()) {
         return;
       }
 
-      if ((event.metaKey || event.ctrlKey) && event.key === 's') {
-        event.preventDefault();
-        onSave();
+      const shortcut = matchAppShortcut(event, { canRun, canStop });
+      if (!shortcut) {
+        return;
       }
+      event.preventDefault();
 
-      if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && canStop) {
-        event.preventDefault();
+      if (shortcut === 'save') {
+        onSave();
+      } else if (shortcut === 'stop') {
         onStop();
-      } else if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && canRun) {
-        event.preventDefault();
+      } else if (shortcut === 'run') {
         onRun();
+      } else if (shortcut === 'preferences') {
+        onOpenPreferences();
+      } else if (shortcut === 'toggleSidebar') {
+        onToggleSidebar();
+      } else {
+        onSelectMode(shortcut.mode);
       }
     };
 
