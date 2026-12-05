@@ -52,7 +52,7 @@ test('inspector tab resets when the inspector closes', () => {
 test('the inspector scrolls its tab body, keeping the tab strip fixed', () => {
   // NodeInspector delegates scrolling to NodeFields via bodyScroll: the tab strip stays
   // pinned while only the tabpanel scrolls. The smoke reset targets the inspector-body
-  // testid (src/main/smoke.ts), which must stay on the ScrollArea inside NodeFields.
+  // testid (e2e/inspector.e2e.ts), which must stay on the ScrollArea inside NodeFields.
   assert.match(nodeInspector, /<NodeFields compact bodyScroll /);
   assert.doesNotMatch(nodeInspector, /ScrollArea/);
   assert.match(nodeFields, /<ScrollArea className="inspector-body min-h-0 flex-1" data-testid="inspector-body">/);
