@@ -21,15 +21,17 @@ export function WorkflowPickerDialog({ projectName, templates, busy, onClose, on
       className="workflow-picker flex h-[min(600px,calc(100dvh-64px))] sm:max-w-195" dataTestId="workflow-picker"
       bodyScroll={false}
     >
-      <WorkflowLibrary
-        scrollList
-        twoColumn
-        templates={templates}
-        onAdd={onAdd}
-        onNew={onNew}
-        onImport={onImport}
-        disabled={busy}
-      />
+      <div className="flex h-full min-h-0 flex-col px-6 py-5 max-[600px]:px-3.5 max-[600px]:py-3.5">
+        <WorkflowLibrary
+          scrollList
+          twoColumn
+          templates={templates}
+          onAdd={onAdd}
+          onNew={onNew}
+          onImport={onImport}
+          disabled={busy}
+        />
+      </div>
     </Modal>
   );
 }
