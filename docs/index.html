@@ -578,7 +578,7 @@
       flex-direction: column;
       gap: 2px;
       max-height: 410px;
-      overflow-y: auto;
+      overflow: hidden;
       padding: 0 8px;
     }
 
@@ -890,13 +890,11 @@
       color: #16a34a;
     }
 
-    /* Exact node positions matching screenshot topology */
-    .pos-start    { left: 1.5%; top: 108px; width: 102px; }
-    .pos-clarify  { left: 19%; top: 108px; width: 104px; }
-    .pos-specrev  { left: 36.6%; top: 108px; width: 104px; }
-    .pos-impl     { left: 54.3%; top: 108px; width: 104px; }
-    .pos-implrev  { left: 72%; top: 108px; width: 104px; }
-    .pos-fix      { left: 72%; top: 202px; width: 104px; border-color: #fed7aa; background: #fffaf5; }
+    /* Four-node demo graph: task → implementation → review → deploy */
+    .pos-start    { left: 3%;  top: 108px; width: 110px; }
+    .pos-impl     { left: 28%; top: 108px; width: 110px; }
+    .pos-implrev  { left: 53%; top: 108px; width: 110px; }
+    .pos-deploy   { left: 78%; top: 108px; width: 110px; }
 
     /* Floating Selection Bar + Zoom + Minimap */
     .rf-floating-bar {
@@ -2091,6 +2089,10 @@
                     <span class="lib-item-ico ico-gray">⚑</span>
                     <div><div class="lib-item-name">End</div><div class="lib-item-sub">Control</div></div>
                   </button>
+                  <button type="button" class="lib-item" data-select-node="deploy">
+                    <span class="lib-item-ico ico-teal">↗</span>
+                    <div><div class="lib-item-name">Deploy</div><div class="lib-item-sub">Script</div></div>
+                  </button>
                 </div>
               </div>
 
@@ -2129,8 +2131,8 @@
                 <div class="rf-canvas-hint">☍ Drag to arrange · Connect handles · Click a node to customize</div>
 
                 <div class="rf-graph-stage">
-                  <!-- Orthogonal Connections & Loop Budgets -->
-                  <svg class="rf-svg-wires" viewBox="0 0 644 305" preserveAspectRatio="none" aria-hidden="true">
+                  <!-- A compact example: implement, review, fix if needed, then deploy -->
+                  <svg class="rf-svg-wires" viewBox="0 0 720 305" preserveAspectRatio="none" aria-hidden="true">
                     <defs>
                       <marker id="rf-arr" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
                         <path d="M0,0 L6,3 L0,6 z" fill="#71717a"></path>
@@ -2143,22 +2145,15 @@
                       </marker>
                     </defs>
 
-                    <!-- Start -> Open questions -> Specification review -> Implement -> Implementation review -->
-                    <path d="M 112 135 L 122 135" stroke="#71717a" stroke-width="1.2" fill="none" marker-end="url(#rf-arr)"/>
-                    <path d="M 226 135 L 236 135" stroke="#71717a" stroke-width="1.2" fill="none" marker-end="url(#rf-arr)"/>
-                    <path d="M 340 135 L 350 135" stroke="#16a34a" stroke-width="1.2" fill="none" marker-end="url(#rf-arr-green)"/>
-                    <path d="M 454 135 L 464 135" stroke="#71717a" stroke-width="1.2" fill="none" marker-end="url(#rf-arr)"/>
+                    <!-- Start → Implement → Review → Deploy -->
+                    <path d="M 132 135 L 200 135" stroke="#71717a" stroke-width="1.3" fill="none" marker-end="url(#rf-arr)"/>
+                    <path d="M 312 135 L 380 135" stroke="#16a34a" stroke-width="1.3" fill="none" marker-end="url(#rf-arr-green)"/>
+                    <path d="M 492 135 L 560 135" stroke="#16a34a" stroke-width="1.3" fill="none" marker-end="url(#rf-arr-green)"/>
 
-                    <!-- Specification review (bad · max 10) -> Open questions -->
-                    <path d="M 288 108 L 288 46 L 174 46 L 174 106" stroke="#dc2626" stroke-width="1.15" stroke-dasharray="3 2" fill="none" marker-end="url(#rf-arr-red)"/>
-                    <rect x="226" y="38" width="56" height="14" rx="4" fill="#ffffff" stroke="#fecaca"/>
-                    <text x="254" y="48" text-anchor="middle" class="rf-wire-pill" style="fill:#dc2626">bad · max 10</text>
-
-                    <!-- Implementation review (bad · max 20) -> Fix review findings -> Implementation review -->
-                    <path d="M 516 168 L 516 202" stroke="#dc2626" stroke-width="1.15" fill="none" marker-end="url(#rf-arr-red)"/>
-                    <rect x="526" y="176" width="60" height="14" rx="4" fill="#ffffff" stroke="#fecaca"/>
-                    <text x="556" y="186" text-anchor="middle" class="rf-wire-pill" style="fill:#dc2626">bad · max 20</text>
-                    <path d="M 568 236 L 600 236 L 600 184 L 516 184 L 516 168" stroke="#16a34a" stroke-width="1.15" stroke-dasharray="3 2" fill="none" marker-end="url(#rf-arr-green)"/>
+                    <!-- A failed review routes back to implementation -->
+                    <path d="M 436 168 L 436 232 L 257 232 L 257 168" stroke="#dc2626" stroke-width="1.2" stroke-dasharray="4 3" fill="none" marker-end="url(#rf-arr-red)"/>
+                    <rect x="302" y="224" width="84" height="15" rx="4" fill="#ffffff" stroke="#fecaca"/>
+                    <text x="344" y="234" text-anchor="middle" class="rf-wire-pill" style="fill:#dc2626">needs changes</text>
                   </svg>
 
                   <!-- Node 1: Start -->
@@ -2167,58 +2162,38 @@
                       <span class="rf-node-badge ico-gray">▷</span>
                       <span class="rf-node-title">Start</span>
                     </div>
-                    <div class="rf-node-desc">Run task &amp; user inputs</div>
+                    <div class="rf-node-desc">Describe the task</div>
                     <div class="rf-node-foot"><span>✓ Succeeded</span><span>0ms</span></div>
                   </button>
 
-                  <!-- Node 2: Open questions -->
-                  <button type="button" class="rf-node pos-clarify" data-app-node="clarify">
-                    <div class="rf-node-head">
-                      <span class="rf-node-badge ico-teal">?</span>
-                      <span class="rf-node-title">Open questions</span>
-                    </div>
-                    <div class="rf-node-desc">Surfaces ambiguities and edge cases</div>
-                    <div class="rf-node-foot"><span>✓ Succeeded</span><span>8.4s</span></div>
-                  </button>
-
-                  <!-- Node 3: Specification review (Selected by default as in screenshot) -->
-                  <button type="button" class="rf-node pos-specrev selected" data-app-node="specrev">
-                    <div class="rf-node-head">
-                      <span class="rf-node-badge ico-purple">◈</span>
-                      <span class="rf-node-title">Specification review</span>
-                    </div>
-                    <div class="rf-node-desc">Reviews the work; exits good or bad.</div>
-                    <div class="rf-node-foot"><span>✓ Succeeded</span><span>11.2s</span></div>
-                  </button>
-
-                  <!-- Node 4: Implement & test -->
-                  <button type="button" class="rf-node pos-impl" data-app-node="impl">
+                  <!-- Node 2: Implement -->
+                  <button type="button" class="rf-node pos-impl selected" data-app-node="impl">
                     <div class="rf-node-head">
                       <span class="rf-node-badge ico-green">⚡</span>
-                      <span class="rf-node-title">Implement &amp; test</span>
+                      <span class="rf-node-title">Implement</span>
                     </div>
-                    <div class="rf-node-desc">Builds changes &amp; updates tests</div>
+                    <div class="rf-node-desc">Builds the requested change</div>
                     <div class="rf-node-foot"><span>✓ Succeeded</span><span>34.1s</span></div>
                   </button>
 
-                  <!-- Node 5: Implementation review -->
+                  <!-- Node 3: Review -->
                   <button type="button" class="rf-node pos-implrev" data-app-node="implrev">
                     <div class="rf-node-head">
                       <span class="rf-node-badge ico-purple">◈</span>
-                      <span class="rf-node-title">Implementation review</span>
+                      <span class="rf-node-title">Review</span>
                     </div>
-                    <div class="rf-node-desc">Audits diff &amp; checklist</div>
+                    <div class="rf-node-desc">Checks the result</div>
                     <div class="rf-node-foot"><span>✓ Succeeded</span><span>13.9s</span></div>
                   </button>
 
-                  <!-- Review findings fixer: reached only on the review's bad exit -->
-                  <button type="button" class="rf-node pos-fix" data-app-node="fix">
+                  <!-- Node 4: Deploy -->
+                  <button type="button" class="rf-node pos-deploy" data-app-node="deploy">
                     <div class="rf-node-head">
-                      <span class="rf-node-badge ico-amber">⚒</span>
-                      <span class="rf-node-title">Fix review findings</span>
+                      <span class="rf-node-badge ico-teal">↗</span>
+                      <span class="rf-node-title">Deploy</span>
                     </div>
-                    <div class="rf-node-desc">Addresses critical and major issues</div>
-                    <div class="rf-node-foot"><span style="color:#71717a">Skipped</span><span>—</span></div>
+                    <div class="rf-node-desc">Ships the approved change</div>
+                    <div class="rf-node-foot"><span>✓ Succeeded</span><span>6.2s</span></div>
                   </button>
 
                   <!-- Bottom Canvas Controls -->
@@ -2228,7 +2203,7 @@
 
                   <div class="rf-floating-bar">
                     <span class="rf-node-badge ico-purple">◈</span>
-                    <span id="floatingNodeLabel">Specification review</span>
+                    <span id="floatingNodeLabel">Implement</span>
                     <span style="color:#71717a;font-weight:400">❐</span>
                     <span style="color:#ef4444;font-weight:400">🗑</span>
                   </div>
@@ -2236,11 +2211,9 @@
                   <div class="rf-minimap" aria-hidden="true">
                     <div class="rf-minimap-inner">
                       <i style="left:6px"></i>
-                      <i style="left:22px"></i>
-                      <i style="left:38px;background:#4f46e5"></i>
-                      <i style="left:54px"></i>
-                      <i style="left:70px"></i>
-                      <i style="left:70px;top:30px;background:#d97706"></i>
+                      <i style="left:24px;background:#16a34a"></i>
+                      <i style="left:42px;background:#4f46e5"></i>
+                      <i style="left:60px;background:#0d9488"></i>
                     </div>
                   </div>
                 </div>
@@ -2976,43 +2949,43 @@
           status: "✓ Succeeded",
           meta: "Feature development · 20:38:15 · Retried with saved context",
           output: "1. src/main/smoke.ts:577, pre-existing in HEAD ccd5cc1, unrelated to the diff — the diff never touches Codex repair/preflight). It never reaches the provider-dnd section (which is near the end, src/main/smoke.ts:984-987), so full end-to-end dnd in a real window is **unverified here**; the drop handler path and mapping are covered by the committed synthetic harness and the unit tests. This is an honest limit, not evidence of breakage.\n2. No R- ids exist in the repo's checklists ('tasks/todo.md' ends at completed item 16); I could not map the task onto an agreed id list.\n\n**Findings:** none blocking. One note for awareness, non-blocking: two adjacent rows in 'ApprovalDialog.tsx' show 'Plan' label plus \"Approval needed:\" Modal title for a Plan node — cosmetic only.",
-          details: "Node ID: spec-reviewer\nProvider: Codex CLI (gpt-5-codex)\nLoop budget: bad · max 10 (round 1 of 10)\nVerdict: GOOD (0 critical, 0 major issues)"
+          details: "Node ID: spec-reviewer\nProvider: Codex CLI (gpt-5-codex)\nVerdict: GOOD (0 critical, 0 major issues)"
         },
         impl: {
-          name: "Implement & test",
+          name: "Implement",
           id: "implementer",
           desc: "Implements approved specification and updates unit tests.",
           skillCount: "1",
           skillName: "◈ Test-driven development",
-          routing: "Agent node running with workspace-write permissions in /Users/dev/projects/orc.",
+          routing: "Builds the requested change. If the Review node finds issues, its bad exit routes back here for another pass.",
           status: "✓ Succeeded",
           meta: "Feature development · 20:38:49 · Claude Code (claude-sonnet-4-6)",
           output: "Updated src/core/preflight.ts and added unit coverage in tests/provider-repair.test.ts.\nAll 394 tests pass under `npm test`.",
           details: "Node ID: implementer\nProvider: Claude Code\nPermission mode: acceptEdits\nDuration: 34.1s · Tokens: 9,420 in / 2,810 out"
         },
-        fix: {
-          name: "Fix review findings",
-          id: "review-fixer",
-          desc: "Addresses critical and major findings from the implementation review.",
-          skillCount: "1",
-          skillName: "◈ Systematic debugging",
-          routing: "Reached when Implementation review exits bad. Applies fixes, then loops back into review (max 20 rounds).",
-          status: "Skipped",
-          meta: "Feature development · Branch not taken (Implementation review exited good)",
-          output: "Node skipped because Implementation review exited through `good`.",
-          details: "Node ID: review-fixer\nStatus: Skipped\nUpstream branch: good"
-        },
         implrev: {
-          name: "Implementation review",
+          name: "Review",
           id: "impl-reviewer",
           desc: "Audits git diff and checklist coverage before completion.",
           skillCount: "1",
           skillName: "◈ Code review and quality",
-          routing: "Review node (2 exits). A bad verdict routes to Fix review findings, which loops back here (max 20 rounds).",
+          routing: "Review node with good and bad exits. A good verdict completes the workflow; a bad verdict routes back to Implement.",
           status: "✓ Succeeded",
           meta: "Feature development · 20:39:08 · Codex CLI",
           output: "{\n  \"issues\": [],\n  \"summary\": \"Diff matches the approved plan; no blocking findings remain.\"\n}\n→ Routed through exit: good",
-          details: "Node ID: impl-reviewer\nProvider: Codex CLI\nLoop budget: bad · max 20\nVerdict: GOOD"
+          details: "Node ID: impl-reviewer\nProvider: Codex CLI\nVerdict: GOOD"
+        },
+        deploy: {
+          name: "Deploy",
+          id: "deploy",
+          desc: "Publishes the approved change to the target environment.",
+          skillCount: "0",
+          skillName: "None attached",
+          routing: "Runs only after Review returns GOOD. This is the final step in the demo workflow.",
+          status: "✓ Succeeded",
+          meta: "Feature development · 20:39:15 · Deploy script",
+          output: "Build verified.\nDeployment completed successfully.\nRelease: v1.8.0",
+          details: "Node ID: deploy\nType: Script / Deploy\nDuration: 6.2s · Exit code: 0"
         }
       };
 
@@ -3022,7 +2995,7 @@
         files: "runs/run-18/manifest.json (1.4 KB)\nruns/run-18/01-clarifier.md (2.1 KB)\nruns/run-18/02-spec-reviewer.md (1.8 KB)\nruns/run-18/03-implementer.md (5.4 KB)"
       };
 
-      let activeNodeKey = "specrev";
+      let activeNodeKey = "impl";
       let activeDrawerTab = "output";
 
       const rfNodes = document.querySelectorAll(".rf-node");
@@ -3042,7 +3015,7 @@
       const drawerLogContent = document.getElementById("drawerLogContent");
 
       function syncAppReplica() {
-        const node = APP_NODES[activeNodeKey] || APP_NODES.specrev;
+        const node = APP_NODES[activeNodeKey] || APP_NODES.impl;
 
         rfNodes.forEach((btn) => {
           btn.classList.toggle("selected", btn.getAttribute("data-app-node") === activeNodeKey);
@@ -3079,14 +3052,14 @@
 
       rfNodes.forEach((btn) => {
         btn.addEventListener("click", () => {
-          activeNodeKey = btn.getAttribute("data-app-node") || "specrev";
+          activeNodeKey = btn.getAttribute("data-app-node") || "impl";
           syncAppReplica();
         });
       });
 
       libItems.forEach((item) => {
         item.addEventListener("click", () => {
-          activeNodeKey = item.getAttribute("data-select-node") || "specrev";
+          activeNodeKey = item.getAttribute("data-select-node") || "impl";
           syncAppReplica();
         });
       });
