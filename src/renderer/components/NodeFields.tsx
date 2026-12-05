@@ -208,7 +208,6 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', def
   const [internalTab, setInternalTab] = useState<SettingsTab>('configure');
   const tab = controlledTab ?? internalTab;
   const tabsId = useId();
-  const modelsId = useId();
   const { input: inputPanel, output: outputPanel } = runPanels ?? {};
   const isAgent = isAgentType(draft.type);
   const runsProcess = isAgent || draft.type === 'script' || draft.type === 'code';
@@ -226,6 +225,9 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', def
   const [workflows, setWorkflows] = useState<WorkflowSummary[]>([]);
   useEffect(() => { if (draft.type === 'subworkflow') orc.listWorkflows().then(setWorkflows).catch(() => {}); }, [draft.type]);
   const provider = providers.find((p) => p.id === (draft.config.provider || defaultProvider));
+  // A stored model may be absent from the selected provider's catalog (e.g. imported workflows):
+  // keep it as a visible "(not listed)" option so the value is not silently dropped.
+  const staleModel = draft.config.model !== undefined && !provider?.models.includes(draft.config.model) ? draft.config.model : undefined;
   // Provider selects share one shape: a placeholder, a stale/disabled selection, then the enabled providers.
   const providerOptions = (placeholder: string) => {
     const selected = draft.config.provider ? providers.find((p) => p.id === draft.config.provider) : undefined;
@@ -373,12 +375,16 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', def
                         <AppSelect ariaLabel="Provider" value={draft.config.provider ?? ''} onValueChange={(value) => config({ provider: value || undefined, model: undefined, permissionMode: undefined, command: undefined })} options={providerOptions(`Workflow default${defaultProvider ? ` (${providers.find((p) => p.id === defaultProvider)?.name ?? defaultProvider})` : ''}`)} />
                       </Field>
                       <Field label="Model">
-                        <div className="model-field flex">
-                          <Input aria-label="Model" value={draft.config.model ?? ''} list={modelsId} placeholder={defaultModel || provider?.models[0] || 'Provider default'} onChange={(e) => config({ model: e.target.value || undefined })} />
-                          <datalist id={modelsId}>
-                            {provider?.models.map((m) => <option key={m}>{m}</option>)}
-                          </datalist>
-                        </div>
+                        <AppSelect
+                          ariaLabel="Model"
+                          value={draft.config.model ?? ''}
+                          onValueChange={(value) => config({ model: value || undefined })}
+                          options={[
+                            { value: '', label: defaultModel ? `Workflow default (${defaultModel})` : 'Provider default' },
+                            ...(staleModel ? [{ value: staleModel, label: `${staleModel} (not listed)` }] : []),
+                            ...(provider?.models ?? []).map((m) => ({ value: m, label: m })),
+                          ]}
+                        />
                       </Field>
                     </div>
                     <Field label="Thinking">
