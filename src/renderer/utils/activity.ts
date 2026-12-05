@@ -15,16 +15,43 @@ export function eventText(event: RunEvent) {
   return `${event.nodeId} · ${event.text}`;
 }
 
-/** Fold consecutive decoded `text` events from the same node into one row: providers that stream deltas
- * (Hermes emits one `text` record per chunk) would otherwise render the reply as one fragment per line.
+/** Identity of a streamable event run: events sharing a key that arrive consecutively are chunks of
+ * the same output and fold into one row. `undefined` keys never fold (they are not streamable). */
+function foldKey(event: RunEvent): string | undefined {
+  if (event.type === 'text') return `text:${event.nodeId}`;
+  if (event.type === 'acp' && (event.update.kind === 'message' || event.update.kind === 'thought')) {
+    return `acp:${event.update.kind}:${event.nodeId}:${event.update.messageId ?? ''}`;
+  }
+  return undefined;
+}
+
+/** Concatenate two same-key stream events, or null when their shapes diverge. */
+function mergeStreamed(tail: RunEvent, event: RunEvent): RunEvent | null {
+  if (event.type === 'text' && tail.type === 'text') {
+    return { ...tail, text: tail.text + event.text };
+  }
+  if (event.type === 'acp' && tail.type === 'acp' && tail.update.kind === event.update.kind
+    && 'text' in tail.update && 'text' in event.update) {
+    return { ...tail, update: { ...tail.update, text: tail.update.text + event.update.text } };
+  }
+  return null;
+}
+
+/** Fold consecutive deltas of the same stream into one row: providers that stream token chunks
+ * (Hermes emits one `text` record per chunk, ACP agents one `message`/`thought` update per chunk)
+ * would otherwise render the reply as one fragment per line.
  * Chunks are concatenated verbatim — they carry their own whitespace. */
 export function outputLines(events: RunEvent[]): RunEvent[] {
   const rows: RunEvent[] = [];
   for (const event of events) {
     const tail = rows[rows.length - 1];
-    if (event.type === 'text' && tail?.type === 'text' && tail.nodeId === event.nodeId) {
-      rows[rows.length - 1] = { ...tail, text: tail.text + event.text };
-      continue;
+    const key = foldKey(event);
+    if (key && tail && foldKey(tail) === key) {
+      const merged = mergeStreamed(tail, event);
+      if (merged) {
+        rows[rows.length - 1] = merged;
+        continue;
+      }
     }
     rows.push(event);
   }
