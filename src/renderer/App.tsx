@@ -20,6 +20,7 @@ import { useWorkspacePanels } from './hooks/useWorkspacePanels.ts';
 import { useAppShortcuts } from './hooks/useAppShortcuts.ts';
 import { errorMessage } from './utils/errors.ts';
 import { buildRunContext } from './utils/run-context.ts';
+import { confirmWorkflowStop } from './utils/workflow-stop.ts';
 
 export function App() {
   const { notify } = useNotifications();
@@ -163,6 +164,8 @@ export function App() {
   }), [doc.meta, doc.issues, doc.setLoopMax, doc.defaultProvider, monitor.run, monitor.requestApproval, providerDefs, busy, perform, runCommands.retryNode]);
 
   const currentRunning = monitor.runs.find((item) => item.workflowId === doc.meta?.id && item.status === 'running');
+  const currentRunningRef = useRef(currentRunning);
+  currentRunningRef.current = currentRunning;
 
   useAppShortcuts({
     canRun: !!doc.meta && !busy && !currentRunning,
@@ -170,7 +173,12 @@ export function App() {
     onRun: () => perform(runCommands.prepareRun),
     canStop: !!currentRunning,
     onStop: () => {
-      if (currentRunning) perform(() => orc.cancelRun(currentRunning.id));
+      if (!currentRunningRef.current) return;
+      // Re-read the run at confirm time: it may have ended while the dialog was open.
+      void confirmWorkflowStop(confirm, () => {
+        const run = currentRunningRef.current;
+        if (run) perform(() => orc.cancelRun(run.id));
+      });
     },
     onOpenPreferences: () => setShowPreferences(true),
     onToggleSidebar: () => panels.setLibraryCollapsed(!panels.libraryHidden),
