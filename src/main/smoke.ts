@@ -607,7 +607,7 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await wait(`document.querySelector('[data-node-id="custom-planner"]')`, 'node ID renamed');
     await press('[data-testid="node-inspector"] [data-node-tab="execution"]');
     await selectField('[data-testid="node-inspector"]', 'Thinking', 'high');
-    await fill('[data-testid="node-inspector"] input[aria-label="Model"]', 'workflow-model');
+    await selectField('[data-testid="node-inspector"]', 'Model', 'sonnet');
     await selectField('[data-testid="node-inspector"]', 'Provider', 'Codex');
     await click('[data-testid="validate-button"]');
     await wait(`!document.querySelector('[data-testid="issues-banner"]')`, 'preflight passes for a workflow whose agent nodes carry no incompatible flags');
@@ -617,14 +617,14 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
   await check(`JSON.stringify(${JSON.stringify(nodePermissionValues.slice(1))})===JSON.stringify(${JSON.stringify(codexPermissionValues)})`, 'node permission choices come from the selected provider catalog');
     await selectField('[data-testid="node-inspector"]', 'Provider', 'Workflow default (Claude Code)');
     // Switching provider clears the model (its ids belong to the previous CLI), so the model is chosen after the switch.
-    await fill('[data-testid="node-inspector"] input[aria-label="Model"]', 'workflow-model');
+    await selectField('[data-testid="node-inspector"]', 'Model', 'sonnet');
     await js(`document.querySelector('[data-testid="inspector-body"]').scrollTop=0;`);
     await js(`document.querySelectorAll('[data-sonner-toast] [data-close-button]').forEach(button=>button.click());`);
     await snap('-inspector');
     await textClick('[data-testid="canvas-toolbar"] button', 'Save');
     await wait(`document.querySelector('[data-testid="canvas-toolbar"] button[title^="Save project"]')?.textContent.trim() === 'Saved'`, 'workflow edits saved before reading the project');
     console.log('DUMP', await js<string>(`const p = await window.orc.getProject(document.querySelector('[data-testid="project-name"]').dataset.projectId); return JSON.stringify(p.workflows.map(w=>({name:w.name,nodes:w.nodes.map(n=>({id:n.id,name:n.name,description:n.description,model:n.config.model,effort:n.config.effort,prompt:n.config.prompt}))})))`));
-    await check(`(await window.orc.getProject(document.querySelector('[data-testid="project-name"]').dataset.projectId)).workflows.some(w=>w.name==='Plan & build (2)' && w.nodes.some(n=>n.id==='custom-planner' && n.name==='Workflow-only planner' && n.description==='Only for this workflow' && n.config.model==='workflow-model' && n.config.effort==='high' && n.config.prompt==='Custom prompt for this workflow'))`, 'workflow-specific title, info, ID, prompt, model and thinking persist');
+    await check(`(await window.orc.getProject(document.querySelector('[data-testid="project-name"]').dataset.projectId)).workflows.some(w=>w.name==='Plan & build (2)' && w.nodes.some(n=>n.id==='custom-planner' && n.name==='Workflow-only planner' && n.description==='Only for this workflow' && n.config.model==='sonnet' && n.config.effort==='high' && n.config.prompt==='Custom prompt for this workflow'))`, 'workflow-specific title, info, ID, prompt, model and thinking persist');
     await check(`(await window.orc.getLibrary()).find(n=>n.id==='planner').config.prompt !== 'Custom prompt for this workflow'`, 'inspector does not change library defaults');
     await js(`const tab=[...document.querySelectorAll('[data-testid="workflow-tab"]')].find(el=>el.querySelector('span')?.textContent==='Plan & build'); tab.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,button:0})); tab.click();`);
     await wait(`document.querySelector('[data-testid="workflow-title"]')?.textContent.trim() === 'Plan & build'`, 'original workflow selected');
