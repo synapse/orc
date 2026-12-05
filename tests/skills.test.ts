@@ -186,3 +186,11 @@ test('saved skill text lives in editable Markdown files rather than JSON metadat
     assert.equal(createStore(dir).getSkills().find(s => s.id === 's')!.instructions, '# Edited externally\nNew instructions');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('the import skill button uses an upward arrow icon', () => {
+  const source = fs.readFileSync(new URL('../src/renderer/components/skills/SkillsLibrary.tsx', import.meta.url), 'utf8');
+  const line = source.split('\n').find((l) => l.includes('aria-label="Import skill"'));
+  assert.ok(line, 'import skill button exists');
+  assert.match(line, /<Icon name="upload"/, 'upward arrow icon (upload)');
+  assert.doesNotMatch(line, /arrow-down-to-line|download|arrow-down/, 'no down arrow / download glyph');
+});

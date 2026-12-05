@@ -59,3 +59,9 @@ test('HelpDialog keeps the search-and-render behavior with the sidebar', () => {
   assert.match(dialogSource, /SearchInput/, 'the search box remains');
   assert.match(dialogSource, /dangerouslySetInnerHTML/, 'section HTML still renders');
 });
+
+test('HelpDialog separates the sidebar from the content with a right border in the two-column layout', () => {
+  const aside = dialogSource.match(/<aside[^>]*>/);
+  assert.ok(aside, 'the articles aside exists');
+  assert.match(aside[0], /min-\[761px\]:border-r/, 'right border applies at the two-column breakpoint');
+});
