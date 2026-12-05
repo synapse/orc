@@ -58,7 +58,7 @@ export function SkillsLibrary({ skills, onEdit, onNew, onImport, selectedNode, o
         <p className="mb-3 flex items-center gap-1.5 text-[10px] text-muted-foreground"><Icon name="info" size={13} /> Drag onto a node to attach</p>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" className="flex-1 text-xs" onClick={onNew}><Icon name="plus" size={14} /> Create skill</Button>
-          <Button variant="outline" size="icon-sm" className="icon-button" aria-label="Import skill" title="Import skill" onClick={onImport}><Icon name="arrow-down-to-line" size={15} /></Button>
+          <Button variant="outline" size="icon-sm" className="icon-button" aria-label="Import skill" title="Import skill" onClick={onImport}><Icon name="upload" size={15} /></Button>
         </div>
       </div>
     </div>

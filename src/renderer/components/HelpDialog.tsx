@@ -114,7 +114,9 @@ export function HelpDialog({ initialSection, onClose }: { initialSection?: strin
 
   return <Modal title="Help & docs" description="Pick a section or search the guide." onClose={onClose} className="help-dialog sm:w-[min(900px,calc(100vw-48px))] sm:max-w-250" bodyScroll={false} dataTestId="help-dialog">
     <div className="grid h-[min(64vh,600px)] min-h-0 grid-cols-[280px_1fr] gap-5 max-[760px]:h-[min(72vh,640px)] max-[760px]:grid-cols-1 max-[760px]:grid-rows-[auto_1fr]">
-      <aside className="flex min-h-0 flex-col gap-2 max-[760px]:max-h-48">
+      <aside
+        className="flex min-h-0 flex-col gap-2 max-[760px]:max-h-48 min-[761px]:border-r min-[761px]:border-border min-[761px]:pr-5"
+      >
         <SearchInput value={query} onChange={setQuery} placeholder="Search help" />
         <p role="status" className="text-[11px] text-muted-foreground">{sectionCountLabel}</p>
         <nav aria-label="Documentation sections" className="scrollbar-thin flex min-h-0 flex-1 flex-col overflow-y-auto pr-1">
