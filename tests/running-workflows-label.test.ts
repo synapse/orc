@@ -4,6 +4,22 @@ import assert from 'node:assert/strict';
 
 const source = readFileSync(new URL('../src/renderer/components/RunningWorkflows.tsx', import.meta.url), 'utf8');
 
+test('the trigger renders at the xs button size', () => {
+  assert.match(source, /size="xs"/);
+  assert.doesNotMatch(source, /running-workflows-trigger[^"]*h-8/);
+  assert.match(source, /chevron-down" size=\{10\} className="ml-1"/);
+});
+
+test('the activity and chevron icons are smaller than the previous 15/13', () => {
+  assert.match(source, /name="activity" size=\{12\}/);
+});
+
+test('a persistent count shows when at least one workflow is running', () => {
+  assert.match(source, /items\.length >= 1/);
+  assert.match(source, /data-testid="running-workflows-count"/);
+  assert.match(source, /aria-hidden="true"[\s\S]*?data-testid="running-workflows-count"/);
+});
+
 test('the label starts collapsed with a transition (idle state is icon-only)', () => {
   assert.match(source, /running-workflows-label/);
   assert.match(source, /max-w-0/);

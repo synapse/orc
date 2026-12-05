@@ -36,18 +36,33 @@ export function RunningWorkflows({ items, disabled, onSelect }: RunningWorkflows
       <PopoverTrigger asChild>
         <Button
           variant="outline"
-          size="sm"
+          size="xs"
           className={cn(
-            'group running-workflows-trigger h-8 gap-0 text-xs',
+            'group running-workflows-trigger',
             items.length ? 'border-info/40 bg-info/10 text-info' : 'text-muted-foreground',
           )}
           aria-haspopup="dialog"
           aria-label={label}
           data-testid="running-workflows-trigger"
         >
-          <Icon name="activity" size={15} />
-          <span aria-hidden="true" data-testid="running-workflows-label" className={labelClasses}>{label}</span>
-          <Icon name="chevron-down" size={13} className="ml-1.5" />
+          <Icon name="activity" size={12} />
+          {items.length >= 1 && (
+            <span
+              aria-hidden="true"
+              data-testid="running-workflows-count"
+              className="running-workflows-count text-xs font-medium tabular-nums"
+            >
+              {items.length}
+            </span>
+          )}
+          <span
+            aria-hidden="true"
+            data-testid="running-workflows-label"
+            className={labelClasses}
+          >
+            {label}
+          </span>
+          <Icon name="chevron-down" size={10} className="ml-1" />
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" sideOffset={8} className="running-workflows-popover w-[min(360px,calc(100vw-24px))] p-0" role="dialog" aria-label="Running workflows" data-testid="running-workflows-popover">
