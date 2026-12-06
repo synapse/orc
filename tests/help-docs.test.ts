@@ -12,6 +12,9 @@ test('the guide covers run safety, script outputs, and the preferences tabs', ()
   assert.ok(safety, 'the runs section exists');
   assert.match(safety, /not a sandbox/, 'the permission boundary is stated');
   assert.match(safety, /Stop workflow/, 'cancellation is named');
+  assert.match(safety, /### Run history/, 'the run history subsection exists');
+  assert.match(safety, /every run in the current project/, 'the run list scope matches WorkflowView filtering');
+  assert.match(safety, /status \(running, succeeded, failed, cancelled\)/, 'the status vocabulary matches RunStatus');
   assert.match(section('Data passing') ?? '', /NAME=value/, 'script output declarations are explained');
   const preferences = section('Preferences & updates');
   assert.ok(preferences, 'preferences are discoverable in the table of contents');
