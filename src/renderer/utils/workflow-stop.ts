@@ -1,4 +1,4 @@
-import type { ConfirmOptions } from '../components/ConfirmProvider.tsx';
+import type { ConfirmOptions } from '../confirm-options.ts';
 
 export const STOP_WORKFLOW_CONFIRM_OPTIONS = {
   title: 'Stop workflow?',
