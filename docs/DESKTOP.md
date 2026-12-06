@@ -78,7 +78,8 @@ tools; it does not install a patched picomatch.
 As of 2026-12-02, `tar` (7.x) has no patched release for the high-severity
 advisories npm reports against **app-builder-lib** (e.g.
 [GHSA-25mm-r35j-6hgm](https://github.com/advisories/GHSA-25mm-r35j-6hgm) and
-[GHSA-3wwj-8j6r-q339](https://github.com/advisories/GHSA-3wwj-8j6r-q339)).
+[GHSA-3wwj-8j6r-q339](https://github.com/advisories/GHSA-3wwj-8j6r-q339) and
+[GHSA-9239-v992-p74f](https://github.com/advisories/GHSA-9239-v992-p74f)).
 The packaged runtime includes neither tar nor picomatch. Fixup upstream is
 pending a tar **8.0.0** major release, which electron-builder does not yet
 depend on. The acceptance verifies every affected tar node is development-only
