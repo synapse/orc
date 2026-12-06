@@ -3,9 +3,15 @@
   "compilerOptions": {
     "noEmit": false,
     "rewriteRelativeImportExtensions": true,
-    "rootDir": "src",
-    "outDir": "build/app/src"
+    "rootDir": ".",
+    "outDir": "build/app"
   },
-  "include": ["src/main/**/*.ts", "src/core/**/*.ts"],
-  "exclude": ["src/renderer", "tests"]
+  "include": [
+    "src/main/**/*.ts",
+    "src/core/**/*.ts"
+  ],
+  "exclude": [
+    "src/renderer",
+    "tests"
+  ]
 }
