@@ -1,5 +1,5 @@
 import { BUILTIN_SKILLS, WORKFLOW_TEMPLATES } from '../core/catalogs.ts';
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, shell, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, screen, shell, type IpcMainInvokeEvent } from 'electron';
 import { pathToFileURL } from 'node:url';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -20,6 +20,7 @@ import { bundleSkills, importSkills } from '../core/skills.ts';
 import { runProcess, findExecutable } from '../core/process.ts';
 import { ProviderDef, SkillDefinition, Workflow, type RunEvent, type RunRecord } from '../core/schema.ts';
 import { createStore } from '../core/store.ts';
+import { isVisibleOn } from './window-bounds.ts';
 import { Project } from '../core/projects.ts';
 import { fillAsks } from '../core/asks.ts';
 import { buildAutomation } from '../core/schedule.ts';
@@ -90,9 +91,13 @@ let dirty = false;
 ipcMain.on('dirty', (_e, v) => { dirty = v === true; });
 
 function createWindow() {
+  // Restore the last window geometry when it still lands on a connected display; otherwise default.
+  const saved = store.getPreferences().windowBounds;
+  const restored = saved && screen.getAllDisplays().some((display) => isVisibleOn(saved, display.workArea));
   win = new BrowserWindow({
-    width: 1440,
-    height: 900,
+    ...(restored && saved
+      ? { x: saved.x, y: saved.y, width: saved.width, height: saved.height }
+      : { width: 1440, height: 900 }),
     minWidth: 960,
     minHeight: 600,
     title: 'Orc',
@@ -109,8 +114,14 @@ function createWindow() {
       backgroundThrottling: !process.env.ORC_SMOKE, // smoke screenshots need fresh frames even when the window is behind others
     },
   });
+  if (restored && saved?.maximized) win.maximize();
   // Block navigation / new windows: the renderer is our app only.
   win.on('close', (e) => {
+    // Persist geometry on every close (including a quit that later cancels); never capture native fullscreen.
+    if (!win!.isFullScreen()) {
+      const bounds = win!.getBounds();
+      store.savePreferences({ windowBounds: { ...bounds, maximized: win!.isMaximized() } });
+    }
     if (!dirty) return;
     const choice = dialog.showMessageBoxSync(win!, { type: 'warning', buttons: ['Discard changes', 'Cancel'], defaultId: 1, message: 'This workflow has unsaved changes.' });
     if (choice === 1) e.preventDefault();
