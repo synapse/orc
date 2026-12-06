@@ -176,6 +176,10 @@ Each new run started from the app also writes a readable artifact folder beside 
 
 If a node fails, **Retry** re-runs it with the saved upstream context instead of starting the workflow again. Successful nodes whose output was reused are labelled. A retry uses the node's current settings, so a provider or command repair applies immediately.
 
+### Run history
+
+The activity panel's **Run history** tab lists every run in the current project, across its workflows, showing each run's workflow, status (running, succeeded, failed, cancelled), and start time. Click a run to load its saved inputs, outputs, stdout/stderr, token usage, and loop rounds into the activity panel and inspector. The current run is highlighted. A running run shows a **cancel** button; cancelling stops the run and terminates its process group. Runs from other projects are not listed here — they stay visible in the header's running list and notifications.
+
 ### Safety and stopping a run
 
 Orc is not a sandbox: agents and scripts run with your user permissions and can change files in the project folder. Pick a permission mode that matches the work, and review what a workflow will run before starting it. Arguments are passed as separate argv entries, never through a shell.
