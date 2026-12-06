@@ -75,7 +75,12 @@ export function createStore(dir: string) {
     fs.renameSync(`${f}.tmp`, f); // atomic replace: a crash never leaves half a file
   };
   const preferenceFile = path.join(dir, 'preferences.json');
-  const Preferences = z.object({ autoUpdate: z.boolean() });
+  const WindowBounds = z.object({
+    x: z.number(), y: z.number(),
+    width: z.number().positive(), height: z.number().positive(),
+    maximized: z.boolean(),
+  });
+  const Preferences = z.object({ autoUpdate: z.boolean(), windowBounds: WindowBounds.optional() });
   const readPreferences = (): AppPreferences => {
     try { return Preferences.parse(readJson(preferenceFile)); } catch { return { ...DEFAULT_PREFERENCES }; }
   };
@@ -319,7 +324,7 @@ export function createStore(dir: string) {
     },
     getPreferences: readPreferences,
     savePreferences: (patch: Partial<AppPreferences>): AppPreferences => {
-      const next = { ...readPreferences(), ...z.object({ autoUpdate: z.boolean().optional() }).parse(patch) };
+      const next = { ...readPreferences(), ...z.object({ autoUpdate: z.boolean().optional(), windowBounds: WindowBounds.optional() }).parse(patch) };
       writeJson(preferenceFile, next);
       return next;
     },
