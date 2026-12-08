@@ -152,7 +152,6 @@
               "type": "string"
             },
             "skillIds": {
-              "default": [],
               "type": "array",
               "items": {
                 "type": "string",

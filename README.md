@@ -39,6 +39,7 @@ It is built for developers who already work with CLI coding agents and want one 
 - [Drafting an agent](#drafting-an-agent)
 - [Nodes and skills](#nodes-and-skills)
 - [Editing built-in catalogs](#editing-built-in-catalogs)
+- [Community plugins](#community-plugins)
 - [Script and code outputs](#script-and-code-outputs)
 - [Prompt layers, hints and fan-out](#prompt-layers-hints-and-fan-out)
 - [Data passing](#data-passing)
@@ -239,6 +240,18 @@ Workflow nodes use `templateId` to reference an ID from `nodes.json`. They inher
 Keep IDs unique and update references when renaming them. The Blank workflow action finds `template-blank` by ID, so workflow entries can be reordered. Invalid catalog entries fail validation on startup instead of being silently skipped.
 
 The main process loads catalogs on startup and supplies them to the UI. Restart the app after editing; `npm run dev` and `npm start` use these files, and `npm run build:app` includes them in the standalone app. Rebuild a standalone app to include source catalog edits. Saved in-app overrides take precedence; use **Reset defaults** to apply the catalog definition to an overridden library item. Unchanged built-ins are not saved as overrides. Existing workflow instances keep their copied node instructions; skill attachments use the current library definitions for each new run.
+
+## Community plugins
+
+The **Nodes** and **Skills** libraries each add a **Community** filter alongside the other tabs, and the **Workflows** library gets a Library/Community toggle — all three list pre-validated plugins from a separate public GitHub repository. Community entries are read-only listings: they never write into the user's store or project until you adopt them, so nothing from the feed can silently execute or alter a saved project.
+
+- Each row shows a **provenance badge** (`community` + source repo + sha) and an untrusted-content strip. Adopting an entry (`+` in the Nodes/Skills libraries, drag to canvas, attach to a node, or **Add to project** in Workflows) shows a warning before any copy happens: the entry is untrusted content — review it before use. The warning fires at adopt/add time only and is not repeated after adoption; once adopted, an entry is indistinguishable from an ordinary user entry.
+- Skills and workflows carry skill references: adopting a node or workflow copies every referenced skill into the store first (missing ones only; built-ins and content-equivalent user copies are reused as-is), re-maps the entry's `skillIds` to the resulting store ids, and refuses the add with a clear error if any reference cannot be adopted. Adopting the same community skill twice reuses the existing instance instead of copying it again.
+- A community workflow embeds its resolved node data (including nodes drawn from community node templates) and copies the referenced skills at adoption time; the community nodes themselves are never stored.
+- Community entries are **in-memory only** and never persisted, with no schema changes. On tab open (and via **Refresh**), the listing is fetched and re-validated against the manifest; loading a listing is never the trigger to run anything. The feed is read from a fixed URL constant in the app (same pattern as `release-config.ts`) — the `synapse/orc-community` public repository at raw.githubusercontent.com. If the feed cannot be reached, the listing degrades gracefully (offline fallback to the cached snapshot with a stale banner, or an empty listing with a clear error when there is no cache and no override); `ORC_COMMUNITY_URL` / `ORC_COMMUNITY_DIR` environment overrides exist for fixtures.
+- If the network is unreachable, the app falls back to the last cached snapshot (under the app's data directory) and shows a stale banner; re-fetching with **Refresh** restores the live catalog. No download counters or votes — the feed's content sha is shown as provenance only.
+
+Skills in the community are plain Markdown instructions (no frontmatter) — the loader rejects anything else. Subworkflow nodes are not accepted from the community feed (their project-local references cannot resolve).
 
 ## Script and code outputs
 A Script or Code node can declare **outputs**: names it prints as `NAME=value` on its own line of stdout (the last line
@@ -521,6 +534,7 @@ Contributions are welcome — small, focused pull requests with a clear motivati
 
 ## Support and community
 
+- Community plugins repo (the feed behind the Community tab): [synapse/orc-community](https://github.com/synapse/orc-community)
 - Bug reports and feature requests: [GitHub Issues](https://github.com/synapse/orc/issues)
 - Pull requests: [GitHub Pull Requests](https://github.com/synapse/orc/pulls)
 - Security reports: see [SECURITY.md](SECURITY.md) — please do not open public issues for vulnerabilities

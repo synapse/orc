@@ -15,6 +15,8 @@ contextBridge.exposeInMainWorld('orc', {
   setAutoUpdate: invoke('updates:set-auto'),
   onUpdateState: listen('updates:changed'),
   getBuiltinCatalog: invoke('catalog:get'),
+  getCommunity: invoke('community:list'),
+  refreshCommunity: invoke('community:refresh'),
   listProjects: invoke('project:list'),
   getProject: invoke('project:get'),
   saveProject: invoke('project:save'),

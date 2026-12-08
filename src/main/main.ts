@@ -25,12 +25,14 @@ import { Project } from '../core/projects.ts';
 import { fillAsks } from '../core/asks.ts';
 import { buildAutomation } from '../core/schedule.ts';
 import { createScheduler } from './schedule.ts';
-import { seedSmoke, runSmoke } from './smoke.ts';
+import { seedCommunityFixture, seedSmoke, runSmoke } from './smoke.ts';
 import { UpdateManager, trustedUpdateOrigin } from './update-manager.ts';
 import { checkLatest, downloadUpdate } from './updates.ts';
 import { installUpdate } from './install-update.ts';
 import { installAcpAdapter } from './acp-install.ts';
 import { desktopTarget } from './release-config.ts';
+import { createCommunityFetcher } from './community.ts';
+import type { CommunityKnownIds } from '../core/community.ts';
 
 // Apps launched from Finder/Dock get a minimal PATH; borrow the login shell's so `claude`, `codex`, `pi` resolve.
 // Use the account's login shell (passwd), not $SHELL, so we match what the user's terminal resolves.
@@ -53,7 +55,10 @@ const root = path.join(import.meta.dirname, '../..');
 // Smoke mode never touches the user's real data.
 if (process.env.ORC_SMOKE) app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'orc-smoke-')));
 const store = createStore(path.join(app.getPath('userData'), 'data'));
-if (process.env.ORC_SMOKE) seedSmoke(store);
+if (process.env.ORC_SMOKE) {
+  seedSmoke(store);
+  process.env.ORC_COMMUNITY_DIR = seedCommunityFixture();
+}
 store.recoverStaleRuns();
 
 const active = new Map<string, { ac: AbortController; done: Promise<unknown>; retryOf?: string; workflowId: string; nodes: Map<string, AbortController> }>();
@@ -194,6 +199,28 @@ handle('updates:set-auto', z.boolean(), (enabled, event) => {
 });
 
 handle('catalog:get', None, () => ({ nodes: BUILTIN_LIBRARY, skills: BUILTIN_SKILLS, workflows: WORKFLOW_TEMPLATES }));
+
+// Community feed: the listing is validated in main before it reaches the renderer; knownIds are recomputed per
+// call so the listing sees the store as it stands now.
+const knownIds = (): CommunityKnownIds => ({
+  nodes: store.getLibrary(),
+  skills: store.getSkills(),
+  builtinNodeIds: new Set(BUILTIN_LIBRARY.map((n) => n.id)),
+  builtinSkillIds: new Set(BUILTIN_SKILLS.map((skill) => skill.id)),
+  builtinWorkflowIds: new Set(WORKFLOW_TEMPLATES.map((workflow) => workflow.id)),
+});
+const communityFetcher = createCommunityFetcher({ userDataDir: app.getPath('userData') });
+// Log a fetch failure once per call, never crash the UI; the listing still returns with stale/empty content.
+handle('community:list', None, async () => {
+  const result = await communityFetcher.list(knownIds());
+  if (result.error) console.error(`[community] ${result.error}`);
+  return result;
+});
+handle('community:refresh', None, async () => {
+  const result = await communityFetcher.list(knownIds(), { force: true });
+  if (result.error) console.error(`[community] ${result.error}`);
+  return result;
+});
 
 handle('project:list', None, () => store.listProjects());
 handle('project:get', Id, (id) => store.getProject(id));

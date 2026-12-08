@@ -36,6 +36,8 @@ export interface SmokeEnv {
   renameViaSettings(name: string): Promise<void>;
   /** Drop a built-in library entry onto the canvas. */
   dropLibraryNode(entryId: string): Promise<void>;
+  /** Drop a community library entry onto the canvas. */
+  dropCommunityNode(entryId: string): Promise<void>;
   /** Drop a skill onto a target element (canvas node or a canvas area). */
   dropSkill(target: string, id: string): Promise<void>;
 }
@@ -131,7 +133,11 @@ export function createSmokeEnv(win: BrowserWindow, screenshot: string, errors: s
     await wait(`!document.querySelector('[role="dialog"][data-state="open"]')`, 'workflow settings saved');
   };
 
-  const dropLibraryNode = async (entryId: string) => { await js(`const transfer = new DataTransfer(); transfer.setData('application/orc-lib',${JSON.stringify(entryId)}); const canvas=document.querySelector('[data-testid="canvas-drop"]'), r=canvas.getBoundingClientRect(); canvas.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer,clientX:r.x+200,clientY:r.y+200}));`); };
+  const dropWithMime = (mime: string, entryId: string) => js(`const transfer = new DataTransfer(); transfer.setData(${JSON.stringify(mime)},${JSON.stringify(entryId)}); const canvas=document.querySelector('[data-testid="canvas-drop"]'), r=canvas.getBoundingClientRect(); canvas.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer,clientX:r.x+200,clientY:r.y+200}));`);
+
+  const dropLibraryNode = async (entryId: string) => { await dropWithMime('application/orc-lib', entryId); };
+
+  const dropCommunityNode = async (entryId: string) => { await dropWithMime('application/orc-lib-community', entryId); };
 
   const dropSkill = async (target: string, id: string) => { await js(`const transfer=new DataTransfer(); transfer.setData('application/orc-skill',${JSON.stringify(id)}); const el=document.querySelector(${JSON.stringify(target)}); el.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer}));`); };
 
@@ -140,7 +146,7 @@ export function createSmokeEnv(win: BrowserWindow, screenshot: string, errors: s
     getStep, js, wait, check, click, textClick, fill, combobox,
     selectField, selectOptions, acceptConfirm, cancelConfirm,
     focusWidget, press, pressText, snap, renameViaSettings,
-    dropLibraryNode, dropSkill,
+    dropLibraryNode, dropCommunityNode, dropSkill,
   };
 }
 

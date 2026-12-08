@@ -10,6 +10,19 @@ import type { useConfirm } from '../components/ConfirmProvider.tsx';
 import type { useCatalogs } from './useCatalogs.ts';
 import type { useRunMonitor } from './useRunMonitor.ts';
 import type { useWorkflowDocument } from './useWorkflowDocument.ts';
+import type { CommunityState } from './useCommunity.ts';
+import {
+  adoptCommunityNodeEntry,
+  adoptCommunityWorkflow,
+  entryIsExecutable,
+  isCommunityEntry,
+  planSkillAdoption,
+  workflowIsExecutable,
+  type SkillAdoptionPlan,
+} from '../utils/community.ts';
+import type { CommunityNode, CommunitySkill } from '../../core/community.ts';
+import type { SkillDefinition } from '../../core/schema.ts';
+import { errorMessage } from '../utils/errors.ts';
 
 export type Editing = {
   entry: LibraryEntry;
@@ -29,11 +42,19 @@ interface DocumentCommandsOptions {
   setShowPicker: Dispatch<SetStateAction<boolean>>;
   onWorkflowAdded?: () => void;
   saveProject: (next: Project) => Promise<Project>;
+  community: CommunityState;
 }
+
+const warningFor = (name: string) => `${name} is from an untrusted community source — review it before use.`;
 
 /**
  * Actions that change the open workflow or the reusable catalog: switching,
  * adding, and removing workflows, editing nodes, and importing entries.
+ *
+ * Community entries are adopted at this layer, at add/adopt time only: referenced skills are copied into the
+ * store through the importSkills-style remap (content-equivalent reuse), referenced skillIds are re-mapped to
+ * store ids, and the untrusted-content warning fires before any copy. Adopted skills are never persisted as
+ * community content — the `source` marker stays in-memory only.
  */
 export function useDocumentCommands({
   doc,
@@ -46,11 +67,59 @@ export function useDocumentCommands({
   setShowPicker,
   onWorkflowAdded,
   saveProject,
+  community,
 }: DocumentCommandsOptions) {
   const [editing, setEditing] = useState<Editing | null>(null);
 
-  const attachSkill = (nodeId: string, skillId: string) => {
-    if (!catalogs.skills.some((skill) => skill.id === skillId)) {
+  // ── Community adoption ────────────────────────────────────────────────────
+
+  const warnIfExecutable = (name: string, executable: boolean) => {
+    if (executable) notify('Untrusted community content', 'warning', warningFor(name));
+  };
+
+  /** Copy the entry's referenced skills into the store; reuses content-equivalent local copies. */
+  const adoptAndSaveSkills = async (plan: { skills: SkillDefinition[]; additions: SkillDefinition[] }) => {
+    if (plan.additions.length) await catalogs.saveSkillsList(plan.skills);
+  };
+
+  /**
+   * Adopt a community node entry: warn about untrusted content, copy its skill references into the
+   * store, and return the adopted entry. Returns null (after notifying) when adoption fails.
+   */
+  const adoptCommunityNode = async (communityEntry: CommunityNode, action: string): Promise<CommunityNode | null> => {
+    warnIfExecutable(communityEntry.name, entryIsExecutable(communityEntry));
+    let adopted;
+    try {
+      adopted = adoptCommunityNodeEntry(communityEntry, catalogs.skills, community.skills);
+    } catch (error) {
+      notify(`Cannot ${action} ${communityEntry.name}`, 'error', errorMessage(error));
+      return null;
+    }
+    await adoptAndSaveSkills(adopted);
+    return adopted.entry;
+  };
+
+  /**
+   * Plan and save the store copy of one community skill. Community skills always warn — provenance
+   * does not survive adoption, so the warning never fires again at run time. Returns null (after
+   * notifying) when the skill cannot be adopted.
+   */
+  const adoptCommunitySkill = async (skill: CommunitySkill, action: string): Promise<SkillAdoptionPlan | null> => {
+    warnIfExecutable(skill.name, true);
+    let plan: SkillAdoptionPlan;
+    try {
+      plan = planSkillAdoption({ skillIds: [skill.id], communitySkills: community.skills, library: catalogs.skills });
+    } catch (error) {
+      notify(`Cannot ${action} ${skill.name}`, 'error', errorMessage(error));
+      return null;
+    }
+    await adoptAndSaveSkills(plan);
+    return plan;
+  };
+
+  const attachSkill = async (nodeId: string, skillId: string) => {
+    const communitySkill = community.skills.find((skill) => skill.id === skillId);
+    if (!communitySkill && !catalogs.skills.some((skill) => skill.id === skillId)) {
       return notify('Skill is no longer available', 'error');
     }
 
@@ -64,14 +133,37 @@ export function useDocumentCommands({
       return notify(`${node.data.name || 'This node'} does not run AI, so skills cannot be attached`, 'error');
     }
 
-    doc.addSkill(nodeId, skillId);
+    if (!communitySkill) {
+      doc.addSkill(nodeId, skillId);
+      return;
+    }
+
+    const plan = await adoptCommunitySkill(communitySkill, 'attach');
+    if (!plan) return;
+    const storeId = plan.remap.get(communitySkill.id)!;
+    const current = doc.nodes.find((item) => item.id === nodeId);
+    if (!current || current.data.skillIds?.includes(storeId)) return;
+    doc.addSkill(nodeId, storeId);
   };
 
-  const editEntry = (entry: LibraryEntry) => setEditing({ kind: 'library', entry });
+  const editEntry = async (entry: LibraryEntry) => {
+    if (!isCommunityEntry(entry)) return setEditing({ kind: 'library', entry });
+    const communityEntry = community.nodes.find((node) => node.id === entry.id);
+    if (!communityEntry) return notify('Community entry is no longer available', 'error');
+    const adopted = await adoptCommunityNode(communityEntry, 'open');
+    if (!adopted) return;
+    setEditing({ kind: 'library', entry: adopted });
+  };
+
+  const saveCommunitySkill = async (skill: CommunitySkill) => {
+    const plan = await adoptCommunitySkill(skill, 'save');
+    if (!plan) return;
+    notify('Skill saved to library', 'success', 'Attachments use these instructions in future runs.');
+  };
 
   const newEntry = () => setEditing({ kind: 'new-library', entry: newNodeEntry() });
 
-  const addNode = (entry: LibraryEntry, position?: { x: number; y: number }) => {
+  const addNode = async (entry: LibraryEntry, position?: { x: number; y: number }) => {
     if (!doc.meta) {
       return notify('Add a workflow first', 'info');
     }
@@ -80,9 +172,24 @@ export function useDocumentCommands({
       return notify(`This workflow already has a ${entry.type} node`, 'info');
     }
 
+    if (!isCommunityEntry(entry)) {
+      setEditing({
+        kind: 'new-canvas',
+        entry: { ...structuredClone(entry), id: `node-${newId()}`, builtin: false },
+        position,
+      });
+      return;
+    }
+
+    const communityEntry = community.nodes.find((node) => node.id === entry.id);
+    if (!communityEntry) return notify('Community entry is no longer available', 'error');
+
+    const adopted = await adoptCommunityNode(communityEntry, 'add');
+    if (!adopted) return;
+
     setEditing({
       kind: 'new-canvas',
-      entry: { ...structuredClone(entry), id: `node-${newId()}`, builtin: false },
+      entry: { ...structuredClone(adopted), id: `node-${newId()}`, builtin: false },
       position,
     });
   };
@@ -109,7 +216,20 @@ export function useDocumentCommands({
     }
 
     if (editing.kind === 'library' || editing.kind === 'new-library') {
-      await catalogs.saveLibraryEntry(entry, editing.kind === 'new-library');
+      if (isCommunityEntry(editing.entry)) {
+        // The dialog re-validated the entry (stripping `source`); re-adopt any edited skill refs against the store.
+        let plan: SkillAdoptionPlan;
+        try {
+          plan = planSkillAdoption({ skillIds: entry.skillIds ?? [], communitySkills: community.skills, library: catalogs.skills });
+        } catch (error) {
+          throw new Error(errorMessage(error)); // the editor dialog shows this as its error line
+        }
+        await adoptAndSaveSkills(plan);
+        const id = catalogs.library.some((item) => item.id === entry.id) ? `node-${newId()}` : entry.id;
+        await catalogs.saveLibraryEntry({ ...entry, id, builtin: false }, true);
+      } else {
+        await catalogs.saveLibraryEntry(entry, editing.kind === 'new-library');
+      }
     } else if (editing.kind === 'new-canvas') {
       doc.insertNode(entry, editing.position ?? doc.canvasPosition());
     } else if (editing.nodeId) {
@@ -119,8 +239,31 @@ export function useDocumentCommands({
     setEditing(null);
   };
 
-  const onDrop = (event: DragEvent) => {
+  const onDrop = async (event: DragEvent) => {
     event.preventDefault();
+
+    const communityId = event.dataTransfer.getData('application/orc-lib-community');
+    if (communityId) {
+      const communityEntry = community.nodes.find((node) => node.id === communityId);
+      if (!communityEntry) return;
+
+      if (!doc.meta) {
+        return notify('Add a workflow first', 'info');
+      }
+
+      if (doc.isDuplicateSingleton(communityEntry.type)) {
+        return notify(`This workflow already has a ${communityEntry.type} node`, 'info');
+      }
+
+      const adopted = await adoptCommunityNode(communityEntry, 'add');
+      if (!adopted) return;
+
+      doc.insertNode(
+        { ...structuredClone(adopted), id: `node-${newId()}`, builtin: false },
+        doc.canvasPosition({ x: event.clientX, y: event.clientY }),
+      );
+      return;
+    }
 
     const entry = catalogs.library.find((item) => item.id === event.dataTransfer.getData('application/orc-lib'));
 
@@ -151,6 +294,26 @@ export function useDocumentCommands({
     setBusy(true);
 
     try {
+      if (isCommunityEntry(template)) {
+        const communityTemplate = community.workflows.find((workflow) => workflow.id === template.id);
+        if (!communityTemplate) {
+          notify('Community workflow is no longer available', 'error');
+          return;
+        }
+
+        warnIfExecutable(communityTemplate.name, workflowIsExecutable(communityTemplate));
+
+        let adopted;
+        try {
+          adopted = adoptCommunityWorkflow(communityTemplate, catalogs.skills, community.skills);
+        } catch (error) {
+          notify(`Cannot add ${communityTemplate.name}`, 'error', errorMessage(error));
+          return;
+        }
+        await adoptAndSaveSkills(adopted);
+        template = adopted.workflow;
+      }
+
       const saved = await doc.persist();
 
       if (!saved) {
@@ -283,5 +446,6 @@ export function useDocumentCommands({
     importWorkflow,
     importNode,
     save,
+    saveCommunitySkill,
   };
 }

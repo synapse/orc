@@ -2,6 +2,7 @@ import type { ProviderDef } from '../../core/schema.ts';
 import { NodeEditor } from './NodeEditor.tsx';
 import { SkillEditor } from './skills/SkillEditor.tsx';
 import { newId } from './workflow-model.ts';
+import { isCommunityEntry } from '../utils/community.ts';
 import type { useCatalogs } from '../hooks/useCatalogs.ts';
 import type { useDocumentCommands } from '../hooks/useDocumentCommands.ts';
 import type { useWorkflowDocument } from '../hooks/useWorkflowDocument.ts';
@@ -56,12 +57,12 @@ export function EditorOverlays({ catalogs, doc, documentCommands, providerDefs, 
           library={editing.kind.includes('library')}
           allowTypeChange={
             editing.kind === 'new-library'
-              || (editing.kind === 'library' && !editing.entry.builtin)
+              || (editing.kind === 'library' && !editing.entry.builtin && !isCommunityEntry(editing.entry))
           }
           onSave={documentCommands.saveNode}
           onClose={() => documentCommands.setEditing(null)}
           onDelete={
-            editing.kind === 'library' && !editing.entry.builtin
+            editing.kind === 'library' && !editing.entry.builtin && !isCommunityEntry(editing.entry)
               ? () => perform(async () => {
                 await catalogs.deleteLibraryEntry(editing.entry.id);
                 documentCommands.setEditing(null);

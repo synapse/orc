@@ -25,6 +25,11 @@ export function useCatalogs({ notify }: { notify: Notify }) {
 
   /** Re-read skills after an import may have added some. */
   const refreshSkills = async () => setSkills(await orc.getSkills());
+
+  /** Persist a full skills list (the store merges builtins back in) and hold the result. */
+  const saveSkillsList = async (list: SkillDefinition[]): Promise<void> => {
+    setSkills(await orc.saveSkills(list));
+  };
   const addTemplate = (workflow: Workflow) => setTemplates((items) => [...items, workflow]);
 
   const saveSkill = async (skill: SkillDefinition) => {
@@ -77,6 +82,7 @@ export function useCatalogs({ notify }: { notify: Notify }) {
   return {
     builtins, library, skills, templates, editingSkill, setEditingSkill, hydrate, refreshSkills, addTemplate,
     saveSkill, deleteSkill, resetSkill, duplicateSkill, importSkill, exportSkill, openNewSkill,
+    saveSkillsList,
     saveLibraryEntry, deleteLibraryEntry, resetLibraryEntry, exportLibraryEntry,
   };
 }

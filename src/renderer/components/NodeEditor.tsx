@@ -4,6 +4,8 @@ import { type ProviderDef } from '../../core/schema.ts';
 import { NodeFields } from './NodeFields.tsx';
 import { Icon } from './Icon.tsx';
 import { Modal } from './Modal.tsx';
+import { CommunityBadge, UntrustedStrip } from './CommunityBadge.tsx';
+import { communitySourceOf, entryIsExecutable, isCommunityEntry } from '../utils/community.ts';
 import { useConfirm } from './ConfirmProvider.tsx';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -32,6 +34,7 @@ export function NodeEditor({ entry, title, providers, defaultProvider = '', defa
     setSaving(true); setError('');
     try { await onSave(result.data as LibraryEntry); } catch (e) { setError((e as Error).message); } finally { setSaving(false); }
   };
+  const communitySource = isCommunityEntry(entry) ? communitySourceOf(entry) : undefined;
   return <Modal title={title} description={library ? 'Reusable defaults. Workflow nodes keep their own copies.' : 'Configure this node for the current workflow.'}
     onClose={close} className="node-editor sm:max-w-185" dataTestId="node-editor" footer={<>
       {onDelete && <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={onDelete}><Icon name="trash-2" size={14} /> Delete</Button>}
@@ -45,6 +48,12 @@ export function NodeEditor({ entry, title, providers, defaultProvider = '', defa
       </DropdownMenu>}
       <span className="flex-1" /><Button variant="outline" size="sm" onClick={close}>Cancel</Button><Button size="sm" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save node'}</Button>
     </>}>
+    {communitySource && (
+      <div className="mb-4 space-y-2">
+        <CommunityBadge source={communitySource} />
+        {entryIsExecutable(entry) && <UntrustedStrip source={communitySource} />}
+      </div>
+    )}
     {error && <p role="alert" className="mb-4 text-xs text-destructive">{error}</p>}
     <NodeFields draft={draft} update={update} providers={providers} defaultProvider={defaultProvider} defaultModel={defaultModel} defaultEffort={defaultEffort} defaultTimeoutMs={defaultTimeoutMs} library={library} allowTypeChange={allowTypeChange} />
   </Modal>;

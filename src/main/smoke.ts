@@ -1,5 +1,7 @@
 import { WORKFLOW_TEMPLATES } from '../core/catalogs.ts';
+import fs from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 import type { BrowserWindow } from 'electron';
 import { createProject, instantiateWorkflow } from '../core/projects.ts';
 import { Workflow } from '../core/schema.ts';
@@ -9,7 +11,7 @@ import {
   runWorkspace, runResponsiveSweep,
   runProjectCreate, runProjectRemove,
   runHelp, runWorkflows, runLibrary, runSidebar, runCanvas,
-  runSkills, runSkillIpc, runRuns, runRetryChecks, runInspector,
+  runSkills, runSkillIpc, runCommunity, runRuns, runRetryChecks, runInspector,
   runPreferences, runApproval, runPorts, runProviders, runHotkeys,
 } from '../../e2e/index.ts';
 
@@ -52,6 +54,36 @@ export function seedSmoke(store: Store) {
   ], edges: [{ id: 'a', source: 'start', target: 'collect' }, { id: 'b', source: 'collect', target: 'fail' }, { id: 'c', source: 'fail', target: 'comments' }, { id: 'd', source: 'comments', target: 'end' }] }));
 }
 
+
+/**
+ * Write a throwaway community catalog fixture (same layout as the remote repo) and return its path.
+ * The smoke suite points ORC_COMMUNITY_DIR at it so the whole fetch/validate/UI chain runs against
+ * a controlled, offline source. Never touches the real feed or the user's data.
+ */
+export function seedCommunityFixture(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orc-community-smoke-'));
+  fs.mkdirSync(path.join(dir, 'skills'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify({ version: 1, generatedAt: '2026-12-01T00:00:00Z', contentsSha: 'sha-1' }));
+  fs.writeFileSync(path.join(dir, 'skills.json'), JSON.stringify([
+    { id: 'skill-demo', name: 'Demo skill', description: 'A community demo skill', icon: 'braces', color: 'teal', builtin: false, instructionsFile: 'demo.md' },
+  ]));
+  fs.writeFileSync(path.join(dir, 'nodes.json'), JSON.stringify([
+    { id: 'node-demo', name: 'Demo agent', type: 'agent', icon: 'bot', color: 'teal', description: 'A community demo agent', config: { prompt: 'Do the community task {{input}}', args: [], retries: 0 }, skillIds: ['skill-demo'], builtin: false },
+  ]));
+  fs.writeFileSync(path.join(dir, 'workflows.json'), JSON.stringify([
+    { schemaVersion: 1, id: 'wf-demo', name: 'Demo community workflow', description: 'A community workflow', nodes: [
+      { templateId: 'start', id: 'start', position: { x: 0, y: 0 } },
+      { templateId: 'node-demo', id: 'demo', position: { x: 300, y: 0 }, name: 'Demo step' },
+      { templateId: 'end', id: 'end', position: { x: 600, y: 0 } },
+    ], edges: [
+      { id: 'a', source: 'start', target: 'demo' },
+      { id: 'b', source: 'demo', target: 'end' },
+    ] },
+  ]));
+  fs.writeFileSync(path.join(dir, 'skills', 'demo.md'), '# Demo skill\n\nDemo community skill instructions.');
+  return dir;
+}
+
 export async function runSmoke(win: BrowserWindow, screenshot: string) {
   const errors: string[] = [];
   const env = createSmokeEnv(win, screenshot, errors);
@@ -76,6 +108,7 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await runRetryChecks(env);
     await runApproval(env);
     await runSkillIpc(env);
+    await runCommunity(env);
     await runPorts(env);
     await runProviders(env);
     await runHotkeys(env);

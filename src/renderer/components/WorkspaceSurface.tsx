@@ -18,6 +18,7 @@ import type { useProjectActions } from '../hooks/useProjectActions.ts';
 import type { useRunCommands } from '../hooks/useRunCommands.ts';
 import type { useRunMonitor } from '../hooks/useRunMonitor.ts';
 import type { useWorkflowDocument } from '../hooks/useWorkflowDocument.ts';
+import type { CommunityState } from '../hooks/useCommunity.ts';
 
 interface WorkspaceSurfaceProps {
   mode: WorkspaceMode;
@@ -33,6 +34,7 @@ interface WorkspaceSurfaceProps {
   documentCommands: ReturnType<typeof useDocumentCommands>;
   projectActions: ReturnType<typeof useProjectActions>;
   runCommands: ReturnType<typeof useRunCommands>;
+  community: CommunityState;
   providerDefs: ProviderDef[];
   perform: (fn: () => Promise<unknown>) => void;
   openHelp: (section?: string) => void;
@@ -62,6 +64,7 @@ export function WorkspaceSurface({
   documentCommands,
   projectActions,
   runCommands,
+  community,
   providerDefs,
   perform,
   openHelp,
@@ -88,6 +91,7 @@ export function WorkspaceSurface({
       library={catalogs.library}
       templates={catalogs.templates}
       selectedNode={doc.selectedNode ?? null}
+      community={community}
       actions={{
         onNewProject: onOpenProject,
         onRemoveProject,
@@ -95,15 +99,16 @@ export function WorkspaceSurface({
         onEditSkill: catalogs.setEditingSkill,
         onNewSkill: catalogs.openNewSkill,
         onImportSkill: () => perform(catalogs.importSkill),
-        onAttachSkill: documentCommands.attachSkill,
-        onEditEntry: documentCommands.editEntry,
-        onAddNode: documentCommands.addNode,
+        onAttachSkill: (nodeId, skillId) => perform(() => documentCommands.attachSkill(nodeId, skillId)),
+        onEditEntry: (entry) => perform(() => documentCommands.editEntry(entry)),
+        onAddNode: (entry) => perform(() => documentCommands.addNode(entry)),
         onNewNode: documentCommands.newEntry,
         onDraftAgent,
         onImportNode: () => perform(documentCommands.importNode),
         onAddWorkflow: (template) => perform(() => documentCommands.addWorkflow(template, true)),
         onNewWorkflow: () => perform(documentCommands.addBlankWorkflow),
         onImportWorkflow: () => perform(documentCommands.importWorkflow),
+        onSaveCommunitySkill: (skill) => perform(() => documentCommands.saveCommunitySkill(skill)),
       }}
     />
   );

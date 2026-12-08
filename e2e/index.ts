@@ -7,6 +7,7 @@ export { runLibrary } from './library.e2e.ts';
 export { runSidebar } from './sidebar.e2e.ts';
 export { runCanvas } from './canvas.e2e.ts';
 export { runSkills, runSkillIpc } from './skills.e2e.ts';
+export { runCommunity } from './community.e2e.ts';
 export { runRuns, runRetryChecks } from './runs.e2e.ts';
 export { runInspector } from './inspector.e2e.ts';
 export { runPreferences } from './preferences.e2e.ts';

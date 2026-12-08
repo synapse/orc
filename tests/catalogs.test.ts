@@ -208,3 +208,26 @@ test('every template review node names its review placement', () => {
     }
   }
 });
+
+test('template nodes that omit skillIds inherit the library entry’s default attachments', () => {
+  // A TemplateNode without an explicit skillIds means "keep the library entry’s defaults" — the
+  // merged node must not be rebuilt with an empty list. Pinned for the templates whose nodes
+  // rely on the entry default (e.g. template-verify inherits devils-advocate's attachment).
+  const nodes = loadBuiltinNodes(read('nodes.json'));
+  const byTemplateId = new Map(nodes.map((entry) => [entry.id, entry]));
+  const workflows = loadBuiltinWorkflows(read('workflows.json'), nodes, BUILTIN_SKILLS);
+  const merged = new Map(workflows.map((workflow) => [workflow.id, new Map(workflow.nodes.map((node) => [node.id, node]))]));
+  let checked = 0;
+  for (const rawWorkflow of read('workflows.json')) {
+    for (const rawNode of rawWorkflow.nodes) {
+      if ('skillIds' in rawNode) continue; // explicit attachments win
+      const entry = byTemplateId.get(rawNode.templateId);
+      if (!entry?.skillIds?.length) continue; // nothing to inherit
+      const mergedNode = merged.get(rawWorkflow.id)?.get(rawNode.id);
+      assert.ok(mergedNode, `${rawWorkflow.id}/${rawNode.id} was not merged`);
+      assert.deepEqual(mergedNode.skillIds, entry.skillIds, `${rawWorkflow.id}/${rawNode.id}`);
+      checked++;
+    }
+  }
+  assert.ok(checked >= 5, `only ${checked} template nodes exercise the inherit path`);
+});

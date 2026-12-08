@@ -7,6 +7,7 @@ import type { AppPreferences } from '../core/preferences.ts';
 import type { Automation } from '../core/schedule.ts';
 export type { ArtifactFile, WorkflowSummary };
 import type { SkillDefinition, ProviderDef, RunEvent, RunRecord, RunStatus, Workflow } from '../core/schema.ts';
+import type { CommunityResult } from '../core/community.ts';
 
 export interface RunSummary { id: string; workflowId: string; status: RunStatus; startedAt: string; finishedAt?: string; error?: string }
 export interface ProviderInfo { id: string; available: boolean; version: string; path?: string; error?: string }
@@ -23,6 +24,8 @@ export interface OrcApi {
   setAutoUpdate(enabled: boolean): Promise<AppPreferences>;
   onUpdateState(cb: (state: DesktopUpdateState) => void): () => void;
   getBuiltinCatalog(): Promise<{ nodes: LibraryEntry[]; skills: SkillDefinition[]; workflows: Workflow[] }>;
+  getCommunity(): Promise<CommunityResult>;
+  refreshCommunity(): Promise<CommunityResult>;
   listProjects(): Promise<ProjectSummary[]>;
   getProject(id: string): Promise<Project>;
   saveProject(doc: unknown): Promise<Project>;

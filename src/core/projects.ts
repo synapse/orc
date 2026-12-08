@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { type LibraryEntry } from './library.ts';
 import { bundleSkills } from './skills.ts';
-import { SkillIds, Workflow, type SkillDefinition } from './schema.ts';
+import { SkillIdsList, Workflow, type SkillDefinition } from './schema.ts';
 
 export const Project = z.object({
   id: z.string().regex(/^[\w-]+$/),
@@ -30,7 +30,7 @@ export function instantiateWorkflow(template: Workflow, project: Project): Workf
 const TemplateNode = z.object({
   templateId: z.string(), id: z.string(),
   position: z.object({ x: z.number(), y: z.number() }),
-  name: z.string().optional(), description: z.string().optional(), skillIds: SkillIds.optional(),
+  name: z.string().optional(), description: z.string().optional(), skillIds: SkillIdsList.optional(),
   config: z.record(z.string(), z.unknown()).optional(),
   ui: z.object({ icon: z.string().optional(), color: z.string().optional() }).optional(),
 });

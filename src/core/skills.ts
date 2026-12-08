@@ -27,15 +27,19 @@ export function bundleSkills(input: unknown, library: SkillDefinition[]): Workfl
   return { ...doc, skills: structuredClone(library.filter(s => ids.has(s.id))), nodes: doc.nodes.map(({ resolvedSkills: _resolved, ...node }) => node) };
 }
 
+/** Content equivalence: same instructions (and metadata) — the dedupe key used by import and adoption. */
+export const skillContentEquals = (a: SkillDefinition, b: SkillDefinition) =>
+  JSON.stringify({ name: a.name, description: a.description, instructions: a.instructions, icon: a.icon, color: a.color }) ===
+  JSON.stringify({ name: b.name, description: b.description, instructions: b.instructions, icon: b.icon, color: b.color });
+
 /** Import definitions without replacing different local instructions. */
 export function importSkills(input: unknown, library: SkillDefinition[]): { document: Workflow; skills: SkillDefinition[] } {
   const doc = Workflow.parse(input);
   const skills = structuredClone(library);
   const remap = new Map<string, string>();
-  const equivalent = (s: SkillDefinition) => JSON.stringify({ name: s.name, description: s.description, instructions: s.instructions, icon: s.icon, color: s.color });
   for (const incoming of doc.skills) {
     const existing = skills.find(s => s.id === incoming.id);
-    if (existing && equivalent(existing) === equivalent(incoming)) continue;
+    if (existing && skillContentEquals(existing, incoming)) continue;
     const id = existing ? `skill-${crypto.randomUUID()}` : incoming.id;
     skills.push({ ...incoming, id, builtin: false });
     remap.set(incoming.id, id);

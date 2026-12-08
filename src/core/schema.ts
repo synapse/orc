@@ -106,7 +106,8 @@ export const SkillDefinition = z.object({
   builtin: z.boolean().default(false),
 });
 export type SkillDefinition = z.infer<typeof SkillDefinition>;
-export const SkillIds = z.array(id).refine(ids => new Set(ids).size === ids.length, 'Duplicate skill attachment').default([]);
+export const SkillIdsList = z.array(id).refine(ids => new Set(ids).size === ids.length, 'Duplicate skill attachment');
+export const SkillIds = SkillIdsList.default([]);
 
 const base = { skillIds: SkillIds, resolvedSkills: z.array(SkillDefinition).optional(), id, name: z.string().default(''), description: z.string().optional(), position, ui };
 

@@ -2,7 +2,9 @@ import type { ReactNode } from 'react';
 import type { LibraryEntry } from '../../core/library.ts';
 import type { Project, ProjectSummary } from '../../core/projects.ts';
 import type { SkillDefinition, Workflow } from '../../core/schema.ts';
+import type { CommunitySkill } from '../../core/community.ts';
 import type { RunSummary } from '../api.ts';
+import type { CommunityState } from '../hooks/useCommunity.ts';
 import { Library } from './Library.tsx';
 import type { Meta, FNode } from './workflow-model.ts';
 import type { WorkspaceMode } from './NavRail.tsx';
@@ -34,9 +36,10 @@ interface LibraryActions {
   onAddWorkflow: (template: Workflow) => void;
   onNewWorkflow: () => void;
   onImportWorkflow: () => void;
+  onSaveCommunitySkill: (skill: CommunitySkill) => void;
 }
 
-export function LibraryPane({ mode, projects, project, meta, runs, busy, loading, skills, library, templates, selectedNode, actions }: {
+export function LibraryPane({ mode, projects, project, meta, runs, busy, loading, skills, library, templates, selectedNode, actions, community }: {
   mode: WorkspaceMode;
   projects: ProjectSummary[];
   project: Project | null;
@@ -49,6 +52,7 @@ export function LibraryPane({ mode, projects, project, meta, runs, busy, loading
   templates: Workflow[];
   selectedNode: FNode | null;
   actions: LibraryActions;
+  community?: CommunityState;
 }) {
   let content: ReactNode;
 
@@ -82,6 +86,8 @@ export function LibraryPane({ mode, projects, project, meta, runs, busy, loading
           }
           : undefined}
         onAttach={actions.onAttachSkill}
+        community={community}
+        onSaveCommunitySkill={actions.onSaveCommunitySkill}
       />
     );
   } else {
@@ -99,6 +105,7 @@ export function LibraryPane({ mode, projects, project, meta, runs, busy, loading
         onNewWorkflow={actions.onNewWorkflow}
         onImportWorkflow={actions.onImportWorkflow}
         disabled={!project || busy || loading}
+        community={community}
       />
     );
   }

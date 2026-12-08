@@ -16,6 +16,7 @@ import { useProjectActions } from './hooks/useProjectActions.ts';
 import { useRunCommands } from './hooks/useRunCommands.ts';
 import { useRunMonitor } from './hooks/useRunMonitor.ts';
 import { useWorkflowDocument } from './hooks/useWorkflowDocument.ts';
+import { useCommunity } from './hooks/useCommunity.ts';
 import { useWorkspacePanels } from './hooks/useWorkspacePanels.ts';
 import { useAppShortcuts } from './hooks/useAppShortcuts.ts';
 import { errorMessage } from './utils/errors.ts';
@@ -84,6 +85,8 @@ export function App() {
     onLatestRun: (id) => openRunRef.current(id),
   });
 
+  const community = useCommunity({ active: mode !== 'projects' && mode !== 'automations' });
+
   const panels = useWorkspacePanels({ hasSelection: !!doc.selectedNode });
 
   const revealActivity = useCallback(() => {
@@ -113,6 +116,7 @@ export function App() {
     setShowPicker,
     onWorkflowAdded: () => setShowSettings(true),
     saveProject,
+    community,
   });
 
   const projectActions = useProjectActions({
@@ -190,7 +194,11 @@ export function App() {
 
   return (
     <SkillsContext.Provider
-      value={{ skills: catalogs.skills, onAttach: documentCommands.attachSkill, onEdit: catalogs.setEditingSkill }}
+      value={{
+        skills: catalogs.skills,
+        onAttach: (nodeId, skillId) => perform(() => documentCommands.attachSkill(nodeId, skillId)),
+        onEdit: catalogs.setEditingSkill,
+      }}
     >
       <RunCtx.Provider value={context}>
         <div className="app flex h-dvh flex-col overflow-hidden bg-background text-foreground">
@@ -219,6 +227,7 @@ export function App() {
             onDraftAgent={() => setDraftingAgent(true)}
             onOpenSettings={() => setShowSettings(true)}
             onOpenPreferences={() => setShowPreferences(true)}
+            community={community}
             onValidate={() => perform(async () => {
               const found = await doc.validate();
               notify(found.length ? `${found.length} workflow issues` : 'Workflow is ready', found.length ? 'error' : 'success');
