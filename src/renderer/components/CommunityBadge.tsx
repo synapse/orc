@@ -33,7 +33,7 @@ export function CommunityBanner({ status, stale, error, fetchedAt, onRefresh, bu
   busy?: boolean;
 }) {
   return (
-    <div className="mx-3 mb-2 flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/40 px-3 py-2 text-[11px]" data-testid="community-banner">
+    <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/40 px-3 py-2 text-[11px]" data-testid="community-banner">
       <span className="flex items-center gap-1.5 text-muted-foreground">
         <Icon name="globe" size={13} />
         {status === 'loading' && <span>Loading community content…</span>}

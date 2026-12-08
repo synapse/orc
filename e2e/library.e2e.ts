@@ -1,15 +1,34 @@
+import { BUILTIN_LIBRARY } from '../src/core/library.ts';
 import type { SmokeEnv } from './utils.ts';
 
 
 export async function runLibrary(env: SmokeEnv) {
   const {
-    wait, check, click, textClick, fill, acceptConfirm, focusWidget, press, win,
+    js, wait, check, click, textClick, fill, acceptConfirm, focusWidget, press, win,
   } = env;
 
+  const switchTab = (name: string) => js(`
+    const tabs = [...document.querySelectorAll('aside[aria-label="Nodes library"] [role="tab"]')];
+    const el = tabs.find((el) => el.textContent.trim() === '${name}');
+    if (!el) throw new Error('missing ${name} tab');
+    el.focus();
+    el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+    el.click();
+  `);
 
     // Library edits are modal drafts; cancelling cannot mutate the library.
     await click('[data-testid="nav-rail"] [aria-label="Nodes library"]');
     await check(`document.querySelector('[data-testid="library-heading"] h2').textContent === 'Nodes' && !document.querySelector('.library-mode')`, 'Nodes has its own sidebar destination');
+    // The Built-in tab merges the old Essentials / Flow / Scripts tabs into one.
+    await check(`[...document.querySelectorAll('aside[aria-label="Nodes library"] [role="tab"]')].map(el=>el.textContent.trim()).join(',')==='All,Built-in,Custom,Community'`, 'nodes library tabs are All / Built-in / Custom / Community');
+    await switchTab('Built-in');
+    await wait(`document.querySelectorAll('[data-testid="library-node"]').length===${BUILTIN_LIBRARY.length}`, 'Built-in tab lists every built-in node');
+    await check(`[...document.querySelectorAll('[data-testid="library-node"] small')].length===document.querySelectorAll('[data-testid="library-node"]').length && [...document.querySelectorAll('[data-testid="library-node"] small')].every(el=>el.textContent.trim().length>0)`, 'each node still shows its type under the name');
+    await switchTab('Custom');
+    await wait(`document.querySelectorAll('[data-testid="library-node"]').length===0`, 'Custom tab starts empty');
+    // Back to All for the rest of the section.
+    await switchTab('All');
+
     await textClick('[data-testid="lib-item"]', 'Reviewer');
     await wait(`document.querySelector('[data-testid="node-editor"][data-state="open"]')`, 'library node modal');
     await check(`[...document.querySelectorAll('[data-testid="node-editor"] [data-node-tab]')].every((tab)=>tab.textContent?.trim()==='' && !!tab.querySelector('svg') && !!tab.getAttribute('aria-label'))`, 'main node tabs use icons with accessible names and tooltips');

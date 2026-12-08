@@ -21,6 +21,16 @@ test('the guide covers run safety, script outputs, and the preferences tabs', ()
   assert.match(preferences, /Automatically check for updates/, 'the update preference matches the UI');
 });
 
+test('the guide names the nodes library tabs, including the merged Built-in tab', () => {
+  const part = section('Nodes & libraries');
+  assert.ok(part, 'the nodes section exists');
+  assert.match(part, /\*\*All\*\*/, 'the All tab is named');
+  assert.match(part, /\*\*Built-in\*\* \(the shipped Essentials, Flow and Scripts nodes\)/, 'Built-in is named as the merge of the old filters');
+  assert.match(part, /\*\*Custom\*\*/, 'the Custom tab is named');
+  assert.match(part, /\*\*Community\*\*/, 'the Community tab is named');
+  assert.match(part, /type under its name/, 'the type line under each row is documented');
+});
+
 test('the guide explains choosing an inference provider with one-argument-per-line extra arguments', () => {
   const part = section('Providers & models');
   assert.ok(part, 'the providers section is discoverable');

@@ -39,7 +39,7 @@ A template copies its nodes and settings into the workflow. Changing a library n
 
 ## Nodes & libraries
 
-The **Nodes** library holds reusable node definitions. Drag one onto the canvas, or use **Add node** to create one. A workflow node owns a copy of its configuration, so editing a node in one workflow does not change it in another.
+The **Nodes** library holds reusable node definitions. Drag one onto the canvas, or use **Add node** to create one. The sidebar filters nodes by tab — **All**, **Built-in** (the shipped Essentials, Flow and Scripts nodes), **Custom**, and **Community** — with a search box on top; each row shows the node's type under its name. A workflow node owns a copy of its configuration, so editing a node in one workflow does not change it in another.
 
 Each node card shows its name, type, provider or command, description, attached skills, and live run status. Handles on the right are exits. A node with several exits shows each exit's name; drag from the matching handle. The handle on the left is the input.
 

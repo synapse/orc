@@ -10,27 +10,12 @@ import { WorkflowLibrary } from './WorkflowLibrary.tsx';
 import { CommunityBanner, CommunityBadge, UntrustedStrip } from './CommunityBadge.tsx';
 import type { CommunityState } from '../hooks/useCommunity.ts';
 import { entryIsExecutable } from '../utils/community.ts';
+import { NODE_FILTERS, nodeMatchesFilter, nodeSummary } from '../utils/library-nodes.ts';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
-
-const FLOW = ['router', 'condition', 'foreach', 'loop', 'parallel', 'merge', 'vote', 'approval', 'plan', 'subworkflow', 'text', 'notify', 'redact', 'validate', 'compare', 'assert', 'discover'];
-
-function category(entry: LibraryEntry) {
-  if (entry.type === 'script' || entry.type === 'code') return 'Scripts';
-  if (!entry.builtin) return 'Custom';
-  return FLOW.includes(entry.type) ? 'Flow' : 'Essentials';
-}
-
-function nodeSummary(entry: LibraryEntry) {
-  if (entry.type === 'code') return `Script · ${entry.config.language}`;
-  if (entry.type === 'script') return entry.config.branch ? 'Command · pass/fail' : 'Command';
-  if (entry.type === 'review') return 'Review · 2 exits';
-  if (entry.type === 'agent') return 'Agent';
-  return FLOW.includes(entry.type) ? 'Flow' : 'Control';
-}
 
 function CommunityNodeRow({ entry, disabled, onEdit, onAddNode }: {
   entry: CommunityNode;
@@ -78,7 +63,14 @@ export function Library({ library, templates, mode, onEdit, onAddNode, onNewNode
   const communityEntries = community?.nodes ?? [];
   const entries = isCommunity
     ? communityEntries.filter(matchesSearch)
-    : library.filter((entry) => (filter === 'All' || category(entry) === filter) && matchesSearch(entry));
+    : library.filter((entry) => nodeMatchesFilter(entry, filter) && matchesSearch(entry));
+
+  const sectionTitle = (
+    <div className="library-section-title mb-2 mt-2 flex items-center justify-between px-1 text-[10px] font-semibold tracking-[0.09em] text-muted-foreground">
+      <span>{filter === 'All' ? 'ALL NODES' : filter.toUpperCase()}</span>
+      <span className="tabular-nums">{entries.length}</span>
+    </div>
+  );
 
   const catalogFailed = community?.status === 'error';
   const emptyTitle = isCommunity ? 'No community entries' : 'No matching nodes';
@@ -101,7 +93,7 @@ export function Library({ library, templates, mode, onEdit, onAddNode, onNewNode
           <SearchInput value={query} onChange={setQuery} placeholder="Search nodes…" />
           <Tabs value={filter} onValueChange={setFilter} className="mt-2.5">
             <TabsList aria-label="Filter nodes" className="w-full gap-0.5">
-              {['All', 'Essentials', 'Flow', 'Scripts', 'Custom', ...(community ? ['Community'] : [])].map((item) => <TabsTrigger key={item} value={item} className="flex-1 px-1 text-[10px]"><span className="truncate">{item}</span></TabsTrigger>)}
+              {[...NODE_FILTERS, ...(community ? ['Community'] : [])].map((item) => <TabsTrigger key={item} value={item} className="flex-1 px-1 text-[10px]"><span className="truncate">{item}</span></TabsTrigger>)}
             </TabsList>
           </Tabs>
         </div>
@@ -112,29 +104,33 @@ export function Library({ library, templates, mode, onEdit, onAddNode, onNewNode
         </div>
       )}
       {mode === 'nodes' && (
-        <ScrollArea className="library-scroll min-h-0 flex-1" data-testid="library-scroll">
-          <div className="px-3 pb-3.5">
-            <div className="library-section-title mb-2 mt-2 flex items-center justify-between px-1 text-[10px] font-semibold tracking-[0.09em] text-muted-foreground"><span>{filter === 'All' ? 'ALL NODES' : filter.toUpperCase()}</span><span className="tabular-nums">{entries.length}</span></div>
-            <ul className="library-nodes space-y-1" aria-label="Node library">
-              {isCommunity
-                ? (entries as CommunityNode[]).map((entry) => <CommunityNodeRow key={entry.id} entry={entry} disabled={disabled} onEdit={onEdit} onAddNode={onAddNode} />)
-                : (entries as LibraryEntry[]).map((entry) => (
-                  <li key={entry.id} className="library-node group relative flex items-center rounded-lg transition-colors hover:bg-accent" data-testid="library-node" draggable={!disabled} onDragStart={(event) => { event.dataTransfer.setData('application/orc-lib', entry.id); event.dataTransfer.effectAllowed = 'copy'; }}>
-                    <Button variant="ghost" className="lib-item h-auto min-w-0 flex-1 justify-start gap-2.5 rounded-lg px-2 py-2 text-left" data-testid="lib-item" onClick={() => onEdit(entry)} title={`${entry.description}\nClick to edit · drag to add`}>
-                      <span className={cn('node-icon size-7 rounded-md', `c-${entry.color}`)}><Icon name={entry.icon} size={14} /></span>
-                      <span className="min-w-0"><strong className="block truncate text-xs leading-snug font-medium">{entry.name}</strong><small className="block truncate text-[10px] text-muted-foreground">{nodeSummary(entry)}</small></span>
-                    </Button>
-                    <Button variant="ghost" size="icon-xs" className="icon-button add-node mr-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100" data-testid="icon-button" title={`Add ${entry.name} to workflow`} aria-label={`Add ${entry.name} to workflow`} onClick={() => onAddNode(entry)} disabled={disabled}><Icon name="plus" size={14} /></Button>
-                  </li>
-                ))}
-            </ul>
-            {!entries.length && (
-              <Empty className="py-6">
-                <EmptyHeader><EmptyMedia><Icon name="search" /></EmptyMedia><EmptyTitle>{emptyTitle}</EmptyTitle><EmptyDescription>{emptyDescription}</EmptyDescription></EmptyHeader>
-              </Empty>
-            )}
+        entries.length === 0 ? (
+          <div className="flex min-h-0 flex-1 flex-col px-3 pb-3.5">
+            {sectionTitle}
+            <Empty className="flex-1 py-6">
+              <EmptyHeader><EmptyMedia><Icon name="search" /></EmptyMedia><EmptyTitle>{emptyTitle}</EmptyTitle><EmptyDescription>{emptyDescription}</EmptyDescription></EmptyHeader>
+            </Empty>
           </div>
-        </ScrollArea>
+        ) : (
+          <ScrollArea className="library-scroll min-h-0 flex-1" data-testid="library-scroll">
+            <div className="px-3 pb-3.5">
+              {sectionTitle}
+              <ul className="library-nodes space-y-1" aria-label="Node library">
+                {isCommunity
+                  ? (entries as CommunityNode[]).map((entry) => <CommunityNodeRow key={entry.id} entry={entry} disabled={disabled} onEdit={onEdit} onAddNode={onAddNode} />)
+                  : (entries as LibraryEntry[]).map((entry) => (
+                    <li key={entry.id} className="library-node group relative flex items-center rounded-lg transition-colors hover:bg-accent" data-testid="library-node" draggable={!disabled} onDragStart={(event) => { event.dataTransfer.setData('application/orc-lib', entry.id); event.dataTransfer.effectAllowed = 'copy'; }}>
+                      <Button variant="ghost" className="lib-item h-auto min-w-0 flex-1 justify-start gap-2.5 rounded-lg px-2 py-2 text-left" data-testid="lib-item" onClick={() => onEdit(entry)} title={`${entry.description}\nClick to edit · drag to add`}>
+                        <span className={cn('node-icon size-7 rounded-md', `c-${entry.color}`)}><Icon name={entry.icon} size={14} /></span>
+                        <span className="min-w-0"><strong className="block truncate text-xs leading-snug font-medium">{entry.name}</strong><small className="block truncate text-[10px] text-muted-foreground">{nodeSummary(entry)}</small></span>
+                      </Button>
+                      <Button variant="ghost" size="icon-xs" className="icon-button add-node mr-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100" data-testid="icon-button" title={`Add ${entry.name} to workflow`} aria-label={`Add ${entry.name} to workflow`} onClick={() => onAddNode(entry)} disabled={disabled}><Icon name="plus" size={14} /></Button>
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          </ScrollArea>
+        )
       )}
       {mode === 'workflows' && (
         <div className="flex min-h-0 flex-1 flex-col px-3 pb-3.5">

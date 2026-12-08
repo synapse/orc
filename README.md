@@ -88,7 +88,8 @@ npm run release       # choose a version, build, and publish a GitHub release
 npm test               # engine tests (node:test, fake CLI; ORC_MOCK scripts replies per node)
 npm run typecheck      # Electron/Node (nodenext) and renderer (bundler) configs
 npm run check          # typecheck + tests + production renderer build
-npm run smoke          # launches the app, screenshots it, runs a workflow through IPC, exits
+npm run smoke          # runs the app in the background (no window), drives it end to end, exits
+npm run smoke:headed   # same sweep with the window visible
 node src/cli.ts examples/plan-implement.json   # headless run, no GUI (Ctrl+C cancels)
 ```
 
@@ -199,7 +200,7 @@ verbatim — only the node's wiring is drafted. The preview shows exactly what i
 can be placed on the current canvas in the same step.
 
 ## Nodes and skills
-The **Nodes** library contains agent, script, control, and deterministic non-agent templates. Beyond agent-like steps (Agent, Review, Router, Best of N, Plan, Approval), control flow (Condition, For each, Loop, Parallel, Merge, Router, Sub-workflow), and the Text and Notify steps, it includes six deterministic non-agent steps that run no AI: **Redact** (masks patterns before text is published), **Validate** (JSON parse + required dot-path keys, exits valid/invalid), **Compare** (exact / contains / regex, exits match/mismatch with a line diff on mismatch), **Assert** (a named checklist of regex/contains checks, exits pass/fail), **Discover** (a bounded, read-only glob listing for For each, with optional sha256 checksums), and the **Design Quality Gate** (evidence-based workflow-level validation that exits approved/needs-refinement and reports the rest as failures). A node owns its task instructions, provider, model, thinking level, execution settings, and workflow connections. Drag a node onto the canvas or use + to configure a new instance. Click a canvas node to edit that workflow’s settings in the inspector. Node defaults are copied into new instances; editing them never changes existing workflow nodes. Rename beside Node ID updates connections and prompt references.
+The **Nodes** library contains agent, script, control, and deterministic non-agent templates. Beyond agent-like steps (Agent, Review, Router, Best of N, Plan, Approval), control flow (Condition, For each, Loop, Parallel, Merge, Router, Sub-workflow), and the Text and Notify steps, it includes six deterministic non-agent steps that run no AI: **Redact** (masks patterns before text is published), **Validate** (JSON parse + required dot-path keys, exits valid/invalid), **Compare** (exact / contains / regex, exits match/mismatch with a line diff on mismatch), **Assert** (a named checklist of regex/contains checks, exits pass/fail), **Discover** (a bounded, read-only glob listing for For each, with optional sha256 checksums), and the **Design Quality Gate** (evidence-based workflow-level validation that exits approved/needs-refinement and reports the rest as failures). A node owns its task instructions, provider, model, thinking level, execution settings, and workflow connections. Tabs are **All** / **Built-in** / **Custom** / **Community** (Built-in merges the old Essentials, Flow and Scripts filters), with a search box on top; each node row still shows its type under its name. Drag a node onto the canvas or use + to configure a new instance. Click a canvas node to edit that workflow’s settings in the inspector. Node defaults are copied into new instances; editing them never changes existing workflow nodes. Rename beside Node ID updates connections and prompt references.
 
 The separate **Skills** library contains all **25 Agent Skills** from plugin version **0.6.16**, plus Orc's own **React code style** skill. Each original `SKILL.md` is preserved verbatim in an individual `src/core/data/skills/skill-name.md` file. `src/core/data/skills.json` holds metadata and an `instructionsFile` reference. Skills contain reusable instructions and appearance, with execution settings kept on nodes. Create, edit, duplicate, reset built-ins, and import/export custom skills from the library.
 
@@ -524,7 +525,7 @@ There is no lint or formatter configured — match the surrounding style. Do not
 
 - `npm test` — `node --test tests/*.test.ts`; currently 394 tests across engine, CLI invocation/argv, catalogs, protocol, retry, quality gate, release tooling, and renderer behavior. The engine runs against a deterministic `tests/fixtures/fake-cli.mjs` stand-in CLI (`ORC_MOCK` scripts replies per node, `ORC_CAPTURE_ARGV` records the exact argv received).
 - `npm run check` — the full gate: typecheck + tests + production build. Run this before opening a PR.
-- `npm run smoke` — launches the app, screenshots it, runs a workflow through IPC, and exits (launch + IPC path only; no full browser e2e).
+- `npm run smoke` — launches the app in the background (hidden window; `npm run smoke:headed` shows it), runs the full end-to-end sweep through IPC and DOM assertions, and exits; failure snapshots land beside the screenshot path.
 
 Known limitation: no Playwright/browser e2e suite; UI behavior is covered by behavior tests and the smoke script, not real-browser tests.
 

@@ -85,20 +85,21 @@ export async function runProviders(env: SmokeEnv) {
     await dragProvider('Codex', 'Codex', true);
     await check(`[...document.querySelectorAll('[data-testid="preferences-footer"] button')].find((b) => b.textContent.includes('Save providers')).disabled===true`, 'dragging a provider onto its own slot leaves Save disabled');
     await dragProvider('Claude Code', 'Codex', true);
-    await wait(`document.querySelector('[data-testid="providers-body"] nav li [data-testid="pname"] > span')?.textContent.trim()==='Codex'`, 'dragging the first provider under the second reorders the list');
-    await check(`${rowOrder}==='Codex,Claude Code,Pi,OMP,Hermes,OpenCode'`, 'the reordered provider list keeps every other row in place');
+    // Adding a built-in clones it (builtinCopy): rows read "X (copy)" and store ids gain a "-2" suffix.
+    await wait(`document.querySelector('[data-testid="providers-body"] nav li [data-testid="pname"] > span')?.textContent.trim()==='Codex (copy)'`, 'dragging the first provider under the second reorders the list');
+    await check(`${rowOrder}==='Codex (copy),Claude Code (copy),Pi (copy),OMP (copy),Hermes (copy),OpenCode (copy)'`, 'the reordered provider list keeps every other row in place');
     await saveProvidersClick();
     await wait(`!document.querySelector('[data-testid="preferences-dialog"]')`, 'reordered providers saved');
-    await check(`(await window.orc.listProviders()).map((p) => p.id).join(',')==='codex,claude,pi,omp,hermes,opencode'`, 'the dragged provider order persists in the store');
+    await check(`(await window.orc.listProviders()).map((p) => p.id).join(',')==='codex-2,claude-2,pi-2,omp-2,hermes-2,opencode-2'`, 'the dragged provider order persists in the store');
     await click('[aria-label="Preferences"]');
     await press('#preferences-providers-tab');
-    await check(`${rowOrder}.startsWith('Codex,Claude Code')`, 'the persisted order is shown again after reopening');
+    await check(`${rowOrder}.startsWith('Codex (copy),Claude Code (copy)')`, 'the persisted order is shown again after reopening');
     await textClick('[data-testid="providers-body"] nav li button', 'Codex');
     await click('#provider-enabled');
-    await wait(`${rowOrder}==='Claude Code,Pi,OMP,Hermes,OpenCode,Codex'`, 'disabling the first provider demotes it under the last enabled one');
+    await wait(`${rowOrder}==='Claude Code (copy),Pi (copy),OMP (copy),Hermes (copy),OpenCode (copy),Codex (copy)'`, 'disabling the first provider demotes it under the last enabled one');
     await saveProvidersClick();
     await wait(`!document.querySelector('[data-testid="preferences-dialog"]')`, 'demoted provider order saved');
-    await check(`(await window.orc.listProviders()).map((p) => p.id).join(',')==='claude,pi,omp,hermes,opencode,codex' && (await window.orc.listProviders()).find((p) => p.id==='codex').enabled===false`, 'the demoted provider persists under the last enabled one');
+    await check(`(await window.orc.listProviders()).map((p) => p.id).join(',')==='claude-2,pi-2,omp-2,hermes-2,opencode-2,codex-2' && (await window.orc.listProviders()).find((p) => p.id==='codex-2').enabled===false`, 'the demoted provider persists under the last enabled one');
     await check(`!document.querySelector('dialog, [popover]') && !document.querySelector('[popover-open]')`, 'no native dialog or popover elements remain');
 }
 

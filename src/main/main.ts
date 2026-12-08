@@ -103,6 +103,8 @@ function createWindow() {
     ...(restored && saved
       ? { x: saved.x, y: saved.y, width: saved.width, height: saved.height }
       : { width: 1440, height: 900 }),
+    // Smoke sweeps drive the app through script, not eyes: keep the window off screen unless ORC_SMOKE_HEADED asks to watch.
+    show: !process.env.ORC_SMOKE || !!process.env.ORC_SMOKE_HEADED,
     minWidth: 960,
     minHeight: 600,
     title: 'Orc',
