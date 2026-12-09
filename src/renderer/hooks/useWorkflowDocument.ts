@@ -10,8 +10,20 @@ import { orc } from '../api.ts';
 import { errorMessage } from '../utils/errors.ts';
 import type { Notify } from '../components/Notifications.tsx';
 import { PORT_HANDLE, flowEdge, newId, toDoc, toFlow, type FNode, type Loop, type Meta } from '../components/workflow-model.ts';
+import { communitySourceOf } from '../utils/community.ts';
+import type { CommunitySource } from '../../core/community.ts';
 
 const LOOP_COST_WARNING_AT = 20;
+
+/** Canvas node data for a library entry; the in-memory provenance marker rides along when present. */
+const nodeData = (entry: LibraryEntry, source?: CommunitySource) => ({
+  skillIds: entry.skillIds ?? [],
+  name: entry.name,
+  description: entry.description,
+  config: entry.config,
+  ui: { icon: entry.icon, color: entry.color },
+  ...(source ? { source } : {}),
+});
 
 /** The workflow on the canvas: its nodes, edges, selection, validation, and save state. */
 export function useWorkflowDocument({ project, saveProject, notify, providers, onOpened, onLatestRun }: {
@@ -161,20 +173,24 @@ export function useWorkflowDocument({ project, saveProject, notify, providers, o
   /** A node type that may appear only once per workflow. */
   const isDuplicateSingleton = useCallback((type: string) => ['start', 'end'].includes(type) && nodes.some((node) => node.type === type), [nodes]);
 
-  /** Insert a workflow node from a library entry at a canvas position. */
-  const insertNode = useCallback((entry: LibraryEntry, position: { x: number; y: number }) => {
+  /** Insert a workflow node from a library entry at a canvas position. The in-memory provenance marker rides along. */
+  const insertNode = useCallback((entry: LibraryEntry & { source?: CommunitySource }, position: { x: number; y: number }) => {
     if (!meta) return notify('Add a workflow first', 'info');
     if (isDuplicateSingleton(entry.type)) return notify(`This workflow already has a ${entry.type} node`, 'info');
-    const data = { skillIds: entry.skillIds ?? [], name: entry.name, description: entry.description, config: entry.config, ui: { icon: entry.icon, color: entry.color } };
-    setNodes((items) => [...items.map((node) => ({ ...node, selected: false })), { id: entry.id, type: entry.type, data, position, selected: true }]);
+    const source = communitySourceOf(entry);
+    setNodes((items) => [...items.map((node) => ({ ...node, selected: false })), { id: entry.id, type: entry.type, data: nodeData(entry, source), position, selected: true }]);
     setSelected(entry.id);
     markDirty();
   }, [meta, isDuplicateSingleton, notify, setNodes, markDirty]);
 
-  /** Replace the data of an existing node, keeping its position and id. */
-  const replaceNode = (nodeId: string, entry: LibraryEntry) => {
-    const data = { skillIds: entry.skillIds ?? [], name: entry.name, description: entry.description, config: entry.config, ui: { icon: entry.icon, color: entry.color } };
-    setNodes((items) => items.map((node) => node.id === nodeId ? { ...node, data } : node));
+  /** Replace the data of an existing node, keeping its position and id. A re-validated entry drops the
+   *  in-memory provenance marker, so the existing marker is kept when the refreshed entry has none. */
+  const replaceNode = (nodeId: string, entry: LibraryEntry & { source?: CommunitySource }) => {
+    setNodes((items) => items.map((node) => {
+      if (node.id !== nodeId) return node;
+      const source = communitySourceOf(entry) ?? node.data.source;
+      return { ...node, data: nodeData(entry, source) };
+    }));
     markDirty();
   };
 

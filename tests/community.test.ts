@@ -79,7 +79,7 @@ test('valid catalog round-trips with provenance', () => {
 
   const skill = result.skills[0];
   assert.equal(skill.instructions, markdown['shared.md']);
-  assert.deepEqual(skill.source, { repo: 'fixture/repo', subpath: 'skills.json', sha: 'sha-1' });
+  assert.deepEqual(skill.source, { repo: 'fixture/repo', subpath: 'skills/shared.md', sha: 'sha-1' });
 
   const workflow = result.workflows[0];
   // The merged workflow embeds the resolved community node data (not stored separately).

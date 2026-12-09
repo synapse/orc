@@ -3,7 +3,7 @@ import type { SmokeEnv } from './utils.ts';
 
 export async function runPorts(env: SmokeEnv) {
   const {
-    js, wait, check, click, textClick, press, snap, fs, dialog, screenshot,
+    js, wait, check, click, press, snap, fs, dialog, screenshot,
   } = env;
 
 
@@ -34,7 +34,7 @@ export async function runPorts(env: SmokeEnv) {
         return { canceled: false, filePaths: [portFile] };
       }) as typeof dialog.showOpenDialog;
       await click('[data-testid="nav-rail"] [aria-label="Workflows"]');
-      await textClick('[data-panel-id="orc-library"] button', 'Import');
+      await click('[data-panel-id="orc-library"] button[aria-label="Import workflow"]');
       await wait(`document.querySelector('[data-testid="workflow-title"]')?.textContent.trim() === 'Port inspection'`, 'imported port workflow opens');
     } finally {
       dialog.showOpenDialog = originalPortDialog;

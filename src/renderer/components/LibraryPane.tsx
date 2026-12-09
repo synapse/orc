@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import type { LibraryEntry } from '../../core/library.ts';
 import type { Project, ProjectSummary } from '../../core/projects.ts';
 import type { SkillDefinition, Workflow } from '../../core/schema.ts';
-import type { CommunitySkill } from '../../core/community.ts';
 import type { RunSummary } from '../api.ts';
 import type { CommunityState } from '../hooks/useCommunity.ts';
 import { Library } from './Library.tsx';
@@ -36,7 +35,6 @@ interface LibraryActions {
   onAddWorkflow: (template: Workflow) => void;
   onNewWorkflow: () => void;
   onImportWorkflow: () => void;
-  onSaveCommunitySkill: (skill: CommunitySkill) => void;
 }
 
 export function LibraryPane({ mode, projects, project, meta, runs, busy, loading, skills, library, templates, selectedNode, actions, community }: {
@@ -87,7 +85,6 @@ export function LibraryPane({ mode, projects, project, meta, runs, busy, loading
           : undefined}
         onAttach={actions.onAttachSkill}
         community={community}
-        onSaveCommunitySkill={actions.onSaveCommunitySkill}
       />
     );
   } else {

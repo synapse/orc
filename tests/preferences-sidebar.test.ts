@@ -74,6 +74,15 @@ test('support section carries the exact copy and safe external links', () => {
   }
 });
 
+test('support section ends with an invite to contribute to the community repo', () => {
+  const communityLink = supportSource.indexOf('https://github.com/synapse/orc-community');
+  assert.ok(communityLink >= 0, 'the community repo link exists');
+  assert.ok(communityLink > supportSource.indexOf('https://github.com/synapse/orc"'), 'the invite sits below the existing support links');
+  assert.match(supportSource, /Contribute to the community library/, 'the section carries its own label');
+  assert.match(supportSource, /workflow, node or skill/, 'the copy names the submittable kinds');
+  assert.match(supportSource, /className="[^"]*\bborder-t\b[^"]*"/, 'the section is separated by a divider');
+});
+
 test('support panel is centered and shows the Orc logo above the title', () => {
   assert.match(supportSource, /import logoUrl from '.*orc-1024\.png\?url'/, 'the app logo is used');
   assert.match(supportSource, /className="[^"]*\bm-auto\b[^"]*"/, 'the support content is centered in the panel');

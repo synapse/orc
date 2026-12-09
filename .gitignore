@@ -8,3 +8,4 @@ src-tauri/target/
 src-tauri/resources/
 graft/
 tasks/
+scripts/release-download-counts.mjs

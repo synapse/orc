@@ -31,6 +31,13 @@ test('Meta/Ctrl + digits activate the sidebar modes', () => {
   }
 });
 
+test('Meta/Ctrl + f focuses the sidebar search field', () => {
+  assert.equal(matchAppShortcut(key('f', { metaKey: true }), idle), 'focusSearch');
+  assert.equal(matchAppShortcut(key('f', { ctrlKey: true }), idle), 'focusSearch');
+  assert.equal(matchAppShortcut(key('F', { metaKey: true }), idle), 'focusSearch', 'case-insensitive like the b shortcut');
+  assert.equal(matchAppShortcut(key('f'), idle), null, 'plain f is plain typing');
+});
+
 test('save and run/stop shortcuts keep working', () => {
   assert.equal(matchAppShortcut(key('s', { metaKey: true }), idle), 'save');
   assert.equal(matchAppShortcut(key('Enter', { metaKey: true }), { canRun: true, canStop: false }), 'run');
@@ -51,7 +58,7 @@ test('the hook dispatches every matched shortcut and prevents default', () => {
   const hook = read('../src/renderer/hooks/useAppShortcuts.ts');
   assert.match(hook, /matchAppShortcut\(event, \{ canRun, canStop \}\)/);
   assert.match(hook, /event\.preventDefault\(\)/, 'handled shortcuts are prevented');
-  for (const call of ['onSave()', 'onRun()', 'onStop()', 'onOpenPreferences()', 'onToggleSidebar()', 'onSelectMode(shortcut.mode)']) {
+  for (const call of ['onSave()', 'onRun()', 'onStop()', 'onOpenPreferences()', 'onToggleSidebar()', 'onFocusSearch()', 'onSelectMode(shortcut.mode)']) {
     assert.ok(hook.includes(call), `${call} is dispatched`);
   }
   assert.match(hook, /isDialogOpen\(\)/, 'the dialog-open guard remains');
@@ -61,5 +68,12 @@ test('App wires the new handlers', () => {
   const app = read('../src/renderer/App.tsx');
   assert.match(app, /onOpenPreferences: \(\) => setShowPreferences\(true\)/);
   assert.match(app, /onToggleSidebar: \(\) => panels\.setLibraryCollapsed\(!panels\.libraryHidden\)/);
+  assert.match(app, /onFocusSearch: \(\) => \{[\s\S]*?panels\.libraryHidden[\s\S]*?focusSidebarSearch\(\)/, 'the search shortcut is wired through the shared focus helper');
   assert.match(app, /onSelectMode: \(mode\) => \{\s*setMode\(mode\);\s*panels\.setLibraryCollapsed\(false\);\s*\}/);
+});
+
+test('the search helper focuses the active sidebar search field', () => {
+  const util = read('../src/renderer/utils/sidebar-search.ts');
+  assert.match(util, /export const SIDEBAR_SEARCH_SELECTOR = '\.library-pane input\[type="search"\]'/, 'the selector targets only the sidebar search field');
+  assert.match(util, /document\.querySelector[\s\S]*?\.focus\(\)/, 'it focuses the field it finds');
 });

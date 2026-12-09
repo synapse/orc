@@ -35,8 +35,23 @@ export const communitySourceOf = (entry: unknown): CommunitySource | undefined =
   return candidate;
 };
 
-/** Provenance text for a community entry (repo, catalog subpath, content sha). */
+/** Provenance text for a community entry (repo, source file, content sha). */
 export const communityProvenance = (source: CommunitySource) => `${source.repo}/${source.subpath} · ${source.sha.slice(0, 12)}`;
+
+/**
+ * Linkable page for a community entry's source file. Only GitHub-shaped `owner/repo` sources qualify;
+ * local fixture feeds (`local/<dir>`), unconfigured sources and custom mirror URLs have no public page.
+ * The link points at the specific file the entry ships from (the skill's `.md`, or the catalog JSON for
+ * nodes and workflows) on the default branch — the sha in the marker is a content hash of the snapshot,
+ * not a commit, so no per-entry commit/PR link is possible. Branch and host mirror the default feed.
+ */
+export const communitySourceUrl = (source: CommunitySource): string | undefined => {
+  const isGithubOwnerRepo = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(source.repo);
+  if (!isGithubOwnerRepo || source.repo.startsWith('local/')) return undefined;
+  // The loader only ever emits the catalog JSON and validated skill markdown files; anything else is not linkable.
+  if (!/^(nodes\.json|workflows\.json|skills\/[a-z0-9-]+\.md)$/.test(source.subpath)) return undefined;
+  return `https://github.com/${source.repo}/blob/main/${source.subpath}`;
+};
 
 /** A referenced skill id cannot be adopted (not in the store, the community catalog, or nowhere else). */
 export class UnadoptableReferenceError extends Error {

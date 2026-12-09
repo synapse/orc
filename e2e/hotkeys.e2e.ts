@@ -49,6 +49,22 @@ export async function runHotkeys(env: SmokeEnv) {
     await wait(`document.querySelector('[data-testid="nav-automations"]')?.getAttribute('data-state') === 'active'`, 'Meta+2 activates Automations');
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: '3', modifiers: ['meta'] });
     await wait(`document.querySelector('[data-testid="nav-nodes"]')?.getAttribute('data-state') === 'active'`, 'Meta+3 activates Nodes');
+    // Meta/Ctrl+f focuses the search field in whichever section the sidebar is on.
+    for (const [mode, label] of [['workflows', 'Workflows'], ['automations', 'Automations'], ['nodes', 'Nodes library'], ['skills', 'Skills library'], ['projects', 'Projects']] as const) {
+      await js(`document.querySelector('[data-testid="nav-${mode}"]').click()`);
+      await wait(`document.querySelector('[data-testid="nav-${mode}"]')?.getAttribute('data-state') === 'active'`, `Meta-f checks start on ${label}`);
+      win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'f', modifiers: ['meta'] });
+      await wait(`document.activeElement === document.querySelector('.library-pane input[type="search"]')`, `Meta+f focuses the search field in ${label}`);
+    }
+    // Meta+f is inert when the sidebar is collapsed: focus must not land in the hidden panel's field.
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'b', modifiers: ['meta'] });
+    await wait(`!document.querySelector('[data-testid="library-resize"]')`, 'sidebar collapses for the hidden-search guard');
+    await js(`document.querySelector('[data-testid="library-toggle"]').focus();`);
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'f', modifiers: ['meta'] });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await check(`document.activeElement === document.querySelector('[data-testid="library-toggle"]')`, 'Meta+f is a no-op while the sidebar is collapsed');
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'b', modifiers: ['meta'] });
+    await wait(`!!document.querySelector('[data-testid="library-resize"]')`, 'sidebar reopens for the final checks');
     await click('[data-testid="nav-rail"] [aria-label="Projects"]');
     await renameViaSettings('Plan & build');
     await js(`window.orc.setDirty(false)`);

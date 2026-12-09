@@ -22,6 +22,7 @@ import { useAppShortcuts } from './hooks/useAppShortcuts.ts';
 import { errorMessage } from './utils/errors.ts';
 import { buildRunContext } from './utils/run-context.ts';
 import { confirmWorkflowStop } from './utils/workflow-stop.ts';
+import { focusSidebarSearch } from './utils/sidebar-search.ts';
 
 export function App() {
   const { notify } = useNotifications();
@@ -186,6 +187,11 @@ export function App() {
     },
     onOpenPreferences: () => setShowPreferences(true),
     onToggleSidebar: () => panels.setLibraryCollapsed(!panels.libraryHidden),
+    onFocusSearch: () => {
+      // Only the open sidebar's field is focused; a collapsed desktop panel keeps the input mounted.
+      if (panels.libraryHidden) return;
+      focusSidebarSearch();
+    },
     onSelectMode: (mode) => {
       setMode(mode);
       panels.setLibraryCollapsed(false);

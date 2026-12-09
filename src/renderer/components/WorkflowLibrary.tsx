@@ -1,20 +1,83 @@
 import { useState } from 'react';
 import type { Workflow } from '../../core/schema.ts';
-import type { CommunityWorkflow } from '../../core/community.ts';
+import type { CommunitySource } from '../../core/community.ts';
 import './WorkflowLibrary.css';
 import './node-colors.css';
 import { Icon } from './Icon.tsx';
 import { SearchInput } from './SearchInput.tsx';
-import { CommunityBanner, CommunityBadge, UntrustedStrip } from './CommunityBadge.tsx';
+import { CommunityBanner, CommunityBadge } from './CommunityBadge.tsx';
 import type { CommunityState } from '../hooks/useCommunity.ts';
-import { workflowIsExecutable } from '../utils/community.ts';
+import { WorkflowPreview } from './WorkflowPreview.tsx';
+import { communitySourceOf } from '../utils/community.ts';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { cn } from '@/lib/utils';
 
-const templateIcon = (id: string) => id.includes('review') ? 'scan-eye' : id.includes('debug') ? 'bug' : id.includes('design') ? 'panels-top-left' : id.includes('blank') ? 'plus' : 'workflow';
+/** The card's glyph, derived from the template id — review/debug/design/blank get their own icons. */
+const templateIcon = (id: string) => {
+  if (id.includes('review')) return 'scan-eye';
+  if (id.includes('debug')) return 'bug';
+  if (id.includes('design')) return 'panels-top-left';
+  if (id.includes('blank')) return 'plus';
+  return 'workflow';
+};
+
+/** One workflow card. The click target opens the preview; the interactive rows carry z-10 + pointer-events above it. */
+function WorkflowCard({ template, source, disabled, onPreview, onAdd }: {
+  template: Workflow;
+  source?: CommunitySource;
+  disabled: boolean;
+  onPreview: () => void;
+  onAdd: (template: Workflow) => void;
+}) {
+  return (
+    <Card
+      className={cn(
+        'workflow-card relative flex h-full min-w-0 flex-col gap-0 rounded-lg py-0 transition-colors',
+        source ? 'border-amber-500/50 hover:border-amber-500/70' : 'hover:border-ring/60',
+      )}
+      data-testid="workflow-card"
+    >
+      {/* The card's click target: opens the read-only graph preview. The interactive rows carry
+          z-10 + pointer-events so they stay clickable above it; everything else falls through. */}
+      <button
+        type="button"
+        className="absolute inset-0 z-0 cursor-pointer rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        data-testid="workflow-inspect"
+        aria-label={`Inspect ${template.name}`}
+        title={`Inspect ${template.name} — nodes and connections`}
+        onClick={onPreview}
+      />
+      <div className="pointer-events-none relative z-10 flex items-center justify-between px-3.5 pt-3.5">
+        <span className="grid size-9 place-items-center rounded-md bg-secondary text-foreground"><Icon name={templateIcon(template.id)} size={17} /></span>
+        <span className="flex items-center gap-1.5">
+          <Badge variant="secondary" className="font-normal">{template.nodes.length} nodes</Badge>
+          {source && <CommunityBadge source={source} variant="pill" />}
+        </span>
+      </div>
+      <div className="flex-1 px-3.5 pt-2.5">
+        <h3 className="text-sm font-semibold">{template.name}</h3>
+        <p className="mt-1 min-h-9 text-[11px] leading-[1.6] text-muted-foreground">{template.description || 'Your saved workflow, ready to reuse in any project.'}</p>
+      </div>
+      <div className="recipe-dots flex items-center px-3.5 py-3" aria-hidden="true">
+        {template.nodes.slice(0, 6).map((node, index) => (
+          <span key={node.id} className="flex items-center">
+            <i className={`c-${node.ui?.color ?? 'slate'}`}><Icon name={node.ui?.icon || 'bot'} size={12} /></i>
+            {index < Math.min(template.nodes.length, 6) - 1 && <b className="mx-1 inline-block h-px w-3 bg-border" />}
+          </span>
+        ))}
+      </div>
+      <div className="pointer-events-none relative z-10 px-3.5 pb-3.5">
+        <Button variant="outline" size="sm" className="add-workflow pointer-events-auto w-full text-xs" data-testid="add-workflow" onClick={() => onAdd(template)} disabled={disabled}>
+          <Icon name="plus" size={14} /> Add to project<Icon name="arrow-right" size={13} className="ml-auto" />
+        </Button>
+      </div>
+    </Card>
+  );
+}
 
 export function WorkflowLibrary({ templates, onAdd, onNew, onImport, disabled = false, scrollList = false, twoColumn = false, community }: {
   templates: Workflow[]; onAdd: (template: Workflow) => void; onNew: () => void; onImport: () => void; disabled?: boolean;
@@ -27,6 +90,7 @@ export function WorkflowLibrary({ templates, onAdd, onNew, onImport, disabled = 
 }) {
   const [query, setQuery] = useState('');
   const [view, setView] = useState<'library' | 'community'>('library');
+  const [preview, setPreview] = useState<{ workflow: Workflow; community: boolean } | null>(null);
   const isCommunity = community !== undefined && view === 'community';
   const entries: Workflow[] = isCommunity && community ? community.workflows : templates;
   const filtered = entries.filter((workflow) => `${workflow.name} ${workflow.description ?? ''}`.toLowerCase().includes(query.toLowerCase()));
@@ -36,43 +100,25 @@ export function WorkflowLibrary({ templates, onAdd, onNew, onImport, disabled = 
   if (isCommunity) {
     emptyDescription = community?.status === 'error' ? 'The community catalog could not be loaded.' : 'Try a different name.';
   }
+
+  const renderCard = (template: Workflow) => {
+    const source = isCommunity ? communitySourceOf(template) : undefined;
+    return (
+      <WorkflowCard
+        key={template.id}
+        template={template}
+        source={source}
+        disabled={disabled}
+        onPreview={() => setPreview({ workflow: template, community: !!source })}
+        onAdd={onAdd}
+      />
+    );
+  };
+
   const cards = (
     <>
       <div className={`workflow-cards grid gap-3 ${twoColumn ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'}`}>
-        {filtered.map((template) => {
-          const source = isCommunity ? (template as CommunityWorkflow).source : undefined;
-          return (
-            <Card className="workflow-card flex h-full min-w-0 flex-col gap-0 rounded-lg py-0 transition-colors hover:border-ring/60" key={template.id} data-testid="workflow-card">
-              <div className="flex items-center justify-between px-3.5 pt-3.5">
-                <span className="grid size-9 place-items-center rounded-md bg-secondary text-foreground"><Icon name={templateIcon(template.id)} size={17} /></span>
-                <span className="flex items-center gap-1.5">
-                  <Badge variant="secondary" className="font-normal">{template.nodes.length} nodes</Badge>
-                  {isCommunity && source && <CommunityBadge source={source} />}
-                </span>
-              </div>
-              <div className="flex-1 px-3.5 pt-2.5">
-                <h3 className="text-sm font-semibold">{template.name}</h3>
-                <p className="mt-1 min-h-9 text-[11px] leading-[1.6] text-muted-foreground">{template.description || 'Your saved workflow, ready to reuse in any project.'}</p>
-              </div>
-              <div className="recipe-dots flex items-center px-3.5 py-3" aria-hidden="true">
-                {template.nodes.slice(0, 6).map((node, index) => (
-                  <span key={node.id} className="flex items-center">
-                    <i className={`c-${node.ui?.color ?? 'slate'}`}><Icon name={node.ui?.icon || 'bot'} size={12} /></i>
-                    {index < Math.min(template.nodes.length, 6) - 1 && <b className="mx-1 inline-block h-px w-3 bg-border" />}
-                  </span>
-                ))}
-              </div>
-              {isCommunity && source && workflowIsExecutable(template) && (
-                <div className="px-3.5 pb-2"><UntrustedStrip source={source} /></div>
-              )}
-              <div className="px-3.5 pb-3.5">
-                <Button variant="outline" size="sm" className="add-workflow w-full text-xs" data-testid="add-workflow" onClick={() => onAdd(template)} disabled={disabled}>
-                  <Icon name="plus" size={14} /> Add to project<Icon name="arrow-right" size={13} className="ml-auto" />
-                </Button>
-              </div>
-            </Card>
-          );
-        })}
+        {filtered.map((template) => renderCard(template))}
       </div>
       {!filtered.length && (
         <Empty>
@@ -115,10 +161,18 @@ export function WorkflowLibrary({ templates, onAdd, onNew, onImport, disabled = 
       )}
       {scrollList ? <ScrollArea className="min-h-0 flex-1">{cards}</ScrollArea> : cards}
       {!isCommunity && (
-        <div className="mt-4 flex shrink-0 flex-wrap gap-2">
+        <div className="mt-4 flex shrink-0 gap-2">
           <Button variant="outline" size="sm" className="flex-1 text-xs" onClick={onNew} disabled={disabled}><Icon name="plus" size={14} /> Blank workflow</Button>
-          <Button variant="outline" size="sm" className="flex-1 text-xs" onClick={onImport}><Icon name="upload" size={14} /> Import</Button>
+          <Button variant="outline" size="icon-sm" className="icon-button" title="Import workflow" aria-label="Import workflow" onClick={onImport}><Icon name="upload" size={15} /></Button>
         </div>
+      )}
+      {preview && (
+        <WorkflowPreview
+          workflow={preview.workflow}
+          skills={[...preview.workflow.skills, ...(community?.skills ?? [])]}
+          community={preview.community}
+          onClose={() => setPreview(null)}
+        />
       )}
     </div>
   );

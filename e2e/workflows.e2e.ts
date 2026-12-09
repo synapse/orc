@@ -10,6 +10,12 @@ export async function runWorkflows(env: SmokeEnv) {
     await click('[data-testid="workspace-empty"] [data-testid="empty-cta"]');
     await wait(`document.querySelector('[data-testid="workflow-picker"][data-state="open"]')`, 'workflow picker');
     await snap('-workflows');
+    // Inspect: the card's click target opens a read-only graph preview stacked over the picker.
+    await js(`const card=[...document.querySelectorAll('[data-testid="workflow-picker"] [data-testid="workflow-card"]')].find(el=>el.textContent.includes('Smoke echo')); window.__smokeNodeBadge=card.textContent.match(/\\d+ nodes/)?.[0]; card.querySelector('[data-testid="workflow-inspect"]').click();`);
+    await wait(`document.querySelector('[data-testid="workflow-preview"][data-state="open"]')`, 'workflow preview opens over the picker');
+    await check(`(() => { const p=document.querySelector('[data-testid="workflow-preview"]'); return !!p.querySelector('.react-flow') && p.querySelectorAll('.react-flow__node').length>0 && p.textContent.includes(window.__smokeNodeBadge) && p.textContent.includes('connections'); })()`, 'preview renders the template graph with a matching node count');
+    await pressText('[data-testid="workflow-preview"] [data-testid="dialog-footer"] button', 'Close');
+    await wait(`!document.querySelector('[data-testid="workflow-preview"][data-state="open"]')`, 'workflow preview closes');
     await js(`const card = [...document.querySelectorAll('[data-testid="workflow-picker"] [data-testid="workflow-card"]')].find(el=>el.textContent.includes('Smoke echo')); card.querySelector('[data-testid="add-workflow"]').click();`);
     await wait(`document.querySelector('[data-testid="dialog"] input[aria-label="Workflow name"]')`, 'new template opens workflow settings');
     await check(`document.querySelector('[data-workflow-tab="general"]')?.getAttribute('aria-selected')==='true' && !!document.querySelector('[aria-label="Default node timeout seconds"]')`, 'General has title, description and timeout');

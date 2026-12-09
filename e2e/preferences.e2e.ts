@@ -20,6 +20,7 @@ export async function runPreferences(env: SmokeEnv) {
     await press('#preferences-support-tab');
     await wait(`document.querySelector('#preferences-support-tab').getAttribute('aria-selected')==='true'`, 'Support section opens');
     await check(`(() => { const panel = document.querySelector('#preferences-support'); const img = panel?.querySelector('img'); const card = img?.parentElement; if (!panel || !img || !card) return false; const r = img.getBoundingClientRect(), p = panel.getBoundingClientRect(), c = card.getBoundingClientRect(); return Math.round(r.width) === 100 && Math.round(r.height) === 100 && Math.abs((c.left + c.right) / 2 - (p.left + p.right) / 2) < 12 && Math.abs((c.top + c.bottom) / 2 - (p.top + p.bottom) / 2) < 12; })()`, 'Support page is centered with a 100px logo');
+    await check(`(() => { const panel = document.querySelector('#preferences-support'); const link = panel?.querySelector('a[href="https://github.com/synapse/orc-community"]'); return !!link && (panel?.textContent ?? '').includes('Contribute to the community library') && (panel?.textContent ?? '').includes('workflow, node or skill'); })()`, 'Support ends with a community contribution invite');
     await snap('-support');
     await press('#preferences-appearance-tab');
     await wait(`document.querySelector('#preferences-appearance-tab').getAttribute('aria-selected')==='true'`, 'Appearance section opens');

@@ -27,6 +27,18 @@ export function SupportPreferences() {
         <p className="mt-4 text-xs text-muted-foreground">
           You can also report bugs, request features or follow along on the GitHub repo.
         </p>
+        <div className="mt-6 border-t pt-5">
+          <h3 className="text-sm font-semibold">Contribute to the community library</h3>
+          <p className="mt-1 text-xs text-muted-foreground">Built a workflow, node or skill worth sharing? Submit it to the community repo and let others discover and install it.</p>
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <Button asChild variant="outline" className="gap-2">
+              <a href="https://github.com/synapse/orc-community" target="_blank" rel="noopener">
+                <Icon name="git-fork" size={15} />
+                Community repository
+              </a>
+            </Button>
+          </div>
+        </div>
       </div>
     </div>
   );

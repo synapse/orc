@@ -108,7 +108,6 @@ export function WorkspaceSurface({
         onAddWorkflow: (template) => perform(() => documentCommands.addWorkflow(template, true)),
         onNewWorkflow: () => perform(documentCommands.addBlankWorkflow),
         onImportWorkflow: () => perform(documentCommands.importWorkflow),
-        onSaveCommunitySkill: (skill) => perform(() => documentCommands.saveCommunitySkill(skill)),
       }}
     />
   );

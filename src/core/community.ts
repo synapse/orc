@@ -115,7 +115,7 @@ export function loadCommunityCatalog(
     const skill = SkillDefinition.safeParse({ ...entry.data, instructions: body, builtin: false });
     if (!skill.success) { fail(`invalid entry: ${invalidMessage(skill.error)}`); continue; }
     skillIds.add(entry.data.id);
-    skills.push({ ...skill.data, source: sourceFor('skills.json') });
+    skills.push({ ...skill.data, source: sourceFor(`skills/${entry.data.instructionsFile}`) });
   }
 
   // Nodes

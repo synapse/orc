@@ -14,6 +14,7 @@ import type { CommunityState } from './useCommunity.ts';
 import {
   adoptCommunityNodeEntry,
   adoptCommunityWorkflow,
+  communitySourceOf,
   entryIsExecutable,
   isCommunityEntry,
   planSkillAdoption,
@@ -53,8 +54,10 @@ const warningFor = (name: string) => `${name} is from an untrusted community sou
  *
  * Community entries are adopted at this layer, at add/adopt time only: referenced skills are copied into the
  * store through the importSkills-style remap (content-equivalent reuse), referenced skillIds are re-mapped to
- * store ids, and the untrusted-content warning fires before any copy. Adopted skills are never persisted as
- * community content — the `source` marker stays in-memory only.
+ * store ids. The untrusted-content warning fires when community content is committed to the project — add,
+ * drag-insert, skill attach, workflow add — but never when an entry is opened for review; provenance is
+ * signalled there by the row's amber border and popover. Adopted skills are never persisted as community
+ * content — the `source` marker stays in-memory only.
  */
 export function useDocumentCommands({
   doc,
@@ -83,11 +86,11 @@ export function useDocumentCommands({
   };
 
   /**
-   * Adopt a community node entry: warn about untrusted content, copy its skill references into the
-   * store, and return the adopted entry. Returns null (after notifying) when adoption fails.
+   * Adopt a community node entry: copy its skill references into the store and return the adopted entry.
+   * Returns null (after notifying) when adoption fails. Committing callers warn about untrusted content
+   * first; opening an entry for review does not.
    */
   const adoptCommunityNode = async (communityEntry: CommunityNode, action: string): Promise<CommunityNode | null> => {
-    warnIfExecutable(communityEntry.name, entryIsExecutable(communityEntry));
     let adopted;
     try {
       adopted = adoptCommunityNodeEntry(communityEntry, catalogs.skills, community.skills);
@@ -155,12 +158,6 @@ export function useDocumentCommands({
     setEditing({ kind: 'library', entry: adopted });
   };
 
-  const saveCommunitySkill = async (skill: CommunitySkill) => {
-    const plan = await adoptCommunitySkill(skill, 'save');
-    if (!plan) return;
-    notify('Skill saved to library', 'success', 'Attachments use these instructions in future runs.');
-  };
-
   const newEntry = () => setEditing({ kind: 'new-library', entry: newNodeEntry() });
 
   const addNode = async (entry: LibraryEntry, position?: { x: number; y: number }) => {
@@ -184,6 +181,7 @@ export function useDocumentCommands({
     const communityEntry = community.nodes.find((node) => node.id === entry.id);
     if (!communityEntry) return notify('Community entry is no longer available', 'error');
 
+    warnIfExecutable(communityEntry.name, entryIsExecutable(communityEntry));
     const adopted = await adoptCommunityNode(communityEntry, 'add');
     if (!adopted) return;
 
@@ -201,6 +199,7 @@ export function useDocumentCommands({
 
     doc.insertNode(
       {
+        // Duplicating keeps the provenance marker via nodeEntry but never re-warns: the original add already did.
         ...nodeEntry(node),
         id: `node-${newId()}`,
         name: `${node.data.name || node.id} (copy)`,
@@ -231,7 +230,9 @@ export function useDocumentCommands({
         await catalogs.saveLibraryEntry(entry, editing.kind === 'new-library');
       }
     } else if (editing.kind === 'new-canvas') {
-      doc.insertNode(entry, editing.position ?? doc.canvasPosition());
+      // The dialog re-validated the entry (stripping the in-memory provenance marker); re-attach it.
+      const source = communitySourceOf(editing.entry);
+      doc.insertNode(source ? { ...entry, source } : entry, editing.position ?? doc.canvasPosition());
     } else if (editing.nodeId) {
       doc.replaceNode(editing.nodeId, entry);
     }
@@ -255,6 +256,7 @@ export function useDocumentCommands({
         return notify(`This workflow already has a ${communityEntry.type} node`, 'info');
       }
 
+      warnIfExecutable(communityEntry.name, entryIsExecutable(communityEntry));
       const adopted = await adoptCommunityNode(communityEntry, 'add');
       if (!adopted) return;
 
@@ -446,6 +448,5 @@ export function useDocumentCommands({
     importWorkflow,
     importNode,
     save,
-    saveCommunitySkill,
   };
 }

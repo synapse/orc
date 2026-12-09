@@ -14,6 +14,7 @@ export type AppShortcut =
   | 'stop'
   | 'preferences'
   | 'toggleSidebar'
+  | 'focusSearch'
   | { mode: ModeHotkey };
 
 /** Maps a keydown to the app shortcut it triggers, or null when unhandled. The caller prevents default on a match. */
@@ -45,6 +46,10 @@ export function matchAppShortcut(
 
   if (event.key.toLowerCase() === 'b') {
     return 'toggleSidebar';
+  }
+
+  if (event.key.toLowerCase() === 'f') {
+    return 'focusSearch';
   }
 
   const mode = MODE_HOTKEY_KEYS[event.key];

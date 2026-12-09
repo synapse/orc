@@ -1,40 +1,39 @@
 import { useState } from 'react';
 import type { LibraryEntry } from '../../core/library.ts';
-import type { CommunityNode } from '../../core/community.ts';
 import type { Workflow } from '../../core/schema.ts';
 import './library.css';
 import './node-colors.css';
 import { Icon } from './Icon.tsx';
 import { SearchInput } from './SearchInput.tsx';
 import { WorkflowLibrary } from './WorkflowLibrary.tsx';
-import { CommunityBanner, CommunityBadge, UntrustedStrip } from './CommunityBadge.tsx';
+import { CommunityBanner } from './CommunityBadge.tsx';
+import { LibraryRow } from './LibraryRow.tsx';
 import type { CommunityState } from '../hooks/useCommunity.ts';
-import { entryIsExecutable } from '../utils/community.ts';
 import { NODE_FILTERS, nodeMatchesFilter, nodeSummary } from '../utils/library-nodes.ts';
+import { communitySourceOf } from '../utils/community.ts';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { cn } from '@/lib/utils';
 
-function CommunityNodeRow({ entry, disabled, onEdit, onAddNode }: {
-  entry: CommunityNode;
+function AddNodeButton({ entry, disabled, onAddNode }: {
+  entry: LibraryEntry;
   disabled: boolean;
-  onEdit: (entry: LibraryEntry) => void;
   onAddNode: (entry: LibraryEntry) => void;
 }) {
   return (
-    <li className="library-node group relative flex flex-col gap-1.5 rounded-lg p-2 transition-colors hover:bg-accent" data-testid="library-node" draggable={!disabled} onDragStart={(event) => { event.dataTransfer.setData('application/orc-lib-community', entry.id); event.dataTransfer.effectAllowed = 'copy'; }}>
-      <div className="flex items-center">
-        <Button variant="ghost" className="lib-item h-auto min-w-0 flex-1 justify-start gap-2.5 rounded-lg px-2 py-2 text-left" data-testid="lib-item" onClick={() => onEdit(entry)} title={`${entry.description}\nClick to edit · drag to add`}>
-          <span className={cn('node-icon size-7 rounded-md', `c-${entry.color}`)}><Icon name={entry.icon} size={14} /></span>
-          <span className="min-w-0"><strong className="block truncate text-xs leading-snug font-medium">{entry.name}</strong><small className="block truncate text-[10px] text-muted-foreground">{nodeSummary(entry)}</small></span>
-        </Button>
-        <Button variant="ghost" size="icon-xs" className="icon-button add-node mr-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100" data-testid="icon-button" title={`Add ${entry.name} to workflow`} aria-label={`Add ${entry.name} to workflow`} onClick={() => onAddNode(entry)} disabled={disabled}><Icon name="plus" size={14} /></Button>
-      </div>
-      <CommunityBadge source={entry.source} />
-      {entryIsExecutable(entry) && <UntrustedStrip source={entry.source} />}
-    </li>
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      className="icon-button add-node opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+      data-testid="icon-button"
+      title={`Add ${entry.name} to workflow`}
+      aria-label={`Add ${entry.name} to workflow`}
+      onClick={() => onAddNode(entry)}
+      disabled={disabled}
+    >
+      <Icon name="plus" size={14} />
+    </Button>
   );
 }
 
@@ -64,6 +63,28 @@ export function Library({ library, templates, mode, onEdit, onAddNode, onNewNode
   const entries = isCommunity
     ? communityEntries.filter(matchesSearch)
     : library.filter((entry) => nodeMatchesFilter(entry, filter) && matchesSearch(entry));
+
+  // Community and built-in nodes render through the same shared row — they differ only in the
+  // drag-type marker and the provenance source.
+  const renderRow = (entry: LibraryEntry) => (
+    <LibraryRow
+      key={entry.id}
+      kind="node"
+      icon={entry.icon}
+      color={entry.color}
+      name={entry.name}
+      summary={nodeSummary(entry)}
+      tooltip={`${entry.description}\nClick to edit · drag to add`}
+      source={isCommunity ? communitySourceOf(entry) : undefined}
+      draggable={!disabled}
+      onDragStart={(event) => {
+        event.dataTransfer.setData(isCommunity ? 'application/orc-lib-community' : 'application/orc-lib', entry.id);
+        event.dataTransfer.effectAllowed = 'copy';
+      }}
+      onActivate={() => onEdit(entry)}
+      primary={<AddNodeButton entry={entry} disabled={disabled} onAddNode={onAddNode} />}
+    />
+  );
 
   const sectionTitle = (
     <div className="library-section-title mb-2 mt-2 flex items-center justify-between px-1 text-[10px] font-semibold tracking-[0.09em] text-muted-foreground">
@@ -116,17 +137,7 @@ export function Library({ library, templates, mode, onEdit, onAddNode, onNewNode
             <div className="px-3 pb-3.5">
               {sectionTitle}
               <ul className="library-nodes space-y-1" aria-label="Node library">
-                {isCommunity
-                  ? (entries as CommunityNode[]).map((entry) => <CommunityNodeRow key={entry.id} entry={entry} disabled={disabled} onEdit={onEdit} onAddNode={onAddNode} />)
-                  : (entries as LibraryEntry[]).map((entry) => (
-                    <li key={entry.id} className="library-node group relative flex items-center rounded-lg transition-colors hover:bg-accent" data-testid="library-node" draggable={!disabled} onDragStart={(event) => { event.dataTransfer.setData('application/orc-lib', entry.id); event.dataTransfer.effectAllowed = 'copy'; }}>
-                      <Button variant="ghost" className="lib-item h-auto min-w-0 flex-1 justify-start gap-2.5 rounded-lg px-2 py-2 text-left" data-testid="lib-item" onClick={() => onEdit(entry)} title={`${entry.description}\nClick to edit · drag to add`}>
-                        <span className={cn('node-icon size-7 rounded-md', `c-${entry.color}`)}><Icon name={entry.icon} size={14} /></span>
-                        <span className="min-w-0"><strong className="block truncate text-xs leading-snug font-medium">{entry.name}</strong><small className="block truncate text-[10px] text-muted-foreground">{nodeSummary(entry)}</small></span>
-                      </Button>
-                      <Button variant="ghost" size="icon-xs" className="icon-button add-node mr-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100" data-testid="icon-button" title={`Add ${entry.name} to workflow`} aria-label={`Add ${entry.name} to workflow`} onClick={() => onAddNode(entry)} disabled={disabled}><Icon name="plus" size={14} /></Button>
-                    </li>
-                  ))}
+                {entries.map((entry) => renderRow(entry))}
               </ul>
             </div>
           </ScrollArea>

@@ -1,47 +1,47 @@
 import { useState } from 'react';
 import type { SkillDefinition } from '../../../core/schema.ts';
-import type { CommunitySkill } from '../../../core/community.ts';
 import '../library.css';
 import '../node-colors.css';
 import { Icon } from '../Icon.tsx';
 import { SearchInput } from '../SearchInput.tsx';
 import { SKILL_DRAG } from './SkillsContext.tsx';
-import { CommunityBanner, CommunityBadge, UntrustedStrip } from '../CommunityBadge.tsx';
+import { CommunityBanner } from '../CommunityBadge.tsx';
+import { LibraryRow } from '../LibraryRow.tsx';
 import type { CommunityState } from '../../hooks/useCommunity.ts';
+import { communitySourceOf } from '../../utils/community.ts';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { cn } from '@/lib/utils';
 
-function CommunitySkillRow({ skill, selectedNode, onAttach, onSaveCommunitySkill }: {
-  skill: CommunitySkill;
+function AttachSkillButton({ skill, selectedNode, onAttach }: {
+  skill: SkillDefinition;
   selectedNode?: { id: string; name: string; skillIds: string[] };
   onAttach: (nodeId: string, skillId: string) => void;
-  onSaveCommunitySkill?: (skill: CommunitySkill) => void;
 }) {
+  const disabled = !selectedNode || selectedNode.skillIds.includes(skill.id);
+  const title = selectedNode ? `Attach to ${selectedNode.name}` : 'Select a node to attach this skill';
+
   return (
-    <li className="library-node library-skill group relative flex flex-col gap-1.5 rounded-lg p-2 transition-colors hover:bg-accent" data-testid="library-skill">
-      <div className="flex items-center">
-        <div className="lib-item h-auto min-w-0 flex-1 justify-start gap-2.5 rounded-lg px-2 py-2 text-left" data-testid="lib-item" title={`${skill.description}\nCommunity skill · not editable`}>
-          <span className={cn('node-icon size-7 rounded-md', `c-${skill.color}`)}><Icon name={skill.icon} size={14} /></span>
-          <span className="min-w-0"><strong className="block truncate text-xs leading-snug font-medium">{skill.name}</strong><small className="block text-[10px] text-muted-foreground">Community skill</small></span>
-        </div>
-        <Button variant="ghost" size="icon-xs" className="icon-button mr-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100" data-testid="icon-button" disabled={!selectedNode || selectedNode.skillIds.includes(skill.id)} aria-label={`Attach ${skill.name} to selected node`} title={selectedNode ? `Attach to ${selectedNode.name}` : 'Select a node to attach this skill'} onClick={() => selectedNode && onAttach(selectedNode.id, skill.id)}><Icon name="plus" size={14} /></Button>
-        {onSaveCommunitySkill && (
-          <Button variant="ghost" size="icon-xs" className="icon-button mr-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100" data-testid="save-community-skill" aria-label={`Save ${skill.name} to library`} title={`Save ${skill.name} to library`} onClick={() => onSaveCommunitySkill(skill)}><Icon name="download" size={13} /></Button>
-        )}
-      </div>
-      <CommunityBadge source={skill.source} />
-      <UntrustedStrip source={skill.source} />
-    </li>
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      className="icon-button opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+      data-testid="icon-button"
+      disabled={disabled}
+      aria-label={`Attach ${skill.name} to selected node`}
+      title={title}
+      onClick={() => selectedNode && onAttach(selectedNode.id, skill.id)}
+    >
+      <Icon name="plus" size={14} />
+    </Button>
   );
 }
 
-export function SkillsLibrary({ skills, onEdit, onNew, onImport, selectedNode, onAttach, community, onSaveCommunitySkill }: {
+export function SkillsLibrary({ skills, onEdit, onNew, onImport, selectedNode, onAttach, community }: {
   skills: SkillDefinition[]; onEdit: (skill: SkillDefinition) => void; onNew: () => void; onImport: () => void;
   selectedNode?: { id: string; name: string; skillIds: string[] }; onAttach: (nodeId: string, skillId: string) => void;
-  community?: CommunityState; onSaveCommunitySkill?: (skill: CommunitySkill) => void;
+  community?: CommunityState;
 }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('All');
@@ -52,6 +52,40 @@ export function SkillsLibrary({ skills, onEdit, onNew, onImport, selectedNode, o
   const entries = isCommunity
     ? communityEntries.filter(matchesSearch)
     : skills.filter((skill) => (filter === 'All' || (filter === 'Built-in' ? skill.builtin : !skill.builtin)) && matchesSearch(skill));
+
+  // Community and built-in skills render through the same shared row — community rows carry the
+  // provenance source and are neither editable nor draggable.
+  const renderRow = (skill: SkillDefinition) => {
+    let summary: string;
+    let tooltip: string;
+    if (isCommunity) {
+      summary = 'Community skill';
+      tooltip = `${skill.description}\nCommunity skill · not editable`;
+    } else {
+      summary = skill.builtin ? 'Built-in skill' : 'Custom skill';
+      tooltip = `${skill.description}\nClick to edit · drag onto a node`;
+    }
+
+    return (
+      <LibraryRow
+        key={skill.id}
+        kind="skill"
+        icon={skill.icon}
+        color={skill.color}
+        name={skill.name}
+        summary={summary}
+        tooltip={tooltip}
+        source={isCommunity ? communitySourceOf(skill) : undefined}
+        draggable={isCommunity ? undefined : true}
+        onDragStart={isCommunity ? undefined : (event) => {
+          event.dataTransfer.setData(SKILL_DRAG, skill.id);
+          event.dataTransfer.effectAllowed = 'copy';
+        }}
+        onActivate={isCommunity ? undefined : () => onEdit(skill)}
+        primary={<AttachSkillButton skill={skill} selectedNode={selectedNode} onAttach={onAttach} />}
+      />
+    );
+  };
 
   const emptyTitle = isCommunity ? 'No community skills' : 'No matching skills';
   let emptyDescription = 'Try another search or create a skill.';
@@ -82,17 +116,7 @@ export function SkillsLibrary({ skills, onEdit, onNew, onImport, selectedNode, o
         <div className="px-3 pb-3.5">
           <div className="library-section-title mb-2 mt-2 flex items-center justify-between px-1 text-[10px] font-semibold tracking-[0.09em] text-muted-foreground"><span>{isCommunity ? 'COMMUNITY SKILLS' : 'SKILLS'}</span><span className="tabular-nums">{entries.length}</span></div>
           <ul className="library-nodes space-y-1" aria-label="Skills library">
-            {isCommunity
-              ? (entries as CommunitySkill[]).map((skill) => <CommunitySkillRow key={skill.id} skill={skill} selectedNode={selectedNode} onAttach={onAttach} onSaveCommunitySkill={onSaveCommunitySkill} />)
-              : (entries as SkillDefinition[]).map((skill) => (
-                <li className="library-node library-skill group relative flex items-center rounded-lg transition-colors hover:bg-accent" data-testid="library-skill" key={skill.id} draggable onDragStart={(event) => { event.dataTransfer.setData(SKILL_DRAG, skill.id); event.dataTransfer.effectAllowed = 'copy'; }}>
-                  <Button variant="ghost" className="lib-item h-auto min-w-0 flex-1 justify-start gap-2.5 rounded-lg px-2 py-2 text-left" data-testid="lib-item" onClick={() => onEdit(skill)} title={`${skill.description}\nClick to edit · drag onto a node`}>
-                    <span className={cn('node-icon size-7 rounded-md', `c-${skill.color}`)}><Icon name={skill.icon} size={14} /></span>
-                    <span className="min-w-0"><strong className="block truncate text-xs leading-snug font-medium">{skill.name}</strong><small className="block text-[10px] text-muted-foreground">{skill.builtin ? 'Built-in skill' : 'Custom skill'}</small></span>
-                  </Button>
-                  <Button variant="ghost" size="icon-xs" className="icon-button mr-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100" data-testid="icon-button" disabled={!selectedNode || selectedNode.skillIds.includes(skill.id)} aria-label={`Attach ${skill.name} to selected node`} title={selectedNode ? `Attach to ${selectedNode.name}` : 'Select a node to attach this skill'} onClick={() => selectedNode && onAttach(selectedNode.id, skill.id)}><Icon name="plus" size={14} /></Button>
-                </li>
-              ))}
+            {entries.map((skill) => renderRow(skill))}
           </ul>
           {!entries.length && (
             <Empty className="py-6">

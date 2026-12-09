@@ -10,6 +10,7 @@ interface AppShortcutsOptions {
   onStop: () => void;
   onOpenPreferences: () => void;
   onToggleSidebar: () => void;
+  onFocusSearch: () => void;
   onSelectMode: (mode: WorkspaceMode) => void;
 }
 
@@ -22,7 +23,7 @@ function isDialogOpen(): boolean {
 /** Save, run, navigation and preferences shortcuts. The effect re-registers each render so it always sees current state. */
 export function useAppShortcuts({
   canRun, onSave, onRun, canStop, onStop,
-  onOpenPreferences, onToggleSidebar, onSelectMode,
+  onOpenPreferences, onToggleSidebar, onFocusSearch, onSelectMode,
 }: AppShortcutsOptions) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -46,6 +47,8 @@ export function useAppShortcuts({
         onOpenPreferences();
       } else if (shortcut === 'toggleSidebar') {
         onToggleSidebar();
+      } else if (shortcut === 'focusSearch') {
+        onFocusSearch();
       } else {
         onSelectMode(shortcut.mode);
       }

@@ -1,8 +1,10 @@
 import { MarkerType, type Edge, type Node } from '@xyflow/react';
 import type { LibraryEntry } from '../../core/library.ts';
+import type { CommunitySource } from '../../core/community.ts';
 import { EXHAUSTED_EXIT, type NodeColor, type NodeRun, type NodeStatus, type NodeType, type Workflow } from '../../core/schema.ts';
 
-export type Data = { skillIds?: string[]; name: string; description?: string; config: any; ui?: { icon?: string; color?: NodeColor } };
+// `source` is the in-memory community provenance marker — never persisted (toDoc drops it).
+export type Data = { skillIds?: string[]; name: string; description?: string; config: any; ui?: { icon?: string; color?: NodeColor }; source?: CommunitySource };
 export type FNode = Node<Data, NodeType>;
 export type Meta = Omit<Workflow, 'nodes' | 'edges'>;
 export type Loop = { maxCycles: number; onExhausted: 'fail' | 'continue' | 'exit' };
@@ -159,8 +161,8 @@ export const approvalWaiting = (nodeRun: NodeRun): NonNullable<NodeRun['waiting'
   return waiting;
 };
 
-/** A canvas node as the node editor and inspector expect it. */
-export const nodeEntry = (node: FNode): LibraryEntry => ({
+/** A canvas node as the node editor and inspector expect it. The in-memory provenance marker rides along so duplicates stay community-marked. */
+export const nodeEntry = (node: FNode): LibraryEntry & { source?: CommunitySource } => ({
   id: node.id,
   name: node.data.name || node.id,
   type: node.type!,
@@ -170,4 +172,5 @@ export const nodeEntry = (node: FNode): LibraryEntry => ({
   skillIds: node.data.skillIds ?? [],
   config: node.data.config,
   builtin: false,
+  ...(node.data.source ? { source: node.data.source } : {}),
 });

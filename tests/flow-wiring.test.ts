@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PORT_HANDLE, flowEdge, nodeOutputPorts, portHandles, toDoc, toFlow } from '../src/renderer/components/workflow-model.ts';
+import { PORT_HANDLE, flowEdge, nodeEntry, nodeOutputPorts, portHandles, toDoc, toFlow } from '../src/renderer/components/workflow-model.ts';
 import { outputPortsOf } from '../src/core/graph.ts';
 
 const at = { x: 0, y: 0 };
@@ -50,4 +50,22 @@ test('a script output is a port socket like an agent template', () => {
 test('the canvas port rule matches what validation accepts', () => {
   for (const config of [{ outputPorts: { plan: '', diff: '' } }, { outputs: ['plan'] }, {}, { errorExit: true }])
     assert.deepEqual(nodeOutputPorts(config), outputPortsOf({ config } as never), JSON.stringify(config));
+});
+
+test('a community canvas node carries the source marker through nodeEntry, never through toDoc', () => {
+  // The in-memory provenance marker marks a community node on the canvas; duplicates must stay marked…
+  const source = { repo: 'fixture/repo', subpath: 'nodes.json', sha: 'sha-1' };
+  const node = {
+    id: 'n-community', type: 'agent', position: at, selected: false,
+    data: { skillIds: ['skill-1'], name: 'Community node', description: '', config: { prompt: 'x' }, ui: { icon: 'bot', color: 'teal' }, source },
+  } as any;
+  const entry = nodeEntry(node);
+  assert.deepEqual(entry.source, source, 'nodeEntry carries the marker (duplicates stay community-marked)');
+  // …while the marker itself is never persisted to the workflow document…
+  const saved = toDoc({} as never, [node], []) as Record<string, any>;
+  assert.equal(saved.nodes[0].source, undefined, 'toDoc drops the source marker');
+  assert.equal(JSON.stringify(saved).includes('sha-1'), false, 'the sha never reaches the document');
+  // …nor the toFlow rebuild after a reload (honest absence, no marker survives save/load).
+  const [rebuilt] = toFlow({ schemaVersion: 1, id: 'w', name: 'w', nodes: [{ id: node.id, type: node.type, name: node.data.name, description: '', position: at, config: node.data.config, skillIds: node.data.skillIds, ui: node.data.ui }], edges: [] } as any);
+  assert.equal(rebuilt[0].data.source, undefined, 'a reloaded workflow carries no marker');
 });
