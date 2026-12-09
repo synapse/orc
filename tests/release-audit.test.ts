@@ -93,3 +93,9 @@ test('tar exception expires like the picomatch exception', () => {
   const { report, lock } = tarFixture();
   assert.throws(() => assertReleaseAudit(report, lock, { now: new Date('2026-12-19'), allowKnownBuildAdvisory: true }), /expired/);
 });
+test('new tar advisory GHSA-5qxq-cgm8-6j7r is accepted through the same dev-only 7.x gate', () => {
+  const s = tarFixture();
+  s.report.vulnerabilities.tar.via = [{ ...tarAdvisory, url: 'https://github.com/advisories/GHSA-5qxq-cgm8-6j7r' }];
+  const warnings = assertReleaseAudit(s.report, s.lock, { now, allowKnownBuildAdvisory: true });
+  assert.equal(warnings.length, 1);
+});

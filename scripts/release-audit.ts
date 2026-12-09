@@ -24,6 +24,8 @@ const tarAdvisoryUrls = new Set([
   'https://github.com/advisories/GHSA-xm6h-2993-3ch9',
   'https://github.com/advisories/GHSA-9hmx-4f52-v64x',
   'https://github.com/advisories/GHSA-9239-v992-p74f',
+  'https://github.com/advisories/GHSA-5qxq-cgm8-6j7r',
+  'https://github.com/advisories/GHSA-343g-5v7x-x325',
 ]);
 const expires = '2026-12-19T00:00:00Z';
 const semverMajor = (version: string | undefined) => (version ? Number(version.split('.')[0]) : NaN);
