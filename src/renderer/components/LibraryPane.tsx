@@ -110,7 +110,7 @@ export function LibraryPane({ mode, projects, project, meta, runs, busy, loading
   return (
     <aside
       aria-label={LABELS[mode]}
-      className="library-pane @container/library flex h-full min-h-0 flex-col bg-sidebar"
+      className="library-pane flex h-full min-h-0 flex-col bg-sidebar"
     >
       {content}
     </aside>

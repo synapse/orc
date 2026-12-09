@@ -491,3 +491,10 @@ test('thinking and agent-chat streams are kept separate and chronologically orde
   assert.deepEqual(groups.map((g) => g.kind), ['thinking', 'chat', 'thinking', 'chat']);
   assert.deepEqual(groups.map((g) => g.entries[0].text), ['first thought', 'first reply', 'second thought', 'second reply']);
 });
+
+test('live-output-uses-trace-component-for-messages', () => {
+  const source = readFileSync(new URL('../src/renderer/components/LiveOutput.tsx', import.meta.url), 'utf8');
+  assert.match(source, /import \{ Trace, TraceItem \} from '@\/components\/ui\/trace'/);
+  assert.match(source, /<Trace>\{content\}<\/Trace>/);
+  assert.match(source, /<TraceItem key=\{group\.key\} icon=\{traceIcon\(group\)\}>/);
+});

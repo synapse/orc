@@ -7,6 +7,7 @@ import { Icon } from './Icon.tsx';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
+import { Trace, TraceItem } from '@/components/ui/trace';
 
 const TOKENS = /("(?:\\.|[^"\\])*"|(?<![\w])'(?:\\.|[^'\\\n])*'(?![\w])|`(?:\\.|[^`\\])*`)|(\/\*[\s\S]*?\*\/|\/\/[^\n]*|#[^\n]*)|\b(true|false|null|undefined|const|let|var|function|return|if|else|for|while|class|new|import|from|export|async|await|throw|try|catch|finally|type|interface|extends|implements|public|private|static|def|elif|then|fi|do|done|case|esac|in|not|and|or|True|False|None)\b|\b(\d+(?:\.\d+)?)\b/g;
 
@@ -188,6 +189,15 @@ function LiveGroupView({ group }: { group: LiveGroup }) {
   }
 }
 
+/** The trace marker for a group kind; flat groups fall back to error/log icons. */
+const TRACE_ICON_BY_KIND: Partial<Record<LiveGroup['kind'], string>> = { chat: 'bot', thinking: 'brain', tools: 'wrench' };
+
+function traceIcon(group: LiveGroup): string {
+  const kindIcon = TRACE_ICON_BY_KIND[group.kind];
+  if (kindIcon) return kindIcon;
+  return group.entries[0]?.kind === 'error' ? 'circle-alert' : 'terminal';
+}
+
 /** Neutral placeholder while a starting run may still stream its first message. */
 function PendingState() {
   return (
@@ -226,9 +236,9 @@ export function LiveOutput({ events, end, pending }: LiveOutputProps) {
   let content: ReactNode;
   if (state === 'messages') {
     content = groups.map((group) => (
-      <div key={group.key} className="mb-2 min-w-0 last:mb-0">
+      <TraceItem key={group.key} icon={traceIcon(group)}>
         <LiveGroupView group={group} />
-      </div>
+      </TraceItem>
     ));
   } else if (state === 'pending') {
     content = <PendingState />;
@@ -239,7 +249,7 @@ export function LiveOutput({ events, end, pending }: LiveOutputProps) {
   return (
     <ScrollArea className="min-h-0 min-w-0 flex-1" role="log" aria-label="Live agent output">
       <div className="live-output max-w-full min-w-0 overflow-hidden px-3 pb-3 pt-2">
-        {content}
+        {state === 'messages' ? <Trace>{content}</Trace> : content}
         <div ref={end} />
       </div>
     </ScrollArea>

@@ -14,6 +14,7 @@ import { communitySourceOf } from '../utils/community.ts';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { ScrollFade } from '@/components/ui/scroll-fade';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 function AddNodeButton({ entry, disabled, onAddNode }: {
@@ -125,23 +126,22 @@ export function Library({ library, templates, mode, onEdit, onAddNode, onNewNode
         </div>
       )}
       {mode === 'nodes' && (
-        entries.length === 0 ? (
-          <div className="flex min-h-0 flex-1 flex-col px-3 pb-3.5">
-            {sectionTitle}
+        <div className="flex min-h-0 flex-1 flex-col px-3 pb-3.5">
+          {sectionTitle}
+          {entries.length === 0 ? (
             <Empty className="flex-1 py-6">
               <EmptyHeader><EmptyMedia><Icon name="search" /></EmptyMedia><EmptyTitle>{emptyTitle}</EmptyTitle><EmptyDescription>{emptyDescription}</EmptyDescription></EmptyHeader>
             </Empty>
-          </div>
-        ) : (
-          <ScrollArea className="library-scroll min-h-0 flex-1" data-testid="library-scroll">
-            <div className="px-3 pb-3.5">
-              {sectionTitle}
-              <ul className="library-nodes space-y-1" aria-label="Node library">
-                {entries.map((entry) => renderRow(entry))}
-              </ul>
-            </div>
-          </ScrollArea>
-        )
+          ) : (
+            <ScrollFade edges={['top', 'bottom']} fadeFrom="var(--sidebar)" className="flex min-h-0 flex-1 flex-col">
+              <ScrollArea className="library-scroll min-h-0 flex-1" data-testid="library-scroll">
+                <ul className="library-nodes space-y-1" aria-label="Node library">
+                  {entries.map((entry) => renderRow(entry))}
+                </ul>
+              </ScrollArea>
+            </ScrollFade>
+          )}
+        </div>
       )}
       {mode === 'workflows' && (
         <div className="flex min-h-0 flex-1 flex-col px-3 pb-3.5">

@@ -12,6 +12,7 @@ import { communitySourceOf } from '../../utils/community.ts';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { ScrollFade } from '@/components/ui/scroll-fade';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 function AttachSkillButton({ skill, selectedNode, onAttach }: {
@@ -112,19 +113,22 @@ export function SkillsLibrary({ skills, onEdit, onNew, onImport, selectedNode, o
           <CommunityBanner status={community.status} stale={community.stale} error={community.error} fetchedAt={community.fetchedAt} onRefresh={community.refresh} />
         </div>
       )}
-      <ScrollArea className="library-scroll min-h-0 flex-1" data-testid="library-scroll">
-        <div className="px-3 pb-3.5">
-          <div className="library-section-title mb-2 mt-2 flex items-center justify-between px-1 text-[10px] font-semibold tracking-[0.09em] text-muted-foreground"><span>{isCommunity ? 'COMMUNITY SKILLS' : 'SKILLS'}</span><span className="tabular-nums">{entries.length}</span></div>
-          <ul className="library-nodes space-y-1" aria-label="Skills library">
-            {entries.map((skill) => renderRow(skill))}
-          </ul>
-          {!entries.length && (
-            <Empty className="py-6">
-              <EmptyHeader><EmptyMedia><Icon name="search" /></EmptyMedia><EmptyTitle>{emptyTitle}</EmptyTitle><EmptyDescription>{emptyDescription}</EmptyDescription></EmptyHeader>
-            </Empty>
-          )}
-        </div>
-      </ScrollArea>
+      <div className="flex min-h-0 flex-1 flex-col px-3 pb-3.5">
+        <div className="library-section-title mb-2 mt-2 flex items-center justify-between px-1 text-[10px] font-semibold tracking-[0.09em] text-muted-foreground"><span>{isCommunity ? 'COMMUNITY SKILLS' : 'SKILLS'}</span><span className="tabular-nums">{entries.length}</span></div>
+        {entries.length === 0 ? (
+          <Empty className="flex-1 py-6">
+            <EmptyHeader><EmptyMedia><Icon name="search" /></EmptyMedia><EmptyTitle>{emptyTitle}</EmptyTitle><EmptyDescription>{emptyDescription}</EmptyDescription></EmptyHeader>
+          </Empty>
+        ) : (
+          <ScrollFade edges={['top', 'bottom']} fadeFrom="var(--sidebar)" className="flex min-h-0 flex-1 flex-col">
+            <ScrollArea className="library-scroll min-h-0 flex-1" data-testid="library-scroll">
+              <ul className="library-nodes space-y-1" aria-label="Skills library">
+                {entries.map((skill) => renderRow(skill))}
+              </ul>
+            </ScrollArea>
+          </ScrollFade>
+        )}
+      </div>
       {!isCommunity && (
         <div className="library-footer border-t px-3.5 pb-3.5 pt-2.5" data-testid="library-footer">
           <p className="mb-3 flex items-center gap-1.5 text-[10px] text-muted-foreground"><Icon name="info" size={13} /> Drag onto a node to attach</p>

@@ -11,6 +11,7 @@ import { AutomationDialog, workflowChoices, type WorkflowChoice } from './Automa
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { ScrollFade } from '@/components/ui/scroll-fade';
 
 const formatWhen = (iso: string) => {
   const date = new Date(iso);
@@ -139,22 +140,24 @@ export function AutomationsPane({ projects }: { projects: ProjectSummary[] }) {
           </Empty>
         </div>
       ) : (
-        <ScrollArea className="library-scroll min-h-0 flex-1">
-          <div className="space-y-2 px-3 pb-3.5 pt-2">
-            {sectionTitle}
-            {filtered.map((automation) => (
-              <AutomationRow
-                key={automation.id}
-                automation={automation}
-                workflow={byWorkflow.get(automation.workflowId)}
-                onEdit={() => setDialog({ automation })}
-                save={save}
-                remove={remove}
-                runNow={runNow}
-              />
-            ))}
-          </div>
-        </ScrollArea>
+        <ScrollFade edges={['bottom']} fadeFrom="var(--sidebar)" className="flex min-h-0 flex-1 flex-col">
+          <ScrollArea className="library-scroll min-h-0 flex-1">
+            <div className="space-y-2 px-3 pb-3.5 pt-2">
+              {sectionTitle}
+              {filtered.map((automation) => (
+                <AutomationRow
+                  key={automation.id}
+                  automation={automation}
+                  workflow={byWorkflow.get(automation.workflowId)}
+                  onEdit={() => setDialog({ automation })}
+                  save={save}
+                  remove={remove}
+                  runNow={runNow}
+                />
+              ))}
+            </div>
+          </ScrollArea>
+        </ScrollFade>
       )}
       <div className="library-footer border-t px-3.5 pb-3.5 pt-2.5">
         <p className="mb-3 flex items-center gap-1.5 text-[10px] text-muted-foreground"><Icon name="info" size={13} className="shrink-0" /><span className="min-w-0">Runs only while Orc is open</span></p>

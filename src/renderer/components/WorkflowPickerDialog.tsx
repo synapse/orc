@@ -25,6 +25,7 @@ export function WorkflowPickerDialog({ projectName, templates, busy, onClose, on
         <WorkflowLibrary
           scrollList
           twoColumn
+          fadeFrom="var(--background)"
           templates={templates}
           onAdd={onAdd}
           onNew={onNew}

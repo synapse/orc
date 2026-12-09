@@ -14,7 +14,25 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { ScrollFade } from '@/components/ui/scroll-fade';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { workflowNodeIcons, type WorkflowNodeIcon } from '../utils/workflow-node-icons.ts';
 import { cn } from '@/lib/utils';
+
+/** One node chip in the card's icon row; the name shows in the tooltip on hover and focus.
+ *  `relative` keeps the chip positioned so the connecting line behind the row paints under it. */
+function NodeIconChip({ node }: { node: WorkflowNodeIcon }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span tabIndex={0} aria-label={node.name} className={`node-icon c-${node.color ?? 'slate'} relative size-6`}>
+          <Icon name={node.icon} size={12} />
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top">{node.name}</TooltipContent>
+    </Tooltip>
+  );
+}
 
 /** The card's glyph, derived from the template id — review/debug/design/blank get their own icons. */
 const templateIcon = (id: string) => {
@@ -33,6 +51,7 @@ function WorkflowCard({ template, source, disabled, onPreview, onAdd }: {
   onPreview: () => void;
   onAdd: (template: Workflow) => void;
 }) {
+  const nodeIcons = workflowNodeIcons(template);
   return (
     <Card
       className={cn(
@@ -62,14 +81,22 @@ function WorkflowCard({ template, source, disabled, onPreview, onAdd }: {
         <h3 className="text-sm font-semibold">{template.name}</h3>
         <p className="mt-1 min-h-9 text-[11px] leading-[1.6] text-muted-foreground">{template.description || 'Your saved workflow, ready to reuse in any project.'}</p>
       </div>
-      <div className="recipe-dots flex items-center px-3.5 py-3" aria-hidden="true">
-        {template.nodes.slice(0, 6).map((node, index) => (
-          <span key={node.id} className="flex items-center">
-            <i className={`c-${node.ui?.color ?? 'slate'}`}><Icon name={node.ui?.icon || 'bot'} size={12} /></i>
-            {index < Math.min(template.nodes.length, 6) - 1 && <b className="mx-1 inline-block h-px w-3 bg-border" />}
-          </span>
-        ))}
-      </div>
+      {nodeIcons.length > 0 && (
+        <div className="workflow-node-icons pointer-events-auto relative z-10 px-3.5 py-2.5" data-testid="workflow-node-icons">
+          <ScrollFade edges={['right']} fadeFrom="var(--card)" className="min-w-0">
+            <div className="node-icon-row overflow-x-auto">
+              <div className="relative flex w-max items-center gap-1">
+                {/* Connecting line behind the chips; the track is w-max so the line spans the
+                    full scrollable width, and the chips carry `relative` to paint above it. */}
+                <span className="absolute left-0 right-0 top-1/2 h-px -translate-y-1/2 bg-border" aria-hidden="true" data-testid="node-icon-line" />
+                {nodeIcons.map((node) => (
+                  <NodeIconChip key={node.id} node={node} />
+                ))}
+              </div>
+            </div>
+          </ScrollFade>
+        </div>
+      )}
       <div className="pointer-events-none relative z-10 px-3.5 pb-3.5">
         <Button variant="outline" size="sm" className="add-workflow pointer-events-auto w-full text-xs" data-testid="add-workflow" onClick={() => onAdd(template)} disabled={disabled}>
           <Icon name="plus" size={14} /> Add to project<Icon name="arrow-right" size={13} className="ml-auto" />
@@ -79,7 +106,7 @@ function WorkflowCard({ template, source, disabled, onPreview, onAdd }: {
   );
 }
 
-export function WorkflowLibrary({ templates, onAdd, onNew, onImport, disabled = false, scrollList = false, twoColumn = false, community }: {
+export function WorkflowLibrary({ templates, onAdd, onNew, onImport, disabled = false, scrollList = false, twoColumn = false, community, fadeFrom = 'var(--sidebar)' }: {
   templates: Workflow[]; onAdd: (template: Workflow) => void; onNew: () => void; onImport: () => void; disabled?: boolean;
   /** Bound the template list to the available height so the modal's search and actions stay put. */
   scrollList?: boolean;
@@ -87,6 +114,8 @@ export function WorkflowLibrary({ templates, onAdd, onNew, onImport, disabled = 
   twoColumn?: boolean;
   /** The validated community catalog; when present, a Library | Community toggle switches views. */
   community?: CommunityState;
+  /** Background token the list fades run from; pass the host pane's background (sidebar vs. modal). */
+  fadeFrom?: string;
 }) {
   const [query, setQuery] = useState('');
   const [view, setView] = useState<'library' | 'community'>('library');
@@ -159,7 +188,11 @@ export function WorkflowLibrary({ templates, onAdd, onNew, onImport, disabled = 
           <CommunityBanner status={community.status} stale={community.stale} error={community.error} fetchedAt={community.fetchedAt} onRefresh={community.refresh} />
         </div>
       )}
-      {scrollList ? <ScrollArea className="min-h-0 flex-1">{cards}</ScrollArea> : cards}
+      {scrollList ? (
+        <ScrollFade edges={['top', 'bottom']} fadeFrom={fadeFrom} className="flex min-h-0 flex-1 flex-col">
+          <ScrollArea className="min-h-0 flex-1">{cards}</ScrollArea>
+        </ScrollFade>
+      ) : cards}
       {!isCommunity && (
         <div className="mt-4 flex shrink-0 gap-2">
           <Button variant="outline" size="sm" className="flex-1 text-xs" onClick={onNew} disabled={disabled}><Icon name="plus" size={14} /> Blank workflow</Button>
