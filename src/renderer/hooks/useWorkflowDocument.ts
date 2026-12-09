@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { addEdge, useEdgesState, useNodesState, useReactFlow, type Connection, type Edge, type EdgeChangeset, type NodeChangeset, type Viewport } from '@xyflow/react';
 import type { LibraryEntry } from '../../core/library.ts';
 import type { Project } from '../../core/projects.ts';
@@ -11,6 +11,7 @@ import { errorMessage } from '../utils/errors.ts';
 import type { Notify } from '../components/Notifications.tsx';
 import { PORT_HANDLE, flowEdge, newId, toDoc, toFlow, type FNode, type Loop, type Meta } from '../components/workflow-model.ts';
 import { communitySourceOf } from '../utils/community.ts';
+import { createCanvasViewportMemory } from '../utils/canvas-viewports.ts';
 import type { CommunitySource } from '../../core/community.ts';
 
 const LOOP_COST_WARNING_AT = 20;
@@ -48,11 +49,20 @@ export function useWorkflowDocument({ project, saveProject, notify, providers, o
   projectRef.current = project;
   const revision = useRef(0);
   const dirtyRef = useRef(false);
-  const viewports = useRef(new Map<string, Viewport>());
+  const viewports = useRef(createCanvasViewportMemory());
   const edgesRef = useRef(edges);
   edgesRef.current = edges;
   const currentId = useRef<string | undefined>(undefined);
   currentId.current = meta?.id;
+  // The workflow the committed canvas actually shows. open() sets currentId ahead of the render,
+  // so a second open() in the same tick (switching project straight to one of its workflows) would
+  // otherwise capture the outgoing workflow's live viewport under the pending workflow's id.
+  const shownId = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    shownId.current = meta?.id;
+  }, [meta?.id]);
+
   // Keep the initial viewport stable during a visit, including the first automatic fit.
   const initialViewport = useMemo(() => meta ? viewports.current.get(meta.id) : undefined, [meta?.id]);
 
@@ -99,7 +109,15 @@ export function useWorkflowDocument({ project, saveProject, notify, providers, o
 
   /** Show a workflow on the canvas, remembering the viewport of the one being left behind. */
   const open = (workflow: Workflow | null, attachLatest = true) => {
-    if (currentId.current) viewports.current.set(currentId.current, rf.getViewport());
+    // Only capture when the live canvas shows the workflow being left; a pending switch that has
+    // not rendered yet still displays its predecessor, whose viewport the earlier open() captured.
+    const leavingId = currentId.current;
+    const canvasShowsLeavingWorkflow =
+      leavingId !== undefined && shownId.current === leavingId;
+
+    if (canvasShowsLeavingWorkflow) {
+      viewports.current.remember(leavingId, rf.getViewport());
+    }
     currentId.current = workflow?.id;
     if (workflow) {
       const [flowNodes, flowEdges] = toFlow(workflow);
@@ -198,7 +216,9 @@ export function useWorkflowDocument({ project, saveProject, notify, providers, o
   const isCurrent = useCallback((workflowId: string) => currentId.current === workflowId, []);
 
   /** Remember where this workflow was scrolled to, so returning to it keeps its view. */
-  const rememberViewport = useCallback((viewport: Viewport) => { if (currentId.current) viewports.current.set(currentId.current, viewport); }, []);
+  const rememberViewport = useCallback((viewport: Viewport) => {
+    if (currentId.current) viewports.current.remember(currentId.current, viewport);
+  }, []);
 
   /** A viewport point on the canvas, or the middle of the canvas when no point is given. */
   const canvasPosition = (point?: { x: number; y: number }) => {

@@ -10,7 +10,7 @@ import {
   createSmokeEnv,
   runWorkspace, runResponsiveSweep,
   runProjectCreate, runProjectRemove,
-  runHelp, runWorkflows, runLibrary, runSidebar, runCanvas,
+  runHelp, runWorkflows, runLibrary, runSidebar, runCanvas, runViewport,
   runSkills, runSkillIpc, runCommunity, runRuns, runRetryChecks, runInspector,
   runPreferences, runApproval, runPorts, runProviders, runHotkeys,
 } from '../../e2e/index.ts';
@@ -99,6 +99,7 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await runLibrary(env);
     await runSidebar(env);
     await runCanvas(env);
+    await runViewport(env);
     await runSkills(env);
     await runRuns(env);
     await runInspector(env);

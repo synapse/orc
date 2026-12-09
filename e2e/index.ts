@@ -6,6 +6,7 @@ export { runWorkflows } from './workflows.e2e.ts';
 export { runLibrary } from './library.e2e.ts';
 export { runSidebar } from './sidebar.e2e.ts';
 export { runCanvas } from './canvas.e2e.ts';
+export { runViewport } from './viewport.e2e.ts';
 export { runSkills, runSkillIpc } from './skills.e2e.ts';
 export { runCommunity } from './community.e2e.ts';
 export { runRuns, runRetryChecks } from './runs.e2e.ts';

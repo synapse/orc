@@ -1,4 +1,8 @@
-import { Background, ConnectionLineType, Controls, MiniMap, ReactFlow, type Connection, type Edge, type EdgeChangeset, type NodeChangeset, type Viewport } from '@xyflow/react';
+import { useEffect, useRef } from 'react';
+import {
+  useReactFlow, Background, ConnectionLineType, Controls, MiniMap, ReactFlow,
+  type Connection, type Edge, type EdgeChangeset, type NodeChangeset, type Viewport,
+} from '@xyflow/react';
 import { Icon } from './Icon.tsx';
 import { type FNode, type Loop, type Meta } from './workflow-model.ts';
 import './CanvasFlow.css';
@@ -26,6 +30,21 @@ export function CanvasFlow({ meta, nodes, edges, selectedNode, selectedEdge, ini
   onDeleteEdge: (edgeId: string) => void;
   onLoopExhaustedChange: (edgeId: string, value: Loop['onExhausted']) => void;
 }) {
+  const rf = useReactFlow();
+  // The ReactFlow instance identity changes per render, but its methods read the store at call time.
+  const rfRef = useRef(rf);
+  rfRef.current = rf;
+
+  // Apply the remembered viewport after the canvas (re)mounts: the FlowRenderer's passive
+  // mount effect creates the panZoom instance only after layout effects have run, so a layout
+  // effect here would hit a null panZoom and silently drop the restore. A passive effect runs
+  // after that mount, for both the first canvas and each workflow switch.
+  useEffect(() => {
+    if (!initialViewport) return;
+
+    void rfRef.current.setViewport(initialViewport);
+  }, [meta.id, initialViewport]);
+
   return (
     <>
       <ReactFlow
@@ -41,7 +60,6 @@ export function CanvasFlow({ meta, nodes, edges, selectedNode, selectedEdge, ini
         onNodeClick={(_event, node) => onSelectNode(node.id)}
         onNodeDoubleClick={(_event, node) => onSelectNode(node.id)}
         onPaneClick={() => onSelectNode(null)}
-        defaultViewport={initialViewport}
         onViewportChange={onViewportChange}
         fitView={!initialViewport}
         fitViewOptions={{ padding: '60px', maxZoom: 1 }}
