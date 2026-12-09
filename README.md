@@ -238,7 +238,7 @@ Workflow nodes use `templateId` to reference an ID from `nodes.json`. They inher
 }
 ```
 
-Keep IDs unique and update references when renaming them. The Blank workflow action finds `template-blank` by ID, so workflow entries can be reordered. Invalid catalog entries fail validation on startup instead of being silently skipped.
+Keep IDs unique and update references when renaming them. The Blank workflow action builds its start→end template in code (`blankWorkflow` in `src/core/projects.ts`), resolved against the node library like a catalog template, so it does not depend on catalog order or entries. Invalid catalog entries fail validation on startup instead of being silently skipped.
 
 The main process loads catalogs on startup and supplies them to the UI. Restart the app after editing; `npm run dev` and `npm start` use these files, and `npm run build:app` includes them in the standalone app. Rebuild a standalone app to include source catalog edits. Saved in-app overrides take precedence; use **Reset defaults** to apply the catalog definition to an overridden library item. Unchanged built-ins are not saved as overrides. Existing workflow instances keep their copied node instructions; skill attachments use the current library definitions for each new run.
 

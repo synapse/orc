@@ -48,6 +48,25 @@ export function loadBuiltinWorkflows(input: unknown, library: LibraryEntry[], sk
   }) }, skills));
 }
 
+/** The Blank workflow action's template: a minimal start→end graph, built in code (not a catalog entry). */
+const BLANK_WORKFLOW_TEMPLATE = {
+  schemaVersion: 1,
+  id: 'template-blank',
+  name: 'Blank workflow',
+  description: 'Start with a brief and connect your own agents and tools.',
+  nodes: [
+    { templateId: 'start', id: 'start', position: { x: 0, y: 160 } },
+    { templateId: 'end', id: 'end', position: { x: 300, y: 160 } },
+  ],
+  edges: [{ id: 'finish', source: 'start', target: 'end' }],
+  settings: { defaultTimeoutMs: 1_800_000 },
+} satisfies z.infer<typeof WorkflowTemplate>;
+
+/** Resolve the Blank workflow template against the current library, exactly like a catalog template. */
+export function blankWorkflow(library: LibraryEntry[], skills: SkillDefinition[]): Workflow {
+  return loadBuiltinWorkflows([BLANK_WORKFLOW_TEMPLATE], library, skills)[0];
+}
+
 /** Move a workflow to a new position in the array, returning the reordered copy. Same array back when there is no change. */
 export function moveWorkflow(workflows: Workflow[], id: string, toIndex: number): Workflow[] {
   const from = workflows.findIndex((workflow) => workflow.id === id);

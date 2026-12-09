@@ -1,6 +1,6 @@
 import { useCallback, useState, type Dispatch, type DragEvent, type SetStateAction } from 'react';
 import type { LibraryEntry } from '../../core/library.ts';
-import { instantiateWorkflow, moveWorkflow, type Project } from '../../core/projects.ts';
+import { blankWorkflow, instantiateWorkflow, moveWorkflow, type Project } from '../../core/projects.ts';
 import { isAgentType, type Workflow } from '../../core/schema.ts';
 import { orc } from '../api.ts';
 import type { Notify } from '../components/Notifications.tsx';
@@ -334,13 +334,7 @@ export function useDocumentCommands({
   };
 
   const addBlankWorkflow = async () => {
-    const template = catalogs.builtins.workflows.find((workflow) => workflow.id === 'template-blank');
-
-    if (!template) {
-      throw new Error('Restore the template-blank entry in workflows.json to create a blank workflow.');
-    }
-
-    await addWorkflow(template);
+    await addWorkflow(blankWorkflow(catalogs.builtins.nodes, catalogs.builtins.skills));
   };
 
   const reorderWorkflow = async (id: string, toIndex: number) => {

@@ -7,12 +7,24 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import skillManifest from '../src/core/data/skill-manifest.json' with { type: 'json' };
 import { createStore } from '../src/core/store.ts';
-import { createProject, instantiateWorkflow, moveWorkflow } from '../src/core/projects.ts';
+import { createProject, instantiateWorkflow, moveWorkflow, blankWorkflow } from '../src/core/projects.ts';
 import type { Workflow } from '../src/core/schema.ts';
 import { BUILTIN_LIBRARY } from '../src/core/library.ts';
 import { validate } from '../src/core/graph.ts';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'orc-project-'));
+
+test('the Blank workflow action builds a valid start→end workflow independent of the catalog', () => {
+  const blank = blankWorkflow(BUILTIN_LIBRARY, BUILTIN_SKILLS);
+  assert.equal(blank.name, 'Blank workflow');
+  assert.deepEqual(blank.nodes.map((node) => node.type), ['start', 'end']);
+  assert.deepEqual(blank.edges.map((edge) => [edge.source, edge.target]), [['start', 'end']]);
+  assert.deepEqual(validate(blank).issues, []);
+  const project = createProject('/tmp/blank-project');
+  const instance = instantiateWorkflow(blank, project);
+  assert.equal(instance.cwd, '/tmp/blank-project');
+  assert.notEqual(instance.id, blank.id);
+});
 
 test('the same template can be added twice with independent documents and project folders', () => {
   const project = createProject('/tmp/my-project');
