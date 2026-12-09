@@ -92,6 +92,18 @@ export async function runWorkflows(env: SmokeEnv) {
     await snap('-artifacts');
     await pressText('[data-testid="activity-tabs"] button', 'Run history');
     await check(`document.querySelectorAll('[data-testid="run-history-item"]').length === 1`, 'project run history contains the instance');
+    // Blank workflow: the picker's Blank workflow button builds the start→end template in code
+    // (regression: it used to look up the retired template-blank catalog entry and fail with a toast).
+    await click('[data-testid="new-workflow-tab"]');
+    await wait(`document.querySelector('[data-testid="workflow-picker"][data-state="open"]')`, 'picker for the blank workflow');
+    await pressText('[data-testid="workflow-picker"] button', 'Blank workflow');
+    await wait(`!document.querySelector('[data-testid="workflow-picker"][data-state="open"]')`, 'blank workflow picker closes');
+    await wait(`document.querySelector('[data-testid="workflow-title"]')?.textContent.trim() === 'Blank workflow'`, 'blank workflow instance opens');
+    await check(`document.querySelectorAll('[data-testid="workflow-tab"]').length === 3`, 'blank workflow adds a third tab');
+    await wait(`document.querySelectorAll('[data-testid="canvas-drop"] .react-flow__node').length === 2`, 'blank workflow canvas shows the start and end nodes');
+    // Return to the smoke echo workflow so later sections see the canvas they expect.
+    await pressText('[data-testid="workflow-tab"]', 'Smoke echo (2)');
+    await wait(`document.querySelector('[data-testid="workflow-title"]')?.textContent.trim() === 'Smoke echo (2)'`, 'smoke echo workflow is open again');
 }
 
 
