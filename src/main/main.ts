@@ -21,6 +21,7 @@ import { runProcess, findExecutable } from '../core/process.ts';
 import { ProviderDef, SkillDefinition, Workflow, type RunEvent, type RunRecord } from '../core/schema.ts';
 import { createStore } from '../core/store.ts';
 import { isVisibleOn } from './window-bounds.ts';
+import { appleScriptNotification } from './desktop-notification.ts';
 import { Project } from '../core/projects.ts';
 import { fillAsks } from '../core/asks.ts';
 import { buildAutomation } from '../core/schedule.ts';
@@ -344,6 +345,33 @@ interface StartRunOptions {
   scheduledBy?: { automationId: string };
 }
 
+/**
+ * Show a desktop notification. On macOS the stock (unsigned) Electron binary used in dev is
+ * denied notification authorization (UNErrorDomain error 1) even though isSupported() is true,
+ * and Electron reports that only via the `failed` event — so log it and fall back to a native
+ * tool (osascript on macOS, notify-send on Linux), each under its own identity. Packaged builds
+ * (signed, bundle id dev.orc.app) take the Electron path and never reach the fallback. Windows
+ * has no fallback: Electron toasts are its native path, and a failure is at least logged.
+ */
+function showDesktopNotification(title: string, message: string): void {
+  const body = message.slice(0, 300);
+  const fallback = () => {
+    const failed = (error: Error) => console.error('desktop notification fallback failed:', error.message);
+    if (process.platform === 'darwin') {
+      execFile('osascript', ['-e', appleScriptNotification(title, body)], (error) => { if (error) failed(error); });
+    } else if (process.platform === 'linux') {
+      execFile('notify-send', [title, body], (error) => { if (error) failed(error); });
+    }
+  };
+  if (!Notification.isSupported()) { fallback(); return; }
+  const notification = new Notification({ title, body });
+  notification.once('failed', (_event, error) => {
+    console.error('desktop notification failed:', error);
+    fallback();
+  });
+  notification.show();
+}
+
 function startRun(doc: unknown, send: (ch: string, v: unknown) => void, options: StartRunOptions = {}) {
   const runId = randomUUID();
   const retry = options.retry;
@@ -401,7 +429,7 @@ function startRun(doc: unknown, send: (ch: string, v: unknown) => void, options:
       ac.signal.addEventListener('abort', () => { nodeStops.delete(key); resolve(); }, { once: true });
     }),
     loadWorkflow: (id) => bundleSkills(store.getWorkflow(id), store.getSkills()),
-    notify: ({ title, message }) => { if (Notification.isSupported()) new Notification({ title, body: message.slice(0, 300) }).show(); },
+    notify: ({ title, message }) => showDesktopNotification(title, message),
   })
     .catch((err) => { enqueueEvent({ type: 'run', runId, seq: -1, ts: new Date().toISOString(), status: 'failed', error: String(err.message ?? err) }); })  // terminal events flush immediately
     .finally(() => {
