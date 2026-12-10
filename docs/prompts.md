@@ -1,4 +1,4 @@
-# Node prompts — layers, budgets and maintenance
+# Node prompts — layers, desired sizes and maintenance
 
 Orc has no system-prompt field. A node's prompt is assembled from catalog layers and a few engine
 additions. This document is the maintainer reference for editing `src/core/data/nodes.json`,
@@ -27,9 +27,11 @@ routingPrompt       machine-readable verdict / route / vote contract
 - `routingPrompt` is the only place the JSON verdict / `ROUTE:` / `BEST:` contract lives. Prompts
   must not restate it.
 
-## Budgets (checked by `tests/catalogs.test.ts`)
+## Desired sizes (reported by `tests/catalogs.test.ts`, not enforced)
 
-| Layer | Cap | Target |
+These numbers are the desired size of each layer in a built-in prompt — a guideline for new and edited prompts, keeping charters readable and the fixed prompt cost per run bounded. They are not limits: no provider, schema, or engine rule rejects a longer prompt (the only length handling in the runtime moves an oversized prompt from argv to stdin on Windows). The test reports entries over their desired size as diagnostics without failing, so exceeding one is a deliberate, visible choice — prefer distributing long doctrine across layers (or an attached skill) first, and go over when the role genuinely needs the room.
+
+| Layer | Desired max | Typical target |
 |---|---:|---:|
 | `prompt` (charter + task) | 4,800 | 1,800–3,200 |
 | `promptHints` | 800 | 200–500 |

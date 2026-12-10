@@ -270,7 +270,7 @@ places in a graph (a reviewer told to check a plan, then one told to check a dif
 agent** is an opt-in checkbox that appends a fan-out block: send independent dispatches in one message and never wait for
 a lane with sleep or a polling loop. It is separate from a Parallel node, which runs whole nodes at the same time.
 
-Layer budgets and the writing rules are in `docs/prompts.md`. Editing the catalog does not migrate workflows that
+Desired layer sizes and the writing rules are in `docs/prompts.md`. Editing the catalog does not migrate workflows that
 already exist: a workflow node keeps the prompt copy it was created with, so **Reset defaults** in the node settings or
 a fresh template instance applies a new prompt.
 

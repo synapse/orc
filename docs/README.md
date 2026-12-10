@@ -5,7 +5,7 @@ This folder contains supporting documentation for users and contributors. The ma
 ## Documents
 
 - [DESKTOP.md](DESKTOP.md) — desktop releases and updates: building bundles, publishing to GitHub, installation, automatic update downloads.
-- [prompts.md](prompts.md) — prompt-layer rules, budgets, and the shared reply rule.
+- [prompts.md](prompts.md) — prompt-layer rules, desired sizes, and the shared reply rule.
 - [validation.md](validation.md) — workflow validation and preflight behavior.
 - [workspace-design.md](workspace-design.md) — workspace/project model notes.
 
