@@ -1,4 +1,4 @@
-import type { TokenUsage } from './schema.ts';
+import type { NodeRun, TokenUsage } from './schema.ts';
 
 /** Billable tokens across input, output, and cache traffic. Provider counts, never a guess unless marked estimated. */
 export const totalTokens = (usage: TokenUsage): number =>
@@ -27,6 +27,18 @@ export function addUsageByProvider(
   const merged = { ...total };
   for (const [providerId, usage] of Object.entries(next)) merged[providerId] = addUsage(merged[providerId], usage)!;
   return merged;
+}
+
+/** A whole run's usage: every node's rounds — loop history plus the current round, which are
+ * disjoint (a rewind moves the finished round into history and starts a fresh node run). */
+export function runUsage(nodes: Record<string, NodeRun>): TokenUsage | undefined {
+  let total: TokenUsage | undefined;
+  for (const node of Object.values(nodes)) {
+    for (const round of [...(node.history ?? []), node]) {
+      total = addUsage(total, round.usage);
+    }
+  }
+  return total;
 }
 
 /** Fallback for CLIs that report no usage (custom adapters) or die before their final usage event. */

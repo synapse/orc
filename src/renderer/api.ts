@@ -9,7 +9,15 @@ export type { ArtifactFile, WorkflowSummary };
 import type { SkillDefinition, ProviderDef, RunEvent, RunRecord, RunStatus, Workflow } from '../core/schema.ts';
 import type { CommunityResult } from '../core/community.ts';
 
-export interface RunSummary { id: string; workflowId: string; status: RunStatus; startedAt: string; finishedAt?: string; error?: string }
+export interface RunSummary {
+  id: string;
+  workflowId: string;
+  status: RunStatus;
+  startedAt: string;
+  finishedAt?: string;
+  error?: string;
+  costUsd?: number | null;
+}
 export interface ProviderInfo { id: string; available: boolean; version: string; path?: string; error?: string }
 /** Presence of a provider's ACP launch command. Protocol initialization happens when a run starts. */
 export interface AcpStatus { available: boolean; command: string; args?: string[]; path?: string; error?: string }

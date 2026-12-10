@@ -10,6 +10,7 @@ import { SkillDefinition } from './schema.ts';
 import { skillFilename } from './sharing.ts';
 import { BUILTIN_PROVIDERS, ProviderDef, Workflow, type RunEvent, type RunRecord } from './schema.ts';
 import { DEFAULT_PREFERENCES, type AppPreferences } from './preferences.ts';
+import { runUsage } from './usage.ts';
 import { Automation } from './schedule.ts';
 
 /**
@@ -24,7 +25,26 @@ const overridesOf = <T extends { id: string; builtin: boolean }>(entries: T[], d
 const RemovedProvider = z.object({ id: z.string().regex(/^[\w-]+$/), removed: z.literal(true) });
 
 /** One run's summary, as the index caches it. Safe to trust for listings only; the full record lives in the run file. */
-interface RunIndexEntry { id: string; workflowId: string; status: RunRecord['status']; startedAt: string; finishedAt?: string; error?: string }
+interface RunIndexEntry {
+  id: string;
+  workflowId: string;
+  status: RunRecord['status'];
+  startedAt: string;
+  finishedAt?: string;
+  error?: string;
+  costUsd: number | null;
+}
+
+/** The index entry for a run record, with its total reported cost (null when no node reported one). */
+const indexEntry = (r: RunRecord): RunIndexEntry => ({
+  id: r.id,
+  workflowId: r.workflowId,
+  status: r.status,
+  startedAt: r.startedAt,
+  finishedAt: r.finishedAt,
+  error: r.error,
+  costUsd: runUsage(r.nodes)?.costUsd ?? null,
+});
 
 /** Events the renderer ever keeps (mirrors the cap in src/renderer/eventLog.ts); the events tail stops here. */
 const MAX_EVENTS = 5000;
@@ -116,7 +136,7 @@ export function createStore(dir: string) {
     for (const f of jsonFiles(runDir)) {
       try {
         const r: RunRecord = readJson(path.join(runDir, f));
-        entries.push({ id: r.id, workflowId: r.workflowId, status: r.status, startedAt: r.startedAt, finishedAt: r.finishedAt, error: r.error });
+        entries.push(indexEntry(r));
       } catch { /* skip unreadable run */ }
     }
     return entries;
@@ -125,7 +145,10 @@ export function createStore(dir: string) {
   const loadPersistedIndex = (): RunIndexEntry[] | null => {
     try {
       const loaded = JSON.parse(fs.readFileSync(indexFile, 'utf8'));
-      if (Array.isArray(loaded)) return loaded;
+      // Entries written before run costs were indexed lack the costUsd key: rebuild so totals appear.
+      const hasIndexedCost = (entry: unknown): boolean =>
+        entry !== null && typeof entry === 'object' && 'costUsd' in entry;
+      if (Array.isArray(loaded) && loaded.every(hasIndexedCost)) return loaded;
     } catch { /* no persisted index */ }
     return null;
   };
@@ -134,9 +157,14 @@ export function createStore(dir: string) {
     // First use: re-load the persisted index, so startup does not re-parse every run file per launch.
     if (!indexCache) {
       const persisted = loadPersistedIndex();
-      indexCache = persisted
-        ? { mtimeMs: fs.statSync(indexFile).mtimeMs, entries: persisted }
-        : { mtimeMs: fs.statSync(runDir).mtimeMs, entries: rebuildIndex() };
+      if (persisted) {
+        indexCache = { mtimeMs: fs.statSync(indexFile).mtimeMs, entries: persisted };
+      } else {
+        // Persist the rebuild (e.g. a legacy index rejected above), or every launch re-parses all run files.
+        const entries = rebuildIndex();
+        indexCache = { mtimeMs: fs.statSync(runDir).mtimeMs, entries };
+        try { writeJson(indexFile, entries); } catch { /* the index is a cache; a write failure just means a slower rebuild */ }
+      }
     }
     const stat = fs.statSync(runDir);
     if (indexCache.mtimeMs >= stat.mtimeMs) {
@@ -331,7 +359,7 @@ export function createStore(dir: string) {
 
     saveRun: (r: RunRecord) => {
       writeJson(path.join(runDir, `${safe(r.id)}.json`), r);
-      rememberEntry({ id: r.id, workflowId: r.workflowId, status: r.status, startedAt: r.startedAt, finishedAt: r.finishedAt, error: r.error });
+      rememberEntry(indexEntry(r));
     },
     /** Per-run artifacts live beside the run JSON; the engine writes them best-effort. */
     artifactDir: (id: string) => { const d = path.join(runDir, safe(id)); fs.mkdirSync(d, { recursive: true }); return d; },
@@ -383,7 +411,7 @@ export function createStore(dir: string) {
             delete n.waiting; // a dead run can't hold a live approval or a "Start again" pause — clear it so no dead-end button survives
           }
           writeJson(file, r);
-          rememberEntry({ id: r.id, workflowId: r.workflowId, status: r.status, startedAt: r.startedAt, finishedAt: r.finishedAt, error: r.error });
+          rememberEntry(indexEntry(r));
         } catch { /* unreadable run file, leave it */ }
       }
     },

@@ -115,6 +115,58 @@ test('getEvents keeps large files working via the chunked tail', () => {
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('listRuns summaries carry the run total cost, summed across nodes and loop rounds', () => {
+  const dir = tmp();
+  try {
+    const s = createStore(dir);
+    const paid = { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, costUsd: 0.25 };
+    s.saveRun(makeRun('paid', {
+      nodes: {
+        a: {
+          status: 'succeeded',
+          attempt: 1,
+          usage: paid,
+          history: [{ status: 'succeeded', attempt: 1, usage: paid }],
+        },
+        b: {
+          status: 'succeeded',
+          attempt: 1,
+          usage: { ...paid, costUsd: 0.5 },
+        },
+      },
+    }));
+    s.saveRun(makeRun('free'));
+    const runs = createStore(dir).listRuns();
+    assert.equal(runs.find((r) => r.id === 'paid')?.costUsd, 1);
+    assert.equal(runs.find((r) => r.id === 'free')?.costUsd, null);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a persisted index from before run costs existed is rebuilt once, not trusted', () => {
+  const dir = tmp();
+  try {
+    const s = createStore(dir);
+    s.saveRun(makeRun('paid', {
+      nodes: {
+        a: {
+          status: 'succeeded',
+          attempt: 1,
+          usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, costUsd: 0.75 },
+        },
+      },
+    }));
+    // Simulate an index written by an older version: summaries without a costUsd key.
+    const indexFile = path.join(dir, 'runs-index.json');
+    const legacy = JSON.parse(fs.readFileSync(indexFile, 'utf8')).map(({ costUsd, ...rest }: any) => rest);
+    fs.writeFileSync(indexFile, JSON.stringify(legacy));
+    assert.equal(createStore(dir).listRuns()[0]?.costUsd, 0.75);
+    // The rebuilt index is persisted, so the next launch trusts it instead of re-parsing every run file.
+    const rebuilt = JSON.parse(fs.readFileSync(indexFile, 'utf8'));
+    assert.equal(rebuilt[0]?.costUsd, 0.75);
+    assert.equal(createStore(dir).listRuns()[0]?.costUsd, 0.75);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('listRuns returns summaries with finishedAt so the run list can show outcomes', () => {
   const dir = tmp();
   try {

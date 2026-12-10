@@ -32,6 +32,40 @@ test('Windows keeps a prompt that fits within the command-line limit in argv', (
   });
 });
 
+test('Windows moves an oversized Hermes prompt to stdin via --query-file -', () => {
+  const prompt = `Task\n${'x'.repeat(20_000)}`;
+  withPlatform('win32', () => {
+    const invocation = build('hermes', prompt);
+    assert.equal(invocation.stdin, prompt, 'hermes: the prompt rides stdin');
+    assert.ok(!invocation.args.includes(prompt), 'hermes: argv no longer carries the prompt');
+    assert.ok(!invocation.args.includes('-q'), 'hermes: -q is replaced, not left dangling');
+    const queryFile = invocation.args.indexOf('--query-file');
+    assert.equal(invocation.args[queryFile + 1], '-', 'hermes: --query-file reads stdin');
+  });
+});
+
+test('Windows keeps a Hermes prompt that fits in -q argv', () => {
+  withPlatform('win32', () => {
+    const invocation = build('hermes', 'Full task');
+    assert.ok(invocation.args.includes('-q') && invocation.args.includes('Full task'));
+    assert.equal(invocation.stdin, undefined);
+  });
+});
+
+test('Windows leaves an oversized Hermes prompt in argv when the template has no -q before it', () => {
+  const prompt = `Task\n${'x'.repeat(20_000)}`;
+  const hermes = BUILTIN_PROVIDERS.find((p) => p.kind === 'hermes')!;
+  const customized = {
+    ...hermes,
+    invocation: { args: ['chat', '--ask', '{{prompt}}'] },
+  };
+  withPlatform('win32', () => {
+    const invocation = adapters.hermes.build(resolveProvider({ ...config, provider: 'hermes' }, [customized]), prompt);
+    assert.ok(invocation.args.includes(prompt), 'no -q to swap: falls back to argv rather than guessing a stdin convention');
+    assert.equal(invocation.stdin, undefined);
+  });
+});
+
 test('other platforms keep the prompt in argv regardless of size', () => {
   const prompt = `Task\n${'x'.repeat(20_000)}`;
   withPlatform('linux', () => {

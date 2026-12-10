@@ -69,6 +69,13 @@ export const formatTime = (value: string | number | Date) => new Date(value).toL
 
 export const formatDateTime = (value: string | number | Date) => new Date(value).toLocaleString();
 
+/** A run's total reported cost: cents normally, 4 decimals under a cent (decided on the rounded value). */
+export const formatRunCost = (costUsd: number): string => {
+  const cents = costUsd.toFixed(2);
+  const roundsToZeroCents = cents === '0.00' || cents === '-0.00';
+  return `$${roundsToZeroCents ? costUsd.toFixed(4) : cents}`;
+};
+
 /** Whether a scroller is pinned to its bottom edge (within `threshold` px of it). */
 export const isAtBottom = (scrollTop: number, scrollHeight: number, clientHeight: number, threshold = 24): boolean =>
   scrollHeight - scrollTop - clientHeight <= threshold;

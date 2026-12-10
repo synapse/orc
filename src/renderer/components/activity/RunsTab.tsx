@@ -1,6 +1,6 @@
 import type { Workflow } from '../../../core/schema.ts';
 import type { RunSummary } from '../../api.ts';
-import { formatDateTime, statusIcon } from '../../utils/activity.ts';
+import { formatDateTime, formatRunCost, statusIcon } from '../../utils/activity.ts';
 import '../run-states.css';
 import { Icon } from '../Icon.tsx';
 import { Button } from '@/components/ui/button';
@@ -29,6 +29,11 @@ export function RunsTab({ runs, workflows, currentRunId, onOpenRun, onCancel }: 
               <Icon name={statusIcon(item.status)} size={14} className={cn('shrink-0 font-sans', `st-${item.status}`)} />
               <strong className="min-w-0 flex-1 truncate text-xs font-medium">{workflows.find((workflow) => workflow.id === item.workflowId)?.name || item.workflowId}</strong>
               <span className={cn('status-label inline-flex shrink-0 font-sans text-[10px] capitalize', `st-${item.status}`)} data-testid="status-label" data-status={item.status}>{item.status}</span>
+              {typeof item.costUsd === 'number' && (
+                <span className="shrink-0 font-sans text-[10px] text-muted-foreground" data-testid="run-cost">
+                  {formatRunCost(item.costUsd)}
+                </span>
+              )}
               <time className="shrink-0 font-sans text-[10px] text-muted-foreground">{formatDateTime(item.startedAt)}</time>
             </Button>
             {item.status === 'running' && <Button variant="ghost" size="icon-xs" className="mr-1 text-destructive" aria-label={`Cancel run ${item.id}`} onClick={() => onCancel(item.id)}><Icon name="square" size={13} /></Button>}

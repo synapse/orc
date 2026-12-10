@@ -79,12 +79,20 @@ function windowsCommandLineLength(cmd: string, args: string[]): number {
 }
 
 /** Windows-only: return argv without the prompt argument when the prompt can ride stdin instead.
- * Only providers whose CLI reads a piped prompt when no prompt argument is given qualify. */
+ * Only providers whose CLI reads a piped prompt when no prompt argument is given qualify.
+ * Hermes is the exception: it needs its `-q` flag, so swap `-q <prompt>` for `--query-file -`
+ * (Hermes reads the query from stdin there) and let the prompt ride stdin. */
 function moveOversizedPromptToStdin(kind: AdapterKind, cmd: string, args: string[], prompt: string): string[] | undefined {
-  if (process.platform !== 'win32' || !prompt || windowsCommandLineLength(cmd, args) <= WINDOWS_COMMAND_LINE_LIMIT) return undefined;
-  if (!STDIN_PROMPT_KINDS.has(kind)) return undefined;
+  const isWindows = process.platform === 'win32';
+  const commandLineTooLong = windowsCommandLineLength(cmd, args) > WINDOWS_COMMAND_LINE_LIMIT;
+  if (!isWindows || !prompt || !commandLineTooLong) return undefined;
   const index = args.lastIndexOf(prompt);
   if (index < 0) return undefined;
+  if (kind === 'hermes') {
+    if (args[index - 1] !== '-q') return undefined;
+    return [...args.slice(0, index - 1), '--query-file', '-', ...args.slice(index + 1)];
+  }
+  if (!STDIN_PROMPT_KINDS.has(kind)) return undefined;
   return [...args.slice(0, index), ...args.slice(index + 1)];
 }
 
