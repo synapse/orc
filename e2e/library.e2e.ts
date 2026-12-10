@@ -54,6 +54,7 @@ export async function runLibrary(env: SmokeEnv) {
     // setContentSize (not setSize) keeps the innerHeight checks frame-independent on Windows, where
     // setSize's height includes the title bar. The OS may nudge these sizes (minHeight clamp,
     // fractional DPI), so the checks below tolerate a few pixels rather than exact geometry.
+    win.setContentSize(1440, 520);
     await wait(`(() => { const d = document.querySelector('[data-testid="node-editor"]'); const body = d.querySelector('[data-testid="modal-body"]'); const footer = d.querySelector('[data-testid="dialog-footer"]'); return body.scrollHeight > body.clientHeight && footer.getBoundingClientRect().bottom <= d.getBoundingClientRect().bottom + 1 && footer.getBoundingClientRect().bottom <= innerHeight; })()`, 'tall modal content scrolls and keeps the footer on screen');
     win.setContentSize(1440, 900);
     await wait(`innerHeight >= 890`, 'window height restored');
