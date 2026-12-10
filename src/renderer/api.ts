@@ -47,7 +47,7 @@ export interface OrcApi {
   importWorkflow(): Promise<Workflow | null>;
   pickDirectory(): Promise<string | null>;
   pickFile(): Promise<string | null>;
-  /** Pick a Markdown or text file with the native picker and return its contents (null when canceled). */
+  /** Pick a Markdown or text file with the native picker and return its path (null when canceled). */
   pickFileRead(): Promise<string | null>;
   exportNode(entry: LibraryEntry): Promise<boolean>;
   importNode(): Promise<LibraryEntry | null>;
@@ -63,7 +63,7 @@ export interface OrcApi {
   testProvider(def: ProviderDef): Promise<ProviderInfo>;
   acpStatus(def: ProviderDef): Promise<AcpStatus>;
   installAcpAdapter(def: ProviderDef): Promise<AcpInstallResult>;
-  startRun(doc: unknown): Promise<string>;
+  startRun(request: { workflow: unknown; answers: Record<string, string> }): Promise<string>;
   retryRun(request: { runId: string; nodeId: string; workflow: Workflow }): Promise<string>;
   cancelRun(id: string): Promise<void>;
   approveRun(decision: { runId: string; nodeId: string; approved: boolean; note?: string; text?: string; form?: Record<string, string | number | boolean | string[]> }): Promise<void>;

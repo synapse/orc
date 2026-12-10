@@ -15,8 +15,11 @@ export async function runRuns(env: SmokeEnv) {
     await click('[data-testid="run-button"]');
     await wait(`document.querySelector('[data-testid="run-dialog"][data-state="open"]')`, 'failure run dialog');
     await click('[data-testid="run-dialog"] [data-testid="dialog-footer"] [data-testid="primary-action"]');
-    await wait(`document.querySelector('[data-sonner-toast][data-type="error"]')`, 'failure notification');
-    await check(`document.querySelector('[data-sonner-toast][data-type="error"]').textContent.includes('Failing command')`, 'workflow error is actionable');
+    // Error toasts stay until dismissed (duration Infinity), so assert about this workflow's toast
+    // by its text rather than about whichever error toast happens to be first.
+    const failureToast = `[...document.querySelectorAll('[data-sonner-toast][data-type="error"]')].some(el=>el.textContent.includes('Failing command'))`;
+    await wait(failureToast, 'failure notification');
+    await check(failureToast, 'workflow error is actionable');
     await snap('-failure');
     // Save-before-switch and persistence, including drag-created nodes.
     await pressText('[data-testid="workflow-tab"]', 'Smoke echo (2)');

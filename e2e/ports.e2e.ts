@@ -26,7 +26,7 @@ export async function runPorts(env: SmokeEnv) {
         { id: 'c', source: 'reader', target: 'end' },
       ],
     };
-    await js(`window.__portRunId = await window.orc.startRun(${JSON.stringify(portDoc)});`);
+    await js(`window.__portRunId = await window.orc.startRun({ workflow: ${JSON.stringify(portDoc)}, answers: {} });`);
     await wait(`(await window.orc.getRun(window.__portRunId)).run.status === 'succeeded'`, 'port workflow runs through IPC');
     await check(`(await window.orc.getRun(window.__portRunId)).run.nodes.reader.ports.plan === 'THE PLAN'`, 'the run records the named value the node read');
     const portFile = screenshot.replace(/\.png$/, '-port.json');

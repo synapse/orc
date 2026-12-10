@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { RunInputKind } from './asks.ts';
+import type { AskDefinition, RunInputKind } from './asks.ts';
 
 /** The only extensions `{{fileRead}}` accepts: the native picker filters to these and the read enforces them. */
 export const FILE_READ_EXTENSIONS = ['md', 'txt'];
@@ -65,4 +65,26 @@ export function resolveRunInput(kind: RunInputKind, answer: string, cwd: string)
   if (found === 'missing') throw new Error(`"${typed}" does not exist — a {{filePath}} answer must name an existing file`);
   if (found === 'directory') throw new Error(`"${typed}" is a directory — a {{filePath}} answer must name a file`);
   return resolved;
+}
+
+/**
+ * Replace every `{{fileRead}}` answer (the path the dialog collected) with the file's contents, for
+ * splicing by fillAsks. Blank stays blank; other kinds pass through untouched. Automations saved
+ * before the dialog showed a path stored the contents themselves: a multi-line answer cannot be a
+ * typed or picked path, so it is kept verbatim instead of failing as a missing file.
+ */
+export function resolveFileReadAnswers(asks: AskDefinition[], answers: Record<string, string>, cwd: string): Record<string, string> {
+  const out = { ...answers };
+  for (const ask of asks) {
+    if (ask.kind !== 'fileRead') continue;
+    const answer = out[ask.key] ?? '';
+    if (!answer.trim()) { out[ask.key] = ''; continue; }
+    if (answer.includes('\n')) continue;
+    try {
+      out[ask.key] = resolveRunInput('fileRead', answer, cwd);
+    } catch (e) {
+      throw new Error(`"${ask.title}": ${(e as Error).message}`);
+    }
+  }
+  return out;
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FILE_READ_EXTENSIONS, readTextFile, resolveRunInput } from '../src/core/fileInputs.ts';
+import { FILE_READ_EXTENSIONS, readTextFile, resolveFileReadAnswers, resolveRunInput } from '../src/core/fileInputs.ts';
 
 /** {{fileRead}} is limited to Markdown and text; the read enforces that even if a picker filter is bypassed. */
 test('readTextFile reads .md and .txt files as UTF-8, case-insensitively', () => {
@@ -116,4 +116,31 @@ test('resolveRunInput does not expand ~user — only a bare ~ or ~/ is the home 
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('resolveFileReadAnswers swaps a {{fileRead}} path for its contents and leaves other answers alone', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orc-fileread-answers-'));
+  try {
+    const md = path.join(dir, 'spec.md');
+    fs.writeFileSync(md, '# From disk');
+    const asks = [
+      { key: 'Spec', title: 'Spec', kind: 'fileRead' as const },
+      { key: 'Notes', title: 'Notes', kind: 'filePath' as const },
+      { key: 'Task', title: 'Task', kind: 'text' as const },
+    ];
+    const answers = { Spec: './spec.md', Notes: './spec.md', Task: 'typed', Blank: '   ' };
+    assert.deepEqual(resolveFileReadAnswers(asks, answers, dir), { Spec: '# From disk', Notes: './spec.md', Task: 'typed', Blank: '   ' });
+    assert.equal(answers.Spec, './spec.md', 'the collected answers are not mutated');
+    assert.deepEqual(resolveFileReadAnswers(asks, { Spec: '  ' }, dir), { Spec: '' }, 'a blank {{fileRead}} answer stays no answer');
+    assert.throws(() => resolveFileReadAnswers(asks, { Spec: 'missing.md' }, dir), /"Spec": \{\{fileRead\}\} cannot find/, 'a missing picked file fails by title');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('resolveFileReadAnswers keeps multi-line legacy {{fileRead}} contents verbatim', () => {
+  // Automations saved before the dialog showed a path stored the picked file's contents as the answer.
+  const asks = [{ key: 'Spec', title: 'Spec', kind: 'fileRead' as const }];
+  const legacy = '# Saved contents\nsecond line';
+  assert.deepEqual(resolveFileReadAnswers(asks, { Spec: legacy }, '/tmp'), { Spec: legacy });
 });

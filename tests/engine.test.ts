@@ -1770,6 +1770,15 @@ test('{{fileRead}} / {{filePath}}: file inputs are scanned like asks and filled 
   assert.equal(doc.nodes[0].config.text, '{{fileRead}} picks {{fileRead:Spec}}; task {{ask:Task}}; path {{filePath:Notes}}', 'original untouched');
 });
 
+test('answers containing {{references}} are spliced as literal data and survive rendering', () => {
+  const doc: any = { nodes: [{ type: 'start', config: { text: '{{fileRead:Spec}}' } }] };
+  const literal = 'literal {{project.cwd}} and {{bogusRef}} and ${{ github.sha }} end';
+  const filled = fillAsks(doc, { Spec: literal });
+  // A lookup that fails on any reference: if the brace guard leaked, render would throw 'unresolved reference'.
+  const rendered = render(filled.nodes[0].config.text, () => { throw new Error('unresolved reference'); });
+  assert.equal(rendered, literal);
+});
+
 test('run-input tags fill in every template field refsOf validates, not just prompts', () => {
   const doc: any = { nodes: [
     { type: 'start', config: { text: 'go' } },

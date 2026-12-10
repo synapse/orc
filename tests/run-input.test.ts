@@ -16,17 +16,23 @@ const preload = read('src/main/preload.cjs');
 const api = read('src/renderer/api.ts');
 const nodeFields = read('src/renderer/components/NodeFields.tsx');
 
-test('run inputs render one shared control: textareas for asks and file reads, a path input for file paths', () => {
-  assert.match(runInput, /ask\.kind === 'filePath'/, 'the tag kind decides the control');
-  assert.match(runInput, /ask\.kind === 'fileRead'/);
+test('run inputs render one shared control: a textarea for asks, the same path input for both file kinds', () => {
+  assert.match(runInput, /ask\.kind === 'filePath' \|\| ask\.kind === 'fileRead'/, 'both file kinds share the path control');
   assert.match(runInput, /orc\.pickFile\(\)/, 'Browse picks through the main-process dialog');
-  assert.match(runInput, /orc\.pickFileRead\(\)/, 'Browse reads the picked file through the main-process dialog');
-  assert.match(runInput, /data-testid="file-path"/);
-  assert.match(runInput, /testId="pick-file-button"/);
-  assert.match(runInput, /data-testid="file-read-content"/);
-  assert.match(runInput, /testId="pick-file-read-button"/);
-  assert.match(runInput, /typeof orc\.pickFile === 'function'/, 'a mixed build fails legibly instead of throwing');
-  assert.match(runInput, /typeof orc\.pickFileRead === 'function'/);
+  assert.match(runInput, /orc\.pickFileRead\(\)/, 'Browse picks a Markdown or text file through the main-process dialog');
+  assert.match(runInput, /data-testid="file-path"/, 'a {{fileRead}} answer shows its path, never the file contents');
+  assert.match(runInput, /testId=\{fileRead \? 'pick-file-read-button' : 'pick-file-button'\}/);
+  assert.doesNotMatch(runInput, /file-read-content/, 'no contents textarea remains for {{fileRead}}');
+  assert.match(runInput, /typeof \(fileRead \? orc\.pickFileRead : orc\.pickFile\) === 'function'/, 'a mixed build fails legibly instead of throwing');
+});
+
+test('the run dialog hands answers to main unfilled, where each {{fileRead}} path is read before splicing', () => {
+  assert.match(runDialog, /await onRun\(workflow, answers\)/, 'the dialog never splices a path where contents belong');
+  assert.doesNotMatch(runDialog, /fillAsks\(workflow, answers\)/);
+  assert.match(main, /return fillAsks\(workflow, resolveFileReadAnswers\(findAskDefinitions\(workflow\), answers, workflow\.cwd \?\? process\.cwd\(\)\)\)/, 'main resolves {{fileRead}} paths against the workflow folder');
+  assert.match(main, /fillRunAnswers\(found\.workflow, automation\.answers\)/, 'scheduled runs read the picked file at fire time');
+  assert.match(main, /fillRunAnswers\(workflow, automation\.answers\)/);
+  assert.match(runDialog, /setError\(errorMessage\(e\)\)/, 'run-start failures show the cause, not the RPC envelope');
 });
 
 test('every run-input host uses the shared control', () => {
@@ -39,7 +45,8 @@ test('every run-input host uses the shared control', () => {
 test('the file picker IPC paths are complete: main handlers, preload bridges, typed API', () => {
   assert.match(main, /handle\('dialog:file'/, 'main owns the native open dialog');
   assert.match(main, /properties: \['openFile'\]/);
-  assert.match(main, /handle\('dialog:fileRead'/, 'main also reads the picked file for {{fileRead}}');
+  assert.match(main, /handle\('dialog:fileRead'[\s\S]{0,320}r\.filePaths\[0\]/, 'main picks a Markdown or text file for {{fileRead}} and returns its path');
+  assert.doesNotMatch(main, /readTextFile\(r\.filePaths/, 'the picker no longer reads the file into the dialog');
   assert.match(main, /extensions: FILE_READ_EXTENSIONS/, 'the picker filters to Markdown and text');
   assert.match(preload, /pickFile: invoke\('dialog:file'\)/);
   assert.match(preload, /pickFileRead: invoke\('dialog:fileRead'\)/);
@@ -50,9 +57,8 @@ test('the file picker IPC paths are complete: main handlers, preload bridges, ty
 test('Browse never wipes an answer silently: no-op cancels, confirmed overwrites, named buttons, legible errors', () => {
   assert.match(runInput, /useConfirm\(\)/, 'overwriting a non-empty answer asks first');
   assert.match(runInput, /if \(!picked\) return;/, 'a canceled or empty pick changes nothing');
-  assert.match(runInput, /if \(!contents && value\) return;/, 'an empty file pick does not wipe edited text');
-  assert.match(runInput, /ipcMessage\(e\)/, 'the RPC envelope is stripped from picker errors');
-  assert.equal(runInput.match(/label=\{`Browse for/g)?.length, 2, 'each Browse button names its input for screen readers');
+  assert.match(runInput, /errorMessage\(e\)/, 'the RPC envelope is stripped from picker errors');
+  assert.equal(runInput.match(/label=\{`Browse for/g)?.length, 1, 'the shared Browse button names its input for screen readers');
   assert.match(runInput, /disabled=\{disabled \|\| picking\}/, 'the answer control is disabled while a pick is in flight');
 });
 

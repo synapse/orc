@@ -88,7 +88,7 @@ References are written with double braces and are filled from the run:
 - `{{nodes.<id>.outputs.<name>}}` — one of that node's named outputs, such as an output port or a script's declared output.
 - `{{in.<port>}}` — the value a wire carried when it was dragged from an output port.
 - `{{ask:Title}}` — a value the person supplies when the run starts. Each tag becomes an input.
-- `{{fileRead:Title}}` — the same input, but answered by picking a Markdown or text file; the file's contents replace the tag.
+- `{{fileRead:Title}}` — the same path input as `{{filePath}}`, but for a Markdown or text file; the run reads the file and its contents replace the tag (the dialog shows only the path).
 - `{{filePath:Title}}` — the same input, but answered by picking a file; the picked file's path replaces the tag.
 - `{{ask[name]:Title}}`, `{{fileRead[name]:Title}}` and `{{filePath[name]:Title}}` — the same input, saved for the whole run as `{{vars.name}}`.
 - Run-input tags are case-sensitive (`{{FileRead}}` is not `{{fileRead}}`), and an answer is data: braces inside a typed answer or a picked file's contents are never treated as references.
@@ -179,7 +179,7 @@ A run records every node's resolved input, final output, stdout/stderr, errors, 
 
 Each new run started from the app also writes a readable artifact folder beside its saved record: `manifest.json`, one Markdown file per producing node (a plan, a review, a script's output), and the source of Code nodes. The activity panel's **Files** tab opens a file or reveals the folder. Artifacts are a copy for reading; the run record stays authoritative, and sub-workflows nest their files under `sub-<node>/`.
 
-If a node fails, **Retry** re-runs it with the saved upstream context instead of starting the workflow again. Successful nodes whose output was reused are labelled. A retry uses the node's current settings, so a provider or command repair applies immediately. Saved answers live with the run record — including the full contents a `{{fileRead}}` picked — and retry and schedules reuse them.
+If a node fails, **Retry** re-runs it with the saved upstream context instead of starting the workflow again. Successful nodes whose output was reused are labelled. A retry uses the node's current settings, so a provider or command repair applies immediately. Saved answers live with the run record — including the full contents read for a `{{fileRead}}` — and retry reuses them; schedules save the picked path and read the file fresh on every fire.
 
 ### Run history
 
@@ -210,7 +210,7 @@ An automation starts a saved workflow on a time rule without pressing **Run**. A
 4. Keep **Enabled** checked to arm the schedule now, or clear it to save it paused.
 5. Press **Create schedule** the first time, or **Save schedule** when editing. The preview above the buttons shows the resolved **Next run**.
 
-Daily and weekly rules store an explicit **Time zone** (the field suggests your local zone), so a daylight-saving change does not silently shift the run. If the workflow has `{{ask}}`, `{{fileRead}}` or `{{filePath}}` inputs, fill them in the form (a file input picks its file with the picker): the answers are saved with the schedule and applied on every fire, so a `{{fileRead}}` input keeps the contents the file had when you saved.
+Daily and weekly rules store an explicit **Time zone** (the field suggests your local zone), so a daylight-saving change does not silently shift the run. If the workflow has `{{ask}}`, `{{fileRead}}` or `{{filePath}}` inputs, fill them in the form (a file input picks its file with the picker): the answers are saved with the schedule and applied on every fire, so a `{{fileRead}}` input re-reads its saved path each time it fires.
 
 ### Managing schedules
 

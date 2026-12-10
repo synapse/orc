@@ -7,7 +7,7 @@ const source = fs.readFileSync(new URL('../src/renderer/components/RunDialog.tsx
 test('the Run button is never gated on answers being provided', () => {
   assert.doesNotMatch(source, /missingAnswers/, 'the required-gate is removed');
   assert.match(source, /className="primary"[^>]*disabled=\{busy\}/, 'the primary button is disabled only while busy');
-  assert.match(source, /fillAsks\(workflow, answers\)/, 'unfilled fields go straight to fillAsks, which defaults them');
+  assert.match(source, /await onRun\(workflow, answers\)/, 'unfilled fields go straight to the run, which defaults them');
 });
 
 test('the modal description advertises optional run inputs', () => {

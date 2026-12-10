@@ -77,25 +77,40 @@ export async function runWorkflows(env: SmokeEnv) {
     await check(`${projectOrder}==='${firstId},${secondId}'`, 'the original order is restored in the project');
     await click('[data-testid="run-button"]');
     await wait(`document.querySelector('[data-testid="run-dialog"][data-state="open"]')`, 'run dialog');
-    await wait(`document.querySelectorAll('[data-testid="run-inputs"] textarea').length === 2 && document.querySelector('[data-testid="run-dialog"] [data-testid="file-path"]')`, 'the ask, file read and file path inputs render');
-    // {{fileRead:Spec}} reads the picked file's contents and {{filePath:Notes}} keeps the path. Stub the
-    // native open dialog: the real handler reads the fixture, so the contents assertion covers the read path.
+    await wait(`document.querySelectorAll('[data-testid="run-inputs"] textarea').length === 1 && document.querySelectorAll('[data-testid="run-dialog"] [data-testid="file-path"]').length === 2`, 'the ask textarea and both file path inputs render');
+    // {{fileRead:Spec}} and {{filePath:Notes}} both collect a path in the dialog; the run reads the
+    // {{fileRead}} file's contents. Stub the native open dialog to pick the fixture file.
     const pickedDir = fs.mkdtempSync(path.join(os.tmpdir(), 'orc-pick-'));
     const pickedFile = path.join(pickedDir, 'spec.md');
-    const pickedContents = 'SPEC FILE CONTENTS';
+    const pickedContents = 'SPEC FILE CONTENTS literal {{project.cwd}} and {{bogusRef}} and ${{ github.sha }} end';
     fs.writeFileSync(pickedFile, pickedContents);
     const originalOpen = dialog.showOpenDialog;
+    // Type into the {{filePath}} input first: a cancelled or empty pick must never wipe a typed answer.
+    const setFilePath = (index: number, value: string) => js(`const el=document.querySelectorAll('[data-testid="run-dialog"] [data-testid="file-path"]')[${index}]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event('input',{bubbles:true}));`);
+    // The stub resolves instantly, but the IPC round-trip and React state settle asynchronously; give the
+    // picker handler time to act before asserting that a no-op pick changed nothing.
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 400));
+    await setFilePath(1, 'typed notes path');
     try {
+      dialog.showOpenDialog = (async () => ({ canceled: true, filePaths: [] })) as typeof dialog.showOpenDialog;
+      await click('[data-testid="run-dialog"] [data-testid="pick-file-button"]');
+      await settle();
+      await check(`document.querySelectorAll('[data-testid="run-dialog"] [data-testid="file-path"]')[1].value === 'typed notes path' && !document.querySelector('[data-testid="run-dialog"] p[role="alert"]')`, 'cancelling the picker preserves the typed path and shows no error');
+      dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [] })) as typeof dialog.showOpenDialog;
+      await click('[data-testid="run-dialog"] [data-testid="pick-file-button"]');
+      await settle();
+      await check(`document.querySelectorAll('[data-testid="run-dialog"] [data-testid="file-path"]')[1].value === 'typed notes path'`, 'an empty pick preserves the typed path');
+      await setFilePath(1, '');
       dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [pickedFile] })) as typeof dialog.showOpenDialog;
       await click('[data-testid="run-dialog"] [data-testid="pick-file-read-button"]');
-      await wait(`document.querySelector('[data-testid="run-dialog"] [data-testid="file-read-content"]')?.value === ${JSON.stringify(pickedContents)}`, 'file read fills the run input with the contents');
+      await wait(`document.querySelectorAll('[data-testid="run-dialog"] [data-testid="file-path"]')[0]?.value === ${JSON.stringify(pickedFile)}`, 'file read fills its input with the picked path, not the contents');
       // Overwrite guard: picking again over a non-empty answer must confirm first; Cancel keeps the text.
       await click('[data-testid="run-dialog"] [data-testid="pick-file-read-button"]');
       await wait(`document.querySelector('[data-testid="confirm-dialog"]')`, 'the overwrite confirmation appears');
       await click('[data-testid="confirm-dialog"] button:not([data-testid="confirm-accept"])');
-      await wait(`!document.querySelector('[data-testid="confirm-dialog"]') && document.querySelector('[data-testid="run-dialog"] [data-testid="file-read-content"]')?.value === ${JSON.stringify(pickedContents)}`, 'cancel keeps the picked contents');
+      await wait(`!document.querySelector('[data-testid="confirm-dialog"]') && document.querySelectorAll('[data-testid="run-dialog"] [data-testid="file-path"]')[0]?.value === ${JSON.stringify(pickedFile)}`, 'cancel keeps the picked path');
       await click('[data-testid="run-dialog"] [data-testid="pick-file-button"]');
-      await wait(`document.querySelector('[data-testid="run-dialog"] [data-testid="file-path"]')?.value === ${JSON.stringify(pickedFile)}`, 'file path fills the run input');
+      await wait(`document.querySelectorAll('[data-testid="run-dialog"] [data-testid="file-path"]')[1]?.value === ${JSON.stringify(pickedFile)}`, 'file path fills the run input');
     } finally {
       dialog.showOpenDialog = originalOpen;
     }
@@ -108,6 +123,7 @@ export async function runWorkflows(env: SmokeEnv) {
     await check(`(await window.orc.listRuns()).filter(r=>r.status==='succeeded').length === 1`, 'workflow instance ran successfully through IPC');
     await check(`(await Promise.all((await window.orc.listRuns()).map(r=>window.orc.getRun(r.id)))).every(({run})=>run.snapshot.cwd === ${JSON.stringify(os.tmpdir())} && run.nodes.echo.outputs.text.includes('workflow input'))`, 'run uses the project folder and its run input');
     await check(`(await Promise.all((await window.orc.listRuns()).map(r=>window.orc.getRun(r.id)))).every(({run})=>run.nodes.echo.outputs.text.includes('SPEC FILE CONTENTS'))`, 'the read file contents reach the run');
+    await check(`(await Promise.all((await window.orc.listRuns()).map(r=>window.orc.getRun(r.id)))).every(({run})=>run.nodes.echo.outputs.text.includes(${JSON.stringify(pickedContents)}))`, 'template-looking text inside the picked file reaches the run verbatim');
     await check(`(await Promise.all((await window.orc.listRuns()).map(r=>window.orc.getRun(r.id)))).every(({run})=>run.nodes.echo.outputs.text.includes(${JSON.stringify(pickedFile)}))`, 'the picked file path reaches the run');
     fs.rmSync(pickedDir, { recursive: true, force: true });
     await snap('-success');
@@ -117,6 +133,19 @@ export async function runWorkflows(env: SmokeEnv) {
     await snap('-artifacts');
     await pressText('[data-testid="activity-tabs"] button', 'Run history');
     await check(`document.querySelectorAll('[data-testid="run-history-item"]').length === 1`, 'project run history contains the instance');
+    // A {{fileRead}} answer that names no readable file fails at run start: the dialog shows the cause,
+    // stripped of the Electron RPC envelope, and no answer changes. The failure happens before a run record
+    // exists, so the run history stays at one.
+    await click('[data-testid="run-button"]');
+    await wait(`document.querySelector('[data-testid="run-dialog"][data-state="open"]')`, 'the run dialog reopens for the failure case');
+    await wait(`document.querySelectorAll('[data-testid="run-dialog"] [data-testid="file-path"]').length === 2`, 'the reopened dialog renders the file inputs');
+    await setFilePath(0, './definitely-missing.md');
+    await click('[data-testid="run-dialog"] [data-testid="dialog-footer"] [data-testid="primary-action"]');
+    await wait(`document.querySelector('[data-testid="run-dialog"] p[role="alert"]')`, 'the read failure surfaces inside the dialog');
+    await check(`(() => { const alerts=[...document.querySelectorAll('[data-testid="run-dialog"] p[role="alert"]')]; return alerts.some(a=>{ const t=a.textContent ?? ''; return t.includes('cannot find') && t.includes('Spec') && !t.includes('Error invoking remote method'); }); })()`, 'the alert names the missing file and strips the RPC envelope');
+    await check(`document.querySelectorAll('[data-testid="run-dialog"] [data-testid="file-path"]')[0].value === './definitely-missing.md'`, 'the failed run changes no answer');
+    await pressText('[data-testid="run-dialog"] [data-testid="dialog-footer"] button', 'Cancel');
+    await wait(`!document.querySelector('[data-testid="run-dialog"][data-state="open"]')`, 'the run dialog closes after the failure');
     // Blank workflow: the picker's Blank workflow button builds the start→end template in code
     // (regression: it used to look up the retired template-blank catalog entry and fail with a toast).
     await click('[data-testid="new-workflow-tab"]');

@@ -41,7 +41,7 @@ export function useRunCommands({
     }
   };
 
-  const launch = async (workflow: Workflow) => {
+  const launch = async (workflow: Workflow, answers: Record<string, string>) => {
     const problems = await orc.validate(workflow);
 
     if (workflow.id === doc.meta?.id) {
@@ -57,7 +57,7 @@ export function useRunCommands({
     monitor.beginRun(workflow.id);
 
     try {
-      const id = await orc.startRun(workflow);
+      const id = await orc.startRun({ workflow, answers });
       await monitor.openRun(id);
     } catch (error) {
       monitor.abandonRun();

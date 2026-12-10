@@ -24,7 +24,7 @@ import { isVisibleOn } from './window-bounds.ts';
 import { appleScriptNotification } from './desktop-notification.ts';
 import { Project } from '../core/projects.ts';
 import { assertAnswerKinds, fillAsks, findAskDefinitions } from '../core/asks.ts';
-import { FILE_READ_EXTENSIONS, readTextFile, resolveRunInput } from '../core/fileInputs.ts';
+import { FILE_READ_EXTENSIONS, resolveFileReadAnswers, resolveRunInput } from '../core/fileInputs.ts';
 import { buildAutomation } from '../core/schedule.ts';
 import { createScheduler } from './schedule.ts';
 import { seedCommunityFixture, seedSmoke, runSmoke } from './smoke.ts';
@@ -271,11 +271,12 @@ handle('dialog:file', None, async () => {
   const r = await dialog.showOpenDialog(win!, { properties: ['openFile'] });
   return r.canceled ? null : r.filePaths[0];
 });
-// {{fileRead}}: pick a Markdown or text file and hand its contents to the run. The picker filters to
-// .md/.txt and readTextFile enforces the same list, so a path typed into the dialog cannot slip through.
+// {{fileRead}}: pick a Markdown or text file and hand its path to the dialog, like {{filePath}}; the
+// run reads the contents at fill time (fillRunAnswers). The picker filters to .md/.txt and that read
+// enforces the same list, so a path typed into the dialog cannot slip through.
 handle('dialog:fileRead', None, async () => {
   const r = await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: 'Markdown and Text', extensions: FILE_READ_EXTENSIONS }] });
-  return r.canceled ? null : readTextFile(r.filePaths[0]);
+  return r.canceled ? null : r.filePaths[0];
 });
 
 /** Probe a provider's executable with --version. Custom CLIs may not support it; that's reported, not fatal. */
@@ -383,6 +384,11 @@ function showDesktopNotification(title: string, message: string): void {
   notification.show();
 }
 
+/** Fill a run's answers in main, where the filesystem is: each {{fileRead}} answer is a path, read to its contents before splicing so nodes and {{vars}} receive the same values the CLI produces. */
+function fillRunAnswers(workflow: z.infer<typeof Workflow>, answers: Record<string, string>) {
+  return fillAsks(workflow, resolveFileReadAnswers(findAskDefinitions(workflow), answers, workflow.cwd ?? process.cwd()));
+}
+
 function startRun(doc: unknown, send: (ch: string, v: unknown) => void, options: StartRunOptions = {}) {
   // A fresh run's {{filePath}} answers are normalized and required to name existing files, exactly like a
   // terminal answer: trimmed, dequoted, ~-expanded, resolved against the workflow folder — and stored back
@@ -480,9 +486,9 @@ function startRun(doc: unknown, send: (ch: string, v: unknown) => void, options:
   active.set(runId, { ac, done, retryOf: retry?.run.id, workflowId: workflowId ?? '', nodes });
   return runId;
 }
-handle('run:start', z.unknown(), async (doc, e) => {
+handle('run:start', z.object({ workflow: Workflow, answers: z.record(z.string(), z.string()) }), async ({ workflow, answers }, e) => {
   await loginShellProbe;
-  return startRun(doc, (ch, v) => { if (!e.sender.isDestroyed()) e.sender.send(ch, v); });
+  return startRun(fillRunAnswers(workflow, answers), (ch, v) => { if (!e.sender.isDestroyed()) e.sender.send(ch, v); });
 });
 handle('run:retry', z.object({ runId: z.string().uuid(), nodeId: Id, workflow: Workflow }), async ({ runId, nodeId, workflow }, e) => {
   await loginShellProbe;
@@ -574,7 +580,7 @@ handle('automation:run', Id, async (id) => {
   const found = store.findWorkflow(automation.workflowId);
   if (!found) throw new Error('The workflow for this automation is no longer available.');
   assertAnswerKinds(findAskDefinitions(found.workflow), automation.answersKinds);
-  const runId = startRun(fillAsks(found.workflow, automation.answers), scheduledSend, { scheduledBy: { automationId: automation.id } });
+  const runId = startRun(fillRunAnswers(found.workflow, automation.answers), scheduledSend, { scheduledBy: { automationId: automation.id } });
   const now = new Date().toISOString();
   store.saveAutomation({
     ...automation,
@@ -593,7 +599,7 @@ const scheduler = createScheduler({
   startWorkflow: (workflow, automation) => {
     assertAnswerKinds(findAskDefinitions(workflow), automation.answersKinds);
     return startRun(
-      fillAsks(workflow, automation.answers),
+      fillRunAnswers(workflow, automation.answers),
       scheduledSend,
       { scheduledBy: { automationId: automation.id } },
     );

@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { findAskDefinitions, fillAsks, type AskDefinition } from '../../core/asks.ts';
+import { findAskDefinitions, type AskDefinition } from '../../core/asks.ts';
 import type { Workflow } from '../../core/schema.ts';
 import { Field } from '../form.tsx';
 import { Icon } from './Icon.tsx';
 import { Modal } from './Modal.tsx';
 import { RunInput } from './RunInput.tsx';
+import { errorMessage } from '../utils/errors.ts';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -38,21 +39,22 @@ function nodeDetail(node: Workflow['nodes'][number]) {
 export function RunDialog({ workflow, onClose, onRun }: {
   workflow: Workflow;
   onClose: () => void;
-  onRun: (workflow: Workflow) => Promise<void>;
+  /** Answers are handed over unfilled: main reads each {{fileRead}} path before splicing, so contents never reach this dialog. */
+  onRun: (workflow: Workflow, answers: Record<string, string>) => Promise<void>;
 }) {
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const asks = findAskDefinitions(workflow);
 
-  /** Send the run; unfilled fields are left to `fillAsks`, which defaults them to ''. */
+  /** Send the run unfilled with its answers; main resolves {{fileRead}} paths and splices, defaulting unfilled fields to ''. */
   const launch = async () => {
     setBusy(true);
     setError('');
     try {
-      await onRun(fillAsks(workflow, answers));
+      await onRun(workflow, answers);
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorMessage(e));
     } finally {
       setBusy(false);
     }
