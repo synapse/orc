@@ -4,9 +4,10 @@ import { runProcess } from '../src/core/process.ts';
 import { tsChildLaunch } from './ts-child.ts';
 
 test('shell mode runs a quoted command whose executable path contains spaces', async () => {
-  // The shape the quality gate uses: `"<node under C:\Program Files>" -e process.exit(3)`.
+  // The shape the quality gate uses: `"<node under C:\Program Files>" -e "process.exit(3)"`.
   // A whitespace-splitting launcher would try to spawn "C:\Program" and fail with exitCode null.
-  const result = await runProcess({ cmd: `"${process.execPath}" -e process.exit(3)`, args: [], shell: true });
+  // The -e payload stays quoted: unquoted parentheses are shell metacharacters on POSIX sh.
+  const result = await runProcess({ cmd: `"${process.execPath}" -e "process.exit(3)"`, args: [], shell: true });
   assert.equal(result.exitCode, 3);
 });
 
