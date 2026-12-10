@@ -39,6 +39,7 @@ export const AutomationDraft = z.object({
   projectId: z.string().regex(/^[\w-]+$/),
   timing: Timing,
   answers: z.record(z.string(), z.string()).default({}),
+  answersKinds: z.record(z.string(), z.enum(['text', 'fileRead', 'filePath'])).optional(), // kind each answer was collected for; refills refuse a kind swap under one title
   active: z.boolean().default(true),
 });
 export type AutomationDraft = z.infer<typeof AutomationDraft>;
@@ -50,6 +51,7 @@ export const Automation = z.object({
   projectId: z.string().regex(/^[\w-]+$/),
   timing: Timing,
   answers: z.record(z.string(), z.string()),
+  answersKinds: z.record(z.string(), z.enum(['text', 'fileRead', 'filePath'])).optional(),
   active: z.boolean(),
   createdAt: stamp,
   updatedAt: stamp,
@@ -200,6 +202,7 @@ export function buildAutomation(input: unknown, existing: Automation | undefined
     projectId: draft.projectId,
     timing: draft.timing,
     answers: draft.answers,
+    ...(draft.answersKinds ? { answersKinds: draft.answersKinds } : {}),
     active: draft.active,
     createdAt: existing?.createdAt ?? updatedAt,
     updatedAt,

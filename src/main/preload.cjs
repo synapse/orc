@@ -29,6 +29,8 @@ contextBridge.exposeInMainWorld('orc', {
   exportWorkflow: invoke('wf:export'),
   importWorkflow: invoke('wf:import'),
   pickDirectory: invoke('dialog:dir'),
+  pickFile: invoke('dialog:file'),
+  pickFileRead: invoke('dialog:fileRead'),
   exportNode: invoke('node:export'),
   importNode: invoke('node:import'),
   getSkills: invoke('skills:get'),

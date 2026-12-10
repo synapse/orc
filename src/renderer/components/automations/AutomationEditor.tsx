@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from 'react';
-import { findAskDefinitions } from '../../../core/asks.ts';
+import { findAskDefinitions, keptAnswersForKinds } from '../../../core/asks.ts';
 import { useAutomations } from '../../hooks/useAutomations.ts';
 import {
   describeTiming, nextOccurrence, validateTiming, type Automation, type TimingKind,
@@ -9,12 +9,12 @@ import { errorMessage } from '../../utils/errors.ts';
 import { useConfirm } from '../ConfirmProvider.tsx';
 import { AppSelect, Field } from '../../form.tsx';
 import { Icon } from '../Icon.tsx';
+import { RunInput } from '../RunInput.tsx';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 
 const ZONES = [
   'UTC', 'America/Los_Angeles', 'America/Denver', 'America/Chicago', 'America/New_York',
@@ -57,12 +57,21 @@ export function AutomationEditor({ workflow, projectId, automation, onSaved, onD
   const zoneListId = useId();
   const [title, setTitle] = useState(automation?.title ?? workflow.name);
   const [timing, setTiming] = useState<TimingKind>(automation?.timing ?? defaultTiming('daily'));
-  const [answers, setAnswers] = useState<Record<string, string>>(automation?.answers ?? {});
+  const asks = findAskDefinitions(workflow);
+  // Saved answers collected for a different kind of input under the same title are dropped on open, not
+  // silently re-labelled with the workflow's current kind on save (which would defeat the fire-time check).
+  const [answers, setAnswers] = useState<Record<string, string>>(() => keptAnswersForKinds(automation?.answers ?? {}, automation?.answersKinds, asks).answers);
+  const droppedTitles = asks
+    .filter((ask) => (
+      automation?.answers?.[ask.key] !== undefined
+      && answers[ask.key] === undefined
+      && automation.answersKinds?.[ask.key] !== undefined
+      && automation.answersKinds[ask.key] !== ask.kind
+    ))
+    .map((ask) => ask.title);
   const [active, setActive] = useState(automation?.active ?? true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-
-  const asks = findAskDefinitions(workflow);
   const pausesForApproval = workflow.nodes.some((node) => node.type === 'approval' || node.type === 'plan');
   const timingError = validateTiming(timing);
   const preview = useMemo(() => {
@@ -116,6 +125,7 @@ export function AutomationEditor({ workflow, projectId, automation, onSaved, onD
         projectId,
         timing,
         answers: Object.fromEntries(asks.map((ask) => [ask.key, answers[ask.key] ?? ''])),
+        answersKinds: Object.fromEntries(asks.map((ask) => [ask.key, ask.kind])),
         active,
       });
       onSaved(saved);
@@ -271,12 +281,18 @@ export function AutomationEditor({ workflow, projectId, automation, onSaved, onD
       {asks.length > 0 && (
         <section className="space-y-3">
           <p className="text-xs text-muted-foreground">Run inputs are saved now and used every time this automation fires.</p>
+          {droppedTitles.length > 0 && (
+            <p className="text-xs text-muted-foreground">
+              Saved answer{droppedTitles.length > 1 ? 's' : ''} for {droppedTitles.join(', ')} cleared: the workflow now asks for a different kind of input under that title — please re-answer.
+            </p>
+          )}
           {asks.map((ask) => (
             <Field key={ask.key} label={ask.title}>
-              <Textarea
+              <RunInput
+                ask={ask}
                 rows={3}
                 value={answers[ask.key] ?? ''}
-                onChange={(event) => setAnswers({ ...answers, [ask.key]: event.target.value })}
+                onChange={(value) => setAnswers({ ...answers, [ask.key]: value })}
               />
             </Field>
           ))}

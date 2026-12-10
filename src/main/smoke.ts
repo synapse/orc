@@ -31,7 +31,7 @@ export function seedSmoke(store: Store) {
   project.workflows.push(instantiateWorkflow(WORKFLOW_TEMPLATES[0], project));
   store.saveProject(project);
   store.saveWorkflow(Workflow.parse({ schemaVersion: 1, id: 'smoke-echo', name: 'Smoke echo', description: 'A local command workflow for UI verification.', nodes: [
-    { id: 'start', name: 'Task brief', type: 'start', position: { x: 0, y: 160 }, config: { text: '{{ask:Task}}' }, ui: { icon: 'play', color: 'teal' } },
+    { id: 'start', name: 'Task brief', type: 'start', position: { x: 0, y: 160 }, config: { text: '{{ask:Task}} {{fileRead:Spec}} {{filePath:Notes}}' }, ui: { icon: 'play', color: 'teal' } },
     { id: 'echo', name: 'Echo task', type: 'script', position: { x: 300, y: 160 }, config: echoNode('{{start}}'), ui: { icon: 'terminal', color: 'blue' } },
     { id: 'end', name: 'Complete', type: 'end', position: { x: 600, y: 160 }, ui: { icon: 'flag', color: 'slate' } },
   ], edges: [{ id: 'a', source: 'start', target: 'echo' }, { id: 'b', source: 'echo', target: 'end' }] }));

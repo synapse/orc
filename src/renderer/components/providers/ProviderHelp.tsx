@@ -12,7 +12,7 @@ export function ProviderHelp() {
         <dt><code>{'{{effort}}'}</code></dt><dd>The node’s Thinking level.</dd>
         <dt><code>{'{{project.cwd}}'}</code></dt><dd>The project folder, for tools that need an explicit path flag.</dd>
         <dt><code>{'{{inputs.x}}'}</code></dt><dd>A Start input. <code>{'{{nodes.ID.output}}'}</code> is another node’s output.</dd>
-        <dt><code>{'{{vars.name}}'}</code></dt><dd>A saved run variable from <code>{'{{ask[name]:Question}}'}</code>.</dd>
+        <dt><code>{'{{vars.name}}'}</code></dt><dd>A saved run variable from <code>{'{{ask[name]:Question}}'}</code>, <code>{'{{fileRead[name]:Question}}'}</code> or <code>{'{{filePath[name]:Question}}'}</code>.</dd>
       </dl>
       <h5 className="mt-3 font-semibold">Example</h5>
       <pre className="mt-1">--workdir {'{{project.cwd}}'} --model {'{{model}}'} --prompt {'{{prompt}}'}</pre>

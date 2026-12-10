@@ -31,6 +31,20 @@
           "type": "string"
         }
       },
+      "runInputKinds": {
+        "type": "object",
+        "propertyNames": {
+          "type": "string"
+        },
+        "additionalProperties": {
+          "type": "string",
+          "enum": [
+            "text",
+            "fileRead",
+            "filePath"
+          ]
+        }
+      },
       "runVars": {
         "type": "object",
         "propertyNames": {
@@ -195,5 +209,5 @@
   },
   "$id": "orc-workflow-catalog",
   "title": "Orc workflow catalog (src/core/data/workflows.json)",
-  "description": "Predefined workflows: a document shape with template nodes (templateId into the node library + optional name, description, skillIds, config, ui overrides). Unknown config keys are stripped on load. Fields \"skills\", \"runInputs\", and \"runVars\" only appear in resolved run snapshots. Templates reference skills by id (node.skillIds); agents render prompts with {{…}} references: {{start}} (Start task text), {{input}} (upstream output text), {{nodes.<id>.output / .input / .outputs.<name>}}, {{in.<port>}} (the value a port-labelled wire carries), {{ask:Question}} (run input), {{ask[name]:Question}} with {{vars.name}}, {{item}}, {{index}}, {{project.cwd}}, {{loop.feedback}}, {{loop.iteration}}."
+  "description": "Predefined workflows: a document shape with template nodes (templateId into the node library + optional name, description, skillIds, config, ui overrides). Unknown config keys are stripped on load. Fields \"skills\", \"runInputs\", and \"runVars\" only appear in resolved run snapshots. Templates reference skills by id (node.skillIds); agents render prompts with {{…}} references: {{start}} (Start task text), {{input}} (upstream output text), {{nodes.<id>.output / .input / .outputs.<name>}}, {{in.<port>}} (the value a port-labelled wire carries), run-input questions answered at run time: {{ask:Question}} (typed text), {{fileRead:Question}} (a picked .md/.txt file, answered with its contents), {{filePath:Question}} (a picked file, answered with its path) — each also takes a variable name ({{ask[name]:Question}}) saved as {{vars.name}}, plus {{item}}, {{index}}, {{project.cwd}}, {{loop.feedback}}, {{loop.iteration}}."
 }

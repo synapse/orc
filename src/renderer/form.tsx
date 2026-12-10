@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { RunInput } from './components/RunInput.tsx';
 import { cn } from '@/lib/utils';
 
 type ControlProps = { id?: string; 'aria-describedby'?: string };
@@ -22,7 +23,7 @@ export function Field({ label, children, hint, help }: {
 }) {
   const id = useId();
   const control = isValidElement(children)
-    && ([Text, Lines, KV, Seconds, Input, Textarea].includes(children.type as typeof Text)
+    && ([Text, Lines, KV, Seconds, Input, Textarea, RunInput].includes(children.type as typeof Text)
       || typeof children.type === 'string' && ['input', 'select', 'textarea'].includes(children.type));
   const labelNode = control ? <Label htmlFor={id}>{label}</Label> : <Label>{label}</Label>;
 

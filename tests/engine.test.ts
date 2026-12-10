@@ -5,11 +5,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { blockingIssues, coveredIds, modeDirective, normalizeSeverity, parseVerdict, requirementIds, runWorkflow, uncoveredIds } from '../src/core/engine.ts';
 import { WORKFLOW_TEMPLATES } from '../src/core/catalogs.ts';
-import { validate } from '../src/core/graph.ts';
+import { validate, render } from '../src/core/graph.ts';
 import { adapters, resolveProvider, usesSessions } from '../src/core/adapters.ts';
 import { createStore } from '../src/core/store.ts';
 import { importWiresFormat, isWiresFormat } from '../src/core/import.ts';
-import { fillAsks, findAsks } from '../src/core/asks.ts';
+import { assertAnswerKinds, fillAsks, findAskDefinitions, findAsks, keptAnswersForKinds } from '../src/core/asks.ts';
 import { BUILTIN_LIBRARY, LibraryEntry } from '../src/core/library.ts';
 import { BUILTIN_PROVIDERS, ProviderDef, type NodeRun, type RunEvent } from '../src/core/schema.ts';
 
@@ -977,6 +977,138 @@ test('an approval form inside a sub-workflow reaches the dialog and its answers'
   assert.equal(waiting?.form?.values.notes, '', 'the required field starts empty');
 });
 
+test('a sub-workflow input feeds the child ask as text, filePath as the path, and fileRead by reading the file it names', async () => {
+  const dir = tmp();
+  const specPath = path.join(dir, 'spec.md');
+  fs.writeFileSync(specPath, 'CHILD SPEC CONTENTS');
+  const child: any = {
+    schemaVersion: 1, id: 'child-file', name: 'child file',
+    nodes: [
+      { id: 'start', type: 'start', position: at, config: { text: 'child task' } },
+      script('capture', ['echo', 'ask={{ask:Q}}|read={{fileRead:R}}|path={{filePath:P}}']),
+      { id: 'end', type: 'end', position: at },
+    ],
+    edges: [{ id: 'e1', source: 'start', target: 'capture' }, { id: 'e2', source: 'capture', target: 'end' }],
+  };
+  const parent: any = {
+    schemaVersion: 1, id: 'outer-file', name: 'outer file',
+    nodes: [
+      { id: 'start', type: 'start', position: at, config: { text: 'outer task' } },
+      { id: 'sub', type: 'subworkflow', position: at, config: { workflowId: 'child-file', input: specPath } },
+      { id: 'end', type: 'end', position: at },
+    ],
+    edges: [{ id: 'e1', source: 'start', target: 'sub' }, { id: 'e2', source: 'sub', target: 'end' }],
+  };
+  const run = await runWorkflow(parent, { runId: 'sub-file', loadWorkflow: () => child });
+  assert.equal(run.status, 'succeeded', run.error ?? '');
+  const out = run.nodes.sub.outputs!.text;
+  assert.ok(out.includes('read=CHILD SPEC CONTENTS'), `{{fileRead}} gets the file contents: ${out}`);
+  assert.ok(out.includes(`path=${specPath}`), `{{filePath}} gets the input path: ${out}`);
+  assert.ok(out.includes(`ask=${specPath}`), `{{ask}} gets the input as text: ${out}`);
+});
+
+test('a sub-workflow child {{fileRead}} fails clearly when the parent input is not a readable Markdown/text file', async () => {
+  const child: any = {
+    schemaVersion: 1, id: 'child-read', name: 'child read',
+    nodes: [
+      { id: 'start', type: 'start', position: at, config: { text: 'child task' } },
+      script('capture', ['echo', 'read={{fileRead:R}}']),
+      { id: 'end', type: 'end', position: at },
+    ],
+    edges: [{ id: 'e1', source: 'start', target: 'capture' }, { id: 'e2', source: 'capture', target: 'end' }],
+  };
+  const parent: any = {
+    schemaVersion: 1, id: 'outer-read', name: 'outer read',
+    nodes: [
+      { id: 'start', type: 'start', position: at, config: { text: 'outer task' } },
+      { id: 'sub', type: 'subworkflow', position: at, config: { workflowId: 'child-read', input: 'diagram.png' } },
+      { id: 'end', type: 'end', position: at },
+    ],
+    edges: [{ id: 'e1', source: 'start', target: 'sub' }, { id: 'e2', source: 'sub', target: 'end' }],
+  };
+  const run = await runWorkflow(parent, { runId: 'sub-read-fail', loadWorkflow: () => child });
+  assert.equal(run.status, 'failed');
+  assert.match(run.error ?? '', /could not read its input as a Markdown\/text file/);
+  assert.equal(run.nodes.sub.status, 'failed');
+});
+
+test('a sub-workflow child {{filePath}} fails clearly when the parent input names no existing file', async () => {
+  const child: any = {
+    schemaVersion: 1, id: 'child-path', name: 'child path',
+    nodes: [
+      { id: 'start', type: 'start', position: at, config: { text: 'child task' } },
+      script('capture', ['echo', 'path={{filePath:P}}']),
+      { id: 'end', type: 'end', position: at },
+    ],
+    edges: [{ id: 'e1', source: 'start', target: 'capture' }, { id: 'e2', source: 'capture', target: 'end' }],
+  };
+  const parent: any = {
+    schemaVersion: 1, id: 'outer-path', name: 'outer path',
+    nodes: [
+      { id: 'start', type: 'start', position: at, config: { text: 'outer task' } },
+      { id: 'sub', type: 'subworkflow', position: at, config: { workflowId: 'child-path', input: 'missing-note.md' } },
+      { id: 'end', type: 'end', position: at },
+    ],
+    edges: [{ id: 'e1', source: 'start', target: 'sub' }, { id: 'e2', source: 'sub', target: 'end' }],
+  };
+  const run = await runWorkflow(parent, { runId: 'sub-path-fail', loadWorkflow: () => child });
+  assert.equal(run.status, 'failed');
+  assert.match(run.error ?? '', /could not use its input as a file path/);
+  assert.equal(run.nodes.sub.status, 'failed');
+});
+
+test('a whitespace-only sub-workflow input answers every child question with an empty string, not raw whitespace', async () => {
+  const child: any = {
+    schemaVersion: 1, id: 'child-blank', name: 'child blank',
+    nodes: [
+      { id: 'start', type: 'start', position: at, config: { text: 'child task' } },
+      script('capture', ['echo', 'path=[{{filePath:P}}]|read=[{{fileRead:R}}]']),
+      { id: 'end', type: 'end', position: at },
+    ],
+    edges: [{ id: 'e1', source: 'start', target: 'capture' }, { id: 'e2', source: 'capture', target: 'end' }],
+  };
+  const parent: any = {
+    schemaVersion: 1, id: 'outer-blank', name: 'outer blank',
+    nodes: [
+      { id: 'start', type: 'start', position: at, config: { text: 'outer task' } },
+      { id: 'sub', type: 'subworkflow', position: at, config: { workflowId: 'child-blank', input: '   ' } },
+      { id: 'end', type: 'end', position: at },
+    ],
+    edges: [{ id: 'e1', source: 'start', target: 'sub' }, { id: 'e2', source: 'sub', target: 'end' }],
+  };
+  const run = await runWorkflow(parent, { runId: 'sub-blank', loadWorkflow: () => child });
+  assert.equal(run.status, 'succeeded', run.error ?? '');
+  const out = run.nodes.sub.outputs!.text;
+  assert.ok(out.includes('path=[]|read=[]'), `a whitespace-only input answers both kinds with '': ${out}`);
+});
+
+test('a relative sub-workflow path answer resolves against the folder the child runs in when the parent has none', async () => {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, 'notes.md'), 'child note');
+  const child: any = {
+    schemaVersion: 1, id: 'child-anchor', name: 'child anchor', cwd: dir,
+    nodes: [
+      { id: 'start', type: 'start', position: at, config: { text: 'child task' } },
+      script('capture', ['echo', 'path={{filePath:P}}']),
+      { id: 'end', type: 'end', position: at },
+    ],
+    edges: [{ id: 'e1', source: 'start', target: 'capture' }, { id: 'e2', source: 'capture', target: 'end' }],
+  };
+  const parent: any = {
+    schemaVersion: 1, id: 'outer-anchor', name: 'outer anchor',
+    nodes: [
+      { id: 'start', type: 'start', position: at, config: { text: 'outer task' } },
+      { id: 'sub', type: 'subworkflow', position: at, config: { workflowId: 'child-anchor', input: 'notes.md' } },
+      { id: 'end', type: 'end', position: at },
+    ],
+    edges: [{ id: 'e1', source: 'start', target: 'sub' }, { id: 'e2', source: 'sub', target: 'end' }],
+  };
+  const run = await runWorkflow(parent, { runId: 'sub-anchor', loadWorkflow: () => child });
+  assert.equal(run.status, 'succeeded', run.error ?? '');
+  const out = run.nodes.sub.outputs!.text;
+  assert.ok(out.includes(`path=${path.join(dir, 'notes.md')}`), `the answer resolves against the child's own folder: ${out}`);
+});
+
 test('a warning is reported but never blocks the run', async () => {
   const doc = chain([script('gen', ['echo', 'x'], { outputs: ['unused'] })]);
   const result = validate(doc);
@@ -1590,7 +1722,6 @@ test('{{ask}} / {{ask:Title}}: one input per tag, repeated titles are numbered',
     { type: 'start', config: { text: 'Story: {{ ask : Story }} and {{ask}}' } },
     { type: 'agent', config: { prompt: 'Check {{ask:Story}} and $& {{ask:Repo}}' } },
     { type: 'agent', config: { prompt: 'do', output: '{{ask:Note}}' } },
-    { type: 'script', config: { args: ['{{ask:Ignored}}'] } },
   ] };
   assert.deepEqual(findAsks(doc), ['Story', 'Input', 'Story (2)', 'Repo', 'Note']);
   const filled = fillAsks(doc, { Story: 'AC-1 $1', Input: 'x', 'Story (2)': 'AC-2 $2' });
@@ -1618,6 +1749,124 @@ test('{{ask[name]}} uses the default title and duplicate variable names are reje
   ] };
   assert.deepEqual(findAsks(doc), ['Input', 'Second']);
   assert.throws(() => fillAsks(doc, { Input: 'one', Second: 'two' }), /Ask variable "first"/);
+});
+
+test('{{fileRead}} / {{filePath}}: file inputs are scanned like asks and filled with their answers', () => {
+  const doc: any = { nodes: [
+    { type: 'start', config: { text: '{{fileRead}} picks {{fileRead:Spec}}; task {{ask:Task}}; path {{filePath:Notes}}' } },
+    { type: 'agent', config: { prompt: 'read {{fileRead:Spec}}', output: '{{fileRead[contents]:Contents}} {{filePath[notes]:Notes}}' } },
+    { type: 'script', config: { args: ['{{fileRead:ScriptArg}}'] } },
+  ] };
+  // Repeated titles are numbered just like {{ask}}: the agent's {{fileRead:Spec}} is its own input.
+  // Script args are scanned too — a run-input tag is fillable anywhere a {{reference}} is recognised.
+  assert.deepEqual(findAskDefinitions(doc).map((ask) => [ask.key, ask.kind]),
+    [['Input', 'fileRead'], ['Spec', 'fileRead'], ['Task', 'text'], ['Notes', 'filePath'], ['Spec (2)', 'fileRead'], ['Contents', 'fileRead'], ['Notes (2)', 'filePath'], ['ScriptArg', 'fileRead']]);
+  const filled = fillAsks(doc, { Input: 'file contents', Spec: 'more contents', Task: 'go', Notes: '/tmp/n.md', 'Spec (2)': 'agent contents', Contents: 'output contents', 'Notes (2)': '/tmp/n2.md', ScriptArg: 'script contents' });
+  assert.equal(filled.nodes[0].config.text, 'file contents picks more contents; task go; path /tmp/n.md');
+  assert.equal(filled.nodes[1].config.prompt, 'read agent contents');
+  assert.equal(filled.nodes[1].config.output, 'output contents /tmp/n2.md');
+  assert.deepEqual(filled.nodes[2].config.args, ['script contents']);
+  assert.deepEqual(filled.runVars, { contents: 'output contents', notes: '/tmp/n2.md' });
+  assert.equal(doc.nodes[0].config.text, '{{fileRead}} picks {{fileRead:Spec}}; task {{ask:Task}}; path {{filePath:Notes}}', 'original untouched');
+});
+
+test('run-input tags fill in every template field refsOf validates, not just prompts', () => {
+  const doc: any = { nodes: [
+    { type: 'start', config: { text: 'go' } },
+    { type: 'condition', config: { value: '{{ask:Threshold}}' } },
+    { type: 'notify', config: { title: '{{filePath:Path}}', message: 'done' } },
+    { type: 'script', config: { command: 'echo', args: ['{{ask:Arg}}'], env: { SPEC: '{{fileRead:Spec}}' } } },
+  ] };
+  assert.deepEqual(findAskDefinitions(doc).map((ask) => [ask.key, ask.kind]),
+    [['Threshold', 'text'], ['Path', 'filePath'], ['Arg', 'text'], ['Spec', 'fileRead']]);
+  const filled = fillAsks(doc, { Threshold: '5', Path: '/tmp/p.md', Arg: 'a', Spec: 'contents' });
+  assert.equal(filled.nodes[1].config.value, '5');
+  assert.equal(filled.nodes[2].config.title, '/tmp/p.md');
+  assert.deepEqual(filled.nodes[3].config.args, ['a']);
+  assert.deepEqual(filled.nodes[3].config.env, { SPEC: 'contents' });
+});
+
+test('filled docs record the kind each answer was collected for, and refills refuse a kind swap', () => {
+  const doc: any = { nodes: [{ type: 'start', config: { text: '{{ask:Spec}} {{filePath:Notes}}' } }] };
+  const filled = fillAsks(doc, { Spec: 'typed text', Notes: '/tmp/notes.md' });
+  assert.deepEqual(filled.runInputKinds, { Spec: 'text', Notes: 'filePath' });
+  // Same kinds: a plain refill passes.
+  assert.doesNotThrow(() => assertAnswerKinds(findAskDefinitions(doc), filled.runInputKinds));
+  // A kind swap under one title is refused loudly.
+  const swapped: any = { nodes: [{ type: 'start', config: { text: '{{filePath:Spec}} {{filePath:Notes}}' } }] };
+  assert.throws(
+    () => assertAnswerKinds(findAskDefinitions(swapped), filled.runInputKinds),
+    /"Spec" was answered as \{\{ask\}\} but the workflow now asks for \{\{filePath\}\}/,
+  );
+  // Records saved before kinds were tracked carry no kinds and stay permissive.
+  assert.doesNotThrow(() => assertAnswerKinds(findAskDefinitions(swapped), undefined));
+  // The editor-side filter drops only the swapped kind's answer, so a re-save cannot re-label it.
+  assert.deepEqual(
+    keptAnswersForKinds({ Spec: 'typed text', Notes: '/tmp/notes.md' }, filled.runInputKinds, findAskDefinitions(swapped)),
+    { answers: { Notes: '/tmp/notes.md' }, dropped: ['Spec'] },
+  );
+  assert.deepEqual(
+    keptAnswersForKinds({ Spec: 'typed text' }, undefined, findAskDefinitions(swapped)),
+    { answers: { Spec: 'typed text' }, dropped: [] },
+    'legacy records without kinds stay permissive',
+  );
+});
+
+test('a run-input tag with the wrong case is a validation error (V55), the right case is not', () => {
+  const wrong: any = chain([script('a', ['echo', 'ok'])]);
+  wrong.nodes[0].config = { text: '{{FileRead:Spec}}' };
+  const wrongIssues = validate(wrong).issues.filter((i) => i.code === 'V55');
+  assert.equal(wrongIssues.length, 1, `expected one V55 for {{FileRead:Spec}}, got ${JSON.stringify(validate(wrong).issues.map((i) => i.code))}`);
+  assert.match(wrongIssues[0].message, /fileRead/);
+
+  const right: any = chain([script('a', ['echo', 'ok'])]);
+  right.nodes[0].config = { text: '{{fileRead:Spec}}' };
+  assert.equal(validate(right).issues.filter((i) => i.code === 'V55').length, 0);
+  // A GitHub-style ${{…}} example is documentation, not a tag: the `$` guard keeps V55 off it.
+  const example: any = chain([script('a', ['echo', 'ok'])]);
+  example.nodes[0].config = { text: 'the syntax is ${{FileRead:Spec}}' };
+  assert.equal(validate(example).issues.filter((i) => i.code === 'V55').length, 0);
+  // render() is loud too, so a direct engine run that skips validation cannot leak the tag literally.
+  assert.throws(() => render('{{FileRead:Spec}}', () => undefined), /case-sensitive/);
+  assert.equal(render('${{FileRead:Spec}}', () => undefined), '${{FileRead:Spec}}');
+});
+
+test('a file tag and an ask tag cannot declare the same run variable', () => {
+  const doc: any = { nodes: [
+    { type: 'start', config: { text: '{{fileRead[brief]:A}}' } },
+    { type: 'agent', config: { prompt: '{{ask[brief]:B}}' } },
+  ] };
+  assert.throws(() => fillAsks(doc, { A: '1', B: '2' }), /Ask variable "brief"/);
+});
+
+test('{{fileRead}} answers (file contents) flow through the engine like {{ask}} answers', async () => {
+  const doc: any = chain([script('a', ['echo', 'spec={{start}}'])]);
+  doc.nodes[0].config = { text: 'read {{fileRead:Spec}}' };
+  const run = await runWorkflow(fillAsks(doc, { Spec: 'file contents here' }), { runId: 'file-ask' });
+  assert.equal(run.status, 'succeeded', run.error ?? '');
+  assert.equal(run.nodes.a.outputs!.text, 'spec=read file contents here');
+});
+
+test('{{fileRead}} contents are data: {{...}} inside them survives a run literally, never re-rendered', async () => {
+  const doc: any = chain([script('a', ['echo', 'spec={{start}}'])]);
+  doc.nodes[0].config = { text: '{{fileRead:Spec}}' };
+  // A picked spec file plausibly contains template-looking text (GitHub-style examples, code fences, snippets).
+  const contents = 'cwd={{project.cwd}} node={{nodes.a.output}} unknown={{nope.dangerous}}';
+  const run = await runWorkflow(fillAsks(doc, { Spec: contents }), { runId: 'file-data' });
+  assert.equal(run.status, 'succeeded', run.error ?? '');
+  assert.equal(run.nodes.a.outputs!.text, `spec=${contents}`);
+});
+
+test('bare {{ask}}, {{fileRead}} and {{filePath}} tags validate as run inputs, not unknown references', () => {
+  const doc: any = chain([script('a', ['echo', 'ok'])]);
+  doc.nodes[0].config = { text: '{{ask}} {{fileRead}} {{filePath}} {{ask:T}} {{fileRead:F}} {{filePath:P}}' };
+  assert.equal(validate(doc).issues.length, 0);
+});
+
+test('the retired {{file}} tag is no longer a run input', () => {
+  const doc: any = chain([script('a', ['echo', 'ok'])]);
+  doc.nodes[0].config = { text: '{{file}}' };
+  assert.ok(validate(doc).issues.some((issue) => issue.code === 'V45'), 'bare {{file}} now fails as an unknown reference');
 });
 
 test('validation rejects an unknown run variable once runVars exists', () => {

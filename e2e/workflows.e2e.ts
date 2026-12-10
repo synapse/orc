@@ -1,9 +1,10 @@
+import path from 'node:path';
 import type { SmokeEnv } from './utils.ts';
 
 
 export async function runWorkflows(env: SmokeEnv) {
   const {
-    js, wait, check, click, fill, press, pressText, snap, os, win,
+    js, wait, check, click, fill, press, pressText, snap, os, fs, dialog, win,
   } = env;
 
 
@@ -76,7 +77,28 @@ export async function runWorkflows(env: SmokeEnv) {
     await check(`${projectOrder}==='${firstId},${secondId}'`, 'the original order is restored in the project');
     await click('[data-testid="run-button"]');
     await wait(`document.querySelector('[data-testid="run-dialog"][data-state="open"]')`, 'run dialog');
-    await wait(`document.querySelectorAll('[data-testid="run-inputs"] textarea').length === 1`, 'ask shows one run input');
+    await wait(`document.querySelectorAll('[data-testid="run-inputs"] textarea').length === 2 && document.querySelector('[data-testid="run-dialog"] [data-testid="file-path"]')`, 'the ask, file read and file path inputs render');
+    // {{fileRead:Spec}} reads the picked file's contents and {{filePath:Notes}} keeps the path. Stub the
+    // native open dialog: the real handler reads the fixture, so the contents assertion covers the read path.
+    const pickedDir = fs.mkdtempSync(path.join(os.tmpdir(), 'orc-pick-'));
+    const pickedFile = path.join(pickedDir, 'spec.md');
+    const pickedContents = 'SPEC FILE CONTENTS';
+    fs.writeFileSync(pickedFile, pickedContents);
+    const originalOpen = dialog.showOpenDialog;
+    try {
+      dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [pickedFile] })) as typeof dialog.showOpenDialog;
+      await click('[data-testid="run-dialog"] [data-testid="pick-file-read-button"]');
+      await wait(`document.querySelector('[data-testid="run-dialog"] [data-testid="file-read-content"]')?.value === ${JSON.stringify(pickedContents)}`, 'file read fills the run input with the contents');
+      // Overwrite guard: picking again over a non-empty answer must confirm first; Cancel keeps the text.
+      await click('[data-testid="run-dialog"] [data-testid="pick-file-read-button"]');
+      await wait(`document.querySelector('[data-testid="confirm-dialog"]')`, 'the overwrite confirmation appears');
+      await click('[data-testid="confirm-dialog"] button:not([data-testid="confirm-accept"])');
+      await wait(`!document.querySelector('[data-testid="confirm-dialog"]') && document.querySelector('[data-testid="run-dialog"] [data-testid="file-read-content"]')?.value === ${JSON.stringify(pickedContents)}`, 'cancel keeps the picked contents');
+      await click('[data-testid="run-dialog"] [data-testid="pick-file-button"]');
+      await wait(`document.querySelector('[data-testid="run-dialog"] [data-testid="file-path"]')?.value === ${JSON.stringify(pickedFile)}`, 'file path fills the run input');
+    } finally {
+      dialog.showOpenDialog = originalOpen;
+    }
     await fill('[data-testid="run-inputs"] textarea', 'workflow input');
     await snap('-run-inputs');
     await click('[data-testid="run-dialog"] [data-testid="dialog-footer"] [data-testid="primary-action"]');
@@ -85,6 +107,9 @@ export async function runWorkflows(env: SmokeEnv) {
     await wait(`[...document.querySelectorAll('[data-sonner-toast][data-type="success"]')].filter(n=>n.textContent.includes('completed')).length === 1`, 'completion notification');
     await check(`(await window.orc.listRuns()).filter(r=>r.status==='succeeded').length === 1`, 'workflow instance ran successfully through IPC');
     await check(`(await Promise.all((await window.orc.listRuns()).map(r=>window.orc.getRun(r.id)))).every(({run})=>run.snapshot.cwd === ${JSON.stringify(os.tmpdir())} && run.nodes.echo.outputs.text.includes('workflow input'))`, 'run uses the project folder and its run input');
+    await check(`(await Promise.all((await window.orc.listRuns()).map(r=>window.orc.getRun(r.id)))).every(({run})=>run.nodes.echo.outputs.text.includes('SPEC FILE CONTENTS'))`, 'the read file contents reach the run');
+    await check(`(await Promise.all((await window.orc.listRuns()).map(r=>window.orc.getRun(r.id)))).every(({run})=>run.nodes.echo.outputs.text.includes(${JSON.stringify(pickedFile)}))`, 'the picked file path reaches the run');
+    fs.rmSync(pickedDir, { recursive: true, force: true });
     await snap('-success');
     await pressText('[data-testid="activity-tabs"] button', 'Files');
     await wait(`document.querySelector('[data-testid="activity-panel"] [aria-label="Run artifacts"] [data-testid="run-artifact"]')`, 'Files tab lists run artifacts');

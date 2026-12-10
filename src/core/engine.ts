@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { nodeSkills, skillPrompt } from './skills.ts';
-import { fillAsks, findAsks } from './asks.ts';
+import { fillAsks, findAskDefinitions } from './asks.ts';
+import { resolveRunInput } from './fileInputs.ts';
 import { adapters, resolveProvider, usesSessions } from './adapters.ts';
 import { fullPrompt, render, startProvider, validate } from './graph.ts';
 import { runProcess, type ProcResult } from './process.ts';
@@ -564,6 +565,32 @@ function checkProc(p: ProcResult, inputs: Record<string, unknown>, outputs: Reco
 }
 
 // Every node runs in the workflow's project folder (headless runs without one use the current directory).
+
+/**
+ * The parent input answers every run-input question in the child. {{ask}} takes it verbatim; a child
+ * {{fileRead}} wants file CONTENTS and a child {{filePath}} wants a real path, so the input is read like
+ * a terminal answer for those kinds — trimmed, dequoted, ~-expanded, resolved against the folder the child
+ * runs in (this project's, else the child's own), and required to name an existing file. A blank input
+ * answers every question with ''. A clear failure beats a silent raw-text answer the child never meant.
+ * Every child tag of the kind reads the same file the one input names.
+ */
+function childAnswers(saved: Workflow, input: string, cwd: string): Record<string, string> {
+  const defs = findAskDefinitions(saved);
+  const answers: Record<string, string> = Object.fromEntries(defs.map((d) => [d.key, input]));
+  for (const kind of ['fileRead', 'filePath'] as const) {
+    const targets = defs.filter((d) => d.kind === kind);
+    if (!targets.length) continue;
+    try {
+      const value = resolveRunInput(kind, input, cwd);
+      for (const d of targets) answers[d.key] = value;
+    } catch (e) {
+      const what = kind === 'fileRead' ? 'could not read its input as a Markdown/text file' : 'could not use its input as a file path';
+      throw new Error(`sub-workflow {{${kind}}} ${what}: ${(e as Error).message}`);
+    }
+  }
+  return answers;
+}
+
 const resolveCwd = (ctx: Ctx) => ctx.doc.cwd || process.cwd();
 
 type Executor<N extends WorkflowNode> = (node: N, ctx: Ctx) => Promise<NodeResult>;
@@ -784,7 +811,14 @@ const executors: { [T in WorkflowNode['type']]: Executor<Extract<WorkflowNode, {
     const input = render(n.config.input, ctx.lookup);
     ctx.setInputs({ workflow: workflowId, input });
     const saved = ctx.loadWorkflow(workflowId) as Workflow;
-    const child = fillAsks(saved, Object.fromEntries(findAsks(saved).map((t) => [t, input])));
+    const cwd = ctx.doc.cwd ?? saved.cwd ?? process.cwd();
+    let answers: Record<string, string>;
+    try {
+      answers = childAnswers(saved, input, cwd);
+    } catch (e) {
+      fail((e as Error).message, none);
+    }
+    const child = fillAsks(saved, answers);
     child.cwd = ctx.doc.cwd ?? child.cwd; // runs in this project
     const r = await ctx.runChild(child);
     const rounds = Object.values(r.nodes).flatMap((nr) => [...(nr.history ?? []), nr]);

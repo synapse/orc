@@ -3,6 +3,7 @@ import { nodeSkills, runsAgent } from './skills.ts';
 import { resolveProvider, usesSessions } from './adapters.ts';
 import { acpExecutable } from './acp.ts';
 import { BUILTIN_PROVIDERS, ERROR_EXIT, EXHAUSTED_EXIT, Workflow, canTakeExhaustedExit, exitsOf, isAgentType, type ProviderDef, type WorkflowNode } from './schema.ts';
+import { FIELDS, restoreTemplateData, templateSlots } from './asks.ts';
 
 /**
  * Every validation finding carries one of these numbered codes, so the banner, the CLI and the docs name the same issue
@@ -63,6 +64,7 @@ export const VALIDATION_CODES = {
   V52: 'a quality gate artifact or screenshot path must be relative',
   V53: 'a quality gate references an unknown refinement loop',
   V54: 'a quality gate loop must originate at the gate',
+  V55: 'a run-input tag spelled with the wrong case',
 } as const;
 export type ValidationCode = keyof typeof VALIDATION_CODES;
 
@@ -75,39 +77,57 @@ export interface Issue {
 }
 
 const REF = /(?<!\$)\{\{\s*([\w.-]+)\s*\}\}/g;
+/** A `{{word:` / `{{word[` prefix — catches run-input tags misspelled with the wrong case, which would
+ *  otherwise slip past both REF and the run-input scan and reach a prompt literally. */
+const RUN_INPUT_PREFIX = /(?<!\$)\{\{\s*([A-Za-z]+)\s*(?:\[|:)/g;
+const RUN_INPUT_CANONICAL: Record<string, string> = { ask: 'ask', fileread: 'fileRead', filepath: 'filePath' };
 
 /** Port names a node publishes ({{nodes.<id>.outputs.<port>}}, or the label on a wire into another node). */
-export const outputPortsOf = (node: WorkflowNode): string[] =>
-  'outputPorts' in node.config ? Object.keys(node.config.outputPorts ?? {}) : 'outputs' in node.config ? node.config.outputs ?? [] : [];
+export const outputPortsOf = (node: WorkflowNode): string[] => {
+  if ('outputPorts' in node.config) return Object.keys(node.config.outputPorts ?? {});
+  if ('outputs' in node.config) return node.config.outputs ?? [];
+  return [];
+};
 
-/** Template references used by a node (prompt, args, env values, output port templates). */
+
+/** Bare refs (no dots) that need no further check, plus agent-only config refs and the run-input tags. */
+const KNOWN_BARE_REFS = new Set(['project.cwd', 'loop.feedback', 'loop.iteration', 'start', 'input', 'item', 'index', 'ask', 'fileRead', 'filePath']);
+const AGENT_CONFIG_REFS = new Set(['prompt', 'model', 'effort', 'output']);
+
+function isKnownReference(ref: string, nodeType: string): boolean {
+  const head = ref.split('.')[0];
+  if (head === 'nodes' || head === 'inputs' || head === 'vars' || head === 'in') return true;
+  if (KNOWN_BARE_REFS.has(ref)) return true;
+  return AGENT_CONFIG_REFS.has(ref) && isAgentType(nodeType);
+}
+
+/** Template references used by a node — every field FIELDS lists for its type, the same list run-input
+ *  scanning and filling walk, so validation and filling can never drift apart. */
 export function refsOf(node: WorkflowNode): string[] {
-  const texts: string[] =
-    node.type === 'agent' || node.type === 'review' || node.type === 'router' || node.type === 'vote' ? [node.config.prompt, node.config.resumePrompt ?? '', node.config.promptHints ?? '', node.config.output ?? '', ...Object.values(node.config.outputPorts ?? {}), ...node.config.args]
-    : node.type === 'start' ? [node.config.text, ...node.config.args]
-    : node.type === 'script' ? [node.config.command, ...node.config.args, ...Object.values(node.config.env)]
-    : node.type === 'code' ? [...node.config.args, ...Object.values(node.config.env)] // the code itself is never templated
-    : node.type === 'condition' ? [node.config.value]
-    : node.type === 'foreach' ? [node.config.items]
-    : node.type === 'approval' || node.type === 'plan' ? [node.config.message]
-    : node.type === 'subworkflow' ? [node.config.input]
-    : node.type === 'text' ? [node.config.template]
-    : node.type === 'notify' ? [node.config.title, node.config.message]
-    : node.type === 'redact' ? [node.config.value]
-    : node.type === 'validate' ? [node.config.value]
-    : node.type === 'compare' ? [node.config.left, node.config.right]
-    : node.type === 'assert' ? [node.config.value]
-    : [];
+  const texts: string[] = [];
+  for (const field of FIELDS[node.type] ?? []) {
+    for (const slot of templateSlots(node.config as Record<string, unknown>, field)) texts.push(slot.get());
+  }
   return texts.flatMap((t) => [...t.matchAll(REF)].map((m) => m[1]));
 }
 
-/** Replace {{path}} using a lookup; unknown paths throw so the node fails loudly instead of sending "undefined" to an agent. */
+/** Replace {{path}} using a lookup; unknown paths throw so the node fails loudly instead of sending "undefined" to an agent.
+ *  Answer text spliced in by fillAsks is brace-escaped (escapeTemplateData), so it is never re-scanned here; the
+ *  guard is restored after substitution so the answer reaches the node as the literal data the user picked. */
 export function render(text: string, lookup: (path: string) => string | undefined): string {
-  return text.replace(REF, (_, path: string) => {
+  // A wrong-case run-input tag reaching render() was never filled (fillAsks only recognises the canonical
+  // spelling) and would otherwise pass through literally into a prompt or command; V55 rejects it at
+  // validation time, and this keeps direct engine runs loud instead of silent. Escaped answer data cannot
+  // match: the guard spaces sit between the braces, so the `{{` this regex needs is never adjacent there.
+  for (const m of text.matchAll(RUN_INPUT_PREFIX)) {
+    const canonical = RUN_INPUT_CANONICAL[m[1].toLowerCase()];
+    if (canonical && m[1] !== canonical) throw new Error(`run-input tags are case-sensitive — use {{${canonical}…}}, not {{${m[1]}…}}`);
+  }
+  return restoreTemplateData(text.replace(REF, (_, path: string) => {
     const v = lookup(path);
     if (v === undefined) throw new Error(`unresolved reference {{${path}}}`);
     return v;
-  });
+  }));
 }
 
 /** Prompt + hints, blank-line separated (empty parts dropped). */
@@ -348,8 +368,16 @@ export function validate(input: unknown, providers: ProviderDef[] = BUILTIN_PROV
       }
       else if (head === 'nodes' && (!byId.has(nodeId) || !validNodeRef)) issues.push({ code: 'V42', severity: 'error', nodeId: n.id, message: `{{${ref}}} must reference an existing node as nodes.<id>.output, nodes.<id>.input, or nodes.<id>.outputs.<name>` });
       else if ((ref === 'item' || ref === 'index') && ![...up].some((a) => byId.get(a)?.type === 'foreach')) issues.push({ code: 'V43', severity: 'error', nodeId: n.id, message: `{{${ref}}} needs a For each node upstream` });
-      else if (head === 'vars' && doc.runVars && !Object.hasOwn(doc.runVars, ref.slice(5))) issues.push({ code: 'V44', severity: 'error', nodeId: n.id, message: `unknown variable {{${ref}}}; declare it with {{ask[${ref.slice(5)}]:Question}}` });
-      else if (head !== 'nodes' && head !== 'inputs' && head !== 'vars' && head !== 'in' && ref !== 'project.cwd' && ref !== 'loop.feedback' && ref !== 'loop.iteration' && ref !== 'start' && ref !== 'input' && ref !== 'item' && ref !== 'index' && !((ref === 'prompt' || ref === 'model' || ref === 'effort' || ref === 'output') && isAgentType(n.type)))issues.push({ code: 'V45', severity: 'error', nodeId: n.id, message: `unknown reference {{${ref}}}` });
+      else if (head === 'vars' && doc.runVars && !Object.hasOwn(doc.runVars, ref.slice(5))) issues.push({ code: 'V44', severity: 'error', nodeId: n.id, message: `unknown variable {{${ref}}}; declare it with {{ask[${ref.slice(5)}]:Question}}, {{fileRead[${ref.slice(5)}]}}, or {{filePath[${ref.slice(5)}]}}` });
+      else if (!isKnownReference(ref, n.type)) issues.push({ code: 'V45', severity: 'error', nodeId: n.id, message: `unknown reference {{${ref}}}` });
+    }
+    for (const field of FIELDS[n.type] ?? []) {
+      for (const slot of templateSlots(n.config as Record<string, unknown>, field)) {
+        for (const m of slot.get().matchAll(RUN_INPUT_PREFIX)) {
+          const canonical = RUN_INPUT_CANONICAL[m[1].toLowerCase()];
+          if (canonical && m[1] !== canonical) issues.push({ code: 'V55', severity: 'error', nodeId: n.id, message: `run-input tags are case-sensitive — use {{${canonical}…}}, not {{${m[1]}…}}` });
+        }
+      }
     }
   }
 

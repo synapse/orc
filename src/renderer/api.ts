@@ -46,6 +46,9 @@ export interface OrcApi {
   exportWorkflow(doc: unknown): Promise<boolean>;
   importWorkflow(): Promise<Workflow | null>;
   pickDirectory(): Promise<string | null>;
+  pickFile(): Promise<string | null>;
+  /** Pick a Markdown or text file with the native picker and return its contents (null when canceled). */
+  pickFileRead(): Promise<string | null>;
   exportNode(entry: LibraryEntry): Promise<boolean>;
   importNode(): Promise<LibraryEntry | null>;
   getSkills(): Promise<SkillDefinition[]>;

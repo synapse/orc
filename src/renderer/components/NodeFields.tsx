@@ -67,10 +67,10 @@ const check = (id: string, checked: boolean, onChange: (checked: boolean) => voi
 /** The prompt textarea plus its insert tokens; the inspector keeps it in Config, the modal moves it to the Prompt tab. */
 const PromptFields = ({ draft, config }: FieldProps) => (
   <>
-    <Field label="Prompt" help={<>Use <code>{'{{start}}'}</code> for the task, <code>{'{{input}}'}</code> for the previous step, <code>{'{{nodes.<id>.output}}'}</code> for any node (a node naming itself reads its previous loop pass; one that has not run yet reads as empty), <code>{'{{ask:Question}}'}</code> for a run input, or <code>{'{{vars.askName}}'}</code> for an answer saved by <code>{'{{ask[askName]:Question}}'}</code>.</>}>
+    <Field label="Prompt" help={<>Use <code>{'{{start}}'}</code> for the task, <code>{'{{input}}'}</code> for the previous step, <code>{'{{nodes.<id>.output}}'}</code> for any node (a node naming itself reads its previous loop pass; one that has not run yet reads as empty), <code>{'{{ask:Question}}'}</code>, <code>{'{{fileRead:Question}}'}</code> or <code>{'{{filePath:Question}}'}</code> for a run input, or <code>{'{{vars.askName}}'}</code> for an answer saved by <code>{'{{ask[askName]:Question}}'}</code>.</>}>
       <MarkdownTextarea className="prompt" data-testid="prompt-textarea" rows={14} value={draft.config.prompt ?? ''} onChange={(prompt) => config({ prompt })} />
     </Field>
-    <TokenInsert tucked={false} tokens={['{{start}}', '{{input}}', '{{ask:Task}}', '{{ask[task]:Task}}', '{{vars.name}}', '{{item}}', '{{project.cwd}}', '{{loop.feedback}}', '{{nodes.<id>.output}}', '{{in.<port>}}']} onInsert={(token) => config({ prompt: (draft.config.prompt ?? '') + token })} />
+    <TokenInsert tucked={false} tokens={['{{start}}', '{{input}}', '{{ask:Task}}', '{{fileRead:Spec}}', '{{filePath:Notes}}', '{{ask[task]:Task}}', '{{vars.name}}', '{{item}}', '{{project.cwd}}', '{{loop.feedback}}', '{{nodes.<id>.output}}', '{{in.<port>}}']} onInsert={(token) => config({ prompt: (draft.config.prompt ?? '') + token })} />
     <Field label="Prompt hints" hint={<>Added after the prompt, before attached skills. The round's loop mode and feedback, then the routing contract, come last.</>} help={<>Same <code>{'{{…}}'}</code> references as the prompt. Use it when one node type appears in several places: a reviewer told to check a plan, then one told to check a diff.</>}>
       <MarkdownTextarea className="prompt" rows={4} value={draft.config.promptHints ?? ''} placeholder="Optional. What this placement specifically needs." onChange={(promptHints) => config({ promptHints: promptHints || undefined })} />
     </Field>
@@ -291,10 +291,10 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', def
               <>
                 {draft.type === 'start' && (
                   <>
-                    <Field label="Task prompt" help={<>Start holds the task text and passes it on as <code>{'{{start}}'}</code> — no AI runs here. Use <code>{'{{ask:Question}}'}</code> to collect an answer when a run starts; <code>{'{{ask[askName]:Question}}'}</code> saves it for every node as <code>{'{{vars.askName}}'}</code>.</>}>
+                    <Field label="Task prompt" help={<>Start holds the task text and passes it on as <code>{'{{start}}'}</code> — no AI runs here. Use <code>{'{{ask:Question}}'}</code> — or <code>{'{{fileRead:Question}}'}</code> / <code>{'{{filePath:Question}}'}</code> for a picked file — to collect an answer when a run starts; <code>{'{{ask[askName]:Question}}'}</code> saves it for every node as <code>{'{{vars.askName}}'}</code>.</>}>
                       <MarkdownTextarea className="prompt" rows={10} value={draft.config.text ?? ''} onChange={(text) => config({ text })} />
                     </Field>
-                    <TokenInsert tokens={['{{ask:Task}}', '{{ask[task]:Task}}', '{{project.cwd}}']} onInsert={(token) => config({ text: (draft.config.text ?? '') + token })} />
+                    <TokenInsert tokens={['{{ask:Task}}', '{{fileRead:Spec}}', '{{filePath:Notes}}', '{{ask[task]:Task}}', '{{project.cwd}}']} onInsert={(token) => config({ text: (draft.config.text ?? '') + token })} />
                   </>
                 )}
                 {isAgent && (
@@ -540,7 +540,7 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', def
                         ...workflows.map((w) => ({ value: w.id, label: w.name })),
                       ]} />
                     </Field>
-                    <Field label="Input" hint="Answers every {{ask}} question in that workflow.">
+                    <Field label="Input" hint="Answers every {{ask}}, {{fileRead}} and {{filePath}} question in that workflow: as text, as the contents of the file the input names, and as the path.">
                       <Input value={draft.config.input ?? ''} onChange={(e) => config({ input: e.target.value })} />
                     </Field>
                   </>
@@ -548,10 +548,10 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', def
                 {draft.type === 'text' && (
                   <>
                     <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Builds text from <code>{'{{…}}'}</code> references without calling an agent, e.g. to combine earlier outputs into one input.</AlertDescription></Alert>
-                    <Field label="Template" hint="{{input}}, {{start}}, {{nodes.<id>.output}}, {{ask:Question}}, {{ask[name]:Question}}, {{vars.name}}…">
+                    <Field label="Template" hint="{{input}}, {{start}}, {{nodes.<id>.output}}, {{ask:Question}}, {{fileRead:Question}}, {{filePath:Question}}, {{ask[name]:Question}}, {{vars.name}}…">
                       <Textarea className="prompt" rows={10} spellCheck={false} value={draft.config.template ?? ''} onChange={(e) => config({ template: e.target.value })} />
                     </Field>
-                    <TokenInsert tokens={['{{input}}', '{{start}}', '{{ask[name]:Question}}', '{{vars.name}}', '{{item}}', '{{project.cwd}}', '{{loop.feedback}}', '{{nodes.<id>.output}}']} onInsert={(token) => config({ template: (draft.config.template ?? '') + token })} />
+                    <TokenInsert tokens={['{{input}}', '{{start}}', '{{ask[name]:Question}}', '{{fileRead:Question}}', '{{filePath:Question}}', '{{vars.name}}', '{{item}}', '{{project.cwd}}', '{{loop.feedback}}', '{{nodes.<id>.output}}']} onInsert={(token) => config({ template: (draft.config.template ?? '') + token })} />
                   </>
                 )}
                 {draft.type === 'notify' && (

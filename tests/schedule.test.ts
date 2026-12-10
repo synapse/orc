@@ -105,6 +105,16 @@ test('editing only the title keeps the committed occurrence; a changed rule re-a
   assert.equal(retimed.nextOccurrence, '2026-06-01T13:00:00.000Z');
 });
 
+test('automation records carry the kind each saved answer was collected for', () => {
+  const now = iso('2026-06-01T12:00:00Z');
+  const timing: TimingKind = { kind: 'daily', time: '09:00', timeZone: 'Europe/Berlin' };
+  const kinded = buildAutomation(draft(timing, { answers: { Spec: 'typed' }, answersKinds: { Spec: 'fileRead' } }), undefined, now);
+  assert.deepEqual(kinded.answersKinds, { Spec: 'fileRead' });
+  // A draft saved without kinds (an older editor) stays untracked, so its refills stay permissive.
+  const legacy = buildAutomation(draft(timing, { answers: { Spec: 'typed' } }), undefined, now);
+  assert.equal(legacy.answersKinds, undefined);
+});
+
 test('one-shots retire after firing; repeating rules advance from now', () => {
   const now = iso('2026-06-01T12:00:00Z');
   const once = record({ kind: 'at', at: '2026-06-01T11:00:00Z' }, '2026-06-01T11:00:00Z');

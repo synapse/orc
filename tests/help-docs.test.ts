@@ -16,6 +16,12 @@ test('the guide covers run safety, script outputs, and the preferences tabs', ()
   assert.match(safety, /every run in the current project/, 'the run list scope matches WorkflowView filtering');
   assert.match(safety, /status \(running, succeeded, failed, cancelled\)/, 'the status vocabulary matches RunStatus');
   assert.match(section('Data passing') ?? '', /NAME=value/, 'script output declarations are explained');
+  assert.match(section('Data passing') ?? '', /\{\{fileRead:Title\}\}/, 'the file-read run input is documented');
+  assert.match(section('Data passing') ?? '', /\{\{filePath:Title\}\}/, 'the file-path run input is documented');
+  assert.match(section('Data passing') ?? '', /case-sensitive/, 'run-input tag casing is documented');
+  assert.match(section('Data passing') ?? '', /never treated as references/, 'answers-as-data semantics are documented');
+  assert.match(section('Data passing') ?? '', /answers every run-input question/, 'sub-workflow input semantics are documented');
+  assert.match(safety, /Saved answers live with the run record/, 'answer retention is called out');
   const preferences = section('Preferences & updates');
   assert.ok(preferences, 'preferences are discoverable in the table of contents');
   assert.match(preferences, /Automatically check for updates/, 'the update preference matches the UI');
@@ -67,6 +73,7 @@ test('the guide explains how to set up and manage a scheduled workflow', () => {
   assert.match(part, /Run now/, 'manual firing is explained');
   assert.match(part, /Pause/, 'pausing an existing schedule is explained');
   assert.match(part, /only while Orc is open/, 'the in-app scheduling boundary is stated');
+  assert.match(part, /`\{\{ask\}\}`, `\{\{fileRead\}\}` or `\{\{filePath\}\}` inputs/, 'the schedule form documents file inputs');
   assert.match(part, /saved workflow is what a run executes/, 'the saved-document requirement is stated');
 });
 

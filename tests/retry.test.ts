@@ -87,6 +87,21 @@ test('retry fills edited prompts with persisted original run answers', async () 
   assert.equal(result.nodes.failed.outputs?.text, 'Edited: original answer|Original brief');
 });
 
+test('retry refuses saved answers whose kind changed under the same title', async () => {
+  const { workflow, cwd } = fixture();
+  (workflow.nodes[2].config as any).prompt = '{{ask:Topic}}|{{start}}';
+  const source = await runWorkflow(fillAsks(workflow, { Topic: 'original answer' }), { runId: 'kind-source' });
+  assert.deepEqual(source.snapshot.runInputKinds, { Topic: 'text' });
+  const store = createStore(path.join(cwd, 'kind-store'));
+  store.saveRun(source);
+  const current = fix(workflow);
+  (current.nodes[2].config as any).prompt = '{{filePath:Topic}}|{{start}}';
+  await assert.rejects(
+    runWorkflow(current, { runId: 'kind-swap', retry: { run: store.getRun(source.id), nodeId: 'failed' } }),
+    /"Topic" was answered as \{\{ask\}\} but the workflow now asks for \{\{filePath\}\}/,
+  );
+});
+
 test('retry keeps named ask variables usable in downstream nodes', async () => {
   const { workflow, counter } = fixture();
   (workflow.nodes[0].config as any).text = '{{ask[brief]:Topic}}';

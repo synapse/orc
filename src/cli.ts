@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { runWorkflow } from './core/engine.ts';
 import { validate } from './core/graph.ts';
-import { fillAsks, findAsks } from './core/asks.ts';
+import { fillAsks, findAskDefinitions } from './core/asks.ts';
+import { resolveRunInput } from './core/fileInputs.ts';
 import { createInterface } from 'node:readline';
 import { importWiresFormat, isWiresFormat } from './core/import.ts';
 import { BUILTIN_PROVIDERS, ProviderDef } from './core/schema.ts';
@@ -26,17 +27,25 @@ const errors = issues.filter((i) => i.severity === 'error');
 if (errors.length) { for (const i of errors) console.error(`✗ ${i.code} ${i.nodeId ?? i.edgeId ?? 'workflow'}: ${i.message}`); process.exit(1); }
 if (process.argv.includes('--validate')) { console.log('✓ valid'); process.exit(0); }
 
-// {{ask:Title}}: answer in the terminal (multi-line; finish each answer with a line containing only ".").
-const asks = findAsks(doc);
+const RUN_INPUT_HINTS: Record<string, string> = { fileRead: ' (file path, .md or .txt)', filePath: ' (file path)' };
+
+// {{ask:Title}} / {{fileRead:Title}} / {{filePath:Title}}: answer in the terminal (multi-line; finish each answer with a line containing only ".").
+const asks = findAskDefinitions(doc);
 if (asks.length) {
-  if (!process.stdin.isTTY) { console.error(`this workflow asks for input (${asks.join(', ')}); run it in a terminal`); process.exit(2); }
+  if (!process.stdin.isTTY) { console.error(`this workflow asks for input (${asks.map((ask) => ask.key).join(', ')}); run it in a terminal`); process.exit(2); }
   const rl = createInterface({ input: process.stdin, output: process.stderr });
   const answers: Record<string, string> = {};
-  for (const t of asks) {
-    console.error(`\n${t} (end with a line containing only "."):`);
+  const cwd = (doc as { cwd?: string }).cwd || process.cwd();
+  for (const ask of asks) {
+    const hint = RUN_INPUT_HINTS[ask.kind] ?? '';
+    console.error(`\n${ask.key}${hint} (end with a line containing only "."):`);
     const lines: string[] = [];
     for await (const line of rl) { if (line === '.') break; lines.push(line); }
-    answers[t] = lines.join('\n');
+    const answer = lines.join('\n');
+    // Typed answers normalize to what the GUI picker would have produced: blank means no answer,
+    // paths resolve against the workflow's cwd, and a {{fileRead}} path is read like the picker reads it.
+    try { answers[ask.key] = resolveRunInput(ask.kind, answer, cwd); }
+    catch (e) { console.error(`✗ ${ask.key}: ${(e as Error).message}`); process.exit(2); }
   }
   rl.close();
   Object.assign(doc, fillAsks(doc, answers));

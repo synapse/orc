@@ -1,5 +1,5 @@
 import { Workflow, type NodeRun, type RunRecord } from './schema.ts';
-import { fillAsks, findAsks } from './asks.ts';
+import { assertAnswerKinds, fillAsks, findAskDefinitions, findAsks } from './asks.ts';
 import { startProvider, validate } from './graph.ts';
 
 /** Preserve saved context while applying current edits to every step that may execute again. */
@@ -39,6 +39,9 @@ export function prepareRetry(source: RunRecord, input: unknown, nodeId: string):
     return edited;
   });
   const pending = { nodes: nodes.filter((node) => executionNodes.has(node.id)), runVars: previous.runVars };
+  // A kind swap under an unchanged title is refused before the missing-answer check: the saved answer
+  // exists, it just was not collected for what the tag asks now.
+  assertAnswerKinds(findAskDefinitions(pending), previous.runInputKinds);
   const missing = findAsks(pending).filter((title) => !Object.hasOwn(previous.runInputs ?? {}, title));
   if (missing.length) throw new Error(`No saved answer for ${missing.join(', ')}. Replace these questions with their values in the node inspector or start a new workflow run.`);
   const filled = fillAsks(pending, previous.runInputs ?? {});

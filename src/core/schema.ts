@@ -414,7 +414,7 @@ export const PlanNode = z.object({
 });
 export type PlanNode = z.infer<typeof PlanNode>;
 
-/** Runs another saved workflow; every {{ask}} in it is answered with `input`. */
+/** Runs another saved workflow; every run-input question in it is answered with `input` (a {{fileRead}} reads it as the Markdown/text file it names). */
 export const SubworkflowNode = z.object({ ...base, type: z.literal('subworkflow'), config: z.object({ workflowId: z.string(), input: z.string().default('{{input}}'), errorExit }) });
 
 /** No agent: renders a {{…}} template; the result is its output. */
@@ -519,6 +519,7 @@ export const Workflow = z.object({
   description: z.string().optional(),
   cwd: z.string().optional(), // project folder: every node runs here
   runInputs: z.record(z.string(), z.string()).optional(), // original ask answers in resolved run snapshots
+  runInputKinds: z.record(z.string(), z.enum(['text', 'fileRead', 'filePath'])).optional(), // kind each runInputs answer was collected for, so refills refuse a kind swap under one title
   runVars: z.record(z.string(), z.string()).optional(), // named ask answers, referenced as {{vars.name}}
   skills: z.array(SkillDefinition).refine(skills => new Set(skills.map(s => s.id)).size === skills.length, "Skill IDs must be unique").default([]),
   nodes: z.array(WorkflowNode),

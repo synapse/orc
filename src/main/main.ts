@@ -23,7 +23,8 @@ import { createStore } from '../core/store.ts';
 import { isVisibleOn } from './window-bounds.ts';
 import { appleScriptNotification } from './desktop-notification.ts';
 import { Project } from '../core/projects.ts';
-import { fillAsks } from '../core/asks.ts';
+import { assertAnswerKinds, fillAsks, findAskDefinitions } from '../core/asks.ts';
+import { FILE_READ_EXTENSIONS, readTextFile, resolveRunInput } from '../core/fileInputs.ts';
 import { buildAutomation } from '../core/schedule.ts';
 import { createScheduler } from './schedule.ts';
 import { seedCommunityFixture, seedSmoke, runSmoke } from './smoke.ts';
@@ -266,6 +267,16 @@ handle('dialog:dir', None, async () => {
   const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory', 'createDirectory'] });
   return r.canceled ? null : r.filePaths[0];
 });
+handle('dialog:file', None, async () => {
+  const r = await dialog.showOpenDialog(win!, { properties: ['openFile'] });
+  return r.canceled ? null : r.filePaths[0];
+});
+// {{fileRead}}: pick a Markdown or text file and hand its contents to the run. The picker filters to
+// .md/.txt and readTextFile enforces the same list, so a path typed into the dialog cannot slip through.
+handle('dialog:fileRead', None, async () => {
+  const r = await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: 'Markdown and Text', extensions: FILE_READ_EXTENSIONS }] });
+  return r.canceled ? null : readTextFile(r.filePaths[0]);
+});
 
 /** Probe a provider's executable with --version. Custom CLIs may not support it; that's reported, not fatal. */
 async function detect(def: ProviderDef) {
@@ -373,6 +384,24 @@ function showDesktopNotification(title: string, message: string): void {
 }
 
 function startRun(doc: unknown, send: (ch: string, v: unknown) => void, options: StartRunOptions = {}) {
+  // A fresh run's {{filePath}} answers are normalized and required to name existing files, exactly like a
+  // terminal answer: trimmed, dequoted, ~-expanded, resolved against the workflow folder — and stored back
+  // resolved, so nodes receive the same absolute path the CLI would produce. A path typed into the run
+  // dialog (or saved into an automation) otherwise reaches nodes unchecked. Retries reuse the original
+  // run's recorded answers verbatim and stay exempt: the file may legitimately be gone by then, and the
+  // retry replays the original run's inputs as they were.
+  if (!options.retry) {
+    const filled = doc as { cwd?: string; runInputs?: Record<string, string>; runInputKinds?: Record<string, string> };
+    const runInputs = (filled.runInputs ??= {});
+    for (const [key, kind] of Object.entries(filled.runInputKinds ?? {})) {
+      if (kind !== 'filePath') continue;
+      try {
+        runInputs[key] = resolveRunInput('filePath', runInputs[key] ?? '', filled.cwd ?? process.cwd());
+      } catch (error) {
+        throw new Error(`"${key}": {{filePath}} answer ${(error as Error).message}`);
+      }
+    }
+  }
   const runId = randomUUID();
   const retry = options.retry;
   const ac = new AbortController();
@@ -544,6 +573,7 @@ handle('automation:run', Id, async (id) => {
   const automation = store.getAutomation(id);
   const found = store.findWorkflow(automation.workflowId);
   if (!found) throw new Error('The workflow for this automation is no longer available.');
+  assertAnswerKinds(findAskDefinitions(found.workflow), automation.answersKinds);
   const runId = startRun(fillAsks(found.workflow, automation.answers), scheduledSend, { scheduledBy: { automationId: automation.id } });
   const now = new Date().toISOString();
   store.saveAutomation({
@@ -560,11 +590,14 @@ const scheduler = createScheduler({
   saveAutomation: (automation) => store.saveAutomation(automation),
   findWorkflow: (workflowId) => store.findWorkflow(workflowId),
   isWorkflowActive: (workflowId) => [...active.values()].some((entry) => entry.workflowId === workflowId),
-  startWorkflow: (workflow, automation) => startRun(
-    fillAsks(workflow, automation.answers),
-    scheduledSend,
-    { scheduledBy: { automationId: automation.id } },
-  ),
+  startWorkflow: (workflow, automation) => {
+    assertAnswerKinds(findAskDefinitions(workflow), automation.answersKinds);
+    return startRun(
+      fillAsks(workflow, automation.answers),
+      scheduledSend,
+      { scheduledBy: { automationId: automation.id } },
+    );
+  },
   onError: (error, automation) => console.error(`[automation] ${automation?.title ?? 'scheduler'}:`, error),
 });
 

@@ -4,16 +4,18 @@ import type { Workflow } from '../../core/schema.ts';
 import { Field } from '../form.tsx';
 import { Icon } from './Icon.tsx';
 import { Modal } from './Modal.tsx';
+import { RunInput } from './RunInput.tsx';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { Textarea } from '@/components/ui/textarea';
 
-/** Under each run input: "Optional." plus, when the ask saves its answer, the `{{vars.name}}` it is stored as. */
+/** Under each run input: what it collects, plus, when the ask saves its answer, the `{{vars.name}}` it is stored as. */
 function AskHint({ ask }: { ask: AskDefinition }) {
   return (
     <>
-      Optional.
+      {ask.kind === 'fileRead' ? 'Optional. Pick a Markdown or text file; its contents replace the tag.'
+        : ask.kind === 'filePath' ? 'Optional. Pick a file; its path replaces the tag.'
+        : 'Optional.'}
       {ask.varName && (
         <span>
           {' '}Saved for this run as <code>{`{{vars.${ask.varName}}}`}</code>.
@@ -32,7 +34,7 @@ function nodeDetail(node: Workflow['nodes'][number]) {
   return node.type;
 }
 
-/** Run the open workflow: shows its {{ask}} questions, then starts the run. */
+/** Run the open workflow: shows its {{ask}} / {{fileRead}} / {{filePath}} run inputs, then starts the run. */
 export function RunDialog({ workflow, onClose, onRun }: {
   workflow: Workflow;
   onClose: () => void;
@@ -78,13 +80,14 @@ export function RunDialog({ workflow, onClose, onRun }: {
       <section className="run-inputs flex flex-col gap-4" data-testid="run-inputs">
         {asks.length > 0 && asks.map((ask, index) => (
           <Field label={ask.title} key={ask.key} hint={<AskHint ask={ask} />}>
-            <Textarea
+            <RunInput
+              ask={ask}
               autoFocus={index === 0}
               rows={4}
               value={answers[ask.key] ?? ''}
               placeholder="Describe what you want the agents to do…"
               disabled={busy}
-              onChange={(e) => setAnswers((a) => ({ ...a, [ask.key]: e.target.value }))}
+              onChange={(value) => setAnswers((a) => ({ ...a, [ask.key]: value }))}
             />
           </Field>
         ))}
