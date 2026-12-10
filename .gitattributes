@@ -1,0 +1,6 @@
+# Keep line endings consistent across platforms: the working tree and the index use LF.
+# Tests compare file contents and hashes, so CRLF checkouts (core.autocrlf=true on Windows)
+# break schema/hash/regex assertions. Batch shims are the classic exception.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf

@@ -17,18 +17,28 @@ import {
 
 const APPROVAL_TEXT = Array.from({ length: 40 }, (_, index) => `Line ${index + 1}: release note detail`).join('\n');
 
+/**
+ * `echo` is a shell builtin, not a Windows binary: bare `echo` only resolves where a POSIX-like
+ * tool set (Git for Windows) is on PATH. On Windows the same text goes through `cmd /d /c` with
+ * the whole command as one argument — Node quotes it, and cmd strips the outer quotes.
+ */
+const echoNode = (text: string) => (process.platform === 'win32'
+  ? { command: 'cmd', args: ['/d', '/c', `echo ${text}`] }
+  : { command: 'echo', args: [text] });
+
 export function seedSmoke(store: Store) {
   const project = createProject(os.tmpdir()); project.name = 'Orc demo';
   project.workflows.push(instantiateWorkflow(WORKFLOW_TEMPLATES[0], project));
   store.saveProject(project);
   store.saveWorkflow(Workflow.parse({ schemaVersion: 1, id: 'smoke-echo', name: 'Smoke echo', description: 'A local command workflow for UI verification.', nodes: [
     { id: 'start', name: 'Task brief', type: 'start', position: { x: 0, y: 160 }, config: { text: '{{ask:Task}}' }, ui: { icon: 'play', color: 'teal' } },
-    { id: 'echo', name: 'Echo task', type: 'script', position: { x: 300, y: 160 }, config: { command: 'echo', args: ['{{start}}'] }, ui: { icon: 'terminal', color: 'blue' } },
+    { id: 'echo', name: 'Echo task', type: 'script', position: { x: 300, y: 160 }, config: echoNode('{{start}}'), ui: { icon: 'terminal', color: 'blue' } },
     { id: 'end', name: 'Complete', type: 'end', position: { x: 600, y: 160 }, ui: { icon: 'flag', color: 'slate' } },
   ], edges: [{ id: 'a', source: 'start', target: 'echo' }, { id: 'b', source: 'echo', target: 'end' }] }));
   store.saveWorkflow(Workflow.parse({ schemaVersion: 1, id: 'smoke-background', name: 'Background wait', nodes: [
     { id: 'start', type: 'start', position: { x: 0, y: 160 } },
-    { id: 'wait', name: 'Wait in background', type: 'script', position: { x: 300, y: 160 }, config: { command: '/bin/sleep', args: ['5'] } },
+    // ~5s wait with a command that exists on every platform: /bin/sleep is POSIX-only and ping ships with Windows.
+    { id: 'wait', name: 'Wait in background', type: 'script', position: { x: 300, y: 160 }, config: process.platform === 'win32' ? { command: 'ping', args: ['-n', '6', '127.0.0.1'] } : { command: '/bin/sleep', args: ['5'] } },
     { id: 'end', type: 'end', position: { x: 600, y: 160 } },
   ], edges: [{ id: 'a', source: 'start', target: 'wait' }, { id: 'b', source: 'wait', target: 'end' }] }));
   store.saveWorkflow(Workflow.parse({ schemaVersion: 1, id: 'smoke-approval', name: 'Approval check', description: 'Waits for your sign-off in an approval window.', nodes: [
@@ -42,12 +52,12 @@ export function seedSmoke(store: Store) {
       { key: 'channel', label: 'Channel', type: 'enum', options: ['stable', 'beta'], showWhen: { key: 'notify', equals: true } },
       { key: 'hint', label: 'Hint', type: 'note', description: 'No answer needed.' },
     ] } } },
-    { id: 'publish', name: 'Publish notes', type: 'script', position: { x: 600, y: 160 }, config: { command: 'echo', args: ['Published: {{input}}'] } },
+    { id: 'publish', name: 'Publish notes', type: 'script', position: { x: 600, y: 160 }, config: echoNode('Published: {{input}}') },
     { id: 'end', type: 'end', position: { x: 900, y: 160 } },
   ], edges: [{ id: 'a', source: 'start', target: 'signoff' }, { id: 'b', source: 'signoff', target: 'publish', sourceHandle: 'approve' }, { id: 'c', source: 'signoff', target: 'end', sourceHandle: 'reject' }, { id: 'd', source: 'publish', target: 'end' }] }));
   store.saveWorkflow(Workflow.parse({ schemaVersion: 1, id: 'smoke-failure', name: 'Failure example', nodes: [
     { id: 'start', type: 'start', position: { x: 0, y: 160 }, config: { provider: 'custom', command: 'cat', text: 'Saved retry task' } },
-    { id: 'collect', name: 'Collect context', type: 'script', position: { x: 300, y: 160 }, config: { command: 'echo', args: ['Saved research for {{start}}'] } },
+    { id: 'collect', name: 'Collect context', type: 'script', position: { x: 300, y: 160 }, config: echoNode('Saved research for {{start}}') },
     { id: 'fail', name: 'Failing command', type: 'script', position: { x: 600, y: 160 }, config: { command: 'orc-no-such-command', args: ['{{input}}'] } },
     { id: 'comments', name: 'PR comments', type: 'agent', position: { x: 900, y: 160 }, config: { provider: 'custom', command: 'orc-stale-comments-command', prompt: '{{input}}' } },
     { id: 'end', type: 'end', position: { x: 1200, y: 160 } },

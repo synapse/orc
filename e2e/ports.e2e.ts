@@ -8,11 +8,15 @@ export async function runPorts(env: SmokeEnv) {
 
 
     // Ports are inspectable: the run records the named values a node read, and both inspector tabs list them.
+    // printf is POSIX-only; cmd's echo prints the same key=value line on Windows (cmd /d ignores AutoRun).
+    const planSrcConfig = process.platform === 'win32'
+      ? { command: 'cmd', args: ['/d', '/c', 'echo plan=THE PLAN'], outputs: ['plan', 'extra'] }
+      : { command: '/usr/bin/printf', args: ['plan=THE PLAN\n'], outputs: ['plan', 'extra'] };
     const portDoc = {
       schemaVersion: 1, id: 'smoke-port-runtime', name: 'Port runtime', skills: [],
       nodes: [
         { id: 'start', type: 'start', position: { x: 0, y: 160 }, config: { text: 'Say hello to the dummy port demo.' } },
-        { id: 'plan-src', type: 'script', position: { x: 300, y: 160 }, config: { command: '/usr/bin/printf', args: ['plan=THE PLAN\n'], outputs: ['plan', 'extra'] } },
+        { id: 'plan-src', type: 'script', position: { x: 300, y: 160 }, config: planSrcConfig },
         { id: 'reader', type: 'text', position: { x: 600, y: 160 }, config: { template: '{{in.plan}}' } },
         { id: 'end', type: 'end', position: { x: 900, y: 160 }, config: {} },
       ],

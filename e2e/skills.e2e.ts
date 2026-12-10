@@ -66,10 +66,12 @@ export async function runSkillIpc(env: SmokeEnv) {
   } = env;
 
 
+    // `more` echoes its stdin like `cat`, and ships in System32 on every Windows install (bare `cat` is not a Windows binary).
+    const catCommand = process.platform === 'win32' ? 'more' : '/bin/cat';
     await js(`const skill=(await window.orc.getSkills()).find(s=>s.name==='Updated smoke skill');
       window.__skillRunId=await window.orc.startRun({schemaVersion:1,id:'smoke-skills-runtime',name:'Skill execution',skills:[{...skill,instructions:'Stale embedded instructions'}],nodes:[
-        {id:'start',type:'start',position:{x:0,y:0},config:{provider:'custom',command:'/bin/cat',text:''},skillIds:[skill.id]},
-        {id:'skill-agent',type:'agent',position:{x:150,y:0},config:{provider:'custom',command:'/bin/cat',prompt:'Run'},skillIds:[skill.id]},
+        {id:'start',type:'start',position:{x:0,y:0},config:{provider:'custom',command:${JSON.stringify(catCommand)},text:''},skillIds:[skill.id]},
+        {id:'skill-agent',type:'agent',position:{x:150,y:0},config:{provider:'custom',command:${JSON.stringify(catCommand)},prompt:'Run'},skillIds:[skill.id]},
         {id:'end',type:'end',position:{x:300,y:0},skillIds:[skill.id]}
       ],edges:[{id:'lead',source:'start',target:'skill-agent'},{id:'finish',source:'skill-agent',target:'end'}]});`);
     await wait(`(await window.orc.getRun(window.__skillRunId)).run.status==='succeeded'`, 'run with attached skill executes through IPC');

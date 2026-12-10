@@ -256,7 +256,7 @@ test('Windows batch shims resolve to their Node entry, or fail with an actionabl
     assert.equal(acpExecutable(shim).path, shim, 'a resolvable shim is available');
     const launch = prepareAcpSpawn(shim, ['--acp']);
     assert.deepEqual(launch.args, [entry, '--acp']);
-    assert.ok(launch.cmd.endsWith('node') || launch.cmd === process.execPath, 'the shim runs under Node');
+    assert.ok(/node(\.exe)?$/i.test(launch.cmd) || launch.cmd === process.execPath, 'the shim runs under Node'); // Windows resolves node.exe
     assert.match(acpExecutable(bare).error ?? '', /Node entry could not be resolved/);
   } finally {
     Object.defineProperty(process, 'platform', descriptor);
@@ -274,7 +274,7 @@ test('a locally installed adapter launches through node, not an npx shim', () =>
   const resolved = adapterCommand(root, '@agentclientprotocol/fake-acp');
   assert.ok('command' in resolved);
   assert.deepEqual(resolved.args, [entry]);
-  assert.ok(resolved.command.endsWith('node') || resolved.command === process.execPath, 'the adapter runs under Node');
+  assert.ok(/node(\.exe)?$/i.test(resolved.command) || resolved.command === process.execPath, 'the adapter runs under Node'); // Windows resolves node.exe
   const missing = adapterCommand(root, '@agentclientprotocol/missing');
   assert.ok('error' in missing && /not found/.test(missing.error));
 });

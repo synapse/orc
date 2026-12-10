@@ -51,9 +51,11 @@ export async function runLibrary(env: SmokeEnv) {
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
     await wait(`!document.querySelector('[data-slot="dropdown-menu-content"]')`, 'Escape closes the node modal footer menu');
     // Shrink the window so the prompt tab overflows the modal body; the footer must stay pinned.
-    win.setSize(1440, 520);
+    // setContentSize (not setSize) keeps the innerHeight checks frame-independent on Windows, where
+    // setSize's height includes the title bar. The OS may nudge these sizes (minHeight clamp,
+    // fractional DPI), so the checks below tolerate a few pixels rather than exact geometry.
     await wait(`(() => { const d = document.querySelector('[data-testid="node-editor"]'); const body = d.querySelector('[data-testid="modal-body"]'); const footer = d.querySelector('[data-testid="dialog-footer"]'); return body.scrollHeight > body.clientHeight && footer.getBoundingClientRect().bottom <= d.getBoundingClientRect().bottom + 1 && footer.getBoundingClientRect().bottom <= innerHeight; })()`, 'tall modal content scrolls and keeps the footer on screen');
-    win.setSize(1440, 900);
+    win.setContentSize(1440, 900);
     await wait(`innerHeight >= 890`, 'window height restored');
     await textClick('[data-testid="node-editor"] [data-testid="dialog-footer"] button', 'Cancel');
     await acceptConfirm();
