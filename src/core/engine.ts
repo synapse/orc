@@ -951,8 +951,9 @@ const executors: { [T in WorkflowNode['type']]: Executor<Extract<WorkflowNode, {
       fileAccess: fsFileAccess,
     }, {
       runBuild: n.config.buildCommand ? async (command, cwd) => {
-        const [cmd, ...args] = command.split(/\s+/);
-        const p = await runProcess({ cmd, args, cwd, timeoutMs: ctx.doc.settings.defaultTimeoutMs, signal: ctx.signal });
+        // The build command is a user-typed shell string: whitespace splitting breaks quoted
+        // paths (`C:\Program Files\...`) and .cmd shims, so run it through a real shell.
+        const p = await runProcess({ cmd: command, args: [], shell: true, cwd, timeoutMs: ctx.doc.settings.defaultTimeoutMs, signal: ctx.signal });
         return { exitCode: p.exitCode, output: `${p.stdout}\n${p.stderr}`.trim() };
       } : undefined,
     });

@@ -17,6 +17,9 @@ export interface ProcOptions {
   cwd?: string;
   env?: NodeJS.ProcessEnv;
   stdin?: string;
+  /** Run cmd as a shell string (spawn's shell mode: cmd /d /s /c on Windows, sh -c elsewhere).
+   * For user-typed commands where quoting, spaces in paths, or .cmd shims must work verbatim. */
+  shell?: boolean;
   timeoutMs?: number;
   signal?: AbortSignal;
   killGraceMs?: number;
@@ -105,6 +108,7 @@ export function runProcess(o: ProcOptions): Promise<ProcResult> {
       detached: !isWin,
       stdio: [o.stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
       windowsHide: true,
+      shell: o.shell,
     });
     let killTimer: NodeJS.Timeout | undefined;
     const stop = () => {

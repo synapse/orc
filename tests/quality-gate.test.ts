@@ -427,7 +427,9 @@ test('scenario 9: strict level with failing build → FAILED', async () => {
         accessibilityNode: 'a11y',
         qaNode: 'qa',
         screenshots: { desktop: 'shot-desktop.png', mobile: 'shot-mobile.png' },
-        buildCommand: `${process.execPath} -e process.exit(1)`,
+        // Quoted: the node path may contain spaces (C:\Program Files), and the gate runs
+        // build commands through a shell, exactly like the app does with user-typed commands.
+        buildCommand: `"${process.execPath}" -e process.exit(1)`,
         refinementLoopId: 'e7',
         maxRefinementIterations: 2,
       },
@@ -507,7 +509,7 @@ test('strict happy path: screenshots pass, build exits 0 → APPROVED', async ()
         accessibilityNode: 'a11y',
         qaNode: 'qa',
         screenshots: { desktop: 'shot-desktop.png', mobile: 'shot-mobile.png' },
-        buildCommand: `${process.execPath} -e process.exit(0)`,
+        buildCommand: `"${process.execPath}" -e process.exit(0)`,
         refinementLoopId: 'e7',
         maxRefinementIterations: 2,
       },

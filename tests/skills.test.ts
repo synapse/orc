@@ -129,7 +129,8 @@ test('exported workflow runs headlessly using embedded definitions without the d
   try {
     const file = path.join(dir, 'workflow.json');
     fs.writeFileSync(file, JSON.stringify(bundleSkills(workflow(), [skill(), skill('t', 'Headless skill')])));
-    const output = execFileSync(process.execPath, [path.join(import.meta.dirname, '../src/cli.ts'), file], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const launch = (await import('./ts-child.ts')).tsChildLaunch(path.join(import.meta.dirname, '../src/cli.ts'), [file]);
+    const output = execFileSync(launch.cmd, launch.args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     assert.ok(output.includes(skill().instructions));
     assert.ok(output.includes('Headless skill'));
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
