@@ -22,6 +22,9 @@ interface Block {
   language?: string;
   mode: Mode;
   newline?: boolean;
+  /** True only for a provider signal that a new call/occurrence is starting (e.g. tool_execution_start):
+   * reusing a known key then starts a new entry instead of replacing the previous occurrence. */
+  fresh?: boolean;
 }
 
 /**
@@ -67,6 +70,7 @@ interface Cursor {
   state: NodeState;
   openGroupIndex: number; // -1 when nothing is open (e.g. after a seal or a non-block event)
   blockIndex: Map<string, { groupIndex: number; entryIndex: number }>;
+  rebirths: number; // monotonic counter for minting keys of reborn (identity-reusing) entries
 }
 
 type Obj = Record<string, any>;
@@ -106,7 +110,10 @@ const keyFor = (nodeId: string, messageId: string, index: number, kind: LiveKind
  * - chat/thinking blocks always start a new group and seal whatever was open before them
  * - consecutive tool calls (same node, same run) gather into one open `tools` group; a thinking/chat block closes it
  * - error/log lines stay flat and break the open tools group
- * - once a group is sealed, the entry can never be updated again: late updates for it are dropped
+ * - once a group is sealed, its entries never change again; a later block that reuses a sealed
+ *   entry's identity starts a new entry/group instead of rewriting the sealed one. The same
+ *   applies inside an open tools group when a provider signals a fresh call start (Block.fresh)
+ *   reusing an id that is already in the group
  * - every group is retained, in stream order, as an immutable history entry
  */
 export function liveGroups(events: RunEvent[]): LiveGroup[] {
@@ -116,7 +123,7 @@ export function liveGroups(events: RunEvent[]): LiveGroup[] {
   const cursorFor = (nodeId: string): Cursor => {
     let cursor = cursors.get(nodeId);
     if (!cursor) {
-      cursor = { state: emptyNodeState(), openGroupIndex: -1, blockIndex: new Map() };
+      cursor = { state: emptyNodeState(), openGroupIndex: -1, blockIndex: new Map(), rebirths: 0 };
       cursors.set(nodeId, cursor);
     }
     return cursor;
@@ -129,22 +136,33 @@ export function liveGroups(events: RunEvent[]): LiveGroup[] {
   const applyBlock = (cursor: Cursor, block: Block, event: RunEvent) => {
     if (block.mode === 'replace' && !block.text) return;
 
+    let key = block.key;
     const located = cursor.blockIndex.get(block.key);
     if (located !== undefined) {
       const group = groups[located.groupIndex];
-      if (group.sealed) return; // a passed group is final — late updates for it are dropped
-      const entry = group.entries[located.entryIndex];
-      entry.ts = event.ts;
-      entry.text = block.mode === 'append' ? entry.text + (block.newline && entry.text ? '\n' : '') + block.text : block.text;
-      entry.language = block.language ?? entry.language;
-      return;
+      const existing = group.entries[located.entryIndex];
+      if (!group.sealed && !block.fresh) {
+        existing.ts = event.ts;
+        existing.text = block.mode === 'append' ? existing.text + (block.newline && existing.text ? '\n' : '') + block.text : block.text;
+        existing.language = block.language ?? existing.language;
+        return;
+      }
+      // The identity is being reused: either it belongs to a sealed group, or the provider
+      // signalled a fresh start (block.fresh) for a call whose id was already handed out.
+      // Either way it is a new occurrence: it gets its own entry below (extending the open
+      // tools group or starting a new group) and the earlier entry keeps its content.
+      // The one exception is an exact re-statement of the existing text, which would only
+      // duplicate it — that covers providers restating a finished block at message_end.
+      if (block.mode === 'replace' && block.text === existing.text) return;
+      const rebirthNumber = ++cursor.rebirths;
+      key = `${block.key}\u0000again\u0000${rebirthNumber}`;
     }
 
     // A tool-call block with the same node as the open tools group extends it.
     if (block.kind === 'code' && cursor.openGroupIndex >= 0) {
       const tail = groups[cursor.openGroupIndex];
       if (tail.kind === 'tools') {
-        const entry: LiveEntry = { key: block.key, nodeId: block.nodeId, kind: 'code', text: block.text, language: block.language, ts: event.ts };
+        const entry: LiveEntry = { key, nodeId: block.nodeId, kind: 'code', text: block.text, language: block.language, ts: event.ts };
         tail.entries.push(entry);
         cursor.blockIndex.set(block.key, { groupIndex: cursor.openGroupIndex, entryIndex: tail.entries.length - 1 });
         return;
@@ -156,9 +174,9 @@ export function liveGroups(events: RunEvent[]): LiveGroup[] {
       groups[cursor.openGroupIndex].sealed = true;
       cursor.openGroupIndex = -1;
     }
-    const entry: LiveEntry = { key: block.key, nodeId: block.nodeId, kind: block.kind, text: block.text, language: block.language, ts: event.ts };
+    const entry: LiveEntry = { key, nodeId: block.nodeId, kind: block.kind, text: block.text, language: block.language, ts: event.ts };
     const groupIndex = groups.push({
-      key: block.key, kind: groupKindFor(block.kind), nodeId: block.nodeId, ts: event.ts, entries: [entry], sealed: false,
+      key, kind: groupKindFor(block.kind), nodeId: block.nodeId, ts: event.ts, entries: [entry], sealed: false,
     }) - 1;
     cursor.openGroupIndex = groupIndex;
     cursor.blockIndex.set(block.key, { groupIndex, entryIndex: 0 });
@@ -375,7 +393,7 @@ function piBlocks(event: StdoutEvent, data: Obj, state: NodeState): Block[] {
     const id = text(data.toolCallId) ?? text(data.id) ?? `tool-${event.seq}`;
     const tool = { name: text(data.toolName) ?? text(data.name) ?? 'tool', args: data.args ?? data.arguments };
     state.tools.set(id, tool);
-    return [{ key: keyFor(event.nodeId, `pi:tool:${id}`, 0, 'code'), nodeId: event.nodeId, kind: 'code', text: toolText(tool.name, tool.args), language: 'json', mode: 'replace' }];
+    return [{ key: keyFor(event.nodeId, `pi:tool:${id}`, 0, 'code'), nodeId: event.nodeId, kind: 'code', text: toolText(tool.name, tool.args), language: 'json', mode: 'replace', fresh: true }];
   }
   if (type === 'tool_execution_update' || type === 'tool_execution_end') {
     const id = text(data.toolCallId) ?? text(data.id) ?? `tool-${event.seq}`;
@@ -422,7 +440,7 @@ function hermesBlocks(event: StdoutEvent, data: Obj, state: NodeState): Block[] 
     const id = text(data.tool_call_id) ?? `tool-${event.seq}`;
     const tool = { name: text(data.name) ?? 'tool', args: data.input };
     state.tools.set(id, tool);
-    return [{ key: keyFor(event.nodeId, `hermes:tool:${id}`, 0, 'code'), nodeId: event.nodeId, kind: 'code', text: toolText(tool.name, tool.args), language: 'json', mode: 'replace' }];
+    return [{ key: keyFor(event.nodeId, `hermes:tool:${id}`, 0, 'code'), nodeId: event.nodeId, kind: 'code', text: toolText(tool.name, tool.args), language: 'json', mode: 'replace', fresh: true }];
   }
   if (type === 'tool_result') {
     const id = text(data.tool_call_id) ?? `tool-${event.seq}`;
@@ -492,7 +510,8 @@ function parseStdout(line: string, event: StdoutEvent, state: NodeState): Block[
 
 /**
  * Flat view of the group history: the same ordered entries the groups render, with the same
- * folding/sealing rules (streamed updates fold into the same entry, passed entries are dropped).
+ * folding/sealing rules (streamed updates fold into the same open entry; reusing a sealed
+ * entry's identity starts a new occurrence that later updates fold into).
  */
 export function liveEntries(events: RunEvent[]): LiveEntry[] {
   return liveGroups(events).flatMap((group) => group.entries);

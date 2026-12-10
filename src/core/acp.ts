@@ -126,6 +126,13 @@ export function runAcpPrompt(o: AcpOptions): Promise<AcpResult> {
     const pending = new Map<number | string, Pending>();
     const permissionIds = new Set<number | string>();
     const tools = new Map<string, { title: string; status?: string; toolKind?: string; content?: string }>();
+    // Some agents recycle toolCallIds across calls. A tool_call for an id already handed out is a
+    // new call — and gets a minted id so the Live tab starts a new entry instead of rewriting the
+    // earlier call — only when the previous call is finished or carries a different title. A
+    // re-emission for the same in-flight call (same title, not finished) folds into that call.
+    // tool_call_updates keep targeting the latest call minted for their id.
+    const liveToolIds = new Map<string, string>();
+    let mintedToolSeq = 0;
     let timer: NodeJS.Timeout | undefined;
     let stopTimer: NodeJS.Timeout | undefined;
     let killTimer: NodeJS.Timeout | undefined;
@@ -260,22 +267,37 @@ export function runAcpPrompt(o: AcpOptions): Promise<AcpResult> {
             toolKind: typeof u.kind === 'string' ? u.kind : undefined,
             content: toolContentText(u.content) || undefined,
           };
-          tools.set(toolCallId, entry);
-          emit({ kind: 'tool', toolCallId, ...entry });
+          const mappedId = liveToolIds.get(toolCallId);
+          const prior = (mappedId !== undefined ? tools.get(mappedId) : tools.get(toolCallId));
+          const finishedStatuses = ['completed', 'failed', 'cancelled'];
+          const finished = prior !== undefined && prior.status !== undefined
+            && finishedStatuses.includes(prior.status);
+          let mintedId: string;
+          if (!prior) mintedId = toolCallId;
+          else if (!finished && entry.title === prior.title) mintedId = mappedId ?? toolCallId;
+          else {
+            mintedId = `${toolCallId}#${++mintedToolSeq}`;
+            while (tools.has(mintedId)) mintedId = `${toolCallId}#${++mintedToolSeq}`;
+          }
+          liveToolIds.set(toolCallId, mintedId);
+          tools.set(mintedId, entry);
+          emit({ kind: 'tool', toolCallId: mintedId, ...entry });
           return;
         }
         case 'tool_call_update': {
           const toolCallId = String(u.toolCallId ?? '');
           if (!toolCallId) return;
-          const prior = tools.get(toolCallId) ?? { title: toolCallId };
+          const mintedId = liveToolIds.get(toolCallId) ?? toolCallId;
+          if (!liveToolIds.has(toolCallId)) liveToolIds.set(toolCallId, mintedId);
+          const prior = tools.get(mintedId) ?? { title: toolCallId };
           const next = {
             title: typeof u.title === 'string' && u.title ? u.title : prior.title,
             status: typeof u.status === 'string' ? u.status : prior.status,
             toolKind: typeof u.kind === 'string' ? u.kind : prior.toolKind,
             content: toolContentText(u.content) || prior.content,
           };
-          tools.set(toolCallId, next);
-          emit({ kind: 'tool', toolCallId, ...next });
+          tools.set(mintedId, next);
+          emit({ kind: 'tool', toolCallId: mintedId, ...next });
           return;
         }
         case 'plan': {

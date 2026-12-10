@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { eventText, outputLines } from '../src/renderer/utils/activity.ts';
+import { readFileSync } from 'node:fs';
+import { eventText, outputEvents, outputLines } from '../src/renderer/utils/activity.ts';
 import type { RunEvent } from '../src/core/schema.ts';
 
 let seq = 0;
@@ -8,6 +9,7 @@ const base = () => ({ runId: 'run', seq: seq++, ts: '2026-11-19T10:00:00Z' });
 const textEvent = (text: string, nodeId = 'agent'): RunEvent => ({ ...base(), type: 'text', nodeId, text });
 const stdoutEvent = (text: string, nodeId = 'agent'): RunEvent => ({ ...base(), type: 'stdout', nodeId, text });
 const nodeEvent = (nodeId: string): RunEvent => ({ ...base(), type: 'node', nodeId, status: 'succeeded', attempt: 1 });
+const stderrEvent = (text: string, nodeId = 'agent'): RunEvent => ({ ...base(), type: 'stderr', nodeId, text });
 const acpEvent = (update: Extract<RunEvent, { type: 'acp' }>['update'], nodeId = 'agent'): RunEvent => ({ ...base(), type: 'acp', nodeId, update });
 
 test('consecutive Hermes text deltas become one output row, verbatim', () => {
@@ -68,4 +70,29 @@ test('non-text rows are passed through untouched', () => {
   const rows = outputLines([stdoutEvent(raw)]);
   assert.equal(rows.length, 1);
   assert.equal(rows[0].type === 'stdout' && rows[0].text, raw);
+});
+
+test('raw output shows stdout/stderr lines and ACP updates; plain output hides stdout', () => {
+  const events = [
+    stdoutEvent('{"type":"text","text":"hi"}'),
+    stderrEvent('a warning'),
+    acpEvent({ kind: 'message', role: 'assistant', text: 'hello', messageId: 'm1' }),
+    textEvent('parsed reply'),
+    nodeEvent('agent'),
+  ];
+  // ACP runs emit no stdout events at all; raw mode must still have the ACP stream to show.
+  assert.deepEqual(outputEvents(events, true).map((e) => e.type), ['stdout', 'stderr', 'acp']);
+  assert.deepEqual(outputEvents(events, false).map((e) => e.type), ['stderr', 'acp', 'text', 'node']);
+});
+
+test('ACP tool rows include the tool content, not just title and status', () => {
+  const event = acpEvent({ kind: 'tool', toolCallId: 'c1', title: 'Read a.ts', status: 'completed', content: 'contents of a' });
+  const text = eventText(event);
+  assert.match(text, /Read a\.ts \(completed\)/);
+  assert.match(text, /contents of a/, 'the tool result stays visible in the Output tab (and in copy/download)');
+});
+
+test('the Output tab shows raw events verbatim, folding only in plain mode', () => {
+  const source = readFileSync(new URL('../src/renderer/components/activity/OutputTab.tsx', import.meta.url), 'utf8');
+  assert.match(source, /raw\s*\?\s*outputEvents\(events, true\)\s*:\s*outputLines\(outputEvents\(events, false\)\)/);
 });

@@ -1,5 +1,5 @@
 // Deterministic ACP agent used by tests: speaks JSON-RPC over stdio, scripted by the mode argument.
-// Modes: normal | permission | slow | auth | version | crash | malformed | load | resume | startup
+// Modes: normal | permission | slow | auth | version | crash | malformed | load | resume | startup | reuse-tool | tool-reemit | reuse-same-title
 import fs from 'node:fs';
 
 const mode = process.argv[2] ?? process.env.FAKE_ACP_MODE ?? 'normal';
@@ -26,6 +26,35 @@ if (mode === 'malformed') process.stdout.write('this is not a protocol message\n
 const STARTUP_INFO = 'pi v1.8.0\n---\n\n## Skills\n- /home/user/.agents/skills/example/SKILL.md\n';
 
 function streamNormal(sessionId, promptId) {
+  if (mode === 'reuse-tool') {
+    // An agent that recycles toolCallIds: two distinct calls share id call_1.
+    update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 'call_1', title: 'Read a.ts', kind: 'read', status: 'pending' });
+    update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: 'call_1', status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'contents of a' } }] });
+    update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 'call_1', title: 'Read b.ts', kind: 'read', status: 'pending' });
+    update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: 'call_1', status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'contents of b' } }] });
+    chunk(sessionId, 'done');
+    result(promptId, { stopReason: 'end_turn' });
+    return;
+  }
+  if (mode === 'tool-reemit') {
+    // An agent that re-sends tool_call for the same in-flight call instead of only updates.
+    update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 'call_1', title: 'Read a.ts', kind: 'read', status: 'pending' });
+    update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 'call_1', title: 'Read a.ts', kind: 'read', status: 'in_progress', content: [{ type: 'content', content: { type: 'text', text: 'partial' } }] });
+    update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: 'call_1', status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'contents of a' } }] });
+    chunk(sessionId, 'done');
+    result(promptId, { stopReason: 'end_turn' });
+    return;
+  }
+  if (mode === 'reuse-same-title') {
+    // Same id and same title, but the first call finished: the second tool_call is a new call.
+    update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 'call_1', title: 'Read a.ts', kind: 'read', status: 'pending' });
+    update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: 'call_1', status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'first result' } }] });
+    update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 'call_1', title: 'Read a.ts', kind: 'read', status: 'pending' });
+    update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: 'call_1', status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'second result' } }] });
+    chunk(sessionId, 'done');
+    result(promptId, { stopReason: 'end_turn' });
+    return;
+  }
   if (mode === 'startup') chunk(sessionId, STARTUP_INFO, 'startup');
   chunk(sessionId, 'Hello ');
   chunk(sessionId, 'from ');

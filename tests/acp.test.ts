@@ -62,6 +62,33 @@ test('ACP initializes, streams text, thoughts, tool calls and a plan', async () 
   assert.equal(updates.find((update) => update.kind === 'plan').entries.length, 2);
 });
 
+test('an agent recycling a toolCallId gets a fresh id for the second call, and updates follow it', async () => {
+  const updates: any[] = [];
+  await acp('reuse-tool', { onUpdate: (update: any) => updates.push(update) });
+  const tools = updates.filter((update) => update.kind === 'tool');
+  assert.deepEqual(tools.map((tool) => tool.toolCallId), ['call_1', 'call_1', 'call_1#1', 'call_1#1']);
+  assert.match(tools[1].content, /contents of a/, 'the first call keeps its own result');
+  assert.match(tools[3].content, /contents of b/, 'the recycled id update lands on the second call');
+});
+
+test('a re-emitted tool_call for the same in-flight call folds instead of minting a phantom', async () => {
+  const updates: any[] = [];
+  await acp('tool-reemit', { onUpdate: (update: any) => updates.push(update) });
+  const tools = updates.filter((update) => update.kind === 'tool');
+  assert.deepEqual(tools.map((tool) => tool.toolCallId), ['call_1', 'call_1', 'call_1']);
+  assert.equal(tools[2].status, 'completed');
+  assert.match(tools[2].content, /contents of a/);
+});
+
+test('a recycled id with the same title still mints once the first call finished', async () => {
+  const updates: any[] = [];
+  await acp('reuse-same-title', { onUpdate: (update: any) => updates.push(update) });
+  const tools = updates.filter((update) => update.kind === 'tool');
+  assert.deepEqual(tools.map((tool) => tool.toolCallId), ['call_1', 'call_1', 'call_1#1', 'call_1#1']);
+  assert.match(tools[1].content, /first result/);
+  assert.match(tools[3].content, /second result/);
+});
+
 test('a pi-acp startup-info prelude is dropped from the turn output', async () => {
   const updates: any[] = [];
   const result = await acp('startup', { onUpdate: (update: any) => updates.push(update) });

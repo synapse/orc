@@ -404,15 +404,16 @@ test('groups are retained as immutable history and never updated after creation'
     stdout(json({ type: 'message_end', message: { id: 'm1', role: 'assistant', content: [{ type: 'thinking', thinking: 'REPLACED' }] } })),
   ];
   const groups = liveGroups(events);
-  assert.equal(groups.length, 2);
   assert.equal(groups[0].kind, 'thinking');
   assert.equal(groups[0].entries[0].text, 'first', 'a passed thinking group is never updated');
   assert.equal(groups[0].sealed, true);
   assert.ok(Object.isFrozen(groups[0]));
   assert.ok(Object.isFrozen(groups[0].entries));
   assert.ok(Object.isFrozen(groups[0].entries[0]));
-  // The late update is dropped; no new group is created for it.
-  assert.deepEqual(groups.map((g) => g.kind), ['thinking', 'tools']);
+  // The late block reuses the sealed identity, so it starts its own group instead of
+  // rewriting the passed one.
+  assert.deepEqual(groups.map((g) => g.kind), ['thinking', 'tools', 'thinking']);
+  assert.equal(groups[2].entries[0].text, 'REPLACED');
 });
 
 test('a passed chat group is never updated by a late re-statement', () => {
@@ -423,8 +424,61 @@ test('a passed chat group is never updated by a late re-statement', () => {
     stdout(json({ type: 'message_end', message: { id: 'm1', role: 'assistant', content: [{ type: 'text', text: 'REPLACED' }] } })),
   ];
   const groups = liveGroups(events);
-  assert.equal(groups.length, 2);
   assert.equal(groups[0].entries[0].text, 'hello world', 'passed chat group contents are final');
+  assert.deepEqual(groups.map((g) => g.kind), ['chat', 'tools', 'chat']);
+  assert.equal(groups[2].entries[0].text, 'REPLACED');
+});
+
+test('an exact re-statement of a sealed block does not duplicate it', () => {
+  const events = [
+    stdout(json({ type: 'message_start', message: { id: 'm1', role: 'assistant', content: [{ type: 'thinking', thinking: 'same' }] } })),
+    stdout(json({ type: 'tool_execution_start', toolCallId: 't1', toolName: 'read_file', args: {} })),
+    stdout(json({ type: 'message_end', message: { id: 'm1', role: 'assistant', content: [{ type: 'thinking', thinking: 'same' }] } })),
+  ];
+  assert.deepEqual(liveGroups(events).map((g) => g.kind), ['thinking', 'tools']);
+});
+
+test('ACP blocks reusing a sealed identity start a new bubble instead of vanishing or rewriting the old one', () => {
+  const acp = (update: any): RunEvent => ({ runId: 'run', seq: seq++, ts: '2026-11-19T10:00:00Z', type: 'acp', nodeId: 'agent', update });
+  const events = [
+    // No messageId: both thought cycles fold to the same key.
+    acp({ kind: 'thought', text: 'first think ' }),
+    acp({ kind: 'thought', text: 'more' }),
+    acp({ kind: 'tool', toolCallId: 'c1', title: 'Read a', status: 'completed', content: 'out-a' }),
+    acp({ kind: 'thought', text: 'second think' }),
+    acp({ kind: 'thought', text: ' continues' }),
+    acp({ kind: 'message', role: 'assistant', text: 'answer' }),
+    acp({ kind: 'tool', toolCallId: 'c1', title: 'Read b', status: 'pending' }),
+  ];
+  const groups = liveGroups(events);
+  assert.deepEqual(groups.map((g) => g.kind), ['thinking', 'tools', 'thinking', 'chat', 'tools']);
+  assert.equal(groups[0].entries[0].text, 'first think more', 'the first thinking bubble keeps its content');
+  assert.equal(groups[2].entries[0].text, 'second think continues', 'later chunks fold into the new bubble');
+  assert.match(groups[1].entries[0].text, /Read a/, 'the first tool call keeps its content');
+  assert.match(groups[4].entries[0].text, /Read b/, 'the reused tool id starts a new tool entry');
+});
+
+test('pi tool_execution_start reusing an id inside the open tools group starts a new entry', () => {
+  const events = [
+    stdout(json({ type: 'tool_execution_start', toolCallId: 't1', toolName: 'read', args: { path: 'a' } })),
+    stdout(json({ type: 'tool_execution_end', toolCallId: 't1', toolName: 'read', args: { path: 'a' }, result: 'contents-of-a' })),
+    stdout(json({ type: 'tool_execution_start', toolCallId: 't1', toolName: 'read', args: { path: 'b' } })),
+    stdout(json({ type: 'tool_execution_end', toolCallId: 't1', toolName: 'read', args: { path: 'b' }, result: 'contents-of-b' })),
+  ];
+  const groups = liveGroups(events);
+  assert.deepEqual(groups.map((g) => g.kind), ['tools']);
+  assert.equal(groups[0].entries.length, 2);
+  assert.match(groups[0].entries[0].text, /contents-of-a/, 'the first call is not rewritten by the recycled id');
+  assert.match(groups[0].entries[1].text, /contents-of-b/, 'updates for the recycled id land on the second call');
+});
+
+test('a repeated pi tool_execution_start with identical args does not duplicate the open entry', () => {
+  const start = () => stdout(json({ type: 'tool_execution_start', toolCallId: 't1', toolName: 'read', args: { path: 'a' } }));
+  const end = stdout(json({ type: 'tool_execution_end', toolCallId: 't1', toolName: 'read', args: { path: 'a' }, result: 'contents-of-a' }));
+  const groups = liveGroups([start(), start(), end]);
+  assert.deepEqual(groups.map((g) => g.kind), ['tools']);
+  assert.equal(groups[0].entries.length, 1);
+  assert.match(groups[0].entries[0].text, /contents-of-a/);
 });
 
 test('streaming partial output folds into a single open group', () => {

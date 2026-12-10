@@ -8,7 +8,11 @@ export function eventText(event: RunEvent) {
     const update = event.update;
     if (update.kind === 'message') return `${event.nodeId} · ${update.text}`;
     if (update.kind === 'thought') return `${event.nodeId} · thinking: ${update.text}`;
-    if (update.kind === 'tool') return `${event.nodeId} · tool ${update.title}${update.status ? ` (${update.status})` : ''}`;
+    if (update.kind === 'tool') {
+      const status = update.status ? ` (${update.status})` : '';
+      const content = update.content ? `\n${update.content}` : '';
+      return `${event.nodeId} · tool ${update.title}${status}${content}`;
+    }
     if (update.kind === 'plan') return `${event.nodeId} · plan: ${update.entries.map((entry) => `[${entry.status}] ${entry.content}`).join('; ')}`;
     return `${event.nodeId} · ${update.title}${update.description ? `: ${update.description}` : ''}`;
   }
@@ -56,6 +60,15 @@ export function outputLines(events: RunEvent[]): RunEvent[] {
     rows.push(event);
   }
   return rows;
+}
+
+/** Events the Output tab shows. Raw mode shows the unparsed stream: the stdout/stderr lines of a
+ * CLI provider, or the (already normalized) ACP updates for an ACP provider — those emit no
+ * stdout at all, so a stdout-only raw filter would show nothing for them. */
+export function outputEvents(events: RunEvent[], raw: boolean): RunEvent[] {
+  return events.filter((event) => raw
+    ? event.type === 'stdout' || event.type === 'stderr' || event.type === 'acp'
+    : event.type !== 'stdout');
 }
 
 export const statusIcon = (status?: string) => status === 'succeeded' ? 'circle-check'
