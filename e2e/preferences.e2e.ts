@@ -45,7 +45,7 @@ export async function runPreferences(env: SmokeEnv) {
     await click('[data-testid="update-actions"] button');
     await wait(`document.querySelector('[data-testid="update-status"]').textContent.includes('packaged builds')`, 'manual update check reports development/smoke mode without network access');
     await check(`document.querySelector('[data-testid="update-notice"]').textContent.includes('packaged builds')`, 'update state reaches the notification through the preload bridge');
-    await click('[aria-label="Dismiss update notification"]');
+    await pressText('[data-testid="update-notice"] button', 'Dismiss');
     await wait(`!document.querySelector('[data-testid="update-notice"]')`, 'update notification can be dismissed');
     await check(`!(await window.orc.getUpdateState()).visible`, 'update dismissal persists in the main process');
     await press('#preferences-providers-tab');
