@@ -138,11 +138,15 @@ export async function runRetryChecks(env: SmokeEnv) {
     const failedRetryId = await js<string>(`return (await window.orc.listRuns()).find(r=>r.status==='failed').id`);
     await check(`(await window.orc.getRun(${JSON.stringify(failedRetryId)})).run.retryOf.runId===${JSON.stringify(failedRunId)}`, 'repeated failure keeps source history');
     await press('[data-testid="node-inspector"] [data-node-tab="configure"]');
-    await fill('[data-testid="node-inspector"] input[placeholder="npm"]', '/bin/echo');
+    // Bare `echo` is a shell builtin, not a Windows binary; on Windows the repair goes through
+    // `cmd /d /c "echo {{input}}"` (spawn quotes the single argument, cmd strips the outer quotes).
+    await fill('[data-testid="node-inspector"] input[placeholder="npm"]', process.platform === 'win32' ? 'cmd' : '/bin/echo');
+    if (process.platform === 'win32') await fill('[data-testid="node-inspector"] textarea', '/d\n/c\necho {{input}}');
     await check(`document.querySelector('[data-node-id="fail"]')`, 'editing a failed command preserves the graph');
     await click('[data-node-id="comments"]');
     await press('[data-testid="node-inspector"] [data-node-tab="configure"]');
-    await fill('[data-testid="node-inspector"] input[placeholder="/path/to/agent"]', '/bin/cat');
+    // `more` echoes its stdin like `cat`, and ships in System32 on every Windows install.
+    await fill('[data-testid="node-inspector"] input[placeholder="/path/to/agent"]', process.platform === 'win32' ? 'more' : '/bin/cat');
     await check(`document.querySelector('[data-node-id="fail"]')`, 'editing downstream settings preserves the graph');
     await click('[data-node-id="fail"]');
     await pressText('[data-testid="activity-tabs"] button', 'Node details');

@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { symlinkSkip } from './symlink-support.ts';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -490,7 +491,7 @@ test('redact: an invalid pattern is rejected at the run entry itself, never disc
   await assert.rejects(() => runWorkflow(doc, { runId: 'redact-rt' }), /invalid workflow/);
 });
 
-test('discover lists a glob relative to the workflow cwd; over maxFiles fails; absolute patterns fail', async () => {
+test('discover lists a glob relative to the workflow cwd; over maxFiles fails; absolute patterns fail', { skip: symlinkSkip }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orc-discover-'));
   try {
     fs.mkdirSync(path.join(dir, 'src', 'deep'), { recursive: true });

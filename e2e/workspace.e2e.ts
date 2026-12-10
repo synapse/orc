@@ -51,9 +51,10 @@ export async function runResponsiveSweep(env: SmokeEnv) {
       await check(`document.documentElement.scrollWidth <= window.innerWidth`, `no document overflow at ${width}px`);
       await snap(`-${width}`);
       await click('[aria-label="Preferences"]');
-      await check(`document.querySelector('[data-testid="preferences-dialog"]').getBoundingClientRect().right <= innerWidth && document.querySelector('[data-testid="preferences-dialog"]').scrollWidth <= document.querySelector('[data-testid="preferences-dialog"]').clientWidth`, `preferences fit at ${width}px`);
+      // Fractional display scaling can push a right edge a sub-pixel past the viewport; allow 1px.
+      await check(`document.querySelector('[data-testid="preferences-dialog"]').getBoundingClientRect().right <= innerWidth + 1 && document.querySelector('[data-testid="preferences-dialog"]').scrollWidth <= document.querySelector('[data-testid="preferences-dialog"]').clientWidth`, `preferences fit at ${width}px`);
       await press('#preferences-providers-tab');
-      await check(`document.querySelector('[data-testid="providers-body"] [data-testid="provider-pane"]').getBoundingClientRect().right <= innerWidth`, `provider editor fits at ${width}px`);
+      await check(`document.querySelector('[data-testid="providers-body"] [data-testid="provider-pane"]').getBoundingClientRect().right <= innerWidth + 1`, `provider editor fits at ${width}px`);
       await check(`[...document.querySelectorAll('[data-testid="providers-body"] [data-testid="provider-pane"] [data-testid="provider-row"] button')].every(button=>button.getBoundingClientRect().width>=80 && button.getBoundingClientRect().height>=36 && button.scrollWidth<=button.clientWidth)`, `provider buttons retain readable sizing at ${width}px`);
       await check(`document.querySelector('[data-testid="providers-body"] [data-testid="provider-pane"]').scrollWidth<=document.querySelector('[data-testid="providers-body"] [data-testid="provider-pane"]').clientWidth`, `provider controls do not overflow at ${width}px`);
       await js(`document.querySelector('[data-testid="providers-body"] [data-testid="provider-row-actions"]').scrollIntoView({block:'center'})`);
@@ -62,13 +63,13 @@ export async function runResponsiveSweep(env: SmokeEnv) {
       await click('[aria-label="Close preferences"]');
       await click('[data-node-id="step-1"]');
       await wait(`document.querySelector('[data-testid="node-inspector"]')`, 'inspector opens at responsive size');
-      await check(`document.documentElement.scrollWidth <= innerWidth && document.querySelector('[data-testid="node-inspector"]').getBoundingClientRect().right <= innerWidth`, `inspector fits at ${width}px`);
+      await check(`document.documentElement.scrollWidth <= innerWidth && document.querySelector('[data-testid="node-inspector"]').getBoundingClientRect().right <= innerWidth + 1`, `inspector fits at ${width}px`);
       await press('[data-testid="node-inspector"] [data-node-tab="prompting"]');
       await js(`document.querySelector('[data-testid="node-inspector"] [data-testid="prompt-textarea"]').scrollIntoView({block:'center'})`);
       await snap(`-inspector-${width}`);
       await click('[aria-label="Close node inspector"]');
       await click('[data-testid="running-workflows-trigger"]');
-      await check(`document.querySelector('[data-testid="running-workflows-popover"]').getBoundingClientRect().right <= innerWidth && document.querySelector('[data-testid="running-workflows-popover"]').getBoundingClientRect().left >= 0`, `running popover fits at ${width}px`);
+      await check(`document.querySelector('[data-testid="running-workflows-popover"]').getBoundingClientRect().right <= innerWidth + 1 && document.querySelector('[data-testid="running-workflows-popover"]').getBoundingClientRect().left >= -1`, `running popover fits at ${width}px`);
       win.webContents.sendInputEvent({type:'keyDown',keyCode:'Escape'});
       await wait(`!document.querySelector('[data-testid="running-workflows-popover"][data-state="open"]')`, 'responsive popover closed');
     }

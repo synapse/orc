@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { symlinkSkip } from './symlink-support.ts';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, readdir, rm } from 'node:fs/promises';
 import os from 'node:os';
@@ -14,7 +15,7 @@ async function fixture() {
   await writeFile(output, 'previous verified image');
   return { root, app, output };
 }
-test('DMG creation and verification retry temporary resource errors before replacing the artifact', async () => {
+test('DMG creation and verification retry temporary resource errors before replacing the artifact', { skip: symlinkSkip }, async () => {
   const s = await fixture();
   const calls: string[] = [], pauses: number[] = [];
   let creates = 0, verifies = 0;
@@ -35,7 +36,7 @@ test('DMG creation and verification retry temporary resource errors before repla
     assert.ok(!(await readdir(s.root)).some(name => name.startsWith('.dmg-')));
   } finally { await rm(s.root, { recursive: true, force: true }); }
 });
-test('corrupt images fail immediately and preserve the previously verified artifact', async () => {
+test('corrupt images fail immediately and preserve the previously verified artifact', { skip: symlinkSkip }, async () => {
   const s = await fixture();
   let verifies = 0;
   const failure = Object.assign(new Error('verify failed'), { stderr: 'image checksum is INVALID' });
@@ -49,7 +50,7 @@ test('corrupt images fail immediately and preserve the previously verified artif
     assert.ok(!(await readdir(s.root)).some(name => name.startsWith('.dmg-')));
   } finally { await rm(s.root, { recursive: true, force: true }); }
 });
-test('persistent resource errors stop after five attempts with bounded backoff', async () => {
+test('persistent resource errors stop after five attempts with bounded backoff', { skip: symlinkSkip }, async () => {
   const s = await fixture();
   let verifies = 0;
   const pauses: number[] = [];

@@ -16,10 +16,21 @@ export async function runSidebar(env: SmokeEnv) {
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Right' });
     await wait(`Math.abs(document.querySelector('[data-panel-id="orc-library"]').getBoundingClientRect().width - 320) <= 2`, 'keyboard resize');
     await check(`localStorage.getItem('orc-library-width') === '320'`, 'panel resize persists');
+    // Window chrome differs per platform, so the panel height drifts with the frame geometry;
+    // the step is measured relative to the height before the key press instead of an absolute target.
+    // Wait for the height to settle first so the baseline is not read mid-layout.
+    const activityHeight = () => js<number>(`return document.querySelector('[data-panel-id="orc-activity-panel"]').getBoundingClientRect().height;`);
+    let activityBefore = await activityHeight();
+    for (let i = 0; i < 20; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const next = await activityHeight();
+      if (Math.abs(next - activityBefore) < 0.01) break;
+      activityBefore = next;
+    }
     await focusWidget('[aria-label="Resize activity panel"]');
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Up' });
-    await wait(`Math.abs(document.querySelector('[data-panel-id="orc-activity-panel"]').getBoundingClientRect().height - 240) <= 2`, 'activity panel resizes with the keyboard');
-    await check(`localStorage.getItem('orc-activity-height') === '240'`, 'activity height persists under orc-activity-height');
+    await wait(`Math.abs(document.querySelector('[data-panel-id="orc-activity-panel"]').getBoundingClientRect().height - (${activityBefore} + 20)) <= 2`, 'activity panel resizes with the keyboard');
+    await check(`Math.abs(Number(localStorage.getItem('orc-activity-height')) - (${activityBefore} + 20)) <= 2`, 'activity height persists under orc-activity-height');
     // The titlebar sidebar toggle collapses the library panel without unmounting the canvas:
     // the workflow viewport (zoom and pan) must not move across the toggle round trip.
     await js(`window.__vpBeforeToggle = document.querySelector('.react-flow__viewport').style.transform`);
