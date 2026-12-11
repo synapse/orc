@@ -179,6 +179,12 @@ export async function runInspector(env: SmokeEnv) {
     console.log('DUMP', await js<string>(`const p = await window.orc.getProject(document.querySelector('[data-testid="project-name"]').dataset.projectId); return JSON.stringify(p.workflows.map(w=>({name:w.name,nodes:w.nodes.map(n=>({id:n.id,name:n.name,description:n.description,model:n.config.model,effort:n.config.effort,prompt:n.config.prompt}))})))`));
     await check(`(await window.orc.getProject(document.querySelector('[data-testid="project-name"]').dataset.projectId)).workflows.some(w=>w.name==='Plan & build (2)' && w.nodes.some(n=>n.id==='custom-planner' && n.name==='Workflow-only planner' && n.description==='Only for this workflow' && n.config.model==='sonnet' && n.config.effort==='high' && n.config.prompt==='Custom prompt for this workflow'))`, 'workflow-specific title, info, ID, prompt, model and thinking persist');
     await check(`(await window.orc.getLibrary()).find(n=>n.id==='planner').config.prompt !== 'Custom prompt for this workflow'`, 'inspector does not change library defaults');
+    // Deleting a node other nodes reference surfaces V42 in the banner, naming the referencing node's visible title.
+    await click('[data-node-id="custom-planner"]');
+    await click('[aria-label="Delete selected node"]');
+    await wait(`!document.querySelector('[data-node-id="custom-planner"]')`, 'referenced planner deleted from the copy');
+    await click('[data-testid="validate-button"]');
+    await wait(`document.querySelector('[data-testid="issues-banner"]')?.textContent.includes('"Task Implementer" uses {{nodes.custom-planner.output}}')`, 'banner names the node whose reference broke');
     await js(`const tab=[...document.querySelectorAll('[data-testid="workflow-tab"]')].find(el=>el.querySelector('span')?.textContent==='Plan & build'); tab.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,button:0})); tab.click();`);
     await wait(`document.querySelector('[data-testid="workflow-title"]')?.textContent.trim() === 'Plan & build'`, 'original workflow selected');
     await click('[data-node-id="step-1"]');

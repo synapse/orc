@@ -82,8 +82,14 @@ test('validation accepts shorthand node refs', () => {
   assert.deepEqual(validate(ok).issues, []);
   for (const ref of ['{{nodes.a.outputs}}', '{{nodes.a.output.text}}', '{{nodes.a.input.text}}', '{{nodes.missing.output}}']) {
     const doc = chain([script('a', ['echo', 'x']), script('b', ['echo', ref])]);
-    assert.match(validate(doc).issues.map((i) => i.message).join(), /must reference an existing node/, ref);
+    (doc.nodes[2] as any).name = 'Second review';
+    const messages = validate(doc).issues.map((i) => i.message).join();
+    assert.match(messages, /must reference an existing node/, ref);
+    assert.match(messages, /"Second review" uses \{\{nodes\./, ref);
   }
+  // Unnamed nodes fall back to the id the canvas shows for them.
+  const unnamed = chain([script('a', ['echo', 'x']), script('b', ['echo', '{{nodes.missing.output}}'])]);
+  assert.match(validate(unnamed).issues.map((i) => i.message).join(), /"b" uses \{\{nodes\.missing\.output\}\}/);
 });
 
 test('validation accepts references to nodes that run later', () => {

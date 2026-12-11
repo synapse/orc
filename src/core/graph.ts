@@ -366,7 +366,7 @@ export function validate(input: unknown, providers: ProviderDef[] = BUILTIN_PROV
         if (!doc.edges.some((e) => e.target === n.id && e.targetPort === ref.slice(3)))
           issues.push({ code: 'V49', severity: 'error', nodeId: n.id, message: `{{${ref}}} needs a connection labelled "${ref.slice(3)}" into this node` });
       }
-      else if (head === 'nodes' && (!byId.has(nodeId) || !validNodeRef)) issues.push({ code: 'V42', severity: 'error', nodeId: n.id, message: `{{${ref}}} must reference an existing node as nodes.<id>.output, nodes.<id>.input, or nodes.<id>.outputs.<name>` });
+      else if (head === 'nodes' && (!byId.has(nodeId) || !validNodeRef)) issues.push({ code: 'V42', severity: 'error', nodeId: n.id, message: `"${n.name || n.id}" uses {{${ref}}}, which must reference an existing node as nodes.<id>.output, nodes.<id>.input, or nodes.<id>.outputs.<name>` });
       else if ((ref === 'item' || ref === 'index') && ![...up].some((a) => byId.get(a)?.type === 'foreach')) issues.push({ code: 'V43', severity: 'error', nodeId: n.id, message: `{{${ref}}} needs a For each node upstream` });
       else if (head === 'vars' && doc.runVars && !Object.hasOwn(doc.runVars, ref.slice(5))) issues.push({ code: 'V44', severity: 'error', nodeId: n.id, message: `unknown variable {{${ref}}}; declare it with {{ask[${ref.slice(5)}]:Question}}, {{fileRead[${ref.slice(5)}]}}, or {{filePath[${ref.slice(5)}]}}` });
       else if (!isKnownReference(ref, n.type)) issues.push({ code: 'V45', severity: 'error', nodeId: n.id, message: `unknown reference {{${ref}}}` });
