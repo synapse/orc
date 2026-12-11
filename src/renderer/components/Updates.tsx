@@ -1,7 +1,8 @@
+import { useEffect, useRef } from 'react';
+import { toast } from 'sonner';
 import type { DesktopUpdateState } from '../../core/updates.ts';
 import { useUpdatePreferences, useUpdates } from './useUpdates.ts';
 import { Icon } from './Icon.tsx';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { cn } from '@/lib/utils';
@@ -45,37 +46,47 @@ export function UpdatePreferences() {
   </section>;
 }
 
+const UPDATE_TOAST_ID = 'orc-update-notice';
+
+/**
+ * Update notices ride the same Sonner toasts as every other notification (and their corner ×) instead of a
+ * bespoke alert. One toast id is updated in place as the download moves checking → downloading → ready/error;
+ * closing it (× or swipe) also dismisses in the main process so the same state doesn't resurrect it.
+ */
 export function UpdateNotice() {
   const { state, action, busy } = useUpdates();
-  if (!state.visible) return null;
-  const isError = state.status === 'error';
-  const isReady = state.status === 'ready';
-  return (
-    <Alert
-      className={cn('update-notice fixed bottom-11 right-5 z-100 w-[min(390px,calc(100vw-32px))] gap-2 border-l-4 py-3 pl-3 pr-2 shadow-lg', isError ? 'border-l-destructive' : 'border-l-primary')}
-      data-testid="update-notice"
-      role={isError ? 'alert' : 'status'}
-    >
-      <Icon name={isError ? 'circle-alert' : 'download'} size={16} className={isError ? 'text-destructive' : 'text-foreground'} />
-      <div className="min-w-0 flex-1">
-        <AlertTitle className="text-xs font-semibold">{isReady ? `Orc ${state.version} is ready` : 'Orc updates'}</AlertTitle>
-        <AlertDescription className="text-[11px] leading-relaxed text-muted-foreground">
-          <p className="wrap-break-word text-[11px] leading-relaxed">{state.message}</p>
-          {isReady && (
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Button size="sm" className="primary" onClick={() => void action('install')}>Restart to update</Button>
-              <Button variant="outline" size="sm" onClick={() => void action('show_download')}>Show download</Button>
-            </div>
-          )}
-          {isError && (
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" disabled={busy} onClick={() => void action('check')}>Retry</Button>
-              {state.version && <Button variant="outline" size="sm" onClick={() => void action('show_download')}>Show download</Button>}
-            </div>
-          )}
-        </AlertDescription>
-      </div>
-      <Button variant="ghost" size="sm" onClick={() => void action('dismiss')}>Dismiss</Button>
-    </Alert>
-  );
+  const visibleRef = useRef(state.visible);
+  useEffect(() => {
+    visibleRef.current = state.visible;
+    if (!state.visible) { toast.dismiss(UPDATE_TOAST_ID); return; }
+    const options = {
+      id: UPDATE_TOAST_ID,
+      testId: 'update-notice',
+      description: state.message,
+      duration: Infinity,
+      closeButton: true,
+      // Programmatic dismissal fires this too; visibleRef is already false in that path, so it cannot loop.
+      onDismiss: () => { if (visibleRef.current) void action('dismiss'); },
+    };
+    if (state.status === 'ready') {
+      toast.success(`Orc ${state.version} is ready`, {
+        ...options,
+        action: <span className="flex flex-wrap gap-2">
+          <Button size="sm" className="primary" onClick={() => void action('install')}>Restart to update</Button>
+          <Button variant="outline" size="sm" onClick={() => void action('show_download')}>Show download</Button>
+        </span>,
+      });
+    } else if (state.status === 'error') {
+      toast.error('Orc updates', {
+        ...options,
+        action: <span className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => void action('check')}>Retry</Button>
+          {state.version && <Button variant="outline" size="sm" onClick={() => void action('show_download')}>Show download</Button>}
+        </span>,
+      });
+    } else {
+      toast.info('Orc updates', options);
+    }
+  }, [state, action, busy]);
+  return null;
 }

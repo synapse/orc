@@ -29,9 +29,10 @@ test('the header Restart to update button is the same size as the Running workfl
   assert.doesNotMatch(button, /h-8/, 'no height override left from the old sm size');
 });
 
-test('the update notice dismisses via a labelled Dismiss button, not an icon-only close', () => {
+test('the update notice is a standard toast dismissed by its close button, with no Dismiss button', () => {
   const updates = read('../src/renderer/components/Updates.tsx');
-  assert.match(updates, /onClick=\{\(\) => void action\('dismiss'\)\}>Dismiss<\/Button>/);
-  assert.doesNotMatch(updates, /size="icon-xs"/, 'no icon-only close button remains');
-  assert.doesNotMatch(updates, /name="x"/, 'the bare × icon is gone');
+  assert.match(updates, /import \{ toast \} from 'sonner'/, 'rides the app-wide Sonner toasts');
+  assert.match(updates, /closeButton: true/, 'shows the standard toast close button');
+  assert.match(updates, /onDismiss:.*void action\('dismiss'\)/, 'closing the toast also dismisses in the main process');
+  assert.doesNotMatch(updates, />Dismiss<\/Button>/, 'no labelled Dismiss button');
 });

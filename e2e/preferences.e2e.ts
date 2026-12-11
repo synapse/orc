@@ -44,9 +44,10 @@ export async function runPreferences(env: SmokeEnv) {
     await wait(`document.querySelector('[data-testid="auto-update"]').getAttribute('aria-checked')==='false'`, 'automatic updates can be disabled from General preferences');
     await click('[data-testid="update-actions"] button');
     await wait(`document.querySelector('[data-testid="update-status"]').textContent.includes('packaged builds')`, 'manual update check reports development/smoke mode without network access');
-    await check(`document.querySelector('[data-testid="update-notice"]').textContent.includes('packaged builds')`, 'update state reaches the notification through the preload bridge');
-    await pressText('[data-testid="update-notice"] button', 'Dismiss');
-    await wait(`!document.querySelector('[data-testid="update-notice"]')`, 'update notification can be dismissed');
+    await check(`[...document.querySelectorAll('[data-sonner-toast]')].some(el=>el.textContent.includes('packaged builds'))`, 'update state reaches the notification through the preload bridge');
+    await check(`[...document.querySelectorAll('[data-sonner-toast]')].find(el=>el.textContent.includes('packaged builds'))?.querySelector('[data-close-button]') && ![...document.querySelectorAll('[data-sonner-toast]')].some(el=>el.textContent.includes('Dismiss'))`, 'update notice is a standard toast with a close button and no Dismiss button');
+    await js(`[...document.querySelectorAll('[data-sonner-toast]')].find(el=>el.textContent.includes('packaged builds'))?.querySelector('[data-close-button]')?.click()`);
+    await wait(`![...document.querySelectorAll('[data-sonner-toast]')].some(el=>el.textContent.includes('packaged builds'))`, 'update notification can be dismissed with the toast close button');
     await check(`!(await window.orc.getUpdateState()).visible`, 'update dismissal persists in the main process');
     await press('#preferences-providers-tab');
     await wait(`document.querySelector('#preferences-providers-tab').getAttribute('aria-selected')==='true'`, 'Providers section opens');

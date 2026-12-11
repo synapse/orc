@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { DesktopUpdateAction, DesktopUpdateState } from '../../core/updates.ts';
 import { orc } from '../api.ts';
 
@@ -15,10 +15,10 @@ export function useUpdates() {
     });
     return () => { active = false; unsubscribe(); };
   }, []);
-  const action = async (value: DesktopUpdateAction) => {
+  const action = useCallback(async (value: DesktopUpdateAction) => {
     try { await orc.updateAction(value); }
     catch (error) { setState({ status: 'error', visible: true, message: error instanceof Error ? error.message : String(error) }); }
-  };
+  }, []);
   return { state, action, busy: ['checking', 'downloading', 'installing'].includes(state.status) };
 }
 
