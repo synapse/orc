@@ -33,6 +33,14 @@ test('the guide covers run safety, script outputs, and the preferences tabs', ()
   assert.match(preferences, /Automatically check for updates/, 'the update preference matches the UI');
 });
 
+test('the guide warns to increase the timeout for slow local models', () => {
+  const part = section('Node settings');
+  assert.ok(part, 'the node settings section exists');
+  assert.match(part, /Timeout warning for local models/, 'the local-model timeout warning is named');
+  assert.match(part, /\*\*Timeout · seconds\*\*/, 'the node timeout field label matches the UI');
+  assert.match(part, /\*\*Default node timeout · seconds\*\* under \*\*Workflow settings → General\*\*/, 'the workflow default timeout field label matches the UI');
+});
+
 test('the guide names the nodes library tabs, including the merged Built-in tab', () => {
   const part = section('Nodes & libraries');
   assert.ok(part, 'the nodes section exists');

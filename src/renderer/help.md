@@ -62,6 +62,8 @@ Select a node to open the inspector. The tabs are:
 
 Prompting has **Prompt** and **Reply & ports** sections for agents. Execution settings and session reuse appear together without another tab row. **Retries** automatically retry a failed or timed-out process; 0 disables them, and loop rounds are separate. An empty node timeout shows the workflow's actual default in seconds. **On failure, take the error exit** lets the run continue through the error socket on the right edge instead of stopping.
 
+**Timeout warning for local models**: a local model is on average slower than a hosted one, so a node that uses it can finish past the timeout and get killed mid-run. Increase **Timeout · seconds** on the node, or **Default node timeout · seconds** under **Workflow settings → General**, when agents run against a local model.
+
 Node IDs matter: renaming a node updates connections and `{{nodes.<id>.…}}` references in the workflow. An ID must be unique.
 
 ## Prompts, ports & modes
