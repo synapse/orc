@@ -1,13 +1,17 @@
 /**
  * `{{ask}}` / `{{ask:Title}}` — text the user supplies when a run starts. Every tag is its own question;
  * repeated titles are numbered ("Question", "Question (2)", …).
+ * `{{chooseOne[vars]:Label|value=Label,…}}` (alias `{{pickOne}}`) — a single-choice question;
+ * `{{chooseMany[vars]:Label|value=Label,…}}` (alias `{{pickMany}}`) — a multi-choice question. The
+ * dialog shows each option's label (the value itself when no `=Label` is given); the stored answer is
+ * the value, or values joined with ", ". `[vars]` saves the answer as `{{vars.name}}`, like `{{ask}}`.
  * `{{fileRead}}` / `{{fileRead:Title}}` — the same, but answered by picking a Markdown or text file;
  * the tag is replaced by the file's contents (read when the input is answered).
  * `{{filePath}}` / `{{filePath:Title}}` — the same, but the tag is replaced by the picked file's path.
  * `{{tag[name]:Title}}` also saves the answer for the whole run as `{{vars.name}}`.
  * Scanned in every template field of every node (see FIELDS), so a run-input tag works anywhere a {{reference}} does.
  */
-const ASK = /\{\{\s*(ask|fileRead|filePath)\s*(?:\[([A-Za-z_][\w-]*)\])?(?:\s*:\s*([^}]*?))?\s*\}\}/g;
+const ASK = /\{\{\s*(ask|fileRead|filePath|chooseOne|chooseMany|pickOne|pickMany)\s*(?:\[([A-Za-z_][\w-]*)\])?(?:\s*:\s*([^}]*?))?\s*\}\}/g;
 /**
  * fillAsks splices answers (data) into node config, and the engine later renders that config as a template.
  * Without this guard a `{{...}}` inside picked file contents (or a typed answer) would be re-interpreted as a
@@ -76,12 +80,55 @@ type Doc = {
   runVars?: Record<string, string>;
 };
 
-/** What a run-input tag collects: typed text, a file's contents (`fileRead`), or a file's path (`filePath`). */
-export type RunInputKind = 'text' | 'fileRead' | 'filePath';
-const KIND_OF: Record<string, RunInputKind> = { ask: 'text', fileRead: 'fileRead', filePath: 'filePath' };
+/** What a run-input tag collects: typed text, one or several choices, a file's contents (`fileRead`), or a file's path (`filePath`). */
+export type RunInputKind = 'text' | 'fileRead' | 'filePath' | 'singleChoice' | 'multiChoice';
+const KIND_OF: Record<string, RunInputKind> = { ask: 'text', fileRead: 'fileRead', filePath: 'filePath', chooseOne: 'singleChoice', pickOne: 'singleChoice', chooseMany: 'multiChoice', pickMany: 'multiChoice' };
 
-/** One run-input tag: its answer key, the question shown to the user, what it collects, and an optional global variable name. */
-export interface AskDefinition { key: string; title: string; kind: RunInputKind; varName?: string }
+/** One choice of a `{{chooseOne}}` / `{{chooseMany}}` question: `value` is stored and validated, `label` is what the dialog shows. */
+export interface ChoiceOption { value: string; label: string }
+
+/**
+ * Parse a choice tag's suffix (`Label|value[=Label],…`) into its label and options. A choose tag with
+ * no `|` options list asks nothing, so it is an error rather than an empty question. Values may not
+ * contain `,`, `|`, `}`, or `=` (the last is the label separator, split on the first one).
+ */
+function parseChoiceSuffix(raw?: string): { title: string; options: ChoiceOption[] } {
+  const bar = raw?.indexOf('|') ?? -1;
+  const title = titleOf(bar >= 0 ? raw!.slice(0, bar) : raw);
+  if (bar < 0) throw new Error(`Choice question "${title}" needs options after "|" (e.g. {{chooseOne:${title}|Option A,Option B}})`);
+  const options: ChoiceOption[] = [];
+  for (const entry of raw!.slice(bar + 1).split(',').map((e) => e.trim()).filter(Boolean)) {
+    const eq = entry.indexOf('=');
+    const value = (eq >= 0 ? entry.slice(0, eq) : entry).trim();
+    const label = (eq >= 0 ? entry.slice(eq + 1) : entry).trim();
+    if (!value || !label) throw new Error(`Choice question "${title}" has an option with an empty value or label: "${entry}"`);
+    if (/[,|}=]/.test(value)) throw new Error(`Choice question "${title}" has an invalid option value "${value}" (values may not contain , | } =)`);
+    if (options.some((o) => o.value === value)) throw new Error(`Choice question "${title}" lists the option value "${value}" twice`);
+    options.push({ value, label });
+  }
+  if (!options.length) throw new Error(`Choice question "${title}" needs at least one option after "|"`);
+  return { title, options };
+}
+
+/** Normalize a choice answer to its stored string form, rejecting anything outside the declared option values (labels are display-only). */
+function normalizeChoiceAnswer(ask: AskDefinition, raw: string): string {
+  const values = (ask.options ?? []).map((o) => o.value);
+  if (ask.kind === 'singleChoice') {
+    const value = raw.trim();
+    if (!value) return '';
+    if (!values.includes(value)) throw new Error(`Answer for "${ask.title}" must be one of: ${values.join(', ')}`);
+    return value;
+  }
+  const picked: string[] = [];
+  for (const part of raw.split(/[\n,]/).map((p) => p.trim()).filter(Boolean)) {
+    if (!values.includes(part)) throw new Error(`Answer for "${ask.title}" must only use: ${values.join(', ')}`);
+    if (!picked.includes(part)) picked.push(part);
+  }
+  return picked.join(', ');
+}
+
+/** One run-input tag: its answer key, the question shown to the user, what it collects, the choices for a choice ask, and an optional global variable name. */
+export interface AskDefinition { key: string; title: string; kind: RunInputKind; options?: ChoiceOption[]; varName?: string }
 
 /** Every ask tag in document order, keyed by its title (repeats get a " (n)" suffix). */
 export function findAskDefinitions(doc: Doc): AskDefinition[] {
@@ -92,13 +139,15 @@ export function findAskDefinitions(doc: Doc): AskDefinition[] {
     for (const f of FIELDS[n.type] ?? []) {
       for (const slot of templateSlots(n.config ?? {}, f)) {
         for (const m of slot.get().matchAll(ASK)) {
-          const title = titleOf(m[3]);
+          const kind = KIND_OF[m[1]];
+          const choice = kind === 'singleChoice' || kind === 'multiChoice' ? parseChoiceSuffix(m[3]) : undefined;
+          const title = choice?.title ?? titleOf(m[3]);
           let count = counts.get(title) ?? 0;
           let key: string;
           do { count++; key = count === 1 ? title : `${title} (${count})`; } while (used.has(key));
           counts.set(title, count);
           used.add(key);
-          out.push({ key, title, kind: KIND_OF[m[1]], ...(m[2] ? { varName: m[2] } : {}) });
+          out.push({ key, title, kind, ...(choice ? { options: choice.options } : {}), ...(m[2] ? { varName: m[2] } : {}) });
         }
       }
     }
@@ -115,7 +164,15 @@ export function findAsks(doc: Doc): string[] {
 export function fillAsks<T extends Doc>(doc: T, answers: Record<string, string>): T {
   const out = structuredClone(doc);
   const asks = findAskDefinitions(doc);
-  const runInputs: Record<string, string> = { ...answers };
+  // Choice answers are normalized (and validated against their option values) once, so runInputs,
+  // runVars and the spliced templates all carry the same stored string. Documents are untrusted
+  // input: an answer outside the declared options is a hard error, not a silent pass-through.
+  const normalized: Record<string, string> = {};
+  for (const ask of asks) {
+    const raw = answers[ask.key] ?? '';
+    normalized[ask.key] = ask.kind === 'singleChoice' || ask.kind === 'multiChoice' ? normalizeChoiceAnswer(ask, raw) : raw;
+  }
+  const runInputs: Record<string, string> = { ...answers, ...normalized };
   for (const ask of asks) runInputs[ask.key] = runInputs[ask.key] ?? '';
   out.runInputs = runInputs;
   // Record which kind each answer was collected for, so a refill can refuse answers whose kind changed
@@ -129,21 +186,21 @@ export function fillAsks<T extends Doc>(doc: T, answers: Record<string, string>)
     const previous = declared.get(ask.varName);
     if (previous !== undefined) throw new Error(`Ask variable "${ask.varName}" is declared by both "${previous}" and "${ask.title}"`);
     declared.set(ask.varName, ask.title);
-    vars[ask.varName] = answers[ask.key] ?? '';
+    vars[ask.varName] = normalized[ask.key] ?? '';
   }
   if (Object.keys(vars).length || doc.runVars) out.runVars = vars;
   let index = 0;
   for (const n of out.nodes) {
     for (const f of FIELDS[n.type] ?? []) {
       for (const slot of templateSlots(n.config ?? {}, f)) {
-        slot.set(slot.get().replace(ASK, () => escapeTemplateData(answers[asks[index++].key] ?? '')));
+        slot.set(slot.get().replace(ASK, () => escapeTemplateData(normalized[asks[index++].key] ?? '')));
       }
     }
   }
   return out;
 }
 
-const TAG_OF: Record<RunInputKind, string> = { text: 'ask', fileRead: 'fileRead', filePath: 'filePath' };
+const TAG_OF: Record<RunInputKind, string> = { text: 'ask', fileRead: 'fileRead', filePath: 'filePath', singleChoice: 'chooseOne', multiChoice: 'chooseMany' };
 
 /**
  * Saved answers are keyed by title only, so editing `{{ask:Spec}}` into `{{filePath:Spec}}` would silently

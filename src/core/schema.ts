@@ -129,7 +129,7 @@ export const StartNode = z.object({
     .transform((c) => ({ ...c, text: c.text || c.inputs.task || '' })),
 });
 
-export const EndNode = z.object({ ...base, type: z.literal('end'), config: z.object({}).default({}) });
+export const EndNode = z.object({ ...base, type: z.literal('end'), config: z.object({ showSummary: z.boolean().default(false) }).prefault({}) });
 
 const agentConfig = z.object({
   provider: id.optional(), // ProviderDef id; empty = the Start node's provider
@@ -519,7 +519,7 @@ export const Workflow = z.object({
   description: z.string().optional(),
   cwd: z.string().optional(), // project folder: every node runs here
   runInputs: z.record(z.string(), z.string()).optional(), // original ask answers in resolved run snapshots
-  runInputKinds: z.record(z.string(), z.enum(['text', 'fileRead', 'filePath'])).optional(), // kind each runInputs answer was collected for, so refills refuse a kind swap under one title
+  runInputKinds: z.record(z.string(), z.enum(['text', 'fileRead', 'filePath', 'singleChoice', 'multiChoice'])).optional(), // kind each runInputs answer was collected for, so refills refuse a kind swap under one title
   runVars: z.record(z.string(), z.string()).optional(), // named ask answers, referenced as {{vars.name}}
   skills: z.array(SkillDefinition).refine(skills => new Set(skills.map(s => s.id)).size === skills.length, "Skill IDs must be unique").default([]),
   nodes: z.array(WorkflowNode),

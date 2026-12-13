@@ -49,7 +49,7 @@ function fileKind(file: string): 'file' | 'missing' | 'directory' {
  * path has to too.
  */
 export function resolveRunInput(kind: RunInputKind, answer: string, cwd: string): string {
-  if (kind === 'text') return answer;
+  if (kind === 'text' || kind === 'singleChoice' || kind === 'multiChoice') return answer; // choice answers are validated against their option values in fillAsks
   let typed = answer.trim();
   const quote = typed[0];
   const quoted = (quote === '"' || quote === "'") && typed.length >= 2 && typed.endsWith(quote) && !typed.slice(1, -1).includes(quote);

@@ -77,6 +77,7 @@ export const workflowCatalog = z
       '{{nodes.<id>.output / .input / .outputs.<name>}}, {{in.<port>}} (the value a port-labelled wire carries), ' +
       'run-input questions answered at run time: {{ask:Question}} (typed text), {{fileRead:Question}} (a picked .md/.txt file, answered with its contents), ' +
       '{{filePath:Question}} (a picked file, answered with its path) — each also takes a variable name ({{ask[name]:Question}}) saved as {{vars.name}}, plus ' +
+      '{{chooseOne[name]:Question|value=Label,…}} (one choice; alias {{pickOne}}) and {{chooseMany[name]:Question|value=Label,…}} (several choices; alias {{pickMany}}) — the dialog shows option labels, answers store values, joined with ", " for chooseMany — plus ' +
       '{{item}}, {{index}}, {{project.cwd}}, {{loop.feedback}}, {{loop.iteration}}.',
   });
 

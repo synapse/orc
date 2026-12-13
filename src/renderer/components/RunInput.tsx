@@ -3,8 +3,12 @@ import type { AskDefinition } from '../../core/asks.ts';
 import { orc } from '../api.ts';
 import { useConfirm } from './ConfirmProvider.tsx';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Textarea } from '@/components/ui/textarea';
+import { AppSelect } from '../form.tsx';
 import { Icon } from './Icon.tsx';
 import { errorMessage } from '../utils/errors.ts';
 
@@ -45,9 +49,10 @@ function Feedback({ error, unavailable }: { error: string; unavailable: string }
 }
 
 /**
- * The answer control for one run input: a textarea for `{{ask}}` text, and a path input with a Browse
- * button for both file kinds — `{{filePath}}` passes the picked path to the run, while `{{fileRead}}`
- * collects the path the same way and the run reads its contents (the dialog never shows them).
+ * The answer control for one run input: a textarea for `{{ask}}` text, radio/select and checkbox
+ * lists for `{{chooseOne}}` / `{{chooseMany}}` (labels shown, values stored), and a path input with a
+ * Browse button for both file kinds — `{{filePath}}` passes the picked path to the run, while
+ * `{{fileRead}}` collects the path the same way and the run reads its contents (the dialog never shows them).
  * Shared by the run dialog and the schedule editor so both hosts collect the same inputs the same way. `id` / `aria-describedby` are injected by `Field` so the label and hint stay associated.
  */
 export function RunInput({ ask, value, onChange, disabled, autoFocus, rows = 4, placeholder, id, 'aria-describedby': describedBy }: {
@@ -106,6 +111,48 @@ export function RunInput({ ask, value, onChange, disabled, autoFocus, rows = 4, 
           />
         </div>
         <Feedback error={error} unavailable={canPick ? '' : 'or type the path'} />
+      </div>
+    );
+  }
+  if (ask.kind === 'singleChoice' || ask.kind === 'multiChoice') {
+    const options = ask.options ?? [];
+    const slug = (s: string) => s.replace(/[^\w-]+/g, '-');
+    if (ask.kind === 'singleChoice') {
+      const selected = options.some((o) => o.value === value) ? value : '';
+      if (options.length <= 5) {
+        return (
+          <RadioGroup aria-label={ask.title} id={id} aria-describedby={describedBy} value={selected} disabled={disabled} onValueChange={onChange} className="flex flex-col gap-1.5" data-testid="choose-one">
+            {options.map((option) => {
+              const optionId = `${id ?? ask.key}-${slug(option.value)}`;
+              return (
+                <div className="flex items-center gap-2" key={option.value}>
+                  <RadioGroupItem id={optionId} value={option.value} disabled={disabled} />
+                  <Label htmlFor={optionId} className="font-normal">{option.label}</Label>
+                </div>
+              );
+            })}
+          </RadioGroup>
+        );
+      }
+      return (
+        <div data-testid="choose-one">
+          <AppSelect ariaLabel={ask.title} value={selected} disabled={disabled} onValueChange={onChange} options={options.map((o) => ({ value: o.value, label: o.label }))} />
+        </div>
+      );
+    }
+    const selected = value.split(/[,\n]/).map((v) => v.trim()).filter(Boolean);
+    return (
+      <div className="grid gap-1.5" role="group" aria-label={ask.title} id={id} aria-describedby={describedBy} data-testid="choose-many">
+        {options.map((option) => {
+          const optionId = `${id ?? ask.key}-${slug(option.value)}`;
+          const next = selected.includes(option.value) ? selected.filter((v) => v !== option.value) : [...selected, option.value];
+          return (
+            <div className="flex items-center gap-2" key={option.value}>
+              <Checkbox id={optionId} checked={selected.includes(option.value)} disabled={disabled} onCheckedChange={() => onChange(next.join(', '))} />
+              <Label htmlFor={optionId} className="font-normal">{option.label}</Label>
+            </div>
+          );
+        })}
       </div>
     );
   }

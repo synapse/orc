@@ -1302,10 +1302,15 @@
             }
           },
           {
-            "default": {},
             "title": "End node config (type: \"end\")",
+            "default": {},
             "type": "object",
-            "properties": {}
+            "properties": {
+              "showSummary": {
+                "default": false,
+                "type": "boolean"
+              }
+            }
           }
         ]
       }

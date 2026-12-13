@@ -79,4 +79,24 @@ test('fresh runs normalize and refuse {{filePath}} answers that name no existing
 test('the prompt token palette offers the file inputs alongside {{ask}}', () => {
   assert.match(nodeFields, /'\{\{fileRead:Spec\}\}'/, 'the Start palette offers a file read');
   assert.match(nodeFields, /'\{\{filePath:Notes\}\}'/, 'the Start palette offers a file path');
+  assert.match(nodeFields, /'\{\{chooseOne\[stack\]:Stack\|ts,py,go\}\}'/, 'the Start palette offers a single choice');
+  assert.match(nodeFields, /'\{\{chooseMany\[tests\]:Tests\|unit,e2e\}\}'/, 'the Start palette offers a multiple choice');
+});
+
+test('every insert token button carries a hover description of what it inserts', () => {
+  assert.match(nodeFields, /import \{ tokenTooltip \} from '\.\.\/utils\/token-tooltips\.ts'/);
+  assert.match(nodeFields, /const tooltip = tokenTooltip\(token\)/);
+  assert.match(nodeFields, /<TooltipContent>\{tooltip\}<\/TooltipContent>/, 'the description rides the shared tooltip, not a per-call-site copy');
+  assert.match(nodeFields, /chooseOne\[stack\]:Stack\|ts,py\}\}'\}<\/code> \/ <code>\{'\{\{chooseMany/, 'the Task prompt help names the choice tags');
+});
+test('choice asks render as radio/select and checkbox lists that store values, never labels', () => {
+  assert.match(runInput, /ask\.kind === 'singleChoice' \|\| ask\.kind === 'multiChoice'/, 'both choice kinds share one control block');
+  assert.match(runInput, /options\.length <= 5/, 'short single-choice lists render as a radio group');
+  assert.match(runInput, /<RadioGroup aria-label=\{ask\.title\}/, 'the radio group carries the question as its accessible name');
+  assert.match(runInput, /AppSelect ariaLabel=\{ask\.title\}/, 'long single-choice lists fall back to the shared select');
+  assert.match(runInput, /<Label htmlFor=\{optionId\} className="font-normal">\{option\.label\}<\/Label>/, 'options show their label, the control value is the option value');
+  assert.match(runInput, /role="group" aria-label=\{ask\.title\}/, 'the checkbox list is one labelled group');
+  assert.match(runInput, /onChange\(next\.join\(', '\)\)/, 'multi-choice answers are stored ", "-joined values');
+  assert.match(runDialog, /'Optional\. Choose one\.'/);
+  assert.match(runDialog, /'Optional\. Choose any that apply\.'/);
 });

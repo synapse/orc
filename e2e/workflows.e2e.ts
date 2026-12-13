@@ -4,7 +4,7 @@ import type { SmokeEnv } from './utils.ts';
 
 export async function runWorkflows(env: SmokeEnv) {
   const {
-    js, wait, check, click, fill, press, pressText, snap, os, fs, dialog, win,
+    js, wait, check, click, fill, press, pressText, snap, os, fs, dialog, win, selectField,
   } = env;
 
 
@@ -115,6 +115,16 @@ export async function runWorkflows(env: SmokeEnv) {
       dialog.showOpenDialog = originalOpen;
     }
     await fill('[data-testid="run-inputs"] textarea', 'workflow input');
+    // The choice inputs: {{chooseOne}} with up to five options renders as a radio group, longer lists
+    // as a dropdown, and {{chooseMany}} as a checkbox list. Options show labels and store values —
+    // drive them through the label, the way a person does.
+    const clickOption = (testId: string, label: string) => js(`const el=[...document.querySelectorAll('[data-testid="run-dialog"] [data-testid="${testId}"] label')].find((item)=>item.textContent===${JSON.stringify(label)}); if(!el) throw new Error('missing option '+${JSON.stringify(label)}); document.getElementById(el.htmlFor).click();`);
+    await check(`document.querySelectorAll('[data-testid="run-dialog"] [data-testid="choose-one"] [role="radio"]').length === 3 && document.querySelectorAll('[data-testid="run-dialog"] [data-testid="choose-one"] [role="combobox"]').length === 1 && document.querySelectorAll('[data-testid="run-dialog"] [data-testid="choose-many"] [role="checkbox"]').length === 2`, 'choice inputs render as a radio group, a dropdown and a checkbox list');
+    await clickOption('choose-one', 'Python');
+    await selectField('[data-testid="run-dialog"]', 'Language', 'Golang');
+    await clickOption('choose-many', 'Unit tests');
+    await clickOption('choose-many', 'End-to-end');
+    await wait(`[...document.querySelectorAll('[data-testid="run-dialog"] [role="radio"]')].some((el)=>el.getAttribute('aria-checked')==='true') && [...document.querySelectorAll('[data-testid="run-dialog"] [data-testid="choose-many"] [role="checkbox"]')].filter((el)=>el.getAttribute('aria-checked')==='true').length === 2`, 'the picked options stay checked');
     await snap('-run-inputs');
     await click('[data-testid="run-dialog"] [data-testid="dialog-footer"] [data-testid="primary-action"]');
     await wait(`!document.querySelector('[data-testid="run-dialog"][data-state="open"]')`, 'launch completed');
@@ -125,6 +135,11 @@ export async function runWorkflows(env: SmokeEnv) {
     await check(`(await Promise.all((await window.orc.listRuns()).map(r=>window.orc.getRun(r.id)))).every(({run})=>run.nodes.echo.outputs.text.includes('SPEC FILE CONTENTS'))`, 'the read file contents reach the run');
     await check(`(await Promise.all((await window.orc.listRuns()).map(r=>window.orc.getRun(r.id)))).every(({run})=>run.nodes.echo.outputs.text.includes(${JSON.stringify(pickedContents)}))`, 'template-looking text inside the picked file reaches the run verbatim');
     await check(`(await Promise.all((await window.orc.listRuns()).map(r=>window.orc.getRun(r.id)))).every(({run})=>run.nodes.echo.outputs.text.includes(${JSON.stringify(pickedFile)}))`, 'the picked file path reaches the run');
+    // Round-trip of the choice syntax: the dialog stored option VALUES (never labels), joined ", "
+    // for the multi-choice, and the [var] segments saved them for the whole run.
+    await check(`(await Promise.all((await window.orc.listRuns()).map(r=>window.orc.getRun(r.id)))).every(({run})=>run.snapshot.runInputs?.Stack==='py' && run.snapshot.runInputs?.Language==='go' && run.snapshot.runInputs?.Tests==='unit, e2e')`, 'choice answers store the option values, not the displayed labels');
+    await check(`(await Promise.all((await window.orc.listRuns()).map(r=>window.orc.getRun(r.id)))).every(({run})=>run.snapshot.runVars?.stack==='py' && run.snapshot.runVars?.lang==='go' && run.snapshot.runVars?.tests==='unit, e2e')`, 'choice answers save as {{vars}} for the whole run');
+    await check(`(await Promise.all((await window.orc.listRuns()).map(r=>window.orc.getRun(r.id)))).every(({run})=>run.nodes.echo.outputs.text.includes('unit, e2e') && !run.nodes.echo.outputs.text.includes('Golang'))`, 'the stored values reach the run and the labels do not');
     fs.rmSync(pickedDir, { recursive: true, force: true });
     await snap('-success');
     await pressText('[data-testid="activity-tabs"] button', 'Files');

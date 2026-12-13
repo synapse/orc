@@ -12,6 +12,7 @@ import type { Notify } from './Notifications.tsx';
 import { ProjectDialog } from './ProjectDialog.tsx';
 import { RemoveProjectDialog } from './RemoveProjectDialog.tsx';
 import { RunDialog } from './RunDialog.tsx';
+import { RunSummaryDialog } from './RunSummaryDialog.tsx';
 import { WorkflowPickerDialog } from './WorkflowPickerDialog.tsx';
 import { WorkflowSettings } from './WorkflowSettings.tsx';
 import type { useCatalogs } from '../hooks/useCatalogs.ts';
@@ -200,6 +201,12 @@ export function AppOverlays({
 
             ui.setDraftingAgent(false);
           }}
+        />
+      )}
+      {monitor.summary && (
+        <RunSummaryDialog
+          run={monitor.summary}
+          onClose={monitor.closeSummary}
         />
       )}
       {approval && (() => {

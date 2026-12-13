@@ -91,6 +91,8 @@ References are written with double braces and are filled from the run:
 - `{{fileRead:Title}}` — the same path input as `{{filePath}}`, but for a Markdown or text file; the run reads the file and its contents replace the tag (the dialog shows only the path).
 - `{{filePath:Title}}` — the same input, but answered by picking a file; the picked file's path replaces the tag.
 - `{{ask[name]:Title}}`, `{{fileRead[name]:Title}}` and `{{filePath[name]:Title}}` — the same input, saved for the whole run as `{{vars.name}}`.
+- `{{chooseOne:Title|yes,no}}` (alias `{{pickOne}}`) — a single choice collected when the run starts. Options are comma-separated; an option may be `value=Label`, so the dialog shows friendly labels while the chosen value is stored. Up to five options render as radio buttons, longer lists as a dropdown.
+- `{{chooseMany:Title|unit,e2e}}` (alias `{{pickMany}}`) — the same, but the person picks any number from a checkbox list and the stored answer is the chosen values joined with ", ". A `[name]` segment on either choice tag saves the answer as `{{vars.name}}`, like `{{ask[name]}}`; an answer outside the listed values is refused.
 - Run-input tags are case-sensitive (`{{FileRead}}` is not `{{fileRead}}`), and an answer is data: braces inside a typed answer or a picked file's contents are never treated as references.
 - `{{item}}` and `{{index}}` — the current item inside a For each branch.
 - `{{loop.feedback}}` and `{{loop.iteration}}` — the feedback and round number of a loop re-run.
@@ -210,7 +212,7 @@ An automation starts a saved workflow on a time rule without pressing **Run**. A
 4. Keep **Enabled** checked to arm the schedule now, or clear it to save it paused.
 5. Press **Create schedule** the first time, or **Save schedule** when editing. The preview above the buttons shows the resolved **Next run**.
 
-Daily and weekly rules store an explicit **Time zone** (the field suggests your local zone), so a daylight-saving change does not silently shift the run. If the workflow has `{{ask}}`, `{{fileRead}}` or `{{filePath}}` inputs, fill them in the form (a file input picks its file with the picker): the answers are saved with the schedule and applied on every fire, so a `{{fileRead}}` input re-reads its saved path each time it fires.
+Daily and weekly rules store an explicit **Time zone** (the field suggests your local zone), so a daylight-saving change does not silently shift the run. If the workflow has `{{ask}}`, `{{fileRead}}`, `{{filePath}}` or a `{{chooseOne}}`/`{{chooseMany}}` input, fill them in the form (a file input picks its file with the picker, a choice input shows its options): the answers are saved with the schedule and applied on every fire, so a `{{fileRead}}` input re-reads its saved path each time it fires.
 
 ### Managing schedules
 

@@ -19,6 +19,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { MarkdownTextarea } from './MarkdownText.tsx';
+import { tokenTooltip } from '../utils/token-tooltips.ts';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
@@ -46,13 +47,23 @@ const TAB_ICON: Record<SettingsTab, string> = {
 type FieldConfig = (patch: Record<string, unknown>) => void;
 type FieldProps = { draft: LibraryEntry; config: FieldConfig };
 
-/** Small token buttons that append a reference to the adjacent text field. `tucked` pulls the row up under a textarea it follows directly. */
+/** Small token buttons that append a reference to the adjacent text field; each carries a short
+ *  hover description of what it inserts. `tucked` pulls the row up under a textarea it follows directly. */
 const TokenInsert = ({ tokens, onInsert, tucked = true }: { tokens: string[]; onInsert: (token: string) => void; tucked?: boolean }) => (
   <div className={cn('flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground', tucked && '-mt-2')}>
     <span>Insert</span>
-    {tokens.map((token) => (
-      <Button key={token} variant="outline" size="xs" onClick={() => onInsert(token)}>{token}</Button>
-    ))}
+    {tokens.map((token) => {
+      const tooltip = tokenTooltip(token);
+      const button = <Button key={token} variant="outline" size="xs" onClick={() => onInsert(token)}>{token}</Button>;
+      return tooltip
+        ? (
+          <Tooltip key={token}>
+            <TooltipTrigger asChild>{button}</TooltipTrigger>
+            <TooltipContent>{tooltip}</TooltipContent>
+          </Tooltip>
+        )
+        : button;
+    })}
   </div>
 );
 
@@ -291,10 +302,10 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', def
               <>
                 {draft.type === 'start' && (
                   <>
-                    <Field label="Task prompt" help={<>Start holds the task text and passes it on as <code>{'{{start}}'}</code> — no AI runs here. Use <code>{'{{ask:Question}}'}</code> — or <code>{'{{fileRead:Question}}'}</code> / <code>{'{{filePath:Question}}'}</code> for a picked file — to collect an answer when a run starts; <code>{'{{ask[askName]:Question}}'}</code> saves it for every node as <code>{'{{vars.askName}}'}</code>.</>}>
+                    <Field label="Task prompt" help={<>Start holds the task text and passes it on as <code>{'{{start}}'}</code> — no AI runs here. Use <code>{'{{ask:Question}}'}</code> — or <code>{'{{fileRead:Question}}'}</code> / <code>{'{{filePath:Question}}'}</code> for a picked file, or <code>{'{{chooseOne[stack]:Stack|ts,py}}'}</code> / <code>{'{{chooseMany[tests]:Tests|unit,e2e}}'}</code> for a choice — to collect answers when a run starts; a <code>[name]</code> segment on any of them saves the answer for every node as <code>{'{{vars.name}}'}</code>.</>}>
                       <MarkdownTextarea className="prompt" rows={10} value={draft.config.text ?? ''} onChange={(text) => config({ text })} />
                     </Field>
-                    <TokenInsert tokens={['{{ask:Task}}', '{{fileRead:Spec}}', '{{filePath:Notes}}', '{{ask[task]:Task}}', '{{project.cwd}}']} onInsert={(token) => config({ text: (draft.config.text ?? '') + token })} />
+                    <TokenInsert tokens={['{{ask:Task}}', '{{fileRead:Spec}}', '{{filePath:Notes}}', '{{ask[task]:Task}}', '{{chooseOne[stack]:Stack|ts,py,go}}', '{{chooseMany[tests]:Tests|unit,e2e}}', '{{project.cwd}}']} onInsert={(token) => config({ text: (draft.config.text ?? '') + token })} />
                   </>
                 )}
                 {isAgent && (
@@ -705,6 +716,7 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', def
                   </>
                 )}
                 {draft.type !== 'end' && draft.type !== 'start' && check('error-exit', !!draft.config.errorExit, (checked) => config({ errorExit: checked || undefined }), ' On failure, take the error exit instead of stopping the run', 'The node shows as failed, and the run continues through its error exit (the socket on the right edge). {{input}} downstream holds the error.')}
+                {draft.type === 'end' && check('end-show-summary', !!draft.config.showSummary, (checked) => config({ showSummary: checked || undefined }), ' Show summary when the run finishes', 'A dialog opens when a run of this workflow ends: total time, token spend per node and provider, cost, and the outcome. It only opens for the run on the canvas; other workflows just notify.')}
               </div>
             )}
         </section>

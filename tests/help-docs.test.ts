@@ -18,6 +18,12 @@ test('the guide covers run safety, script outputs, and the preferences tabs', ()
   assert.match(section('Data passing') ?? '', /NAME=value/, 'script output declarations are explained');
   assert.match(section('Data passing') ?? '', /\{\{fileRead:Title\}\}/, 'the file-read run input is documented');
   assert.match(section('Data passing') ?? '', /\{\{filePath:Title\}\}/, 'the file-path run input is documented');
+  assert.match(section('Data passing') ?? '', /\{\{chooseOne:Title\|yes,no\}\}/, 'the single-choice run input is documented');
+  assert.match(section('Data passing') ?? '', /\{\{chooseMany:Title\|unit,e2e\}\}/, 'the multiple-choice run input is documented');
+  assert.match(section('Data passing') ?? '', /alias `\{\{pickOne\}\}`/, 'the accepted choice aliases are documented');
+  assert.match(section('Data passing') ?? '', /radio buttons, longer lists as a dropdown/, 'the choice rendering matches RunInput.tsx');
+  assert.match(section('Data passing') ?? '', /joined with ", "/, 'multi-choice answers store ", "-joined values');
+  assert.match(section('Data passing') ?? '', /an answer outside the listed values is refused/, 'out-of-options answers are documented as refused');
   assert.match(section('Data passing') ?? '', /case-sensitive/, 'run-input tag casing is documented');
   assert.match(section('Data passing') ?? '', /never treated as references/, 'answers-as-data semantics are documented');
   assert.match(section('Data passing') ?? '', /answers every run-input question/, 'sub-workflow input semantics are documented');
@@ -73,7 +79,7 @@ test('the guide explains how to set up and manage a scheduled workflow', () => {
   assert.match(part, /Run now/, 'manual firing is explained');
   assert.match(part, /Pause/, 'pausing an existing schedule is explained');
   assert.match(part, /only while Orc is open/, 'the in-app scheduling boundary is stated');
-  assert.match(part, /`\{\{ask\}\}`, `\{\{fileRead\}\}` or `\{\{filePath\}\}` inputs/, 'the schedule form documents file inputs');
+  assert.match(part, /`\{\{ask\}\}`, `\{\{fileRead\}\}`, `\{\{filePath\}\}` or a `\{\{chooseOne\}\}`\/`\{\{chooseMany\}\}` input/, 'the schedule form documents file and choice inputs');
   assert.match(part, /saved workflow is what a run executes/, 'the saved-document requirement is stated');
 });
 

@@ -12,11 +12,16 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 
 /** Under each run input: what it collects, plus, when the ask saves its answer, the `{{vars.name}}` it is stored as. */
 function AskHint({ ask }: { ask: AskDefinition }) {
+  const hint: Record<AskDefinition['kind'], string> = {
+    text: 'Optional.',
+    fileRead: 'Optional. Pick a Markdown or text file; its contents replace the tag.',
+    filePath: 'Optional. Pick a file; its path replaces the tag.',
+    singleChoice: 'Optional. Choose one.',
+    multiChoice: 'Optional. Choose any that apply.',
+  };
   return (
     <>
-      {ask.kind === 'fileRead' ? 'Optional. Pick a Markdown or text file; its contents replace the tag.'
-        : ask.kind === 'filePath' ? 'Optional. Pick a file; its path replaces the tag.'
-        : 'Optional.'}
+      {hint[ask.kind]}
       {ask.varName && (
         <span>
           {' '}Saved for this run as <code>{`{{vars.${ask.varName}}}`}</code>.

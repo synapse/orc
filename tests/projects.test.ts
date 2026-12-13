@@ -194,7 +194,7 @@ test('removing a project preserves its connected folder, files, and other projec
 test('renaming a workflow node updates connections and prompt references only in that workflow', async () => {
   const { renameWorkflowNode } = await import('../src/core/workflow-edits.ts');
   const project = createProject('/tmp/repo');
-  const original = instantiateWorkflow(WORKFLOW_TEMPLATES[0], project);
+  const original = instantiateWorkflow(WORKFLOW_TEMPLATES.find((w) => w.id === 'template-build')!, project);
   const targetIndex = original.nodes.findIndex(node => node.id === 'step-2');
   assert.equal(original.nodes[targetIndex].type, 'agent');
   if (original.nodes[targetIndex].type !== 'agent') throw new Error('Expected agent');
@@ -213,8 +213,8 @@ test('renaming a workflow node updates connections and prompt references only in
 test('workflow node information and model overrides persist independently of the library and other instances', () => {
   const store = createStore(tmp());
   const project = createProject('/tmp/repo');
-  const one = instantiateWorkflow(WORKFLOW_TEMPLATES[0], project);
-  const two = instantiateWorkflow(WORKFLOW_TEMPLATES[0], project);
+  const one = instantiateWorkflow(WORKFLOW_TEMPLATES.find((w) => w.id === 'template-build')!, project);
+  const two = instantiateWorkflow(WORKFLOW_TEMPLATES.find((w) => w.id === 'template-build')!, project);
   assert.ok(one.nodes[1].type === 'agent');
   one.nodes[1] = { ...one.nodes[1], name: 'Project planner', description: 'Workflow-specific context', config: { ...one.nodes[1].config, model: 'custom-model', effort: 'high', prompt: 'Only in this workflow' } };
   project.workflows.push(one, two);

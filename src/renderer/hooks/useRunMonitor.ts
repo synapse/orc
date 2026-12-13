@@ -31,6 +31,8 @@ export function useRunMonitor({ notify, workflowId, projectNameOf, onReveal }: {
   // the Live tab can hold a pending state instead of flashing "no messages" during the start gap.
   const [runPending, setRunPending] = useState(false);
   const [approval, setApproval] = useState<{ runId: string; nodeId: string; attempt: number } | null>(null);
+  // The finished run whose summary dialog is open: only an End node with "Show summary" checked earns one.
+  const [summary, setSummary] = useState<RunRecord | null>(null);
   const focusRun = useRef<string | null>(null);
   const pendingWorkflow = useRef<string | null>(null);
   const completed = useRef(new Set<string>());
@@ -60,6 +62,7 @@ export function useRunMonitor({ notify, workflowId, projectNameOf, onReveal }: {
     setRunPending(false);
     eventLog.setFocus(null);
     setApproval(null);
+    setSummary(null);
     focusRun.current = null;
   }, []);
 
@@ -114,10 +117,16 @@ export function useRunMonitor({ notify, workflowId, projectNameOf, onReveal }: {
         completed.current.add(record.id);
         const completion = completionMessage(record.snapshot.name, record.status);
         notify(completion.title, completion.kind, [projectNameOf(record.workflowId), record.error].filter(Boolean).join(' · ') || undefined);
+        // The summary dialog is opt-in per workflow and only for the run on screen: a background
+        // workflow's run notifies like any other, but never raises a window over unrelated work.
+        const didFinish = record.status === 'succeeded' || record.status === 'failed';
+        const isOnScreen = record.workflowId === workflowId;
+        const wantsSummary = record.snapshot.nodes.some((n) => n.type === 'end' && n.config.showSummary);
+        if (didFinish && isOnScreen && wantsSummary) setSummary(record);
       }
     });
     return () => { offEvent(); offUpdate(); };
-  }, [notify, projectNameOf]);
+  }, [notify, projectNameOf, workflowId]);
 
   const waitingApprovals = useMemo<WaitingApproval[]>(() => run && run.workflowId === workflowId && run.status === 'running'
     ? Object.entries(run.nodes).flatMap(([id, nodeRun]) => {
@@ -161,6 +170,7 @@ export function useRunMonitor({ notify, workflowId, projectNameOf, onReveal }: {
     run,
     runPending,
     approval,
+    summary,
     waitingApprovals,
     approvalKey,
     hydrateRuns,
@@ -171,5 +181,6 @@ export function useRunMonitor({ notify, workflowId, projectNameOf, onReveal }: {
     decideApproval,
     closeApproval,
     requestApproval,
+    closeSummary: () => setSummary(null),
   };
 }
