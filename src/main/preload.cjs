@@ -57,6 +57,7 @@ contextBridge.exposeInMainWorld('orc', {
   openArtifact: invoke('run:artifact-open'),
   revealArtifacts: invoke('run:artifacts-reveal'),
   exportLogs: invoke('run:export-logs'),
+  exportReport: invoke('run:export-report'),
   onRunEvent: listen('run:event'),
   onRunUpdate: listen('run:update'),
   listAutomations: invoke('automation:list'),

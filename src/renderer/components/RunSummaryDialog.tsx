@@ -1,9 +1,13 @@
 import type { RunRecord, TokenUsage } from '../../core/schema.ts';
 import { formatUsage, totalTokens } from '../../core/usage.ts';
 import { buildRunSummary } from '../utils/run-summary.ts';
+import { buildRunReport } from '../utils/run-report.ts';
+import { errorMessage } from '../utils/errors.ts';
 import { formatElapsed } from './elapsed.tsx';
 import { Modal } from './Modal.tsx';
 import { Button } from '@/components/ui/button';
+import { orc } from '../api.ts';
+import { toast } from 'sonner';
 
 /** One token figure for a dense row: the billable total, marked ≈ when estimated, cost when reported. */
 const compactUsage = (usage: TokenUsage) =>
@@ -21,6 +25,18 @@ const OUTCOME_LABEL: Record<string, string> = { succeeded: 'Succeeded', failed: 
 export function RunSummaryDialog({ run, onClose }: { run: RunRecord; onClose: () => void }) {
   const summary = buildRunSummary({ ...run, graph: run.snapshot.nodes });
   const outcome = OUTCOME_LABEL[summary.status] ?? summary.status;
+  const exportReport = async () => {
+    if (typeof orc.exportReport !== 'function') {
+      toast.error('Export report needs an app restart to pick up the new bridge method.');
+      return;
+    }
+    try {
+      const name = `${run.snapshot.name}-${new Date(run.startedAt).toISOString().replace(/[:.]/g, '-')}`;
+      if (await orc.exportReport({ name, text: buildRunReport(run) })) toast.success('Report saved', { description: 'Markdown report written to the chosen file.' });
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
+  };
   return (
     <Modal
       title={`${run.snapshot.name} — run summary`}
@@ -32,6 +48,7 @@ export function RunSummaryDialog({ run, onClose }: { run: RunRecord; onClose: ()
           <span className="flex-1 text-xs text-muted-foreground">
             {summary.succeeded} succeeded · {summary.failed} failed · {summary.skipped} skipped
           </span>
+          <Button size="sm" variant="outline" data-testid="summary-export-report" onClick={exportReport}>Export report</Button>
           <Button size="sm" data-testid="summary-close" onClick={onClose}>Close</Button>
         </>
       )}

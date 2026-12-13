@@ -545,12 +545,17 @@ handle('run:artifacts-reveal', z.string().uuid(), async (id) => {
   if (error) throw new Error(error);
 });
 handle('run:get', z.string().uuid(), (id) => ({ run: store.getRun(id), events: store.getEvents(id) }));
-handle('run:export-logs', z.object({ name: z.string().max(200), text: z.string() }), async ({ name, text }) => {
-  const r = await dialog.showSaveDialog(win!, { defaultPath: `${name.replace(/[^\w-]+/g, '-') || 'run-output'}.log`, filters: [{ name: 'Log file', extensions: ['log', 'txt'] }] });
+/** Save-text-via-dialog shared by the log and run-report exports; false when the user cancels. */
+const saveTextFile = async (defaultPath: string, filterName: string, extension: string, text: string) => {
+  const r = await dialog.showSaveDialog(win!, { defaultPath, filters: [{ name: filterName, extensions: [extension] }] });
   if (r.canceled || !r.filePath) return false;
   fs.writeFileSync(r.filePath, text);
   return true;
-});
+};
+handle('run:export-logs', z.object({ name: z.string().max(200), text: z.string() }), async ({ name, text }) =>
+  saveTextFile(`${name.replace(/[^\w-]+/g, '-') || 'run-output'}.log`, 'Log file', 'log', text));
+handle('run:export-report', z.object({ name: z.string().max(200), text: z.string() }), async ({ name, text }) =>
+  saveTextFile(`${name.replace(/[^\w-]+/g, '-') || 'run-report'}.md`, 'Markdown', 'md', text));
 
 // ── Automations: host-wide schedules that start a saved workflow through the same run pipeline. ──
 /** A run started by the scheduler has no caller window to answer to; broadcast to the app window if there is one. */

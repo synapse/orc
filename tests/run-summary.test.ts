@@ -105,4 +105,13 @@ test('the end node settings offer the checkbox and a finished run of the open wo
   assert.match(dialog, /buildRunSummary\(\{ \.\.\.run, graph: run\.snapshot\.nodes \}\)/, 'the dialog reads the finished run record');
   assert.match(dialog, /formatElapsed/, 'the total time uses the shared duration format');
   assert.match(dialog, /dataTestId="run-summary-dialog"/, 'the dialog has a stable test id');
+  assert.match(dialog, /buildRunReport\(run\)/, 'the export button renders the report from the pure builder');
+  assert.match(dialog, /data-testid="summary-export-report"/, 'the export button has a stable test id');
+  assert.match(dialog, /orc\.exportReport\(\{ name, text/, 'the export button saves through the bridge');
+  const preload = read('src/main/preload.cjs');
+  assert.match(preload, /exportReport: invoke\('run:export-report'\)/, 'the bridge exposes exportReport');
+  const main = read('src/main/main.ts');
+  assert.match(main, /handle\('run:export-report'/, 'the main process handles run:export-report');
+  const api = read('src/renderer/api.ts');
+  assert.match(api, /exportReport\(request: \{ name: string; text: string \}\): Promise<boolean>;/, 'the typed API declares exportReport');
 });

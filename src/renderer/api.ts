@@ -75,6 +75,7 @@ export interface OrcApi {
   openArtifact(request: { runId: string; name: string }): Promise<void>;
   revealArtifacts(runId: string): Promise<void>;
   exportLogs(request: { name: string; text: string }): Promise<boolean>;
+  exportReport(request: { name: string; text: string }): Promise<boolean>;
   listAutomations(): Promise<Automation[]>;
   saveAutomation(draft: unknown): Promise<Automation>;
   deleteAutomation(id: string): Promise<void>;
