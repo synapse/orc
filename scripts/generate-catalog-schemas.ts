@@ -3,9 +3,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import {
-  AgentNode, ApprovalNode, AssertNode, CodeNode, CompareNode, ConditionNode, DiscoverNode, EndNode, ForEachNode, LoopNode, MergeNode, PlanNode,
-  NotifyNode, ParallelNode, ProviderDef, QualityGateNode, RedactNode, ReviewNode, RouterNode, ScriptNode, StartNode, SubworkflowNode, TextNode,
-  ValidateNode, VoteNode,
+  AgentNode, ApprovalNode, AssertNode, CodeNode, CompareNode, ConditionNode, DiscoverNode, EndNode, FileReadNode, FileWriteNode, FilterNode,
+  ForEachNode, GitNode, HttpNode, JsonNode, LoopNode, MergeNode, NotifyNode, ParallelNode, PlanNode, ProviderDef, QualityGateNode,
+  RedactNode, ReplaceNode, ReviewNode, RouterNode, ScriptNode, StartNode, SubworkflowNode, TextNode, ValidateNode, VariableNode,
+  VoteNode, WaitNode,
 } from '../src/core/schema.ts';
 import { LibraryEntryBase } from '../src/core/library.ts';
 import { SkillCatalogEntry } from '../src/core/skills.ts';
@@ -38,6 +39,15 @@ const NODE_CONFIGS: [label: string, schema: z.ZodType][] = [
   ['Assert node config (type: "assert")', AssertNode.shape.config],
   ['Discover node config (type: "discover")', DiscoverNode.shape.config],
   ['Quality gate node config (type: "quality-gate")', QualityGateNode.shape.config],
+  ['HTTP node config (type: "http")', HttpNode.shape.config],
+  ['Wait node config (type: "wait")', WaitNode.shape.config],
+  ['File-read node config (type: "file-read")', FileReadNode.shape.config],
+  ['File-write node config (type: "file-write")', FileWriteNode.shape.config],
+  ['Git node config (type: "git")', GitNode.shape.config],
+  ['JSON node config (type: "json")', JsonNode.shape.config],
+  ['Filter node config (type: "filter")', FilterNode.shape.config],
+  ['Replace node config (type: "replace")', ReplaceNode.shape.config],
+  ['Variable node config (type: "variable")', VariableNode.shape.config],
   ['End node config (type: "end")', EndNode.shape.config],
 ];
 

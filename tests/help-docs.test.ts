@@ -91,6 +91,56 @@ test('the guide explains how to set up and manage a scheduled workflow', () => {
   assert.match(part, /saved workflow is what a run executes/, 'the saved-document requirement is stated');
 });
 
+test('the guide documents the nine deterministic nodes', () => {
+  const part = section('Nodes & libraries');
+  assert.ok(part, 'the nodes section exists');
+  assert.match(part, /### Deterministic nodes/, 'the deterministic nodes subsection exists');
+  const expectations: Array<[RegExp, string]> = [
+    [/\*\*Http\*\*/, 'the Http node is documented'],
+    [/never the headers or the body/, 'the http secrets-never-recorded rule is stated'],
+    [/\*\*Wait\*\*/, 'the Wait node is documented'],
+    [/exactly one of the two/, 'the seconds/until XOR is stated'],
+    [/at most 24 hours/, 'the wait cap is stated'],
+    [/\*\*File read\*\*/, 'the File read node is documented'],
+    [/no `\.\.`/, 'the traversal guard is stated'],
+    [/\*\*File write\*\*/, 'the File write node is documented'],
+    [/creating parent folders/, 'the parent-folder behavior is stated'],
+    [/\*\*Git\*\*/, 'the Git node is documented'],
+    [/argv only/, 'the no-shell boundary is stated'],
+    [/\*\*JSON\*\*/, 'the JSON node is documented'],
+    [/`text` \+ one output per key|one output per key/, 'the JSON outputs are documented'],
+    [/\*\*Filter\*\*/, 'the Filter node is documented'],
+    [/ignore case/, 'the case-sensitivity option is stated'],
+    [/\*\*Replace\*\*/, 'the Replace node is documented'],
+    [/backreferences/, 'the backreference behavior is stated'],
+    [/\*\*Variable\*\*/, 'the Variable node is documented'],
+    [/run-scoped `\{\{vars\.name\}\}`/, 'the run-scoped variable scope is stated'],
+  ];
+  for (const [pattern, label] of expectations) {
+    assert.match(part, pattern, label);
+  }
+});
+
+test('the guide documents HTTP webhooks', () => {
+  const part = section('Automations');
+  assert.ok(part, 'the automations section exists');
+  assert.match(part, /### HTTP webhooks/, 'the webhook subsection exists');
+  assert.match(part, /POST \/webhooks\/<id>/, 'the endpoint is named');
+  assert.match(part, /127\.0\.0\.1/, 'the endpoint is loopback-only');
+  assert.match(part, /8797/, 'the default port is named');
+  assert.match(part, /ORC_WEBHOOK_PORT/, 'the port override env var is named');
+  assert.match(part, /Authorization: Bearer/, 'the Bearer header is documented');
+  assert.match(part, /x-orc-token/, 'the x-orc-token header is documented');
+  assert.match(part, /401/, 'the auth failure is documented');
+  assert.match(part, /405/, 'the method failure is documented');
+  assert.match(part, /404/, 'the unknown-id failure is documented');
+  assert.match(part, /413/, 'the body-cap failure is documented');
+  assert.match(part, /400/, 'the bad-body failure is documented');
+  assert.match(part, /\{"answers":/, 'the answers-object body shape is documented');
+  assert.match(part, /\{"runId":/, 'the response shape is documented');
+  assert.match(part, /rotate token/, 'the token rotation option is named');
+});
+
 test('the guide explains plain output versus a named port with a diagram and a worked example', () => {
   const part = section('Plain output or named port?');
   assert.ok(part, 'the section is discoverable in the table of contents');
@@ -119,4 +169,22 @@ test('the guide documents the global hotkeys', () => {
   for (const label of labels) {
     assert.match(part, new RegExp(label), `${label} is documented`);
   }
+});
+
+test('the guide pins the deterministic-node safety docs: ReDoS caveat, http secret posture, guards', () => {
+  const part = section('Nodes & libraries');
+  assert.ok(part, 'the nodes section exists');
+  // M4: the regex caveat is concrete, not a vague warning.
+  assert.match(part, /run exactly as written/, 'the filter/replace regex caveat is stated');
+  assert.match(part, /\(a\+\)\+\$/, 'the nested-quantifier example is concrete');
+  // M6: the http node's secret posture — $ENV urls, redacted queries, bounded responses.
+  assert.match(part, /\$ENV_NAME/, 'http $ENV urls are documented');
+  assert.match(part, /never a query string, which is recorded as `\?<redacted>`/, 'query redaction in recorded inputs is documented');
+  assert.match(part, /10 MiB cap/, 'the http response cap is documented');
+  // L1: the file guards follow real paths.
+  assert.match(part, /a symlink \(the file itself or any folder leading to it\) fails the node/, 'the symlink guard is documented');
+  // L4: the json output name reservation.
+  assert.match(part, /`text` is reserved — it is the parsed value itself/, 'the reserved json output name is documented');
+  // N5: unset variables fail loudly.
+  assert.match(part, /fails the node loudly rather than rendering empty/, 'unset-variable reads are documented');
 });

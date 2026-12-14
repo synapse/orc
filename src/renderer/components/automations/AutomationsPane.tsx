@@ -3,11 +3,13 @@ import type { ProjectSummary } from '../../../core/projects.ts';
 import type { Automation } from '../../../core/schedule.ts';
 import { describeTiming } from '../../../core/schedule.ts';
 import { useAutomations } from '../../hooks/useAutomations.ts';
+import { useWebhooks } from '../../hooks/useWebhooks.ts';
 import { errorMessage } from '../../utils/errors.ts';
 import { useConfirm } from '../ConfirmProvider.tsx';
 import { Icon } from '../Icon.tsx';
 import { SearchInput } from '../SearchInput.tsx';
 import { AutomationDialog, workflowChoices, type WorkflowChoice } from './AutomationDialog.tsx';
+import { WebhooksSection } from './WebhooksSection.tsx';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -96,6 +98,7 @@ function AutomationRow({ automation, workflow, onEdit, save, remove, runNow }: {
 /** The sidebar Automations section: every schedule across projects. */
 export function AutomationsPane({ projects }: { projects: ProjectSummary[] }) {
   const { automations, loading, refresh, save, remove, runNow } = useAutomations();
+  const { webhooks, port, loading: webhooksLoading, save: saveWebhook, remove: removeWebhook } = useWebhooks();
   const [query, setQuery] = useState('');
   const [dialog, setDialog] = useState<{ automation?: Automation } | null>(null);
 
@@ -112,7 +115,7 @@ export function AutomationsPane({ projects }: { projects: ProjectSummary[] }) {
   const emptyTitle = hasAutomations ? 'No matching automations' : 'Nothing scheduled yet';
   const emptyDescription = hasAutomations
     ? 'Search by title, workflow, or project.'
-    : 'Pick a workflow and let Orc start it on a schedule while the app is open.';
+    : 'Pick a workflow and let Orc start it on a schedule or from an HTTP webhook while the app is open.';
 
   const sectionTitle = (
     <div className="library-section-title mb-2 flex items-center justify-between px-1 text-[10px] font-semibold tracking-[0.09em] text-muted-foreground">
@@ -124,11 +127,11 @@ export function AutomationsPane({ projects }: { projects: ProjectSummary[] }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="library-heading flex items-center justify-between px-4 pb-3.5 pt-5 text-muted-foreground">
-        <div><h2 className="text-base font-semibold tracking-tight text-foreground">Automations</h2><p className="text-[11px]">Workflows on a schedule</p></div>
+        <div><h2 className="text-base font-semibold tracking-tight text-foreground">Automations</h2><p className="text-[11px]">Workflows on a schedule or by webhook</p></div>
         <Icon name="calendar" size={17} />
       </div>
       <div className="library-search px-3 pb-2"><SearchInput value={query} onChange={setQuery} placeholder="Search automations…" /></div>
-      {!loading && !filtered.length ? (
+      {!loading && !filtered.length && !webhooks.length ? (
         <div className="flex min-h-0 flex-1 flex-col px-3 pb-3.5 pt-2">
           {sectionTitle}
           <Empty className="flex-1 py-6">
@@ -138,23 +141,48 @@ export function AutomationsPane({ projects }: { projects: ProjectSummary[] }) {
               <EmptyDescription>{emptyDescription}</EmptyDescription>
             </EmptyHeader>
           </Empty>
+          {/* The first webhook has to be creatable from the empty state too: this is the default
+              view for a fresh install, and the description above offers webhooks by name. The
+              section renders its own "No webhooks yet" state with the create button. */}
+          <WebhooksSection
+            projects={projects}
+            port={port}
+            webhooks={webhooks}
+            loading={webhooksLoading}
+            save={saveWebhook}
+            remove={removeWebhook}
+            query={query}
+          />
         </div>
       ) : (
         <ScrollFade edges={['bottom']} fadeFrom="var(--sidebar)" className="flex min-h-0 flex-1 flex-col">
           <ScrollArea className="library-scroll min-h-0 flex-1">
             <div className="space-y-2 px-3 pb-3.5 pt-2">
               {sectionTitle}
-              {filtered.map((automation) => (
-                <AutomationRow
-                  key={automation.id}
-                  automation={automation}
-                  workflow={byWorkflow.get(automation.workflowId)}
-                  onEdit={() => setDialog({ automation })}
-                  save={save}
-                  remove={remove}
-                  runNow={runNow}
-                />
-              ))}
+              {filtered.length ? (
+                filtered.map((automation) => (
+                  <AutomationRow
+                    key={automation.id}
+                    automation={automation}
+                    workflow={byWorkflow.get(automation.workflowId)}
+                    onEdit={() => setDialog({ automation })}
+                    save={save}
+                    remove={remove}
+                    runNow={runNow}
+                  />
+                ))
+              ) : (
+                <p className="px-1 text-[11px] text-muted-foreground">No matching automations.</p>
+              )}
+              <WebhooksSection
+                projects={projects}
+                port={port}
+                webhooks={webhooks}
+                loading={webhooksLoading}
+                save={saveWebhook}
+                remove={removeWebhook}
+                query={query}
+              />
             </div>
           </ScrollArea>
         </ScrollFade>

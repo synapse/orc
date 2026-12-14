@@ -20,3 +20,10 @@ test('fillAsks keeps provided answers and defaults unanswered asks to empty stri
   const out = fillAsks(docWithTwoAsks(), { First: 'a' });
   assert.deepEqual(out.runInputs, { First: 'a', Second: '' });
 });
+
+test('fillAsks drops answers the workflow never asked for — the run record carries only declared keys', () => {
+  // The answers map is external input (webhook payload, run dialog, CLI): unknown keys must not
+  // ride into the persisted run record.
+  const out = fillAsks(docWithTwoAsks(), { First: 'a', evil: 'smuggled', constructor: 'x' });
+  assert.deepEqual(out.runInputs, { First: 'a', Second: '' });
+});

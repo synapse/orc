@@ -95,6 +95,8 @@ interface Ctx {
   notify?: RunOptions['notify'];
   /** Quality gate: the run record it validates plus the artifact folder the report is written to. */
   gate: { run: RunRecord; artifactDir?: string; cwd: string };
+  /** Variable node: records a run-scoped {{vars.name}} value for every later node in this run. */
+  setVar: (name: string, value: string) => void;
 }
 
 /**
@@ -131,7 +133,7 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
   const save = () => o.onUpdate?.(run);
   const byId = new Map(snapshot.nodes.map((n) => [n.id, n]));
   // Artifacts are a readable copy of the run, not a second source of truth: a disk error never fails the run.
-  const artifactTypes = new Set<WorkflowNode['type']>(['start', 'agent', 'review', 'router', 'vote', 'script', 'code', 'approval', 'plan', 'subworkflow', 'text', 'redact', 'discover', 'quality-gate']);
+  const artifactTypes = new Set<WorkflowNode['type']>(['start', 'agent', 'review', 'router', 'vote', 'script', 'code', 'approval', 'plan', 'subworkflow', 'text', 'redact', 'discover', 'quality-gate', 'http', 'wait', 'file-read', 'file-write', 'git', 'json', 'filter', 'replace', 'variable']);
   const writeManifest = () => {
     if (!o.artifactDir) return;
     try {
@@ -235,6 +237,8 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
   };
   const feedback: Record<string, Feedback> = run.loopState!.feedback;
   const cycles = run.loopState!.cycles;
+  // Variables set mid-run by Variable nodes: they shadow the saved runVars for every later node in this run.
+  const runtimeVars: Record<string, string> = {};
   const exitOf = (r: NodeRun) => r.exit ?? r.outputs?.verdict;
   const foreachState: Record<string, ForEachState> = (run.loopState!.foreach ??= {});
   /** {{item}} / {{index}}: the nearest For each upstream. */
@@ -324,6 +328,7 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
           usageByProvider,
           forEach: () => foreachState[id], parents: o.parents ?? [], loadWorkflow: o.loadWorkflow,
           gate: { run, artifactDir: o.artifactDir, cwd: snapshot.cwd ?? process.cwd() },
+          setVar: (name, value) => { runtimeVars[name] = value; },
           setForEach: (st) => { foreachState[id] = st; },
           approve: async (message, text, form) => {
             if (!o.onApproval) throw new Error('this step waits for a person to approve it; run the workflow from the app');
@@ -412,7 +417,7 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
     const [head, a, b, c] = path.split('.');
     if (head === 'start' && !a) return startOut();
     if (head === 'inputs') return startCfg.inputs[a] ?? (a === 'task' ? startOut() : undefined);
-    if (head === 'vars') return snapshot.runVars?.[path.slice(5)];
+    if (head === 'vars') return runtimeVars[path.slice(5)] ?? snapshot.runVars?.[path.slice(5)];
     if (head === 'project' && a === 'cwd') return snapshot.cwd ?? process.cwd();
     if (head === 'nodes' && b === 'outputs') return run.nodes[a]?.outputs?.[c] ?? ''; // not run yet: empty text
     if (head === 'nodes' && b === 'output' && !c) return run.nodes[a]?.outputs?.text ?? ''; // {{nodes.<id>.output}} = outputs.text
@@ -562,6 +567,49 @@ function checkProc(p: ProcResult, inputs: Record<string, unknown>, outputs: Reco
   if (p.timedOut) fail(`timed out after ${timeoutMs} ms`, result);
   if (p.error) fail(p.error, result);
   if (p.exitCode !== 0) fail(`exited with code ${p.exitCode}${p.stderr ? `: ${p.stderr.trim().slice(-500)}` : ''}`, result);
+}
+
+/** The http node's response cap. The body is server-controlled data that lands in the run record and
+ *  artifacts, so it is bounded like every other untrusted input (webhook payloads 64 KiB, file-read 10 MiB). */
+export const HTTP_MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
+
+/** Read a response body under a hard byte cap: the declared length is checked first, then the body is
+ *  streamed with a running count, so a lying header or a chunked flood cannot exhaust memory. The error
+ *  carries `capped` so the executor can fail the node with the cap message instead of a transport one. */
+async function readCappedText(res: Response, maxBytes: number): Promise<string> {
+  const declared = Number(res.headers.get('content-length'));
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    throw Object.assign(new Error(`http response exceeds the ${maxBytes}-byte cap (content-length ${declared})`), { capped: true });
+  }
+  if (!res.body) return res.text();
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const result = await reader.read();
+    if (result.done) break;
+    size += result.value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel().catch(() => {});
+      throw Object.assign(new Error(`http response exceeds the ${maxBytes}-byte cap`), { capped: true });
+    }
+    chunks.push(result.value);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+/** Refuse symlink components in a cwd-relative path: the traversal guard is about where bytes
+ *  actually land, and a symlinked folder (or the entry itself) points the operation outside the
+ *  project. Walks the existing prefix only — the first missing segment is created fresh by the
+ *  caller, so everything below it cannot be a symlink. A dangling symlink still lstats as one. */
+function assertRealPath(root: string, rel: string, label: string, result: Partial<NodeResult>): void {
+  let probe = root;
+  for (const segment of rel.split(/[\\/]/)) {
+    probe = path.join(probe, segment);
+    let st: fs.Stats;
+    try { st = fs.lstatSync(probe); } catch { return; }
+    if (st.isSymbolicLink()) fail(`${label}: "${rel}" passes through the symlink "${segment}" — the project folder guard follows real paths only`, result);
+  }
 }
 
 // Every node runs in the workflow's project folder (headless runs without one use the current directory).
@@ -970,6 +1018,212 @@ const executors: { [T in WorkflowNode['type']]: Executor<Extract<WorkflowNode, {
     return { inputs, outputs, exitCode: null };
   },
 
+  // HTTP: a templated request. Header values are often auth secrets, so inputs record the URL and
+  // method only — never the headers or the body, and never a query string (URLs commonly carry the
+  // API key in one; the recorded form redacts it). A `$ENV_NAME` URL is read from the app's
+  // environment at run time — the Notify node's convention — so a URL that is itself a secret never
+  // has to live in the workflow document. The response is read under a hard cap. A non-2xx answer or
+  // a transport failure fails the node (and takes the error exit when errorExit is on); the status
+  // and body ride the outputs.
+  http: async (n, ctx) => {
+    const rawUrl = n.config.url.trim();
+    const method = n.config.method;
+    const url = rawUrl.startsWith('$')
+      ? process.env[rawUrl.slice(1)] ?? ''
+      : render(rawUrl, ctx.lookup);
+    const headers = Object.fromEntries(Object.entries(n.config.headers).map(([k, v]) => [k, render(v, ctx.lookup)]));
+    const body = n.config.body.trim() ? render(n.config.body, ctx.lookup) : undefined;
+    // The recorded URL keeps scheme and host only: userinfo can carry a password, and everything from
+    // a query or fragment on can carry a token — both are redacted. The same scrub guards the error
+    // text below: undici's construction errors echo the full URL ("Failed to parse URL from …",
+    // "…includes credentials: …"), which would otherwise put those secrets into the run record the
+    // redaction exists to protect.
+    const scrubUrl = (t: string) => t
+      .replace(/([?#])[\s\S]*$/, '$1<redacted>')
+      .replace(/\/\/[^/@\s]+@/, '//<redacted>@');
+    const inputs = { url: scrubUrl(url), method };
+    ctx.setInputs(inputs);
+    if (!url) {
+      if (rawUrl.startsWith('$')) fail(`http url "${rawUrl}" is not set in the app's environment`, { inputs });
+      fail('http url is empty after rendering', { inputs });
+    }
+    if (!/^https?:\/\//i.test(url)) fail('http url must be an http(s) URL', { inputs });
+    try {
+      const res = await fetch(url, {
+        method,
+        ...(Object.keys(headers).length ? { headers } : {}),
+        ...(body !== undefined ? { body } : {}),
+        signal: AbortSignal.any([AbortSignal.timeout(n.config.timeoutMs), ...(ctx.signal ? [ctx.signal] : [])]),
+      });
+      const text = await readCappedText(res, HTTP_MAX_RESPONSE_BYTES);
+      const outputs = { text, status: String(res.status), body: text };
+      if (!res.ok) fail(`http ${method} answered ${res.status} ${res.statusText}`, { inputs, outputs, exitCode: null });
+      return { inputs, outputs, exitCode: null };
+    } catch (e) {
+      // A fail() thrown inside the try carries its result — rethrow it untouched.
+      if ((e as { result?: unknown }).result) throw e;
+      const error = e as Error & { capped?: boolean };
+      if (error.capped) fail(error.message, { inputs });
+      fail(ctx.signal?.aborted ? 'cancelled' : `http request failed: ${scrubUrl(error.message)}`, { inputs }, !!ctx.signal?.aborted);
+    }
+  },
+
+  // Wait: a cancellable delay. Aborting the run rejects the sleep as cancelled instead of waiting it out.
+  wait: async (n, ctx) => {
+    const seconds = n.config.seconds ?? Math.round((Date.parse(n.config.until ?? '') - Date.now()) / 1000);
+    const inputs = { seconds: String(seconds) };
+    ctx.setInputs(inputs);
+    if (!Number.isFinite(seconds)) {
+      const until = n.config.until;
+      if (until && until.trim()) fail(`wait "until" is not a valid timestamp (got "${until}")`, { inputs });
+      fail('wait needs either seconds or an until timestamp', { inputs });
+    }
+    if (seconds < 0) {
+      const until = n.config.until;
+      if (until && until.trim()) fail(`wait "until" is in the past (got "${until}")`, { inputs });
+      fail(`wait seconds must be positive (got ${seconds})`, { inputs });
+    }
+    if (seconds > 86_400) fail(`wait cannot exceed 24 hours (got ${seconds}s)`, { inputs });
+    const text = ctx.lookup('input') ?? '';
+    await new Promise<void>((resolve, reject) => {
+      const onAbort = () => { clearTimeout(timer); reject(Object.assign(new Error('cancelled'), { cancelled: true })); };
+      // The resolve path removes the abort listener: a finished wait must not keep the run's signal
+      // listeners alive (same discipline as untilAborted).
+      const timer = setTimeout(() => { ctx.signal?.removeEventListener('abort', onAbort); resolve(); }, seconds * 1000);
+      if (ctx.signal?.aborted) { onAbort(); return; }
+      ctx.signal?.addEventListener('abort', onAbort, { once: true });
+    });
+    return { inputs, outputs: { text, waited: String(seconds) }, exitCode: null };
+  },
+
+  // File read: one cwd-relative file, with Discover's path guards (relative, no "..", size cap) plus
+  // the shared symlink rejection — a symlink can point the read at any file on the machine. (A
+  // symlink swapped in between the check and the read is a local attacker's game, not the
+  // pre-existing-link threat this guard exists for.)
+  'file-read': async (n, ctx) => {
+    const rel = render(n.config.path, ctx.lookup);
+    const inputs = { path: rel };
+    ctx.setInputs(inputs);
+    if (path.isAbsolute(rel) || rel.split(/[\\/]/).includes('..')) fail(`file-read path must be relative to the project folder (got "${rel}")`, { inputs });
+    const root = resolveCwd(ctx);
+    assertRealPath(root, rel, 'file-read', { inputs });
+    const file = path.join(root, rel);
+    let stat: fs.Stats;
+    try { stat = fs.lstatSync(file); } catch { fail(`file-read: "${rel}" could not be read`, { inputs }); }
+    if (!stat.isFile()) fail(`file-read: "${rel}" is not a file`, { inputs });
+    if (stat.size > n.config.maxBytes) fail(`file-read: "${rel}" is ${stat.size} bytes (more than maxBytes ${n.config.maxBytes})`, { inputs });
+    const text = fs.readFileSync(file, 'utf8');
+    return { inputs, outputs: { text, path: rel, bytes: String(stat.size) }, exitCode: null };
+  },
+
+  // File write: a rendered value to a cwd-relative path, with the same traversal guards as file-read
+  // (including the shared symlink rejection: an ancestor symlink would silently write outside).
+  'file-write': async (n, ctx) => {
+    const rel = render(n.config.path, ctx.lookup);
+    const value = render(n.config.value, ctx.lookup);
+    const inputs = { path: rel, bytes: String(Buffer.byteLength(value)) };
+    ctx.setInputs(inputs);
+    if (path.isAbsolute(rel) || rel.split(/[\\/]/).includes('..')) fail(`file-write path must be relative to the project folder (got "${rel}")`, { inputs });
+    const root = resolveCwd(ctx);
+    assertRealPath(root, rel, 'file-write', { inputs });
+    const file = path.join(root, rel);
+    try {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, value);
+    } catch (e) { fail(`file-write: could not write "${rel}": ${(e as Error).message}`, { inputs }); }
+    return { inputs, outputs: { text: value, path: rel, bytes: inputs.bytes }, exitCode: null };
+  },
+
+  // Git: read-only facts about the project folder. argv only (no shell), and a non-zero exit fails
+  // the node — a missing repository or a bad op is a real error, never an empty success.
+  git: async (n, ctx) => {
+    const { op, count } = n.config;
+    // One argv form per op. The map is keyed by the schema's op union, so a new op that is not
+    // handled here fails typecheck instead of silently running the branch command.
+    const args = {
+      status: ['status', '--porcelain'],
+      'diff-stat': ['diff', '--stat'],
+      log: ['log', '--oneline', '-n', String(count)],
+      branch: ['branch', '--show-current'],
+    }[op];
+    const cwd = resolveCwd(ctx);
+    const inputs = { command: ['git', ...args], cwd };
+    ctx.setInputs(inputs);
+    const timeoutMs = ctx.doc.settings.defaultTimeoutMs;
+    const p = await runProcess({ cmd: 'git', args, cwd, timeoutMs, signal: ctx.signal, killGraceMs: ctx.killGraceMs, onSpawn: ctx.setPid });
+    const outputs = { text: p.stdout.trim(), stdout: p.stdout, stderr: p.stderr };
+    checkProc(p, inputs, outputs, timeoutMs);
+    return { inputs, outputs, exitCode: p.exitCode };
+  },
+
+  // JSON: parse a value and pull dot-path keys out as named outputs. A key that is not there fails
+  // the node naming it — a silent empty would downstream-render as if the value existed and was blank.
+  json: async (n, ctx) => {
+    const text = render(n.config.value, ctx.lookup);
+    const inputs = { value: text, keys: n.config.keys.map((k) => k.path) };
+    ctx.setInputs(inputs);
+    const parsed = parseJsonish(text);
+    if (parsed === undefined) fail('json node: the value is not valid JSON', { inputs });
+    const outputs: Record<string, string> = { text };
+    for (const { name, path: keyPath } of n.config.keys) {
+      if (!hasDotPath(parsed, keyPath)) fail(`json node: "${name}" needs "${keyPath}", which the value does not have`, { inputs, outputs });
+      const value = getDotPath(parsed, keyPath);
+      outputs[name] = typeof value === 'string' ? value : JSON.stringify(value);
+    }
+    return { inputs, outputs, exitCode: null };
+  },
+
+  // Filter: keep or drop list items by pattern — trims a Discover/For-each worklist before the fan-out.
+  // The pattern is a template like every other field (validation blesses references inside it), so it
+  // is rendered here too; matching against the raw "{{…}}" text would silently keep the wrong items.
+  filter: async (n, ctx) => {
+    const items = parseItems(render(n.config.items, ctx.lookup), n.config.separator);
+    const pattern = render(n.config.pattern, ctx.lookup);
+    const inputs = { pattern, mode: n.config.mode, match: n.config.match };
+    ctx.setInputs(inputs);
+    let re: RegExp | undefined;
+    if (n.config.match === 'regex') {
+      try { re = new RegExp(pattern, n.config.ignoreCase ? 'i' : ''); }
+      catch { fail(`filter pattern "${pattern}" is not valid`, { inputs }); }
+    }
+    const norm = (t: string) => (n.config.ignoreCase ? t.toLowerCase() : t);
+    const hit = (item: string) => re ? re.test(item) : norm(item).includes(norm(pattern));
+    const kept = items.filter((item) => (n.config.mode === 'keep' ? hit(item) : !hit(item)));
+    return { inputs, outputs: { text: kept.join('\n'), count: String(kept.length), total: String(items.length) }, exitCode: null };
+  },
+
+  // Replace: Redact's sibling. Redact replaces with fixed text through the function form so a match can
+  // never echo back; Replace uses the string form on purpose — $1/& capture groups are the point.
+  replace: async (n, ctx) => {
+    const value = render(n.config.value, ctx.lookup);
+    const inputs = { value };
+    ctx.setInputs(inputs);
+    const compiled: Array<{ re: RegExp; replacement: string }> = [];
+    for (const rule of n.config.rules) {
+      // A literal rule escapes its pattern; a regex rule compiles as written ($1/& work in the replacement).
+      const source = rule.mode === 'literal' ? escapeRegExp(rule.pattern) : rule.pattern;
+      try { compiled.push({ re: new RegExp(source, 'g'), replacement: rule.replacement }); }
+      catch { fail(`replace pattern "${rule.pattern}" is not valid`, { inputs }); }
+    }
+    let text = value;
+    let replacements = 0;
+    for (const { re, replacement } of compiled) {
+      replacements += (text.match(re) ?? []).length;
+      text = text.replace(re, replacement);
+    }
+    return { inputs, outputs: { text, replacements: String(replacements) }, exitCode: null };
+  },
+
+  // Variable: sets a run-scoped {{vars.name}} for every later node in this run. The saved document's
+  // runVars stay untouched — this is a run-time value, like loop feedback.
+  variable: async (n, ctx) => {
+    const value = render(n.config.value, ctx.lookup);
+    const inputs = { name: n.config.name };
+    ctx.setInputs(inputs);
+    ctx.setVar(n.config.name, value);
+    return { inputs, outputs: { text: value }, exitCode: null };
+  },
+
   // Design Quality Gate: validates the run's actual evidence (nodes, artifacts, structured outputs, critique
   // issues, iterations, QA) and publishes a markdown report. It exits approved/needs-refinement; BLOCKED and
   // FAILED stop the run with the report attached. No agent runs here.
@@ -1110,15 +1364,19 @@ export function lineDiff(left: string, right: string): string {
 
 /** Whether `value` has a dot-path key (`a.b.0.c`): arrays are addressed by index, plain objects by key. */
 function hasDotPath(value: unknown, dotPath: string): boolean {
+  return getDotPath(value, dotPath) !== undefined;
+}
+
+/** The value at a dot-path key, or undefined when any segment is missing. Own keys only: `key in cur`
+ *  would pass inherited prototype keys (constructor, valueOf, …) for objects that never had the key. */
+function getDotPath(value: unknown, dotPath: string): unknown {
   let cur = value;
   for (const key of dotPath.split('.')) {
-    if (cur === null || typeof cur !== 'object') return false;
-    // Own keys only: `key in cur` would pass inherited prototype keys (constructor, valueOf, …)
-    // for objects that never had the key.
-    if (!Object.hasOwn(cur, key)) return false;
+    if (cur === null || typeof cur !== 'object') return undefined;
+    if (!Object.hasOwn(cur, key)) return undefined;
     cur = (cur as Record<string, unknown>)[key];
   }
-  return true;
+  return cur;
 }
 
 /** Parse a rendered value as JSON, tolerating a single ```json fence (the thinking channel when an agent wraps output). */

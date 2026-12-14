@@ -26,7 +26,9 @@ import { Project } from '../core/projects.ts';
 import { assertAnswerKinds, fillAsks, findAskDefinitions } from '../core/asks.ts';
 import { FILE_READ_EXTENSIONS, resolveFileReadAnswers, resolveRunInput } from '../core/fileInputs.ts';
 import { buildAutomation } from '../core/schedule.ts';
+import { buildWebhookTrigger } from '../core/webhook.ts';
 import { createScheduler } from './schedule.ts';
+import { createWebhookServer } from './webhook-server.ts';
 import { seedCommunityFixture, seedSmoke, runSmoke } from './smoke.ts';
 import { UpdateManager, trustedUpdateOrigin } from './update-manager.ts';
 import { checkLatest, downloadUpdate } from './updates.ts';
@@ -579,6 +581,39 @@ handle('automation:save', z.unknown(), (draft) => {
   return store.saveAutomation(record);
 });
 handle('automation:delete', Id, (id) => store.deleteAutomation(id));
+
+// ── Webhooks: host-wide local HTTP endpoints that start a saved workflow through the same run pipeline. ──
+const webhookServer = createWebhookServer({
+  listWebhooks: () => store.listWebhooks(),
+  saveWebhook: (trigger) => store.saveWebhook(trigger),
+  findWorkflow: (workflowId) => store.findWorkflow(workflowId),
+  isWorkflowActive: (workflowId) => [...active.values()].some((entry) => entry.workflowId === workflowId),
+  // Same path as automations: answers fill the run's asks in main (the filesystem lives there), then
+  // the normal run pipeline starts, so webhook runs show up in the app like any other.
+  startWorkflow: (workflow, answers) => startRun(fillRunAnswers(workflow, answers), scheduledSend),
+  onError: (error) => console.error('[webhook]', error),
+});
+
+handle('webhook:list', None, () => store.listWebhooks());
+handle('webhook:save', z.unknown(), (draft) => {
+  const id = (draft as { id?: unknown } | null)?.id;
+  let existing;
+  if (typeof id === 'string') {
+    try { existing = store.getWebhook(id); } catch { existing = undefined; }
+  }
+  const trigger = buildWebhookTrigger(draft, existing, new Date());
+  const found = store.findWorkflow(trigger.workflowId);
+  if (!found) throw new Error('The workflow for this webhook is no longer available.');
+  // The project lookup is authoritative; the draft's denormalized copy can be stale after a move.
+  const record = found.projectId === trigger.projectId ? trigger : { ...trigger, projectId: found.projectId };
+  return store.saveWebhook(record);
+});
+handle('webhook:delete', Id, (id) => store.deleteWebhook(id));
+/** The bound port so the UI can render `http://127.0.0.1:<port>/webhooks/<id>` URLs — or null while
+ *  the server is not listening (a busy port disabled it): the UI then shows its not-running
+ *  placeholder instead of a link that leads nowhere. */
+handle('webhook:port', None, () => (webhookServer.isListening() ? webhookServer.port() : null));
+
 handle('automation:run', Id, async (id) => {
   await loginShellProbe;
   const automation = store.getAutomation(id);
@@ -620,6 +655,11 @@ app.whenReady().then(async () => {
   // login-shell PATH probe has settled, so a due run can resolve `claude`/`codex` just like Run.
   await loginShellProbe;
   if (!process.env.ORC_SMOKE && !quitting) scheduler.start();
+  // The webhook socket is optional surface: it starts after the PATH probe like the scheduler, never
+  // in smoke runs, and a busy port only disables it (see createWebhookServer). Any other bind
+  // failure — an out-of-range or privileged ORC_WEBHOOK_PORT — is reported here too: an unhandled
+  // rejection would take the whole app down for an optional surface.
+  if (!process.env.ORC_SMOKE && !quitting) void webhookServer.start().catch((error) => console.error('[webhook]', error));
   if (app.isPackaged && !process.env.ORC_SMOKE) {
     const check = () => { if (store.getPreferences().autoUpdate) void updates.check(); };
     const startup = setTimeout(check, 10_000);
@@ -629,7 +669,7 @@ app.whenReady().then(async () => {
     app.once('will-quit', () => { clearTimeout(startup); clearInterval(periodic); });
   }
 });
-app.once('will-quit', () => { quitting = true; scheduler.stop(); downloads.abort(); });
+app.once('will-quit', () => { quitting = true; scheduler.stop(); void webhookServer.stop(); downloads.abort(); });
 app.on('window-all-closed', () => app.quit());
 app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
 

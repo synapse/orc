@@ -49,6 +49,13 @@ export const FIELDS: Record<string, string[]> = {
   validate: ['value'],
   compare: ['left', 'right'],
   assert: ['value'],
+  http: ['url', 'body', 'headers'],
+  'file-read': ['path'],
+  'file-write': ['path', 'value'],
+  json: ['value'],
+  filter: ['items', 'pattern'],
+  replace: ['value'],
+  variable: ['value'],
 };
 
 /**
@@ -172,7 +179,11 @@ export function fillAsks<T extends Doc>(doc: T, answers: Record<string, string>)
     const raw = answers[ask.key] ?? '';
     normalized[ask.key] = ask.kind === 'singleChoice' || ask.kind === 'multiChoice' ? normalizeChoiceAnswer(ask, raw) : raw;
   }
-  const runInputs: Record<string, string> = { ...answers, ...normalized };
+  // The answers map is external input (a webhook payload, the run dialog, the CLI): only the keys the
+  // workflow actually asks for may reach the run record — unknown keys are dropped, never persisted.
+  const asked = new Set(asks.map((ask) => ask.key));
+  const known: Record<string, string> = Object.fromEntries(Object.entries(answers ?? {}).filter(([key]) => asked.has(key)));
+  const runInputs: Record<string, string> = { ...known, ...normalized };
   for (const ask of asks) runInputs[ask.key] = runInputs[ask.key] ?? '';
   out.runInputs = runInputs;
   // Record which kind each answer was collected for, so a refill can refuse answers whose kind changed

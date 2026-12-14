@@ -715,6 +715,143 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', def
                     </div>
                   </>
                 )}
+                {draft.type === 'http' && (
+                  <>
+                    <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Sends a templated HTTP request and publishes the response <code>status</code> and body. Header values are templates too, but they are never recorded on the run — they often carry auth secrets. A non-2xx answer fails the node.</AlertDescription></Alert>
+                    <Field label="URL" hint="Must be an http(s) URL once rendered. {{input}}, {{start}} and node references work here.">
+                      <Input value={draft.config.url ?? ''} placeholder="https://api.example.com/{{input}}" onChange={(e) => config({ url: e.target.value })} />
+                    </Field>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Field label="Method">
+                        <AppSelect ariaLabel="Method" value={draft.config.method ?? 'GET'} onValueChange={(value) => config({ method: value })} options={['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((m) => ({ value: m, label: m }))} />
+                      </Field>
+                      <Field label="Timeout · seconds">
+                        <Input aria-label="HTTP timeout seconds" type="number" min={1} max={300} value={draft.config.timeoutMs ? Math.round(draft.config.timeoutMs / 1000) : 30} onChange={(e) => config({ timeoutMs: Math.min(300, Math.max(1, Number(e.target.value) || 30)) * 1000 })} />
+                      </Field>
+                    </div>
+                    <Field label="Headers · KEY=value" hint="Values are rendered as templates. Not recorded on the run.">
+                      <KV value={draft.config.headers ?? {}} onChange={(headers) => config({ headers })} />
+                    </Field>
+                    <Field label="Body" hint="Sent verbatim once rendered. Empty sends no body.">
+                      <Textarea rows={5} spellCheck={false} value={draft.config.body ?? ''} placeholder="{{input}}" onChange={(e) => config({ body: e.target.value })} />
+                    </Field>
+                  </>
+                )}
+                {draft.type === 'wait' && (
+                  <>
+                    <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Pauses the run, then passes its input on. Stopping the run cancels the wait immediately. Give either a duration or a timestamp, not both.</AlertDescription></Alert>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Field label="Seconds" hint="1 second to 24 hours.">
+                        <Input aria-label="Wait seconds" type="number" min={1} max={86400} value={draft.config.seconds ?? ''} placeholder="60" onChange={(e) => config({ seconds: e.target.value ? Number(e.target.value) : undefined, until: undefined })} />
+                      </Field>
+                      <Field label="Until" hint="ISO timestamp; the run waits until that moment (max 24 h ahead).">
+                        <Input aria-label="Wait until" value={draft.config.until ?? ''} placeholder="2026-01-01T09:00:00Z" onChange={(e) => config({ until: e.target.value || undefined, seconds: undefined })} />
+                      </Field>
+                    </div>
+                  </>
+                )}
+                {draft.type === 'file-read' && (
+                  <>
+                    <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Reads one file from the project folder and publishes its contents as the output. The path must be relative and stay inside the project (no <code>..</code>); files over the cap fail the node.</AlertDescription></Alert>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Field label="Path" hint="Relative to the project folder, e.g. docs/notes.md. Templates work here.">
+                        <Input value={draft.config.path ?? ''} placeholder="README.md" onChange={(e) => config({ path: e.target.value })} />
+                      </Field>
+                      <Field label="Maximum bytes">
+                        <Input aria-label="File-read max bytes" type="number" min={1} value={draft.config.maxBytes ?? 1048576} onChange={(e) => config({ maxBytes: Math.max(1, Number(e.target.value) || 1048576) })} />
+                      </Field>
+                    </div>
+                  </>
+                )}
+                {draft.type === 'file-write' && (
+                  <>
+                    <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Writes the rendered value to a file in the project folder, creating parent directories as needed. Same traversal guards as File read: relative paths only, no <code>..</code>.</AlertDescription></Alert>
+                    <Field label="Path" hint="Relative to the project folder, e.g. reports/summary.md.">
+                      <Input value={draft.config.path ?? ''} placeholder="output.md" onChange={(e) => config({ path: e.target.value })} />
+                    </Field>
+                    <Field label="Value" hint="Usually {{input}}: the text to write.">
+                      <Textarea rows={6} spellCheck={false} value={draft.config.value ?? '{{input}}'} onChange={(e) => config({ value: e.target.value })} />
+                    </Field>
+                    <TokenInsert tokens={['{{input}}', '{{start}}', '{{nodes.<id>.output}}', '{{vars.name}}']} onInsert={(token) => config({ value: (draft.config.value ?? '') + token })} />
+                  </>
+                )}
+                {draft.type === 'git' && (
+                  <>
+                    <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Read-only git facts about the project folder. Nothing is committed, staged or changed; a missing repository or a failing command fails the node.</AlertDescription></Alert>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Field label="Operation">
+                        <AppSelect ariaLabel="Git operation" value={draft.config.op ?? 'status'} onValueChange={(value) => config({ op: value })} options={[
+                          { value: 'status', label: 'status (porcelain)' },
+                          { value: 'diff-stat', label: 'diff --stat' },
+                          { value: 'log', label: 'log (oneline)' },
+                          { value: 'branch', label: 'current branch' },
+                        ]} />
+                      </Field>
+                      {draft.config.op === 'log' && (
+                        <Field label="Commits">
+                          <Input aria-label="Git log count" type="number" min={1} max={100} value={draft.config.count ?? 10} onChange={(e) => config({ count: Math.min(100, Math.max(1, Number(e.target.value) || 10)) })} />
+                        </Field>
+                      )}
+                    </div>
+                  </>
+                )}
+                {draft.type === 'json' && (
+                  <>
+                    <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Parses the rendered value as JSON and pulls each dot-path key out as a named output: <code>{'{{nodes.<id>.outputs.<name>}}'}</code>. A key that is not there fails the node naming it.</AlertDescription></Alert>
+                    <Field label="Value" hint="Usually {{input}}: the JSON under test. A ```json fence is tolerated.">
+                      <Input value={draft.config.value ?? '{{input}}'} onChange={(e) => config({ value: e.target.value || undefined })} />
+                    </Field>
+                    <Field label="Extracts" help={<>A JSON array of <code>{'{"name","path"}'}</code>. <code>name</code> becomes the output key; <code>path</code> is a dot-path into the parsed value (arrays by index, e.g. <code>items.0.title</code>). Up to 20.</>}>
+                      <JsonValue rows={6} value={draft.config.keys ?? null} onChange={(keys) => config({ keys: Array.isArray(keys) && keys.length ? keys : undefined })} valid={(v) => v === null || (Array.isArray(v) && v.length >= 1 && v.length <= 20 && v.every((k) => k && typeof k === 'object' && typeof k.name === 'string' && /^[\w-]+$/.test(k.name) && typeof k.path === 'string' && /^[\w.-]+$/.test(k.path)) && new Set(v.map((k) => k.name)).size === v.length)} />
+                    </Field>
+                  </>
+                )}
+                {draft.type === 'filter' && (
+                  <>
+                    <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Keeps or drops items of a list (a JSON array, or one per line) by pattern — trim a Discover worklist before a For each. The kept items become the output, one per line.</AlertDescription></Alert>
+                    <Field label="Items" hint="Usually {{input}}: the list to filter.">
+                      <Input value={draft.config.items ?? '{{input}}'} onChange={(e) => config({ items: e.target.value || undefined })} />
+                    </Field>
+                    <Field label="Split on" hint="Empty: JSON array or lines.">
+                      <Input value={draft.config.separator ?? ''} placeholder="---" onChange={(e) => config({ separator: e.target.value || undefined })} />
+                    </Field>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Field label="Mode">
+                        <AppSelect ariaLabel="Filter mode" value={draft.config.mode ?? 'keep'} onValueChange={(value) => config({ mode: value })} options={[{ value: 'keep', label: 'Keep matches' }, { value: 'drop', label: 'Drop matches' }]} />
+                      </Field>
+                      <Field label="Match">
+                        <AppSelect ariaLabel="Filter match" value={draft.config.match ?? 'contains'} onValueChange={(value) => config({ match: value })} options={[{ value: 'contains', label: 'Contains' }, { value: 'regex', label: 'Regular expression' }]} />
+                      </Field>
+                    </div>
+                    <Field label="Pattern">
+                      <Input value={draft.config.pattern ?? ''} onChange={(e) => config({ pattern: e.target.value })} />
+                    </Field>
+                    {check('ignore-case-filter', draft.config.ignoreCase ?? true, (checked) => config({ ignoreCase: checked }), ' Ignore case')}
+                  </>
+                )}
+                {draft.type === 'replace' && (
+                  <>
+                    <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Rewrites text deterministically with a chain of replacements. Unlike Redact, capture groups work: <code>$1</code> and <code>&amp;</code> in the replacement refer to the match. A rule that does not parse stops the run.</AlertDescription></Alert>
+                    <Field label="Value" hint="Usually {{input}}: the text to transform.">
+                      <Input value={draft.config.value ?? '{{input}}'} onChange={(e) => config({ value: e.target.value || undefined })} />
+                    </Field>
+                    <Field label="Rules" help={<>A JSON array of <code>{'{"pattern","mode","replacement"}'}</code>. <code>mode</code> is <code>regex</code> (default) or <code>literal</code>. <code>replacement</code> defaults to empty (deletion). Up to 20 rules.</>}>
+                      <JsonValue rows={8} value={draft.config.rules ?? null} onChange={(rules) => config({ rules: Array.isArray(rules) && rules.length ? rules : undefined })} valid={(v) => Array.isArray(v) && v.length >= 1 && v.length <= 20 && v.every((r) => r && typeof r === 'object' && typeof r.pattern === 'string' && r.pattern.length >= 1 && (r.mode === undefined || r.mode === 'regex' || r.mode === 'literal') && (r.replacement === undefined || typeof r.replacement === 'string'))} />
+                    </Field>
+                  </>
+                )}
+                {draft.type === 'variable' && (
+                  <>
+                    <Alert data-testid="notice" data-tone="info" className="notice info"><AlertDescription>Sets a run variable every later node can read as <code>{'{{vars.name}}'}</code> — e.g. a field the JSON extract node pulled out. The saved workflow's variables are untouched; this lives and dies with the run.</AlertDescription></Alert>
+                    <Field label="Name" hint="Letters, digits, _ and -; must start with a letter or _.">
+                      <Input value={draft.config.name ?? ''} placeholder="summary" onChange={(e) => config({ name: e.target.value })} />
+                    </Field>
+                    <Field label="Value" hint="Usually a reference like {{nodes.json.outputs.summary}}.">
+                      <Input value={draft.config.value ?? '{{input}}'} onChange={(e) => config({ value: e.target.value || undefined })} />
+                    </Field>
+                    <TokenInsert tokens={['{{input}}', '{{start}}', '{{nodes.<id>.output}}', '{{nodes.<id>.outputs.<name>}}']} onInsert={(token) => config({ value: (draft.config.value ?? '') + token })} />
+                  </>
+                )}
                 {draft.type !== 'end' && draft.type !== 'start' && check('error-exit', !!draft.config.errorExit, (checked) => config({ errorExit: checked || undefined }), ' On failure, take the error exit instead of stopping the run', 'The node shows as failed, and the run continues through its error exit (the socket on the right edge). {{input}} downstream holds the error.')}
                 {draft.type === 'end' && check('end-show-summary', !!draft.config.showSummary, (checked) => config({ showSummary: checked || undefined }), ' Show summary when the run finishes', 'A dialog opens when a run of this workflow ends: total time, token spend per node and provider, cost, and the outcome. It only opens for the run on the canvas; other workflows just notify.')}
               </div>

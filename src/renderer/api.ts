@@ -5,6 +5,7 @@ import type { LibraryEntry } from '../core/library.ts';
 import type { DesktopUpdateAction, DesktopUpdateState } from '../core/updates.ts';
 import type { AppPreferences } from '../core/preferences.ts';
 import type { Automation } from '../core/schedule.ts';
+import type { WebhookTrigger } from '../core/webhook.ts';
 export type { ArtifactFile, WorkflowSummary };
 import type { SkillDefinition, ProviderDef, RunEvent, RunRecord, RunStatus, Workflow } from '../core/schema.ts';
 import type { CommunityResult } from '../core/community.ts';
@@ -80,6 +81,12 @@ export interface OrcApi {
   saveAutomation(draft: unknown): Promise<Automation>;
   deleteAutomation(id: string): Promise<void>;
   runAutomation(id: string): Promise<string>;
+  listWebhooks(): Promise<WebhookTrigger[]>;
+  saveWebhook(draft: unknown): Promise<WebhookTrigger>;
+  deleteWebhook(id: string): Promise<void>;
+  /** The port the loopback webhook server bound, or null while it is not listening (a busy or
+   *  unusable port disables it); the UI then shows its not-running placeholder. */
+  webhookPort(): Promise<number | null>;
   /** Called with one batch of events per ~100ms flush. */
   onRunEvent(cb: (events: RunEvent[]) => void): () => void;
   onRunUpdate(cb: (r: RunRecord) => void): () => void;

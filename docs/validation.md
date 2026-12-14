@@ -105,7 +105,7 @@ reports a weak spot without blocking a run.
 | V41 | Start has no input, so it cannot reference one |
 | V42 | a node reference must name an existing node |
 | V43 | `{{item}}` / `{{index}}` need a For each upstream |
-| V44 | unknown variable reference |
+| V44 | unknown variable reference: `unknown variable {{vars.NAME}}; declare it with {{ask[NAME]:Question}}, {{fileRead[NAME]}}, {{filePath[NAME]}}, or a Variable node` |
 | V45 | unknown reference |
 | V46 | a wire is labelled with a port its source does not publish |
 | V47 | two wires carry the same port into one node |
@@ -131,4 +131,4 @@ The gate is registered in the Nodes library and in the frontend presets (Premium
 
 ## Deterministic non-agent node types
 
-The six deterministic, non-agent steps (`redact`, `validate`, `compare`, `assert`, `discover`, `quality-gate`) are validated by the same rules and codes above; `quality-gate` adds V51–V54. The validator now also checks their regex-mode patterns (V33) — `Redact` rules (regex mode), `Assert` checks (regex mode), and `Compare` with `mode: "regex"` — so a workflow with a broken pattern is rejected before the run, never at the first match. `Redact` and `Discover` have no exits (non-branching); `Validate`, `Compare` and `Assert` branch on `valid`/`invalid`, `match`/`mismatch` and `pass`/`fail` respectively, and connect through the normal V9/V10/V24 exit rules. `quality-gate` branches on `approved` and `needs-refinement`; the `needs-refinement` exit may stay unconnected when the gate has no refinement loop — in that case it fails instead of continuing.
+The fifteen deterministic, non-agent steps (`redact`, `validate`, `compare`, `assert`, `discover`, `quality-gate`, plus `http`, `wait`, `file-read`, `file-write`, `git`, `json`, `filter`, `replace` and `variable`) are validated by the same rules and codes above; `quality-gate` adds V51–V54. The validator now also checks their regex-mode patterns (V33) — `Condition` (regex mode), `Redact` rules (regex mode), `Assert` checks (regex mode), `Compare` with `mode: "regex"` (the right side), `Filter` with `match: "regex"`, and `Replace` rules (regex mode) — so a workflow with a broken pattern is rejected before the run, never at the first match. `Redact` and `Discover` have no exits (non-branching); `Validate`, `Compare` and `Assert` branch on `valid`/`invalid`, `match`/`mismatch` and `pass`/`fail` respectively, and connect through the normal V9/V10/V24 exit rules. `quality-gate` branches on `approved` and `needs-refinement`; the `needs-refinement` exit may stay unconnected when the gate has no refinement loop — in that case it fails instead of continuing.

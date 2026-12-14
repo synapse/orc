@@ -43,6 +43,15 @@ export const TYPE_LABEL: Record<NodeType, string> = {
   assert: 'Assert',
   discover: 'Discover',
   'quality-gate': 'Design Quality Gate',
+  http: 'HTTP request',
+  wait: 'Wait',
+  'file-read': 'File read',
+  'file-write': 'File write',
+  git: 'Git',
+  json: 'JSON extract',
+  filter: 'Filter',
+  replace: 'Replace',
+  variable: 'Variable',
 };
 
 export const KIND: Record<NodeType, string> = {
@@ -70,6 +79,15 @@ export const KIND: Record<NodeType, string> = {
   assert: 'list-checks',
   discover: 'file-search',
   'quality-gate': 'shield-check',
+  http: 'globe',
+  wait: 'clock',
+  'file-read': 'file-text',
+  'file-write': 'download',
+  git: 'git-branch',
+  json: 'braces',
+  filter: 'list-filter',
+  replace: 'shuffle',
+  variable: 'database',
 };
 
 /** Short id for a new node, edge, or workflow. */

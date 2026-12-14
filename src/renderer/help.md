@@ -47,7 +47,29 @@ Some nodes publish **output ports**. They appear as named sockets on the card's 
 
 **Draft agent** in the Nodes library takes a name, a kind (Agent or Review), and a purpose, then writes the prompt body and the node's description and defaults. A prompt you paste instead is kept verbatim; only the wiring is drafted. The preview shows exactly what will be saved, the node joins the library, and it can be placed on the current canvas in the same step.
 
-Besides agents and control flow, the library has deterministic steps that run no AI and spend no tokens: **Redact** masks patterns, **Validate** parses JSON and checks required keys (valid/invalid exits), **Compare** tests exact, contains, or regex (match/mismatch with a line diff), **Assert** runs a named checklist (pass/fail), and **Discover** lists files from a read-only glob for a For each. Their reasons, failed checks, and diffs are published in the node's outputs. **Design Quality Gate** is described under **Design quality gate**.
+Besides agents and control flow, the library includes deterministic steps that run no AI and spend no tokens: **Redact** masks patterns, **Validate** parses JSON and checks required keys (valid/invalid exits), **Compare** tests exact, contains, or regex (match/mismatch with a line diff), **Assert** runs a named checklist (pass/fail), **Discover** lists files from a read-only glob for a For each, and **Design Quality Gate** — described under **Design quality gate**. The nine nodes below extend the same idea; each is listed under **Deterministic nodes**.
+
+### Deterministic nodes
+
+The nine deterministic nodes below run no AI and spend no tokens. They are non-branching unless noted, and their outputs are readable downstream as `{{nodes.<id>.outputs.<name>}}` (and as named ports, like any other node). Regex patterns in **Filter** and **Replace** run exactly as written: a pathological pattern (nested quantifiers, e.g. `(a+)+$`) can stall the app for a long time against the wrong input, so keep patterns simple.
+
+**Http** — sends a templated request. Method is GET/POST/PUT/PATCH/DELETE (default **GET**); the URL, header values, and body are rendered from `{{…}}`, and the body is sent verbatim once rendered (empty = no body). Inputs record the URL and method only — never the headers or the body, and never a query string, which is recorded as `?<redacted>` — so secrets stay out of run artifacts. A URL written as `$ENV_NAME` is read from the app's environment at run time (the Notify node's convention), so a URL that is itself a secret never has to live in the workflow document. A URL that is not http(s), a non-2xx answer, a response over the 10 MiB cap, or a transport failure fails the node (the **On failure, take the error exit** option applies). Outputs: `text` (the response body), `status` (the status code), `body` (the same as `text`). Default timeout is 30 seconds, up to 300.
+
+**Wait** — a cancellable delay between steps. Fill in either **seconds** (at least 1, at most 86400) or **until** (an ISO timestamp) — exactly one of the two, and at most 24 hours ahead. Aborting the run cancels the sleep. Outputs: `text` (the incoming input, unchanged) and `waited` (the number of seconds waited).
+
+**File read** — reads one file relative to the project folder. The path must be relative and contain no `..` — an absolute path, a path that escapes the project, or a symlink (the file itself or any folder leading to it) fails the node. The read is capped at the **maxBytes** limit (default 1 MiB, up to 10 MiB) and anything over the cap, or unreadable, or not a file fails the node. Outputs: `text` (the file contents), `path`, `bytes`.
+
+**File write** — renders **value** (default `{{input}}`) and writes it to a cwd-relative path, creating parent folders as needed. The same traversal guards as File read apply, and a failed write fails the node. Outputs: `text` (the value that was written), `path`, `bytes`.
+
+**Git** — read-only facts about the project folder, from the CLI on the path, via argv only (no shell). Ops: **status** (`git status --porcelain`), **diff-stat** (`git diff --stat`), **log** (`git log --oneline`, **count** lines, default 10), **branch** (`git branch --show-current`). A non-zero exit fails the node — a missing repository or a bad op is a real error, never an empty success. Outputs: `text` (trimmed stdout), `stdout`, `stderr`.
+
+**JSON** — parses a value (tolerating a single ```json fence) and pulls dot-path keys out as named outputs. Each row is an output **name** plus a **path** (dot-separated); the names must be unique, and `text` is reserved — it is the parsed value itself. A missing key fails the node — the empty would render downstream as if the value were there and blank. Outputs: `text` (the rendered input) plus one output per key — a string passes through, anything else is JSON-serialized.
+
+**Filter** — keeps or drops list items by pattern, e.g. before a For each fan-out. Items come from a JSON array or one item per non-empty line (or a custom **separator**). The **pattern** is a template like the other fields, so `{{…}}` references resolve before matching. **Match** is **contains** (default) or **regex**, **ignore case** is on by default, and **mode** is **keep** (default) or **drop**. Outputs: `text` (kept items joined by new lines), `count`, `total`.
+
+**Replace** — Redact's sibling: applies an ordered list of rules (up to 20) to a value and replaces matches. Each rule is **regex** (default) or **literal**; the replacement uses the string form on purpose, so `$1`, `$&` and `${name}` backreferences are the point of the node. Outputs: `text` (the result) and `replacements` (the match count across all rules).
+
+**Variable** — sets a run-scoped `{{vars.name}}` for every later node in the run; the saved document's runVars are untouched (like loop feedback). The **name** starts with a letter or underscore and may contain letters, digits, `_` and `-`; **value** defaults to `{{input}}`. Outputs: `text` (the value). Combine with `{{ask[name]}}`, `{{fileRead[name]}}` and `{{filePath[name]}}` — the run-input tags that save answers under `{{vars.name}}` — so a node can declare a variable and then reference it. Note: reading a variable that has not been set yet in this run fails the node loudly rather than rendering empty — an accumulate-across-iterations pattern must seed the variable (for example from the document's runVars) before the loop.
 
 ## Node settings
 
@@ -225,6 +247,16 @@ Editing only the title or the run-input answers keeps the committed next occurre
 ### When schedules fire
 
 Orc checks schedules about once a minute. Automations run only while Orc is open. A scheduled run is a normal run: it appears in Run history, activity, notifications, and the header's running list, and it can wait for approval. Missed repeating runs are coalesced: at startup, an occurrence due within the last 24 hours fires at most once, then the rule advances from the current time, and older misses are skipped. A one-shot rule retires after it fires. If the workflow is already running when the schedule fires, that tick is skipped and the reason appears in the Automations list.
+
+### HTTP webhooks
+
+A webhook trigger starts a saved workflow on demand — no schedule, no click. Orc serves a small loopback HTTP endpoint; each accepted `POST` runs the workflow.
+
+- **Endpoint** — `POST /webhooks/<id>`, where `<id>` is the trigger's own id. The server binds 127.0.0.1 only (never a network interface), on port **8797** by default; the `ORC_WEBHOOK_PORT` environment variable overrides it.
+- **Auth** — each trigger carries a token (24 random bytes, hex, 192 bits). Accepted as `Authorization: Bearer <token>` or as an `x-orc-token: <token>` header. A wrong, missing or mismatched token answers **401**; a non-POST method answers **405**; an unknown or inactive id answers **404**; a body over 64 KB answers **413**; invalid JSON, a non-object body, or an answer value that is not a string, number or boolean answers **400**. Inactive triggers respond like unknown ones on purpose, so the endpoint does not reveal which ids exist.
+- **Body** — either `{"answers": {"key": "value"}}` or a bare `{"key": "value"}` map. Each named answer is coerced to a string — numbers and booleans pass through as strings, while a null, object, or array value is rejected with a **400** — and the answers are merged over the workflow's own ask defaults.
+- **Response** — **200** with `{"runId": "…"}` on success, so the caller can follow the run. A workflow that is already running answers **409**; a workflow that no longer exists answers **409** and the trigger is marked inactive for inspection. A failure to start answers **500** with the error message.
+- The trigger is saved with an auto-generated id (`hook-<uuid>`). Editing a trigger keeps its id and token, except the explicit **rotate token** option, which regenerates only the token; `createdAt`, `lastRun` and `skipReason` survive an edit.
 
 ## Providers & models
 

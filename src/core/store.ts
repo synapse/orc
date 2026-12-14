@@ -12,6 +12,7 @@ import { BUILTIN_PROVIDERS, ProviderDef, Workflow, type RunEvent, type RunRecord
 import { DEFAULT_PREFERENCES, type AppPreferences } from './preferences.ts';
 import { runUsage } from './usage.ts';
 import { Automation } from './schedule.ts';
+import { WebhookTrigger } from './webhook.ts';
 
 /**
  * File-based persistence: <dir>/workflows/<id>.json, <dir>/runs/<runId>.json + <runId>.events.jsonl.
@@ -125,6 +126,30 @@ export function createStore(dir: string) {
     if (changed) writeAutomations(next);
   };
 
+  // ── Webhooks: same host-wide file pattern and same removal policy as automations — a deleted
+  // project/workflow disables (never deletes) its triggers, so the record survives to be inspected.
+  const webhookFile = path.join(dir, 'webhooks.json');
+  const readWebhooks = (): WebhookTrigger[] => {
+    try { return z.array(WebhookTrigger).parse(readJson(webhookFile)); } catch { return []; }
+  };
+  // The file holds plaintext bearer tokens — the app's first on-disk secret — so it is written
+  // owner-only where the platform supports it (a no-op on Windows, harmless elsewhere).
+  const writeWebhooks = (list: WebhookTrigger[]) => {
+    writeJson(webhookFile, list);
+    try { fs.chmodSync(webhookFile, 0o600); } catch { /* best effort; the token stays loopback-gated */ }
+  };
+  const disableWebhooks = (predicate: (webhook: WebhookTrigger) => boolean, reason: string) => {
+    const list = readWebhooks();
+    let changed = false;
+    const now = new Date().toISOString();
+    const next = list.map((webhook) => {
+      if (!webhook.active || !predicate(webhook)) return webhook;
+      changed = true;
+      return { ...webhook, active: false, updatedAt: now, skipReason: reason };
+    });
+    if (changed) writeWebhooks(next);
+  };
+
   // ── Run index: the expensive part of every list operation is parsing every run file (hundreds of MB).
   // A small sibling index caches each run's summary; it is validated lazily against the runs directory
   // (names and mtime) and rebuilt by scanning only when missing or stale. Writes keep it current.
@@ -207,6 +232,7 @@ export function createStore(dir: string) {
     deleteProject: (id: string) => {
       fs.rmSync(path.join(projectDir, `${safe(id)}.json`), { force: true });
       disableAutomations((automation) => automation.projectId === id, 'project removed');
+      disableWebhooks((webhook) => webhook.projectId === id, 'project removed');
     },
     saveProject: (doc: unknown): Project => {
       const project = Project.parse(doc);
@@ -218,6 +244,7 @@ export function createStore(dir: string) {
       for (const workflow of previous?.workflows ?? []) {
         if (!project.workflows.some((next) => next.id === workflow.id)) {
           disableAutomations((automation) => automation.workflowId === workflow.id, 'workflow removed');
+          disableWebhooks((webhook) => webhook.workflowId === workflow.id, 'workflow removed');
         }
       }
       return project;
@@ -252,6 +279,7 @@ export function createStore(dir: string) {
     deleteWorkflow: (id: string) => {
       fs.rmSync(path.join(wfDir, `${safe(id)}.json`), { force: true });
       disableAutomations((automation) => automation.workflowId === id, 'workflow removed');
+      disableWebhooks((webhook) => webhook.workflowId === id, 'workflow removed');
     },
     /** The saved workflow behind a schedule, wherever it lives (workflows are stored inside their project). */
     findWorkflow: (workflowId: string): { projectId: string; workflow: Workflow } | null => {
@@ -277,6 +305,19 @@ export function createStore(dir: string) {
       return automation;
     },
     deleteAutomation: (id: string) => writeAutomations(readAutomations().filter((automation) => automation.id !== safe(id))),
+
+    listWebhooks: (): WebhookTrigger[] => readWebhooks(),
+    getWebhook: (id: string): WebhookTrigger => {
+      const found = readWebhooks().find((webhook) => webhook.id === safe(id));
+      if (!found) throw new Error('Webhook not found');
+      return found;
+    },
+    saveWebhook: (doc: unknown): WebhookTrigger => {
+      const webhook = WebhookTrigger.parse(doc);
+      writeWebhooks([...readWebhooks().filter((item) => item.id !== webhook.id), webhook]);
+      return webhook;
+    },
+    deleteWebhook: (id: string) => writeWebhooks(readWebhooks().filter((webhook) => webhook.id !== safe(id))),
 
     /** Saved overrides plus removal markers keep catalog providers from reappearing after restart. */
     getProviders: (): ProviderDef[] => {

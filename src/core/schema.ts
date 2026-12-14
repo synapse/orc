@@ -420,6 +420,122 @@ export const SubworkflowNode = z.object({ ...base, type: z.literal('subworkflow'
 /** No agent: renders a {{…}} template; the result is its output. */
 export const TextNode = z.object({ ...base, type: z.literal('text'), config: z.object({ template: z.string().default('{{input}}'), errorExit }).prefault({}) });
 
+/** Templated HTTP request: url/method/headers/body render as templates; publishes the response status and body. No agent. */
+export const HttpNode = z.object({
+  ...base,
+  type: z.literal('http'),
+  config: z.object({
+    url: z.string().trim().min(1).max(500),
+    method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']).default('GET'),
+    headers: z.record(z.string(), z.string()).default({}), // values are templates; often auth secrets, so they are never recorded on the run
+    body: z.string().default(''), // sent verbatim once rendered; empty = no body
+    timeoutMs: z.number().int().positive().max(300_000).default(30_000),
+    errorExit,
+  }),
+});
+
+/** Cancellable delay: waits `seconds`, or until the `until` timestamp, then passes its input on. No agent. */
+export const WaitNode = z.object({
+  ...base,
+  type: z.literal('wait'),
+  config: z.object({
+    seconds: z.number().positive().max(86_400).optional(),
+    until: z.string().optional(), // ISO timestamp; the run waits until that moment (bounded to 24 h ahead)
+    errorExit,
+  }).refine((c) => (c.seconds !== undefined) !== (c.until !== undefined && c.until !== ''), 'a Wait node needs either seconds or an until timestamp'),
+});
+
+/** Bounded read of one cwd-relative file's contents, with Discover's path guards (relative, no "..", size cap). No agent. */
+export const FileReadNode = z.object({
+  ...base,
+  type: z.literal('file-read'),
+  config: z.object({
+    path: z.string().trim().min(1).max(300),
+    maxBytes: z.number().int().positive().max(10_485_760).default(1_048_576),
+    errorExit,
+  }),
+});
+
+/** Writes a rendered value to a cwd-relative path with the same traversal guards; publishes the written path and size. No agent. */
+export const FileWriteNode = z.object({
+  ...base,
+  type: z.literal('file-write'),
+  config: z.object({
+    path: z.string().trim().min(1).max(300),
+    value: z.string().default('{{input}}'),
+    errorExit,
+  }),
+});
+
+/** Read-only git facts about the project folder: status, diff --stat, recent log, or the current branch. No agent. */
+export const GitNode = z.object({
+  ...base,
+  type: z.literal('git'),
+  config: z.object({
+    op: z.enum(['status', 'diff-stat', 'log', 'branch']).default('status'),
+    count: z.number().int().min(1).max(100).default(10), // log only: how many commits
+    errorExit,
+  }),
+});
+
+/** Parses a JSON value and pulls dot-path keys out as named outputs ({{nodes.<id>.outputs.<name>}). No agent. */
+export const JsonNode = z.object({
+  ...base,
+  type: z.literal('json'),
+  config: z.object({
+    value: z.string().default('{{input}}'),
+    keys: z.array(z.object({
+      name: z.string().regex(/^[\w-]+$/, 'output names may only contain letters, digits, _ and -'),
+      path: z.string().regex(/^[\w.-]+$/, 'keys may only contain letters, digits, _, - and .'),
+    }).strict()).min(1).max(20).refine((keys) => new Set(keys.map((k) => k.name)).size === keys.length, 'Output names must be unique')
+      // "text" is the parsed value itself (the node's primary output); a key by that name would
+      // silently clobber it and change what {{nodes.json.output}} renders downstream.
+      .refine((keys) => !keys.some((k) => k.name === 'text'), 'The output name "text" is reserved for the parsed value itself'),
+    errorExit,
+  }),
+});
+
+/** Keeps or drops items of a list input by pattern — trims a Discover/For-each worklist before the fan-out. No agent. */
+export const FilterNode = z.object({
+  ...base,
+  type: z.literal('filter'),
+  config: z.object({
+    items: z.string().default('{{input}}'), // JSON array, or one item per non-empty line
+    separator: z.string().optional(), // split on this instead
+    pattern: z.string().min(1).max(300),
+    match: z.enum(['regex', 'contains']).default('contains'),
+    mode: z.enum(['keep', 'drop']).default('keep'),
+    ignoreCase: z.boolean().default(true),
+    errorExit,
+  }),
+});
+
+/** Deterministic replacement chain on a value — Redact's sibling: Redact masks, Replace transforms ($1/& groups work). No agent. */
+export const ReplaceNode = z.object({
+  ...base,
+  type: z.literal('replace'),
+  config: z.object({
+    value: z.string().default('{{input}}'),
+    rules: z.array(z.object({
+      pattern: z.string().min(1).max(300), // regex source, or fixed text when mode is "literal"
+      mode: z.enum(['regex', 'literal']).default('regex'),
+      replacement: z.string().max(300).default(''),
+    }).strict()).min(1).max(20),
+    errorExit,
+  }),
+});
+
+/** Sets a workflow run variable ({{vars.name}}) mid-run from a rendered value, e.g. a field parsed by the Json node. No agent. */
+export const VariableNode = z.object({
+  ...base,
+  type: z.literal('variable'),
+  config: z.object({
+    name: z.string().regex(/^[A-Za-z_][\w-]*$/, 'variable names start with a letter or _ and may contain letters, digits, _ and -'),
+    value: z.string().default('{{input}}'),
+    errorExit,
+  }),
+});
+
 /** Desktop notification and/or a webhook POST ({"text": …}, Slack-compatible). Passes its input on. */
 export const NotifyNode = z.object({
   ...base,
@@ -460,7 +576,7 @@ const foldNodePrompt = (node: unknown) => {
 
 export const WorkflowNode = z.preprocess(
   foldNodePrompt,
-  z.discriminatedUnion('type', [StartNode, EndNode, AgentNode, ReviewNode, ScriptNode, CodeNode, RouterNode, ConditionNode, ForEachNode, LoopNode, ParallelNode, MergeNode, VoteNode, ApprovalNode, PlanNode, SubworkflowNode, TextNode, NotifyNode, RedactNode, ValidateNode, CompareNode, AssertNode, DiscoverNode, QualityGateNode]),
+  z.discriminatedUnion('type', [StartNode, EndNode, AgentNode, ReviewNode, ScriptNode, CodeNode, RouterNode, ConditionNode, ForEachNode, LoopNode, ParallelNode, MergeNode, VoteNode, ApprovalNode, PlanNode, SubworkflowNode, TextNode, NotifyNode, RedactNode, ValidateNode, CompareNode, AssertNode, DiscoverNode, QualityGateNode, HttpNode, WaitNode, FileReadNode, FileWriteNode, GitNode, JsonNode, FilterNode, ReplaceNode, VariableNode]),
 );
 
 /** The exit a node with errorExit takes when it fails. */
@@ -544,6 +660,15 @@ export type ValidateNode = z.infer<typeof ValidateNode>;
 export type CompareNode = z.infer<typeof CompareNode>;
 export type AssertNode = z.infer<typeof AssertNode>;
 export type DiscoverNode = z.infer<typeof DiscoverNode>;
+export type HttpNode = z.infer<typeof HttpNode>;
+export type WaitNode = z.infer<typeof WaitNode>;
+export type FileReadNode = z.infer<typeof FileReadNode>;
+export type FileWriteNode = z.infer<typeof FileWriteNode>;
+export type GitNode = z.infer<typeof GitNode>;
+export type JsonNode = z.infer<typeof JsonNode>;
+export type FilterNode = z.infer<typeof FilterNode>;
+export type ReplaceNode = z.infer<typeof ReplaceNode>;
+export type VariableNode = z.infer<typeof VariableNode>;
 export type NodeType = WorkflowNode['type'];
 
 export type RunStatus = 'running' | 'succeeded' | 'failed' | 'cancelled';

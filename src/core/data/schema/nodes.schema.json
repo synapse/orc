@@ -46,7 +46,16 @@
           "compare",
           "assert",
           "discover",
-          "quality-gate"
+          "quality-gate",
+          "http",
+          "wait",
+          "file-read",
+          "file-write",
+          "git",
+          "json",
+          "filter",
+          "replace",
+          "variable"
         ]
       },
       "icon": {
@@ -1300,6 +1309,291 @@
                 "type": "boolean"
               }
             }
+          },
+          {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "method": {
+                "default": "GET",
+                "type": "string",
+                "enum": [
+                  "GET",
+                  "POST",
+                  "PUT",
+                  "PATCH",
+                  "DELETE"
+                ]
+              },
+              "headers": {
+                "default": {},
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "body": {
+                "default": "",
+                "type": "string"
+              },
+              "timeoutMs": {
+                "default": 30000,
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 300000
+              },
+              "errorExit": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "url"
+            ],
+            "title": "HTTP node config (type: \"http\")"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "seconds": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 86400
+              },
+              "until": {
+                "type": "string"
+              },
+              "errorExit": {
+                "type": "boolean"
+              }
+            },
+            "title": "Wait node config (type: \"wait\")"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              "maxBytes": {
+                "default": 1048576,
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 10485760
+              },
+              "errorExit": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "path"
+            ],
+            "title": "File-read node config (type: \"file-read\")"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              "value": {
+                "default": "{{input}}",
+                "type": "string"
+              },
+              "errorExit": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "path"
+            ],
+            "title": "File-write node config (type: \"file-write\")"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "default": "status",
+                "type": "string",
+                "enum": [
+                  "status",
+                  "diff-stat",
+                  "log",
+                  "branch"
+                ]
+              },
+              "count": {
+                "default": 10,
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "errorExit": {
+                "type": "boolean"
+              }
+            },
+            "title": "Git node config (type: \"git\")"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "value": {
+                "default": "{{input}}",
+                "type": "string"
+              },
+              "keys": {
+                "minItems": 1,
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "pattern": "^[\\w-]+$"
+                    },
+                    "path": {
+                      "type": "string",
+                      "pattern": "^[\\w.-]+$"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "path"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "errorExit": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "keys"
+            ],
+            "title": "JSON node config (type: \"json\")"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "items": {
+                "default": "{{input}}",
+                "type": "string"
+              },
+              "separator": {
+                "type": "string"
+              },
+              "pattern": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              "match": {
+                "default": "contains",
+                "type": "string",
+                "enum": [
+                  "regex",
+                  "contains"
+                ]
+              },
+              "mode": {
+                "default": "keep",
+                "type": "string",
+                "enum": [
+                  "keep",
+                  "drop"
+                ]
+              },
+              "ignoreCase": {
+                "default": true,
+                "type": "boolean"
+              },
+              "errorExit": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "pattern"
+            ],
+            "title": "Filter node config (type: \"filter\")"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "value": {
+                "default": "{{input}}",
+                "type": "string"
+              },
+              "rules": {
+                "minItems": 1,
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "pattern": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 300
+                    },
+                    "mode": {
+                      "default": "regex",
+                      "type": "string",
+                      "enum": [
+                        "regex",
+                        "literal"
+                      ]
+                    },
+                    "replacement": {
+                      "default": "",
+                      "type": "string",
+                      "maxLength": 300
+                    }
+                  },
+                  "required": [
+                    "pattern"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "errorExit": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "rules"
+            ],
+            "title": "Replace node config (type: \"replace\")"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][\\w-]*$"
+              },
+              "value": {
+                "default": "{{input}}",
+                "type": "string"
+              },
+              "errorExit": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "title": "Variable node config (type: \"variable\")"
           },
           {
             "title": "End node config (type: \"end\")",

@@ -206,6 +206,9 @@ export function validate(input: unknown, providers: ProviderDef[] = BUILTIN_PROV
   }
 
   const referenced = new Set(doc.nodes.flatMap((n) => refsOf(n)));
+  // Variable nodes declare run-vars at run time: {{vars.x}} may reference one even when the saved
+  // document's runVars does not list it (runVars only carries ask-collected answers).
+  const declaredVars = new Set(doc.nodes.flatMap((n) => (n.type === 'variable' ? [n.config.name] : [])));
   for (const n of doc.nodes) for (const port of outputPortsOf(n)) {
     const wired = doc.edges.some((e) => e.source === n.id && e.targetPort === port);
     if (!wired && !referenced.has(`nodes.${n.id}.outputs.${port}`))
@@ -275,6 +278,13 @@ export function validate(input: unknown, providers: ProviderDef[] = BUILTIN_PROV
     }
     if (n.type === 'compare' && n.config.mode === 'regex') {
       try { new RegExp(n.config.right); } catch (e) { issues.push({ code: 'V33', severity: 'error', nodeId: n.id, message: `"${label}": ${(e as Error).message}` }); }
+    }
+    if (n.type === 'filter' && n.config.match === 'regex') {
+      try { new RegExp(n.config.pattern); } catch (e) { issues.push({ code: 'V33', severity: 'error', nodeId: n.id, message: `"${label}": ${(e as Error).message}` }); }
+    }
+    if (n.type === 'replace') for (const rule of n.config.rules) {
+      if (rule.mode !== 'regex') continue;
+      try { new RegExp(rule.pattern); } catch (e) { issues.push({ code: 'V33', severity: 'error', nodeId: n.id, message: `"${label}": ${(e as Error).message}` }); }
     }
     if (n.type === 'subworkflow' && !n.config.workflowId) issues.push({ code: 'V34', severity: 'error', nodeId: n.id, message: `"${label}" needs a workflow to run` });
     if (n.type === 'subworkflow' && n.config.workflowId === doc.id) issues.push({ code: 'V35', severity: 'error', nodeId: n.id, message: `"${label}" can't run the workflow it belongs to` });
@@ -368,7 +378,7 @@ export function validate(input: unknown, providers: ProviderDef[] = BUILTIN_PROV
       }
       else if (head === 'nodes' && (!byId.has(nodeId) || !validNodeRef)) issues.push({ code: 'V42', severity: 'error', nodeId: n.id, message: `"${n.name || n.id}" uses {{${ref}}}, which must reference an existing node as nodes.<id>.output, nodes.<id>.input, or nodes.<id>.outputs.<name>` });
       else if ((ref === 'item' || ref === 'index') && ![...up].some((a) => byId.get(a)?.type === 'foreach')) issues.push({ code: 'V43', severity: 'error', nodeId: n.id, message: `{{${ref}}} needs a For each node upstream` });
-      else if (head === 'vars' && doc.runVars && !Object.hasOwn(doc.runVars, ref.slice(5))) issues.push({ code: 'V44', severity: 'error', nodeId: n.id, message: `unknown variable {{${ref}}}; declare it with {{ask[${ref.slice(5)}]:Question}}, {{fileRead[${ref.slice(5)}]}}, or {{filePath[${ref.slice(5)}]}}` });
+      else if (head === 'vars' && doc.runVars && !Object.hasOwn(doc.runVars, ref.slice(5)) && !declaredVars.has(ref.slice(5))) issues.push({ code: 'V44', severity: 'error', nodeId: n.id, message: `unknown variable {{${ref}}}; declare it with {{ask[${ref.slice(5)}]:Question}}, {{fileRead[${ref.slice(5)}]}}, {{filePath[${ref.slice(5)}]}}, or a Variable node` });
       else if (!isKnownReference(ref, n.type)) issues.push({ code: 'V45', severity: 'error', nodeId: n.id, message: `unknown reference {{${ref}}}` });
     }
     for (const field of FIELDS[n.type] ?? []) {

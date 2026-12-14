@@ -6,7 +6,7 @@ import {
   MoreHorizontal, Package, Palette, PanelBottom, PanelLeftClose, PanelLeftOpen, PanelsTopLeft, Play, Plus,
   RefreshCw, Rocket, Route, Ruler, Save, ScanEye, Search, Settings, ShieldCheck, Sparkles, Square,
   Terminal, Trash2, Upload, Workflow, Wrench, X, Globe, FileCode, Split, Merge, Repeat, UserCheck, GitFork, Trophy, Bell, History, Type,
-  Clock, Calendar, Mail, Link, Download, Eye, Star, Zap, Cpu, Database, Server, Code, Target, Filter, Shuffle, Scale, Puzzle,
+  Clock, Calendar, Mail, Link, Download, Eye, EyeOff, Star, Zap, Cpu, Database, Server, Code, Target, Filter, Shuffle, Scale, Puzzle,
   Camera, Megaphone, ChartBar, CircleHelp, EllipsisVertical, WandSparkles, type LucideIcon,
 } from 'lucide-react';
 
@@ -25,7 +25,7 @@ const icons: Record<string, LucideIcon> = {
   'scan-eye': ScanEye, search: Search, settings: Settings, 'shield-check': ShieldCheck, sparkles: Sparkles,
   square: Square, terminal: Terminal, 'trash-2': Trash2, upload: Upload, workflow: Workflow, wrench: Wrench, x: X, globe: Globe,
   'file-code': FileCode, split: Split, merge: Merge, repeat: Repeat, 'user-check': UserCheck, 'git-fork': GitFork, trophy: Trophy, bell: Bell, history: History, type: Type,
-  clock: Clock, calendar: Calendar, mail: Mail, link: Link, download: Download, eye: Eye, star: Star, zap: Zap, cpu: Cpu,
+  clock: Clock, calendar: Calendar, mail: Mail, link: Link, download: Download, eye: Eye, 'eye-off': EyeOff, star: Star, zap: Zap, cpu: Cpu,
   database: Database, server: Server, code: Code, target: Target, filter: Filter, shuffle: Shuffle, scale: Scale, puzzle: Puzzle,
   camera: Camera, megaphone: Megaphone, 'chart-bar': ChartBar, 'circle-help': CircleHelp, 'more-vertical': EllipsisVertical, 'wand-sparkles': WandSparkles,
 };
