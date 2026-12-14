@@ -1,4 +1,3 @@
-
 ---
 name: devils-advocate
 description: Independently verifies, challenges and refutes findings from an earlier code review against the actual implementation. Use after any code review and before acting on its findings. Particularly useful when review comments may be incorrect, overstated, already fixed, out of scope, or when a proposed fix may itself be wrong. Works across languages, stacks and repositories.

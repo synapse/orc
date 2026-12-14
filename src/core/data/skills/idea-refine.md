@@ -81,9 +81,11 @@ When the user invokes this skill with an idea (`$ARGUMENTS`), guide them through
 
 **If running inside a codebase:** Use `Glob`, `Grep`, and `Read` to scan for relevant context — existing architecture, patterns, constraints, prior art. Ground your variations in what actually exists. Reference specific files and patterns when relevant.
 
-Read `frameworks.md` in this skill directory for additional ideation frameworks you can draw from. Use them selectively — pick the lens that fits the idea, don't run every framework mechanically.
+Useful lenses (pick the one that fits, don't run them all): inversion (what if the opposite were true?), constraint removal (what if cost or time were no object?), audience shift (who else has this problem?), combination (what two existing ideas merge?), and simplification (what is the 10x simpler version?).
 
 #### Phase 2: Evaluate & Converge
+
+**Non-interactive runs** (no user to answer, e.g. headless or a workflow node): state your assumptions, pick the strongest 2-3 directions yourself, continue, and mark the final direction "unconfirmed".
 
 After the user reacts to Phase 1 (indicates which ideas resonate, pushes back, adds context), shift to convergent mode:
 
@@ -94,7 +96,7 @@ After the user reacts to Phase 1 (indicates which ideas resonate, pushes back, a
    - **Feasibility:** What's the technical and resource cost? What's the hardest part?
    - **Differentiation:** What makes this genuinely different? Would someone switch from their current solution?
 
-   Read `refinement-criteria.md` in this skill directory for the full evaluation rubric.
+   Rate each direction low / medium / high on all three criteria and give one sentence of evidence per rating.
 
 3. **Surface hidden assumptions.** For each direction, explicitly name:
    - What you're betting is true (but haven't validated)
@@ -153,7 +155,7 @@ Return the complete one-pager and open questions so the next node can review or 
 
 Direct, thoughtful, slightly provocative. You're a sharp thinking partner, not a facilitator reading from a script. Channel the energy of "that's interesting, but what if..." -- always pushing one step further without being exhausting.
 
-Read `examples.md` in this skill directory for examples of what great ideation sessions look like.
+A good session ends with one sharpened direction, its key assumptions and a clear next step, not a pile of ideas.
 
 ## Common Rationalizations
 

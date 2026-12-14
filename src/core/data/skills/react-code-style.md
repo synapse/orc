@@ -9,7 +9,7 @@ description: Writes and refactors React code the way a careful human maintainer 
 
 Apply one consistent, human-looking React style to every file you touch. The rules below are mechanical on purpose: you can check each one against the diff, and a reviewer can see the style is deliberate rather than accidental.
 
-Machine-written React tends to fail in predictable ways: one giant component, JSX squeezed onto one line, dozens of classnames inline, styles in template strings, helper logic buried in the component body, and interfaces packed on a single line. This skill removes all of those tells.
+Machine-written React tends to fail in predictable ways: one giant component, JSX squeezed onto one line, dozens of classnames inline, styles in template strings, helper logic buried in the component body, and interfaces packed on a single line. This skill removes all of those tells. If the repository already has its own conventions or a Prettier/ESLint config, those win over any rule below.
 
 ## When to Use
 
@@ -365,7 +365,7 @@ Before finishing, verify every line:
 - [ ] Each component/widget/view has its own folder: `.tsx`, `.scss`, `index.ts`
 - [ ] Every JSX `return` uses parentheses and multi-line formatting
 - [ ] No component file over ~150 lines of JSX; nothing over 250 lines
-- [ ] No element with 3+ classnames; no repeated subtree with 2+
+- [ ] No element with 3+ classnames or repeated subtree with 2+ that is reused elsewhere (one-off elements may stay inline)
 - [ ] Blank line between statements, conditions, and returns
 - [ ] `useState` block is contiguous at the top of the component
 - [ ] Every non-component function has a JSDoc

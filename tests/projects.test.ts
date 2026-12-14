@@ -61,7 +61,7 @@ test('starter workflow recipes have connected graphs and resolvable templates', 
 
 test('bundled skills retain complete source instructions independently of task context', () => {
   const source = process.env.AGENT_SKILLS_DIR;
-  assert.equal(BUILTIN_SKILLS.length, 30);
+  assert.equal(BUILTIN_SKILLS.length, 33);
   assert.ok(!BUILTIN_LIBRARY.some(node => node.id.startsWith('skill-')));
   const pluginSkills = BUILTIN_SKILLS.filter(skill => skillManifest.skills.some(entry => entry.id === skill.id));
   assert.equal(pluginSkills.length, skillManifest.skills.length, 'every plugin skill is bundled');
@@ -124,7 +124,18 @@ test('starter workflows gate planning and implementation with bounded review fee
         assert.notEqual(template.nodes.find((n) => n.id === bad.target)?.type, 'start');
         continue;
       }
-      const back = bad.loop ? bad : template.edges.find(e => e.source === bad.target && e.target === review.id && e.loop);
+      if (template.id === 'template-review-pr') {
+        // The devil's-advocate verify is read-only: good and bad both reach the posting approval,
+        // which reads the verdict in its message. Its bad exit is the terminal verdict, not a loop.
+        assert.ok(!template.edges.some(e => e.target === review.id && e.loop), review.name);
+        assert.notEqual(template.nodes.find((n) => n.id === bad.target)?.type, 'start');
+        continue;
+      }
+      // The loop back may sit at the end of a forward chain (fixer → re-run tests ↺ review), not only on bad itself.
+      const downstream = new Set([bad.target]);
+      let grew = true;
+      while (grew) { grew = false; for (const e of template.edges) if (!e.loop && downstream.has(e.source) && !downstream.has(e.target)) { downstream.add(e.target); grew = true; } }
+      const back = bad.loop ? bad : template.edges.find(e => e.target === review.id && e.loop && downstream.has(e.source));
       assert.ok(back?.loop && back.loop.maxCycles <= (template.id === 'template-build' ? 20 : 3) && back.loop.onExhausted === 'fail', review.name);
       assert.notEqual(template.nodes.find((n) => n.id === bad.target)?.type, 'start');
     }

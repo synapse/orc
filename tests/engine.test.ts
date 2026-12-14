@@ -45,6 +45,25 @@ test('validation catches structural problems with node ids', () => {
   assert.deepEqual(validate(chain([script('a', ['echo', 'x'])])).order, ['start', 'a', 'end']);
 });
 
+test('validation accepts a chained loop whose back-edges are themselves loops', () => {
+  // tests fail ↺ fixer ↺ tests: neither loop target is a forward-DAG ancestor of its source,
+  // but each target reaches its source through the other loop, so both are genuine back-edges.
+  const doc = chain([
+    { id: 'tests', type: 'code', position: at, config: { language: 'bash', code: 'exit 0', branch: true } },
+    script('fixer', ['echo', 'fixed']),
+    { id: 'review', type: 'review', position: at, config: { ...ECHO, prompt: 'review' } },
+  ]);
+  doc.edges = [
+    { id: 'e0', source: 'start', target: 'tests' },
+    { id: 'e1', source: 'tests', target: 'review', sourceHandle: 'pass' },
+    { id: 'e2', source: 'tests', target: 'fixer', sourceHandle: 'fail', loop: { maxCycles: 3, onExhausted: 'fail' } },
+    { id: 'e3', source: 'fixer', target: 'tests', loop: { maxCycles: 3, onExhausted: 'fail' } },
+    { id: 'e4', source: 'review', target: 'end', sourceHandle: 'good' },
+    { id: 'e5', source: 'review', target: 'fixer', sourceHandle: 'bad' },
+  ];
+  assert.deepEqual(validate(doc).issues, []);
+});
+
 test('runs nodes in order and passes named outputs downstream', async () => {
   const events: RunEvent[] = [];
   const run = await runWorkflow(

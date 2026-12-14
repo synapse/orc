@@ -16,7 +16,9 @@ function fake(id: string, replies: Record<string, string>, testsExit = 0): Workf
   const doc = structuredClone(WORKFLOW_TEMPLATES.find((w) => w.id === id)!);
   for (const n of doc.nodes) {
     const c = n.config as any;
-    if (n.type === 'code') c.code = c.branch ? `exit ${testsExit}` : `echo ran ${n.id}`;
+    // The replacement snippets are bash whatever the node's own language (the severity gate runs on node):
+    // writing `exit 0` into a node-language script fails it, which reads as a failing gate.
+    if (n.type === 'code') { c.language = 'bash'; c.code = c.branch ? `exit ${testsExit}` : `echo ran ${n.id}`; }
     else if ('prompt' in c || n.type === 'start') Object.assign(c, { provider: 'custom', command: process.execPath, args: replies[n.id] ? [FAKE, 'echo', replies[n.id]] : [FAKE, 'stdin'], permissionMode: undefined, ...(n.type === 'start' ? { text: 'the task' } : {}) });
   }
   return doc;
@@ -42,7 +44,7 @@ test('Requirements first reviews the requirements before planning', async () => 
     'plan-review': 'VERDICT: GOOD',
     implementer: 'done',
     review: 'VERDICT: GOOD',
-  }), { runId: 't-req' });
+  }), { runId: 't-req', onApproval: async () => ({ approved: true }) });
   assert.equal(run.status, 'succeeded', run.error ?? '');
   assert.equal(run.nodes['requirements-review'].outputs!.verdict, 'good');
   assert.match(String(run.nodes.planner.inputs!.prompt), /R-po-1: the API returns 429/, 'the planner reads the reviewed requirement contract');
@@ -72,7 +74,7 @@ test('Role review runs the panel in parallel and merges its findings into one ve
 
 test('Fix until tests pass: five failed fix rounds roll back and notify instead of failing', async () => {
   const notes: string[] = [];
-  const run = await runWorkflow(fake('template-green', {}, 1), { runId: 't4', notify: (n) => notes.push(n.title) });
+  const run = await runWorkflow(fake('template-green', {}, 1), { runId: 't4', notify: (n) => notes.push(n.title), onApproval: async () => ({ approved: true }) });
   assert.equal(run.status, 'succeeded', run.error ?? '');
   for (const id of ['fix', 'fix-1', 'fix-2', 'fix-3', 'fix-4']) {
     assert.equal(run.nodes[id].status, 'succeeded', `${id} ran once`);
@@ -80,8 +82,9 @@ test('Fix until tests pass: five failed fix rounds roll back and notify instead 
   assert.equal(run.nodes.tests.exit, 'fail', 'tests exit fail, not error, when the test command exits non-zero');
   assert.equal(run.nodes['tests-5'].exit, 'fail');
   assert.equal(run.nodes.rollback.outputs!.text, 'ran rollback');
-  assert.deepEqual(notes, ['Tests still failing']);
-  const green = await runWorkflow(fake('template-green', {}, 0), { runId: 't5' });
+  // The rollback sits behind the Confirm approval, so the exhausted run asks a person first, then notifies.
+  assert.deepEqual(notes, ['Approval needed: Confirm', 'Tests still failing']);
+  const green = await runWorkflow(fake('template-green', {}, 0), { runId: 't5', onApproval: async () => ({ approved: true }) });
   assert.deepEqual([green.status, green.nodes.rollback.status], ['succeeded', 'skipped']);
 });
 
@@ -147,7 +150,7 @@ test('Release & commit: a clean review writes the notes and report, then commits
   const askKey = findAsks(doc)[0];
   assert.ok(askKey, 'the review ask is collected for the launch dialog');
   const launched = fillAsks(doc, { [askKey]: 'src/foo.ts' });
-  const run = await runWorkflow(launched, { runId: 't-release' });
+  const run = await runWorkflow(launched, { runId: 't-release', onApproval: async () => ({ approved: true }) });
   assert.equal(run.status, 'succeeded', run.error ?? '');
   assert.equal(run.nodes.review.outputs!.verdict, 'good');
   assert.match(String(run.nodes.notes.outputs!.text), /# Release notes — Foo/);

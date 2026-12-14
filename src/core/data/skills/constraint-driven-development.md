@@ -97,7 +97,7 @@ Return the complete proposed contract in the reply for the next node. Use the pr
 ```markdown
 # Constraints
 
-Last reviewed: 2026-08-08 by @addy
+Last reviewed: <YYYY-MM-DD> by <owner>
 
 ## Floor (always enforced, no setup required)
 
@@ -134,7 +134,7 @@ number and no command in this column is an aspiration, not a constraint.
 
 | ID | Rule | Path | Reason | Owner | Expires |
 |----|------|------|--------|-------|---------|
-| W1 | `no-explicit-any` | `src/legacy/**` | Rewrite tracked in ENG-441 | @addy | 2026-11-01 |
+| W1 | `no-explicit-any` | `src/legacy/**` | Rewrite tracked in ENG-441 | <owner> | <YYYY-MM-DD> |
 ```
 
 Include any proposed agent-instruction changes in the reply for review. Apply them only if a later implementation task explicitly requests them.

@@ -11,7 +11,7 @@ Git is your safety net. Treat commits as save points, branches as sandboxes, and
 
 ## When to Use
 
-Always. Every code change flows through git.
+Always: every code change flows through git. Create commits only when the user or the workflow authorizes it.
 
 ## Core Principles
 
@@ -186,7 +186,7 @@ Agent starts work
     └── Feature complete → All commits form a clean history
 ```
 
-This pattern means you never lose more than one increment of work. If an agent goes off the rails, `git reset --hard HEAD` takes you back to the last successful state.
+This pattern means you never lose more than one increment of work. If an agent goes off the rails, restore only the files it changed (`git restore <paths>`, or `git stash` if you may want them back). Never run `git reset --hard` in a tree that holds changes you did not make.
 
 ## Change Summaries
 

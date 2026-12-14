@@ -10,7 +10,7 @@
     {
       "id": "skill-browser-testing-with-devtools",
       "source": "skills/browser-testing-with-devtools/SKILL.md",
-      "sha256": "59ce844a591eb6443fea1e1a23576709bc4693736dfd185584ab5f19127e5cc8"
+      "sha256": "6a0466e88c5c08455797aa8303b909e882cde573a81c81c35c69b930ddf1d636"
     },
     {
       "id": "skill-ci-cd-and-automation",
@@ -25,7 +25,7 @@
     {
       "id": "skill-code-simplification",
       "source": "skills/code-simplification/SKILL.md",
-      "sha256": "e13b433345e6bf425c3625442ac1b3507b371c18d7ea3e3db822da7a7f742a29"
+      "sha256": "218abd2a20e3f855f609daa1e3352264728e5b500bfb1453d4273d5482b71f04"
     },
     {
       "id": "skill-context-engineering",
@@ -35,7 +35,7 @@
     {
       "id": "skill-debugging-and-error-recovery",
       "source": "skills/debugging-and-error-recovery/SKILL.md",
-      "sha256": "32b6d61147da4762dc3d90137dda049da82681a081cc9a613b14fac8852ce44c"
+      "sha256": "370ad50520addf47ddc945fd6629579ea0bca10181f5e2ff2d1c59af9537c5df"
     },
     {
       "id": "skill-deprecation-and-migration",
@@ -60,7 +60,7 @@
     {
       "id": "skill-git-workflow-and-versioning",
       "source": "skills/git-workflow-and-versioning/SKILL.md",
-      "sha256": "9603a87ef40e639de81a47905d426329c3050bf959c8ffbd76f17f39ebfd0c9f"
+      "sha256": "5b1c48b065f35fdae12973d15d75582c739575ced3edc18bf7c4bf615a7b8ed0"
     },
     {
       "id": "skill-incremental-implementation",

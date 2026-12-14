@@ -19,12 +19,12 @@ test('Factory template is valid and uses the explicit node graph', () => {
   assert.deepEqual(validate(doc).issues, []);
   assert.deepEqual(
     doc.nodes.map(n => n.id),
-    ['start', 'spec', 'spec-review', 'implement', 'gate', 'fix', 'review', 'approval', 'end'],
+    ['start', 'spec', 'spec-review', 'implement', 'gate', 'fix', 'review', 'approval', 'end', 'size-guard'],
     'nodes carry explicit semantic ids',
   );
   assert.deepEqual(
     doc.nodes.map(n => n.name),
-    ['Start', 'Specification', 'Specification review', 'Implement & test', 'Run checks', 'Fix failing checks', 'Implementation review', 'Approval', 'End'],
+    ['Start', 'Specification', 'Specification review', 'Implement & test', 'Run checks', 'Fix failing checks', 'Implementation review', 'Approval', 'End', 'Diff size guard'],
   );
   const edge = (source: string, handle?: string) => {
     const found = doc.edges.find(e => e.source === source && e.sourceHandle === handle);
@@ -35,7 +35,8 @@ test('Factory template is valid and uses the explicit node graph', () => {
   assert.equal(edge('start').target, 'spec');
   assert.equal(edge('spec').target, 'spec-review');
   assert.equal(edge('spec-review', 'good').target, 'implement');
-  assert.equal(edge('implement').target, 'gate');
+  assert.equal(edge('implement').target, 'size-guard');
+  assert.equal(edge('size-guard', 'pass').target, 'gate');
   assert.equal(edge('gate', 'pass').target, 'review');
   assert.equal(edge('gate', 'fail').target, 'fix');
   assert.equal(edge('approval', 'approve').target, 'end');
@@ -52,6 +53,10 @@ test('Factory template is valid and uses the explicit node graph', () => {
   assert.equal(reviewLoop.target, 'implement');
   assert.equal(reviewLoop.loop?.maxCycles, 3);
   assert.equal(reviewLoop.loop?.onExhausted, 'fail');
+  const sizeGuardLoop = edge('size-guard', 'fail');
+  assert.equal(sizeGuardLoop.target, 'implement');
+  assert.equal(sizeGuardLoop.loop?.maxCycles, 2);
+  assert.equal(sizeGuardLoop.loop?.onExhausted, 'fail');
   const rejectLoop = edge('approval', 'reject');
   assert.equal(rejectLoop.target, 'implement');
   assert.equal(rejectLoop.loop?.maxCycles, 2);
@@ -75,7 +80,9 @@ function fake(doc: Workflow, replies: Record<string, string>, gateCode: string, 
   for (const node of out.nodes) {
     const c = node.config as Record<string, unknown>;
     if (node.type === 'code') {
-      c.code = gateCode;
+      // Only the tests gate follows gateCode; the other code nodes (the diff size guard)
+      // pass, so a failing gate still exercises the fixer loop rather than the size guard's.
+      c.code = node.id === 'gate' ? gateCode : 'exit 0';
     } else if (node.type === 'start') {
       c.text = 'the task';
     } else if (node.type === 'end' || node.type === 'approval') {
@@ -124,7 +131,7 @@ test('Factory runs the happy path end to end', async () => {
   assert.equal(result.status, 'succeeded', result.error ?? '');
   assert.equal(approvals.length, 1, 'one approval gate');
   assert.match(approvals[0].message, /Factory run complete/);
-  assert.deepEqual(ran, ['Specification', 'Specification review', 'Implement & test', 'Run checks', 'Implementation review', 'Approval']);
+  assert.deepEqual(ran, ['Specification', 'Specification review', 'Implement & test', 'Diff size guard', 'Run checks', 'Implementation review', 'Approval']);
   assert.equal(result.nodes.gate.status, 'succeeded');
   assert.equal(result.nodes.end.status, 'succeeded');
 });
@@ -146,7 +153,7 @@ test('Factory re-checks after a failing gate, with the fixer in the loop', async
     assert.equal(result.status, 'succeeded', result.error ?? '');
     assert.deepEqual(
       ran,
-      ['Specification', 'Specification review', 'Implement & test', 'Run checks', 'Fix failing checks', 'Run checks', 'Implementation review', 'Approval'],
+      ['Specification', 'Specification review', 'Implement & test', 'Diff size guard', 'Run checks', 'Fix failing checks', 'Run checks', 'Implementation review', 'Approval'],
       'the gate fails, the fixer runs, the gate re-runs and passes',
     );
     assert.equal(approvals.length, 1);
@@ -188,8 +195,8 @@ test('A rejection sends the note back to the builder for another round', async (
   assert.deepEqual(
     ran,
     [
-      'Specification', 'Specification review', 'Implement & test', 'Run checks', 'Implementation review', 'Approval',
-      'Implement & test', 'Run checks', 'Implementation review', 'Approval',
+      'Specification', 'Specification review', 'Implement & test', 'Diff size guard', 'Run checks', 'Implementation review', 'Approval',
+      'Implement & test', 'Diff size guard', 'Run checks', 'Implementation review', 'Approval',
     ],
     'the human note re-enters the builder, re-runs the gate and the review, then finishes',
   );

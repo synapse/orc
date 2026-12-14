@@ -48,6 +48,7 @@ test('Plan & build separates planning, task validation, acceptance and completio
   const reviewer = named('Task Reviewer');
   const fixer = named('Task Fixer');
   const tasks = named('Run tasks in order');
+  const approve = named('Approve');
   const summary = named('Task review summary');
   const end = named('End');
   assert.equal(init.type, 'code', 'the task list is validated by a script, not a node that approves it');
@@ -57,7 +58,11 @@ test('Plan & build separates planning, task validation, acceptance and completio
   // The plan review loops straight back to the planner, which revises in a directive-named mode: no plan fixer node.
   assert.equal(edge(planReview.id, 'bad').target, planner.id);
   assert.ok(edge(planReview.id, 'bad').loop);
-  assert.equal(edge(planReview.id, 'good').target, init.id);
+  // A person approves the reviewed plan before the task list is validated; rejecting loops back to the planner.
+  assert.equal(edge(planReview.id, 'good').target, approve.id);
+  assert.equal(edge(approve.id, 'approve').target, init.id);
+  assert.equal(edge(approve.id, 'reject').target, planner.id);
+  assert.ok(edge(approve.id, 'reject').loop);
   assert.ok(!doc.nodes.some(n => /Plan Fixer/.test(n.name)));
   assert.match((planner.config as { modeDirectives: Record<string, string> }).modeDirectives.revise, /cold re-plan/);
   assert.match((planner.config as { prompt: string }).prompt, /Acceptance mapping/, 'the planner inherits the catalog contract instead of copying it');
@@ -104,7 +109,7 @@ async function simulate(doc: Workflow, reviewVerdicts: string[], completionVerdi
     // Exercise the exact budget boundary: one task advance and one fix are allowed.
     for (const edge of doc.edges) if (edge.loop) edge.loop.maxCycles = 1;
     const events: RunEvent[] = [];
-    const result = await runWorkflow(doc, { runId: 'plan-build', onEvent: e => events.push(e) });
+    const result = await runWorkflow(doc, { runId: 'plan-build', onEvent: e => events.push(e), onApproval: async () => ({ approved: true }) });
     const ran = events.filter((e): e is Extract<RunEvent, { type: 'node' }> => e.type === 'node' && e.status === 'running').map(e => doc.nodes.find(n => n.id === e.nodeId)?.name);
     return { result, ran };
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
@@ -113,8 +118,8 @@ async function simulate(doc: Workflow, reviewVerdicts: string[], completionVerdi
 test('Plan & build advances two tasks, fixes one, and can finish at the task-loop budget', async () => {
   const { result, ran } = await simulate(template(), ['BAD', 'GOOD', 'GOOD'], [], ['GOOD']);
   assert.equal(result.status, 'succeeded', result.error ?? '');
-  assert.deepEqual(ran.filter(name => ['Planner', 'Plan Reviewer', 'Validate approved task list', 'Run tasks in order', 'Task Implementer', 'Task Reviewer', 'Task Fixer', 'Task review summary'].includes(String(name))), [
-    'Planner', 'Plan Reviewer', 'Validate approved task list', 'Run tasks in order',
+  assert.deepEqual(ran.filter(name => ['Planner', 'Plan Reviewer', 'Approve', 'Validate approved task list', 'Run tasks in order', 'Task Implementer', 'Task Reviewer', 'Task Fixer', 'Task review summary'].includes(String(name))), [
+    'Planner', 'Plan Reviewer', 'Approve', 'Validate approved task list', 'Run tasks in order',
     'Task Implementer', 'Task Reviewer', 'Task Fixer', 'Task Reviewer', 'Run tasks in order',
     'Task Implementer', 'Task Reviewer', 'Run tasks in order', 'Task review summary',
   ]);

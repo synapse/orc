@@ -98,7 +98,7 @@ Which layer is failing?
 └── Test itself     → Check if the test is correct (false negative)
 ```
 
-**Use bisection for regression bugs:**
+**Use bisection for regression bugs** (bisect checks out other commits: start from a clean tree or a `git worktree add`, and finish with `git bisect reset`):
 ```bash
 # Find which commit introduced the bug
 git bisect start

@@ -328,18 +328,33 @@ export function validate(input: unknown, providers: ProviderDef[] = BUILTIN_PROV
     }
     return seen;
   };
-  const reach = (from: string) => {
+  // A loop's block may itself contain loops (a chained guard: checks ↺ test-fixer ↺ tests), so
+  // loop reachability follows every edge except the loop being checked, not just the forward DAG.
+  const outAll = new Map<string, { to: string; edgeId: string }[]>();
+  const incAll = new Map<string, { from: string; edgeId: string }[]>();
+  for (const e of doc.edges) {
+    if (!byId.has(e.source) || !byId.has(e.target)) continue;
+    (outAll.get(e.source) ?? outAll.set(e.source, []).get(e.source)!).push({ to: e.target, edgeId: e.id });
+    (incAll.get(e.target) ?? incAll.set(e.target, []).get(e.target)!).push({ from: e.source, edgeId: e.id });
+  }
+  const reachAll = (from: string, excludeEdge: string) => {
     const seen = new Set([from]);
     const stack = [from];
-    while (stack.length) for (const t of out.get(stack.pop()!) ?? []) if (!seen.has(t)) { seen.add(t); stack.push(t); }
+    while (stack.length) for (const { to, edgeId } of outAll.get(stack.pop()!) ?? []) if (edgeId !== excludeEdge && !seen.has(to)) { seen.add(to); stack.push(to); }
+    return seen;
+  };
+  const ancestorsAll = (id: string, excludeEdge: string) => {
+    const seen = new Set<string>();
+    const stack = [...(incAll.get(id) ?? [])];
+    while (stack.length) { const { from, edgeId } = stack.pop()!; if (edgeId !== excludeEdge && !seen.has(from)) { seen.add(from); stack.push(...(incAll.get(from) ?? [])); } }
     return seen;
   };
   for (const e of loops) {
     if (!byId.has(e.target)) continue;
-    if (e.target !== e.source && !ancestors(e.source).has(e.target)) { issues.push({ code: 'V38', severity: 'error', edgeId: e.id, nodeId: e.source, message: `loop ${e.id} must go back to an earlier node (or the same node)` }); continue; }
+    if (e.target !== e.source && !reachAll(e.target, e.id).has(e.source)) { issues.push({ code: 'V38', severity: 'error', edgeId: e.id, nodeId: e.source, message: `loop ${e.id} must go back to an earlier node (or the same node)` }); continue; }
     // The nodes the loop repeats; one must branch (Review, Router, gate, For each…) so the loop can stop before its budget.
-    const up = new Set([...ancestors(e.source), e.source]);
-    const body = [...reach(e.target)].filter((id) => up.has(id));
+    const up = new Set([...ancestorsAll(e.source, e.id), e.source]);
+    const body = [...reachAll(e.target, e.id)].filter((id) => up.has(id));
     if (!body.some((id) => exitsOf(byId.get(id)!))) issues.push({ code: 'V39', severity: 'error', edgeId: e.id, nodeId: e.source, message: 'a loop must pass through a Review or another branching node, which decides when it stops' });
   }
 

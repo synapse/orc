@@ -162,8 +162,8 @@ Make one simplification at a time. Run tests after each change. **Submit refacto
 FOR EACH SIMPLIFICATION:
 1. Make the change
 2. Run the test suite
-3. If tests pass → commit (or continue to next simplification)
-4. If tests fail → revert and reconsider
+3. If tests pass → keep the change and continue (commit only if the user or workflow asks)
+4. If tests fail → undo only your own edit to the affected files (never discard other uncommitted work) and reconsider
 ```
 
 Avoid batching multiple simplifications into a single untested change. If something breaks, you need to know which simplification caused it.
