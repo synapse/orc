@@ -30,7 +30,9 @@ export async function runSidebar(env: SmokeEnv) {
     await focusWidget('[aria-label="Resize activity panel"]');
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Up' });
     await wait(`Math.abs(document.querySelector('[data-panel-id="orc-activity-panel"]').getBoundingClientRect().height - (${activityBefore} + 20)) <= 2`, 'activity panel resizes with the keyboard');
-    await check(`Math.abs(Number(localStorage.getItem('orc-activity-height')) - (${activityBefore} + 20)) <= 2`, 'activity height persists under orc-activity-height');
+    // Poll rather than check once: the resize and the storage write commit in the same frame, but
+    // a one-shot read can still land between them on a slow frame.
+    await wait(`Math.abs(Number(localStorage.getItem('orc-activity-height')) - (${activityBefore} + 20)) <= 2`, 'activity height persists under orc-activity-height');
     // The titlebar sidebar toggle collapses the library panel without unmounting the canvas:
     // the workflow viewport (zoom and pan) must not move across the toggle round trip.
     await js(`window.__vpBeforeToggle = document.querySelector('.react-flow__viewport').style.transform`);

@@ -28,7 +28,10 @@ const echoNode = (text: string) => (process.platform === 'win32'
 
 export function seedSmoke(store: Store) {
   const project = createProject(os.tmpdir()); project.name = 'Orc demo';
-  project.workflows.push(instantiateWorkflow(WORKFLOW_TEMPLATES[0], project));
+  // The viewport smoke opens this project's "Plan & build" workflow by name. Pick the template by
+  // id, not by position: inserting a template elsewhere in the catalog must not silently change
+  // which workflow the demo project carries.
+  project.workflows.push(instantiateWorkflow(WORKFLOW_TEMPLATES.find((w) => w.id === 'template-build')!, project));
   store.saveProject(project);
   store.saveWorkflow(Workflow.parse({ schemaVersion: 1, id: 'smoke-echo', name: 'Smoke echo', description: 'A local command workflow for UI verification.', nodes: [
     { id: 'start', name: 'Task brief', type: 'start', position: { x: 0, y: 160 }, config: { text: '{{ask:Task}} {{fileRead:Spec}} {{filePath:Notes}} {{chooseOne[stack]:Stack|ts=TypeScript,py=Python,go=Go}} {{chooseOne[lang]:Language|ts,py,go=Golang,java,rust,rb}} {{chooseMany[tests]:Tests|unit=Unit tests,e2e=End-to-end}}' }, ui: { icon: 'play', color: 'teal' } },

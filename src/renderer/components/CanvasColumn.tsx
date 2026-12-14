@@ -23,7 +23,14 @@ export function CanvasColumn({ attachColumn, activityPane, columnHeight, collaps
         direction="vertical"
         id="orc-activity"
         className="min-h-0 min-w-0 flex-1"
-        onLayout={(layout) => activityPane.track(layout[1], columnHeight, !collapsedRef.current)}
+        onLayout={(layout) => {
+          // Layout percentages are relative to the group's own box. The column's measured state can
+          // lag a window resize (ResizeObserver timing), and converting with that stale height
+          // persists a wrong px — measure the live group instead, the same basis PanelHandle
+          // keyboard steps use.
+          const live = document.getElementById('orc-activity')?.getBoundingClientRect().height ?? columnHeight;
+          activityPane.track(layout[1], live, !collapsedRef.current);
+        }}
       >
         <ResizablePanel id="orc-canvas" minSize={Math.max(4, pxToPct(80, columnHeight) || 10)}>
           {canvas}
