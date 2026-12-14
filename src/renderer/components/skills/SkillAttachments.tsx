@@ -1,21 +1,26 @@
-import { useContext } from 'react';
+import { useContext, useState } from 'react';
 import { isAgentType, type NodeType } from '../../../core/schema.ts';
 import { Field } from '../../form.tsx';
 import { Icon } from '../Icon.tsx';
 import { SkillsContext } from './SkillsContext.tsx';
+import { skillCommandFilter } from '../../utils/skill-filter.ts';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 
 export function SkillAttachments({ ids, type, onChange }: { ids: string[]; type: NodeType; onChange: (ids: string[]) => void }) {
   const { skills, onEdit } = useContext(SkillsContext);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const referenceOnly = !isAgentType(type); // AI-ness comes from the node type, no separate flag
+  const available = skills.filter((skill) => !ids.includes(skill.id));
   const move = (index: number, delta: number) => {
     const next = [...ids];
     [next[index], next[index + delta]] = [next[index + delta], next[index]];
     onChange(next);
   };
+  const attach = (skillId: string) => { onChange([...ids, skillId]); setPickerOpen(false); };
 
   return (
     <section className="skill-attachments rounded-lg border p-3" aria-label="Attached skills" data-testid="skill-attachments">
@@ -37,12 +42,33 @@ export function SkillAttachments({ ids, type, onChange }: { ids: string[]; type:
         })}
       </ul>
       <Field label="Attach skill">
-        <Select value="" disabled={referenceOnly} onValueChange={(value) => { if (value) onChange([...ids, value]); }}>
-          <SelectTrigger aria-label="Attach skill" className="w-full"><SelectValue placeholder="Choose a skill…" /></SelectTrigger>
-          <SelectContent>
-            {skills.filter((skill) => !ids.includes(skill.id)).map((skill) => <SelectItem key={skill.id} value={skill.id}>{skill.name}</SelectItem>)}
-          </SelectContent>
-        </Select>
+        <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
+          <PopoverTrigger
+            aria-label="Attach skill"
+            data-testid="attach-skill-trigger"
+            disabled={referenceOnly}
+            className="flex w-full items-center justify-between gap-2 rounded-md border border-input bg-transparent px-3 py-2 text-sm whitespace-nowrap shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30"
+          >
+            <span className="truncate text-muted-foreground">Choose a skill…</span>
+            <Icon name="chevron-down" size={16} className="opacity-50" />
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-(--radix-popover-trigger-width) min-w-52 p-0" data-testid="attach-skill-picker">
+            <Command filter={(value, search) => skillCommandFilter(available, value, search)}>
+              <CommandInput placeholder="Search skills…" aria-label="Search skills" />
+              <CommandList>
+                <CommandEmpty>{available.length ? 'No matching skills.' : 'All skills are already attached.'}</CommandEmpty>
+                <CommandGroup>
+                  {available.map((skill) => (
+                    <CommandItem key={skill.id} value={skill.id} data-skill-id={skill.id} data-testid="attach-skill-option" title={skill.description} onSelect={() => attach(skill.id)}>
+                      <Icon name={skill.icon} size={14} />
+                      <span className="truncate">{skill.name}</span>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              </CommandList>
+            </Command>
+          </PopoverContent>
+        </Popover>
       </Field>
       {!ids.length && !referenceOnly && <p className="field-hint text-[11px] leading-relaxed text-muted-foreground">Drag skills from the Skills library onto this node, or choose one above.</p>}
       {ids.some((id) => !skills.some((skill) => skill.id === id)) && (
