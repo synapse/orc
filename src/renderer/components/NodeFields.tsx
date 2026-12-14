@@ -75,6 +75,41 @@ const check = (id: string, checked: boolean, onChange: (checked: boolean) => voi
   </div>
 );
 
+/** The json node's Extracts field: 1–20 rows of {name, path} — names match the schema's [\w-]+
+ *  and are unique (a duplicate would collide as an output port), paths match [\w.-]+. Null is the
+ *  emptied editor, which commits as no keys yet. */
+function isValidJsonExtracts(value: unknown): boolean {
+  if (value === null) return true;
+  if (!Array.isArray(value) || value.length < 1 || value.length > 20) return false;
+
+  const names = new Set<string>();
+  for (const row of value) {
+    if (!row || typeof row !== 'object') return false;
+    const { name, path } = row as { name?: unknown; path?: unknown };
+    if (typeof name !== 'string' || !/^[\w-]+$/.test(name)) return false;
+    if (typeof path !== 'string' || !/^[\w.-]+$/.test(path)) return false;
+    names.add(name);
+  }
+
+  return names.size === value.length;
+}
+
+/** The replace node's Rules field: 1–20 rows of {pattern, mode?, replacement?} — a non-empty
+ *  pattern string (regex source or literal text), mode regex|literal when present, replacement
+ *  a string when present. */
+function isValidReplaceRules(value: unknown): boolean {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 20) return false;
+
+  return value.every((rule) => {
+    if (!rule || typeof rule !== 'object') return false;
+    const { pattern, mode, replacement } = rule as { pattern?: unknown; mode?: unknown; replacement?: unknown };
+    if (typeof pattern !== 'string' || pattern.length < 1) return false;
+    if (mode !== undefined && mode !== 'regex' && mode !== 'literal') return false;
+    if (replacement !== undefined && typeof replacement !== 'string') return false;
+    return true;
+  });
+}
+
 /** The prompt textarea plus its insert tokens; the inspector keeps it in Config, the modal moves it to the Prompt tab. */
 const PromptFields = ({ draft, config }: FieldProps) => (
   <>
@@ -802,7 +837,7 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', def
                       <Input value={draft.config.value ?? '{{input}}'} onChange={(e) => config({ value: e.target.value || undefined })} />
                     </Field>
                     <Field label="Extracts" help={<>A JSON array of <code>{'{"name","path"}'}</code>. <code>name</code> becomes the output key; <code>path</code> is a dot-path into the parsed value (arrays by index, e.g. <code>items.0.title</code>). Up to 20.</>}>
-                      <JsonValue rows={6} value={draft.config.keys ?? null} onChange={(keys) => config({ keys: Array.isArray(keys) && keys.length ? keys : undefined })} valid={(v) => v === null || (Array.isArray(v) && v.length >= 1 && v.length <= 20 && v.every((k) => k && typeof k === 'object' && typeof k.name === 'string' && /^[\w-]+$/.test(k.name) && typeof k.path === 'string' && /^[\w.-]+$/.test(k.path)) && new Set(v.map((k) => k.name)).size === v.length)} />
+                      <JsonValue rows={6} value={draft.config.keys ?? null} onChange={(keys) => config({ keys: Array.isArray(keys) && keys.length ? keys : undefined })} valid={isValidJsonExtracts} />
                     </Field>
                   </>
                 )}
@@ -836,7 +871,7 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', def
                       <Input value={draft.config.value ?? '{{input}}'} onChange={(e) => config({ value: e.target.value || undefined })} />
                     </Field>
                     <Field label="Rules" help={<>A JSON array of <code>{'{"pattern","mode","replacement"}'}</code>. <code>mode</code> is <code>regex</code> (default) or <code>literal</code>. <code>replacement</code> defaults to empty (deletion). Up to 20 rules.</>}>
-                      <JsonValue rows={8} value={draft.config.rules ?? null} onChange={(rules) => config({ rules: Array.isArray(rules) && rules.length ? rules : undefined })} valid={(v) => Array.isArray(v) && v.length >= 1 && v.length <= 20 && v.every((r) => r && typeof r === 'object' && typeof r.pattern === 'string' && r.pattern.length >= 1 && (r.mode === undefined || r.mode === 'regex' || r.mode === 'literal') && (r.replacement === undefined || typeof r.replacement === 'string'))} />
+                      <JsonValue rows={8} value={draft.config.rules ?? null} onChange={(rules) => config({ rules: Array.isArray(rules) && rules.length ? rules : undefined })} valid={isValidReplaceRules} />
                     </Field>
                   </>
                 )}

@@ -17,6 +17,8 @@ import { z } from 'zod';
 
 /** Path prefix of a trigger endpoint: `/webhooks/<id>`. */
 export const WEBHOOK_PATH_PREFIX = '/webhooks/';
+/** The full endpoint pattern, derived from the prefix so the two cannot drift. */
+const TRIGGER_PATH_PATTERN = new RegExp('^' + WEBHOOK_PATH_PREFIX + '([\\w-]+)$');
 /** Payload bodies above this are rejected with 413 before JSON.parse ever sees them. */
 export const DEFAULT_MAX_BODY_BYTES = 64 * 1024;
 
@@ -146,7 +148,7 @@ function coerceAnswer(key: string, value: unknown): string {
 export function evaluateWebhookRequest(request: WebhookRequest): WebhookDecision {
   if (request.method !== 'POST') return { ok: false, status: 405, error: 'Use POST' };
 
-  const match = /^\/webhooks\/([\w-]+)$/.exec(request.path.split('?')[0] ?? '');
+  const match = TRIGGER_PATH_PATTERN.exec(request.path.split('?')[0] ?? '');
   const id = match?.[1];
   const trigger = id ? request.triggers.find((item) => item.id === id && item.active) : undefined;
   if (!trigger) return { ok: false, status: 404, error: 'Unknown webhook' };

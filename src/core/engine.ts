@@ -1049,11 +1049,14 @@ const executors: { [T in WorkflowNode['type']]: Executor<Extract<WorkflowNode, {
     }
     if (!/^https?:\/\//i.test(url)) fail('http url must be an http(s) URL', { inputs });
     try {
+      // The request dies on the node's timeout or on the run being cancelled, whichever comes first.
+      const timeoutSignal = AbortSignal.timeout(n.config.timeoutMs);
+      const signal = ctx.signal ? AbortSignal.any([timeoutSignal, ctx.signal]) : timeoutSignal;
       const res = await fetch(url, {
         method,
         ...(Object.keys(headers).length ? { headers } : {}),
         ...(body !== undefined ? { body } : {}),
-        signal: AbortSignal.any([AbortSignal.timeout(n.config.timeoutMs), ...(ctx.signal ? [ctx.signal] : [])]),
+        signal,
       });
       const text = await readCappedText(res, HTTP_MAX_RESPONSE_BYTES);
       const outputs = { text, status: String(res.status), body: text };
@@ -1070,17 +1073,17 @@ const executors: { [T in WorkflowNode['type']]: Executor<Extract<WorkflowNode, {
 
   // Wait: a cancellable delay. Aborting the run rejects the sleep as cancelled instead of waiting it out.
   wait: async (n, ctx) => {
-    const seconds = n.config.seconds ?? Math.round((Date.parse(n.config.until ?? '') - Date.now()) / 1000);
+    const until = n.config.until;
+    const seconds = n.config.seconds ?? Math.round((Date.parse(until ?? '') - Date.now()) / 1000);
     const inputs = { seconds: String(seconds) };
     ctx.setInputs(inputs);
+    const hasUntil = !!until?.trim();
     if (!Number.isFinite(seconds)) {
-      const until = n.config.until;
-      if (until && until.trim()) fail(`wait "until" is not a valid timestamp (got "${until}")`, { inputs });
+      if (hasUntil) fail(`wait "until" is not a valid timestamp (got "${until}")`, { inputs });
       fail('wait needs either seconds or an until timestamp', { inputs });
     }
     if (seconds < 0) {
-      const until = n.config.until;
-      if (until && until.trim()) fail(`wait "until" is in the past (got "${until}")`, { inputs });
+      if (hasUntil) fail(`wait "until" is in the past (got "${until}")`, { inputs });
       fail(`wait seconds must be positive (got ${seconds})`, { inputs });
     }
     if (seconds > 86_400) fail(`wait cannot exceed 24 hours (got ${seconds}s)`, { inputs });

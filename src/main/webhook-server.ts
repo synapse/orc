@@ -50,6 +50,77 @@ export function createWebhookServer(deps: WebhookServerDeps) {
     } catch { /* the socket is already gone */ }
   };
 
+  /** A post-decision bookkeeping write (disabling a gone trigger, stamping lastRun): a failed write
+   *  is reported, never thrown — the caller's answer must not be swallowed by the store. */
+  const saveBookkeeping = (trigger: WebhookTrigger) => {
+    try {
+      deps.saveWebhook(trigger);
+    } catch (error) {
+      report(error);
+    }
+  };
+
+  /**
+   * Answer one fully buffered request. Nothing inside may escape: an uncaught throw here kills the
+   * request (the caller hangs on a socket that never answers) and, in the app, surfaces as an
+   * unhandled exception. Every step is protected so the caller always gets an answer — and a run
+   * that already started always gets its id, even when the bookkeeping write after it fails.
+   */
+  const answerRequest = (req: http.IncomingMessage, res: http.ServerResponse, chunks: Buffer[]) => {
+    let runId: string | undefined;
+    let started = false;
+    try {
+      const decision = evaluateWebhookRequest({
+        method: req.method ?? '',
+        path: req.url ?? '',
+        headers: req.headers as Record<string, string | string[] | undefined>,
+        bodyText: Buffer.concat(chunks).toString('utf8'),
+        triggers: deps.listWebhooks(),
+        maxBodyBytes,
+      });
+      if (!decision.ok) {
+        send(res, decision.status, { error: decision.error });
+        return;
+      }
+
+      const { trigger, answers } = decision;
+      const found = deps.findWorkflow(trigger.workflowId);
+      if (!found) {
+        // Same policy as the scheduler: a trigger whose workflow is gone is disabled, never deleted,
+        // and the record keeps the reason for the user to inspect.
+        saveBookkeeping({
+          ...trigger,
+          active: false,
+          updatedAt: new Date().toISOString(),
+          skipReason: 'Workflow unavailable',
+        });
+        send(res, 409, { error: 'The workflow for this webhook is no longer available.' });
+        return;
+      }
+      if (deps.isWorkflowActive(trigger.workflowId)) {
+        // A webhook is an external event, not a timer: no queueing, the caller gets a busy answer.
+        send(res, 409, { error: 'The workflow is already running' });
+        return;
+      }
+
+      runId = deps.startWorkflow(found.workflow, answers);
+      started = true;
+      // The run is live: a failed lastRun write is reported, but the caller still gets its id.
+      saveBookkeeping({
+        ...trigger,
+        lastRun: { runId, startedAt: new Date().toISOString() },
+        updatedAt: new Date().toISOString(),
+        skipReason: undefined,
+      });
+      send(res, 200, { runId });
+    } catch (error) {
+      // A store read or the start itself failed before anything ran: report and answer, never throw.
+      report(error);
+      if (started) send(res, 200, { runId });
+      else send(res, 500, { error: `Could not start: ${(error as Error).message}`.slice(0, 300) });
+    }
+  };
+
   const handle = (req: http.IncomingMessage, res: http.ServerResponse) => {
     // Buffer the body up to the cap, then hand the whole request to the pure evaluator. An oversized
     // body is rejected mid-stream instead of being fully read into memory first.
@@ -70,63 +141,7 @@ export function createWebhookServer(deps: WebhookServerDeps) {
     req.on('error', (error) => { report(error); if (!res.writableEnded) res.destroy(); });
     req.on('end', () => {
       if (overflow) return;
-      // Nothing inside this listener may escape: an uncaught throw here kills the request (the caller
-      // hangs on a socket that never answers) and, in the app, surfaces as an unhandled exception.
-      // Every step is protected so the caller always gets an answer — and a run that already started
-      // always gets its id, even when the bookkeeping write after it fails.
-      let runId: string | undefined;
-      let started = false;
-      try {
-        const decision = evaluateWebhookRequest({
-          method: req.method ?? '',
-          path: req.url ?? '',
-          headers: req.headers as Record<string, string | string[] | undefined>,
-          bodyText: Buffer.concat(chunks).toString('utf8'),
-          triggers: deps.listWebhooks(),
-          maxBodyBytes,
-        });
-        if (!decision.ok) { send(res, decision.status, { error: decision.error }); return; }
-
-        const { trigger, answers } = decision;
-        const found = deps.findWorkflow(trigger.workflowId);
-        if (!found) {
-          // Same policy as the scheduler: a trigger whose workflow is gone is disabled, never deleted,
-          // and the record keeps the reason for the user to inspect. A failed disable write is
-          // reported, never allowed to swallow the answer.
-          try {
-            deps.saveWebhook({
-              ...trigger,
-              active: false,
-              updatedAt: new Date().toISOString(),
-              skipReason: 'Workflow unavailable',
-            });
-          } catch (error) { report(error); }
-          send(res, 409, { error: 'The workflow for this webhook is no longer available.' });
-          return;
-        }
-        if (deps.isWorkflowActive(trigger.workflowId)) {
-          // A webhook is an external event, not a timer: no queueing, the caller gets a busy answer.
-          send(res, 409, { error: 'The workflow is already running' });
-          return;
-        }
-        runId = deps.startWorkflow(found.workflow, answers);
-        started = true;
-        // The run is live: a failed lastRun write is reported, but the caller still gets its id.
-        try {
-          deps.saveWebhook({
-            ...trigger,
-            lastRun: { runId, startedAt: new Date().toISOString() },
-            updatedAt: new Date().toISOString(),
-            skipReason: undefined,
-          });
-        } catch (error) { report(error); }
-        send(res, 200, { runId });
-      } catch (error) {
-        // A store read or the start itself failed before anything ran: report and answer, never throw.
-        report(error);
-        if (started) send(res, 200, { runId });
-        else send(res, 500, { error: `Could not start: ${(error as Error).message}`.slice(0, 300) });
-      }
+      answerRequest(req, res, chunks);
     });
   };
 

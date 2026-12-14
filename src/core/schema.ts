@@ -434,6 +434,11 @@ export const HttpNode = z.object({
   }),
 });
 
+/** A Wait node carries exactly one timing: seconds, or a non-empty `until` timestamp. A blank
+ *  `until` counts as absent — the node editor clears the field instead of storing "". */
+const hasExactlyOneWaitTiming = (config: { seconds?: number; until?: string }) =>
+  (config.seconds !== undefined) !== (config.until !== undefined && config.until !== '');
+
 /** Cancellable delay: waits `seconds`, or until the `until` timestamp, then passes its input on. No agent. */
 export const WaitNode = z.object({
   ...base,
@@ -442,7 +447,7 @@ export const WaitNode = z.object({
     seconds: z.number().positive().max(86_400).optional(),
     until: z.string().optional(), // ISO timestamp; the run waits until that moment (bounded to 24 h ahead)
     errorExit,
-  }).refine((c) => (c.seconds !== undefined) !== (c.until !== undefined && c.until !== ''), 'a Wait node needs either seconds or an until timestamp'),
+  }).refine(hasExactlyOneWaitTiming, 'a Wait node needs either seconds or an until timestamp'),
 });
 
 /** Bounded read of one cwd-relative file's contents, with Discover's path guards (relative, no "..", size cap). No agent. */
