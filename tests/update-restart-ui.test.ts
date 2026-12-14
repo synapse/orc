@@ -29,6 +29,15 @@ test('the header Restart to update button is the same size as the Running workfl
   assert.doesNotMatch(button, /h-8/, 'no height override left from the old sm size');
 });
 
+test('the update toast buttons sit on their own row instead of crushing the toast text', () => {
+  const updates = read('../src/renderer/components/Updates.tsx');
+  // Sonner renders a JSX action bare in its single flex row (icon, content, action); the content is
+  // flex:1 with min-width:0, so two nowrap buttons beside it squeeze the title/description to a few
+  // px per line. The toast row must wrap and the button row must take the full width underneath.
+  assert.equal((updates.match(/classNames: \{ toast: 'flex-wrap' \}/g) ?? []).length, 2, 'ready and error toasts wrap');
+  assert.equal((updates.match(/flex basis-full flex-wrap gap-2/g) ?? []).length, 2, 'both button rows take a full-width row');
+});
+
 test('the update notice is a standard toast dismissed by its close button, with no Dismiss button', () => {
   const updates = read('../src/renderer/components/Updates.tsx');
   assert.match(updates, /import \{ toast \} from 'sonner'/, 'rides the app-wide Sonner toasts');

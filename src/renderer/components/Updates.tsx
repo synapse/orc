@@ -71,7 +71,11 @@ export function UpdateNotice() {
     if (state.status === 'ready') {
       toast.success(`Orc ${state.version} is ready`, {
         ...options,
-        action: <span className="flex flex-wrap gap-2">
+        // Sonner lays a toast out as one flex row (icon, content, action) and renders a JSX action
+        // bare in it; two nowrap buttons there crush the flex:1/min-width:0 content to a few px wide.
+        // Wrapping the row and giving the buttons their own full-width row keeps the text readable.
+        classNames: { toast: 'flex-wrap' },
+        action: <span className="flex basis-full flex-wrap gap-2">
           <Button size="sm" className="primary" onClick={() => void action('install')}>Restart to update</Button>
           <Button variant="outline" size="sm" onClick={() => void action('show_download')}>Show download</Button>
         </span>,
@@ -79,7 +83,8 @@ export function UpdateNotice() {
     } else if (state.status === 'error') {
       toast.error('Orc updates', {
         ...options,
-        action: <span className="flex flex-wrap gap-2">
+        classNames: { toast: 'flex-wrap' },
+        action: <span className="flex basis-full flex-wrap gap-2">
           <Button variant="outline" size="sm" disabled={busy} onClick={() => void action('check')}>Retry</Button>
           {state.version && <Button variant="outline" size="sm" onClick={() => void action('show_download')}>Show download</Button>}
         </span>,
