@@ -432,7 +432,7 @@ UNVERIFIABLE findings must not be presented as confirmed defects.
 
 ### 5. Final Result
 
-End with a concise conclusion explaining:
+Finish the prose with a concise conclusion explaining (the appended JSON contract still comes last; nothing follows it):
 
 - Whether the original review is broadly reliable.
 - Which findings are genuinely actionable.

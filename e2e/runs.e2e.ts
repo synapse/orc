@@ -170,4 +170,25 @@ export async function runRetryChecks(env: SmokeEnv) {
     await snap('-retried');
 }
 
+export async function runSerialChecks(env: SmokeEnv) {
+  const { js, wait, check, click, snap } = env;
+
+  // The Serial node runs its direct children one after another (never overlapping) and Merge
+  // joins them afterwards — exercised end to end through the picker, Run dialog and run record.
+  await click('[data-testid="new-workflow-tab"]');
+  await wait(`document.querySelector('[data-testid="workflow-picker"][data-state="open"]')`, 'serial workflow picker');
+  await js(`[...document.querySelectorAll('[data-testid="workflow-picker"] [data-testid="workflow-card"]')].find(el=>el.textContent.includes('Serial check')).querySelector('[data-testid="add-workflow"]').click()`);
+  await wait(`document.querySelector('[data-testid="workflow-title"]')?.textContent.trim() === 'Serial check'`, 'serial workflow selected');
+  await check(`document.querySelector('[data-node-id="fan"]')?.textContent.includes('Serial')`, 'serial node renders on the canvas with its Serial label');
+  // Adding from the picker instantiates the workflow under a fresh id, so identify this run as
+  // the succeeded run that was not there before the run started.
+  await js(`window.__serialRunIds = (await window.orc.listRuns()).map(r=>r.id)`);
+  await click('[data-testid="run-button"]');
+  await wait(`document.querySelector('[data-testid="run-dialog"][data-state="open"]')`, 'serial run dialog');
+  await click('[data-testid="run-dialog"] [data-testid="dialog-footer"] [data-testid="primary-action"]');
+  await wait(`(await window.orc.listRuns()).some(r=>r.status==='succeeded' && !window.__serialRunIds.includes(r.id))`, 'serial workflow run succeeds');
+  await check(`(async () => { const id=(await window.orc.listRuns()).find(r=>r.status==='succeeded' && !window.__serialRunIds.includes(r.id)).id; const { run } = await window.orc.getRun(id); const { a, b, join } = run.nodes; return Date.parse(b.startedAt) >= Date.parse(a.finishedAt) && join.outputs.text.includes('## From Alpha wait') && join.outputs.text.includes('## From Beta wait') && join.outputs.text.includes('serial smoke'); })()`, 'serial children did not overlap and merge joined both branches');
+  await snap('-serial');
+}
+
 

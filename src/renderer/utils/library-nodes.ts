@@ -1,7 +1,7 @@
 import type { LibraryEntry } from '../../core/library.ts';
 
 /** Node types that belong to the Flow category. */
-export const FLOW_NODE_TYPES = ['router', 'condition', 'foreach', 'loop', 'parallel', 'merge', 'vote', 'approval', 'plan', 'subworkflow', 'text', 'notify', 'redact', 'validate', 'compare', 'assert', 'discover', 'http', 'wait', 'file-read', 'file-write', 'git', 'json', 'filter', 'replace', 'variable'];
+export const FLOW_NODE_TYPES = ['router', 'condition', 'foreach', 'loop', 'parallel', 'serial', 'merge', 'vote', 'approval', 'plan', 'subworkflow', 'text', 'notify', 'redact', 'validate', 'compare', 'assert', 'discover', 'http', 'wait', 'file-read', 'file-write', 'git', 'json', 'filter', 'replace', 'variable'];
 
 /** Sidebar tabs for the nodes library. `Built-in` is the union of the old Essentials / Flow / Scripts tabs. */
 export const NODE_FILTERS = ['All', 'Built-in', 'Custom'] as const;

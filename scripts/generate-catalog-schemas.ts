@@ -5,7 +5,7 @@ import { z } from 'zod';
 import {
   AgentNode, ApprovalNode, AssertNode, CodeNode, CompareNode, ConditionNode, DiscoverNode, EndNode, FileReadNode, FileWriteNode, FilterNode,
   ForEachNode, GitNode, HttpNode, JsonNode, LoopNode, MergeNode, NotifyNode, ParallelNode, PlanNode, ProviderDef, QualityGateNode,
-  RedactNode, ReplaceNode, ReviewNode, RouterNode, ScriptNode, StartNode, SubworkflowNode, TextNode, ValidateNode, VariableNode,
+  RedactNode, ReplaceNode, ReviewNode, RouterNode, ScriptNode, SerialNode, StartNode, SubworkflowNode, TextNode, ValidateNode, VariableNode,
   VoteNode, WaitNode,
 } from '../src/core/schema.ts';
 import { LibraryEntryBase } from '../src/core/library.ts';
@@ -27,6 +27,7 @@ const NODE_CONFIGS: [label: string, schema: z.ZodType][] = [
   ['For-each node config (type: "foreach")', ForEachNode.shape.config],
   ['Loop node config (type: "loop")', LoopNode.shape.config],
   ['Parallel node config (type: "parallel")', ParallelNode.shape.config],
+  ['Serial node config (type: "serial")', SerialNode.shape.config],
   ['Merge node config (type: "merge")', MergeNode.shape.config],
   ['Approval node config (type: "approval")', ApprovalNode.shape.config],
   ['Plan node config (type: "plan")', PlanNode.shape.config],

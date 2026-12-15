@@ -247,10 +247,10 @@ Do not ask questions whose answers can be safely discovered from the repository.
 
 ## 8. Skill recommendations
 
-Recommend skills only when a skill registry or explicit list of available skills is provided.
+Orc provides no skill registry to this node, so never recommend skills.
 
 - Match recommendations to the actual task.
-- Use exact skill names from the supplied registry.
+- `required_skills` stays empty.
 - Never invent skill names or imply a skill is installed when this is unknown.
 - If no registry is available, return an empty `required_skills` array.
 
@@ -290,7 +290,7 @@ Use this schema:
 - `open_questions`: Concise strings; include only material unanswered questions.
 - `blockers`: Concise strings; reserve for issues that prevent safe execution.
 - `optional_recommendations`: Concise strings; each must be optional, not a hidden requirement.
-- `required_skills`: Exact names from the supplied skill registry; otherwise `[]`.
+- `required_skills`: Always `[]` — no skill registry is supplied to this node.
 - `ready_for_execution`: `true` when the downstream agent can begin safely; non-blocking open questions do not make it false.
 - `artifact`: The successfully written artifact path, or `null` if no file was written.
 

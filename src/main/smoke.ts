@@ -11,7 +11,7 @@ import {
   runWorkspace, runResponsiveSweep,
   runProjectCreate, runProjectRemove,
   runHelp, runWorkflows, runLibrary, runSidebar, runCanvas, runViewport,
-  runSkills, runSkillIpc, runCommunity, runRuns, runRetryChecks, runInspector,
+  runSkills, runSkillIpc, runCommunity, runRuns, runSerialChecks, runRetryChecks, runInspector,
   runPreferences, runApproval, runPorts, runProviders, runHotkeys,
 } from '../../e2e/index.ts';
 
@@ -65,6 +65,14 @@ export function seedSmoke(store: Store) {
     { id: 'comments', name: 'PR comments', type: 'agent', position: { x: 900, y: 160 }, config: { provider: 'custom', command: 'orc-stale-comments-command', prompt: '{{input}}' } },
     { id: 'end', type: 'end', position: { x: 1200, y: 160 } },
   ], edges: [{ id: 'a', source: 'start', target: 'collect' }, { id: 'b', source: 'collect', target: 'fail' }, { id: 'c', source: 'fail', target: 'comments' }, { id: 'd', source: 'comments', target: 'end' }] }));
+  store.saveWorkflow(Workflow.parse({ schemaVersion: 1, id: 'smoke-serial', name: 'Serial check', description: 'Runs its two waits one after another, then joins them.', nodes: [
+    { id: 'start', type: 'start', position: { x: 0, y: 160 }, config: { text: 'serial smoke' } },
+    { id: 'fan', name: 'Serial fan-out', type: 'serial', position: { x: 300, y: 160 } },
+    { id: 'a', name: 'Alpha wait', type: 'wait', position: { x: 600, y: 60 }, config: { seconds: 1 } },
+    { id: 'b', name: 'Beta wait', type: 'wait', position: { x: 600, y: 260 }, config: { seconds: 1 } },
+    { id: 'join', name: 'Join', type: 'merge', position: { x: 900, y: 160 } },
+    { id: 'end', type: 'end', position: { x: 1200, y: 160 } },
+  ], edges: [{ id: 'a', source: 'start', target: 'fan' }, { id: 'b', source: 'fan', target: 'a' }, { id: 'c', source: 'fan', target: 'b' }, { id: 'd', source: 'a', target: 'join' }, { id: 'e', source: 'b', target: 'join' }, { id: 'f', source: 'join', target: 'end' }] }));
 }
 
 
@@ -115,6 +123,7 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await runViewport(env);
     await runSkills(env);
     await runRuns(env);
+    await runSerialChecks(env);
     await runInspector(env);
     await runPreferences(env);
     await runProjectRemove(env);

@@ -285,8 +285,51 @@ test('sub-workflow answers its asks with the input and returns its last output',
   assert.match(self.nodes.sub.error!, /would run itself/);
 });
 
+test('serial children run one after another; merge joins their labelled outputs', async () => {
+  const sleep = (id: string) => ({ id, type: 'script', position: at, config: { command: process.execPath, args: [FAKE, 'sleep', '400'] } });
+  const doc = flow([{ id: 'fan', type: 'serial', position: at }, sleep('a'), sleep('b'), { id: 'join', type: 'merge', position: at }],
+    ['start>fan', 'fan>a', 'fan>b', 'a>join', 'b>join', 'join>end']);
+  const run = await runWorkflow(doc, { runId: 's1' });
+  assert.equal(run.status, 'succeeded');
+  assert.ok(Date.parse(run.nodes.b.startedAt!) >= Date.parse(run.nodes.a.finishedAt!), 'b started after a finished');
+  assert.match(run.nodes.join.outputs!.text, /## From a\n\nslept\n\n## From b\n\nslept/);
+});
+
+test('a failed serial sibling lets the remaining siblings finish and fails the run', async () => {
+  const sleep = (id: string) => ({ id, type: 'script', position: at, config: { command: process.execPath, args: [FAKE, 'sleep', '400'] } });
+  const doc = flow([{ id: 'fan', type: 'serial', position: at }, { id: 'a', type: 'script', position: at, config: { command: process.execPath, args: [FAKE, 'fail', '3'] } }, sleep('b'), { id: 'join', type: 'merge', position: at }],
+    ['start>fan', 'fan>a', 'fan>b', 'a>join', 'b>join', 'join>end']);
+  const run = await runWorkflow(doc, { runId: 's2' });
+  assert.equal(run.status, 'failed');
+  assert.equal(run.nodes.a.status, 'failed');
+  assert.equal(run.nodes.b.status, 'succeeded', 'the second sibling still ran');
+  assert.equal(run.nodes.join.status, 'skipped', 'downstream of the failed batch is skipped');
+});
+
+test('aborting a run mid-serial-batch does not start the remaining siblings', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orc-serial-abort-'));
+  try {
+    const doc = flow([
+      { id: 'fan', type: 'serial', position: at },
+      { id: 'a', type: 'script', position: at, config: { command: process.execPath, args: [FAKE, 'sleep', '400'] } },
+      { id: 'b', type: 'file-write', position: at, config: { path: 'out.txt', value: 'must not be written' } },
+      { id: 'join', type: 'merge', position: at },
+    ], ['start>fan', 'fan>a', 'fan>b', 'a>join', 'b>join', 'join>end'], { cwd: dir });
+    const ac = new AbortController();
+    const run = await runWorkflow(doc, {
+      runId: 's3', signal: ac.signal,
+      onEvent: (e) => { if (e.type === 'node' && e.nodeId === 'a' && e.status === 'running') setTimeout(() => ac.abort(), 100); },
+    });
+    assert.equal(run.status, 'cancelled');
+    assert.equal(run.nodes.a.status, 'cancelled');
+    assert.equal(run.nodes.b.status, 'cancelled', 'the unstarted sibling is cancelled, not run');
+    assert.equal(run.nodes.b.startedAt, undefined, 'the unstarted sibling never started');
+    assert.equal(fs.existsSync(path.join(dir, 'out.txt')), false, 'no sibling side effect after the abort');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('every built-in node in the library is valid', () => {
-  assert.ok(['loop', 'code', 'router', 'condition', 'foreach', 'parallel', 'merge', 'vote', 'approval', 'plan', 'subworkflow', 'text', 'notify', 'redact', 'validate', 'compare', 'assert', 'discover'].every((t) => BUILTIN_LIBRARY.some((e) => e.type === t)));
+  assert.ok(['loop', 'code', 'router', 'condition', 'foreach', 'parallel', 'serial', 'merge', 'vote', 'approval', 'plan', 'subworkflow', 'text', 'notify', 'redact', 'validate', 'compare', 'assert', 'discover'].every((t) => BUILTIN_LIBRARY.some((e) => e.type === t)));
 });
 
 test('routing prompts come from the node, else from nodes.json', async () => {
