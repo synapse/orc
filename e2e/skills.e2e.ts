@@ -39,6 +39,14 @@ export async function runSkills(env: SmokeEnv) {
     await wait(`document.querySelector('[data-testid="attached-skill-name"]').textContent.includes('Code review')`, 'skills can be reordered');
     await click('[data-testid="node-inspector"] [aria-label="Detach Frontend UI engineering"]');
     await wait(`document.querySelectorAll('[aria-label^="agent node Planner"] [data-testid="skill-chip"]').length === 1`, 'skill removal affects only the selected node');
+    await click('[data-testid="node-inspector"] [data-testid="attach-skill-trigger"]');
+    await wait(`document.querySelector('[data-testid="attach-skill-picker"] [data-slot="command-input"]')`, 'attach-skill combobox opens from the inspector trigger');
+    await fill('[data-testid="attach-skill-picker"] [data-slot="command-input"]', 'Frontend UI');
+    await wait(`[...document.querySelectorAll('[data-testid="attach-skill-option"]')].filter(el=>el.textContent.includes('Frontend UI engineering')).length === 1 && document.querySelectorAll('[data-testid="attach-skill-option"]').length === 1`, 'typing in the combobox filters the skill options');
+    await textClick('[data-testid="attach-skill-option"]', 'Frontend UI engineering');
+    await wait(`document.querySelectorAll('[aria-label^="agent node Planner"] [data-testid="skill-chip"]').length === 2 && document.querySelector('[data-testid="attached-skill-list"]').textContent.includes('Frontend UI engineering') && !document.querySelector('[data-testid="attach-skill-picker"]')`, 'selecting a combobox option attaches the skill and closes the picker');
+    await click('[data-testid="node-inspector"] [aria-label="Detach Frontend UI engineering"]');
+    await wait(`document.querySelectorAll('[aria-label^="agent node Planner"] [data-testid="skill-chip"]').length === 1`, 'combobox-attached skill detaches to restore the smoke sequence');
     await click('[data-testid="nav-rail"] [aria-label="Skills library"]');
     await textClick('[data-testid="library-footer"] button', 'Create skill');
     await wait(`document.querySelector('[data-testid="skill-editor"][data-state="open"]')`, 'custom skill creation');
