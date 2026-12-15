@@ -416,6 +416,32 @@ test('review without a verdict fails the run', async () => {
   assert.match(run.nodes.review.error!, /did not end with/);
 });
 
+test('reviewer missing-material reply is a blocking verdict, not a parse failure', async () => {
+  // The reviewer missing-material gate forbids a verdict/JSON shape; the engine must still treat
+  // that explicit stop as a structured blocking outcome instead of failing the node opaquely.
+  const reply = 'There is no repository, no diff, and no material to review.';
+  // Engaged but malformed replies are NOT missing material: negated findings must still fail parsing.
+  for (const engaged of ['No diff issues found. The change looks correct.', 'no repository problems; tests pass', 'I found no diff-related defects in the change.']) {
+    assert.equal(parseVerdict(engaged), undefined, engaged);
+  }
+  // "Missing" governing something the reply found wanting is a finding about the material, not
+  // its absence: it must stay a parse failure, not become a synthetic missing-material verdict.
+  for (const engaged of ['The diff is missing a test for the empty case.', 'The repository is missing documentation for the new flag.', 'Missing: the diff does not handle the empty case.', 'The material is missing a signature line.']) {
+    assert.equal(parseVerdict(engaged), undefined, engaged);
+  }
+  assert.equal(parseVerdict('The diff was not provided, so there is nothing to review.')?.verdict, 'bad', 'other absence phrasings still count as missing material');
+  assert.equal(parseVerdict('Diff missing.')?.verdict, 'bad', 'a bare "<material> missing." clause still counts as missing material');
+  const v = parseVerdict(reply)!;
+  assert.equal(v.verdict, 'bad');
+  assert.equal(v.review!.issues[0].title, 'Missing review material');
+  const run = await runWorkflow(reviewFlow(reply), { runId: 'rv3b' });
+  assert.equal(run.status, 'succeeded');
+  assert.equal(run.nodes.review.outputs!.verdict, 'bad');
+  assert.match(run.nodes.review.outputs!.review!, /Missing review material/);
+  assert.equal(run.nodes.ship.status, 'skipped');
+  assert.equal(run.nodes.fix.status, 'succeeded');
+});
+
 test('review validation: both exits required, handles only on review edges', () => {
   const doc = reviewFlow('x');
   doc.edges = doc.edges.filter((e) => e.id !== 'b');

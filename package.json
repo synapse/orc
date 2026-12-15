@@ -12,6 +12,7 @@
     "run-workflow": "tsx src/cli.ts",
     "smoke": "node scripts/smoke.mjs",
     "smoke:headed": "node scripts/smoke.mjs --headed",
+    "smoke:workflows": "tsx scripts/smoke/workflows.ts",
     "icons": "electron scripts/generate-icons.cjs",
     "build:app": "node scripts/build-app.mjs",
     "release": "node scripts/release.ts",
@@ -19,7 +20,8 @@
     "desktop:release": "node scripts/desktop-release.ts",
     "desktop:bundle": "node scripts/desktop-bundle.mjs",
     "test:desktop": "node scripts/desktop-smoke.mjs",
-    "check": "npm run typecheck && npm test && npm run build"
+    "check": "npm run typecheck && npm test && npm run build",
+    "smoke:nodes": "tsx scripts/smoke/nodes.ts"
   },
   "type": "module",
   "dependencies": {

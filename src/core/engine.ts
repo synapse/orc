@@ -866,7 +866,7 @@ const executors: { [T in WorkflowNode['type']]: Executor<Extract<WorkflowNode, {
     if (!(k >= 1 && k <= runs.length)) fail(`judge did not end with "BEST: <1-${runs.length}>"`, judge);
     const usage = runs.reduce<TokenUsage | undefined>((total, r) => addUsage(total, r.usage), judge.usage);
     const providerUsage = [...runs, judge].reduce<Record<string, TokenUsage> | undefined>((total, r) => addUsageByProvider(total, r.providerUsage), undefined);
-    return { inputs: { ...runs[0].inputs, answers: runs.length }, outputs: { text: runs[k - 1].outputs.text, choice: String(k), answers: candidates, judge: judge.outputs.text }, exitCode: 0, usage, providerUsage };
+    return { inputs: { ...runs[0].inputs, answers: runs.length }, outputs: { text: runs[k - 1].outputs.text, choice: String(k), answers: candidates, judge: judge.outputs.text, judgePrompt }, exitCode: 0, usage, providerUsage };
   },
 
   // Approval and Plan share the same gate: wait for a person, pass the edited response on or send the note back.
@@ -1663,7 +1663,21 @@ export function parseVerdict(reply: string): Verdict | undefined {
   // standing at a line or sentence opening (optional bullet or "Verdict:" label, ending the line or sentence)
   // counts: a bold phrase quoted mid-sentence from the criteria or the input is a mention, not a verdict.
   const bold = [...reply.matchAll(/(?:^[ \t]*|[.!?][ \t]+)(?:[-*+>][ \t]*)?(?:(?:\*\*Verdict:?\*\*:?|Verdict:)[ \t]*)?\*\*(Request changes|Approve with changes|Approve)\*\*(?=[ \t]*(?:[.:;—–-]|$))/gim)].pop();
-  return bold ? { verdict: /request/i.test(bold[1]) ? 'bad' : 'good' } : undefined;
+  if (bold) return { verdict: /request/i.test(bold[1]) ? 'bad' : 'good' };
+  // Missing-material gate: reviewer charters forbid any verdict/JSON shape when there is nothing to
+  // review and require a plain reply naming the absent material. That explicit stop is a blocking
+  // outcome, not a malformed review \u2014 surface it as one major issue instead of failing the node.
+  // The pattern stays narrow — absence statements only ("missing material …", "no material to
+  // review", "the diff was not provided", "the diff is missing.") — so a verdict-free reply that
+  // engaged with the material ("no diff issues found", "the diff is missing a test") still fails
+  // the node as malformed instead of being misread as a stop: "missing" counts only directly
+  // before a material noun or at clause end, never governing a following "a test/…".
+  const missingMaterial = /\bmissing\s+(?:the\s+|a\s+|an\s+)?(material|repository|repo|diff|reviewable)\b|\bno\s+(material|repository|repo|diff|reviewable material)\b[^.\n]{0,40}\b(to review|provided|included|available|present)\b|\bno\s+(material|repository|repo|diff)\s*(?:[.,;:]|$)|\b(material|repository|repo|diff)\b[^.\n]{0,30}\b(not\s+(provided|included|available|present)|absent|unavailable)\b|\b(material|repository|repo|diff)\b[^.\n]{0,30}\bmissing\s*(?:[.,;:]|$)/i;
+  if (missingMaterial.test(reply)) {
+    const issue: ReviewIssue = { severity: 'major', title: 'Missing review material', detail: reply.trim().replace(/\s+/g, ' ').slice(0, 500) };
+    return { verdict: 'bad', review: { issues: [issue] }, issues: [issue] };
+  }
+  return undefined;
 }
 
 interface AgentCall {

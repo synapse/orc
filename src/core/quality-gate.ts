@@ -376,8 +376,11 @@ async function evaluate(ctx: GateContext, options: EvaluateOptions): Promise<Gat
       valid = parsed !== undefined;
       detail = parsed ? `${parsed.length} refinement entry(s) parsed` : 'no structured refinement report found';
     } else {
-      const parsed = raw && (() => { try { return JSON.parse(raw); } catch { return undefined; } })();
-      valid = parsed !== undefined;
+      // A pure-JSON reply parses whole; otherwise accept a fenced/embedded JSON object or array
+      // (the website templates instruct builders to END with a fenced JSON block after their
+      // markdown report — the same leniency critique parsing already applies).
+      const whole = raw && (() => { try { return JSON.parse(raw); } catch { return undefined; } })();
+      valid = whole !== undefined || [...jsonCandidates(raw)].some((candidate) => { try { JSON.parse(candidate); return true; } catch { return false; } });
       detail = valid ? 'valid JSON' : 'not valid JSON';
     }
     add(`output:${spec.nodeId}`, `Output: ${spec.nodeId}`, valid ? 'pass' : 'fail', `${spec.kind} — ${detail}`);

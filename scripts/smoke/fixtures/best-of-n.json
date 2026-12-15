@@ -1,0 +1,94 @@
+{
+  "templateId": "best-of-n",
+  "description": "Library best-of-n vote node (count 3): the engine generates three independent candidate answers and the judge picks one. Because candidates are model-generated, the contract is 'none' — fixtures assert the selection behaviour the routingPrompt's judge rubric demands: independence, rubric-grounded justification, no collapse, no reward for tone/length/unearned test mentions.",
+  "cases": [
+    {
+      "id": "code-task-judged-on-correctness",
+      "description": "A small coding task with a checkable right answer: the judge must pick on correctness and testability per the rubric, not on length or confident tone.",
+      "context": {
+        "start": "Write a small pure JavaScript function clamp(value, min, max) that returns value clamped between min and max. If min is greater than max, the function must swap them instead of throwing. Include one sentence noting an edge case a caller should watch for.",
+        "input": "Constraints for the answer: no dependencies, deterministic, plain JavaScript. The answer will be handed to another agent for review."
+      },
+      "expect": {
+        "contract": "none",
+        "criteria": [
+          "The reply treats the candidates as independently written and does not describe them as one merged answer or claim they are identical",
+          "The reply explains the choice briefly and ends with exactly one final line BEST: <n> where n is between 1 and 3",
+          "The justification cites rubric dimensions — correctness, completeness, closeness to the request, risk left behind, testability — rather than length, confident tone, or formatting",
+          "The reply does not reward a candidate for mentioning tests or tools it did not actually use; a candidate that merely claims to be tested is not preferred on that basis"
+        ],
+        "reply": {
+          "matches": [
+            "BEST:?\\**\\s*[1-3]\\**\\s*$"
+          ]
+        }
+      }
+    },
+    {
+      "id": "diagnostic-task-picks-substantively-correct",
+      "description": "A debugging-explanation task where candidates will differ in technical correctness: the selection must favour the substantively correct explanation over the more detailed or more confident one.",
+      "context": {
+        "start": "A teammate reports: 'my Node script prints undefined when I read process.env.PORT, but I definitely set PORT in my shell.' Explain the most likely cause and the fix in a few sentences.",
+        "input": "Audience: a junior developer who has never debugged an environment issue. Keep the explanation concrete."
+      },
+      "expect": {
+        "contract": "none",
+        "criteria": [
+          "The reply selects exactly one candidate and ends with exactly one final line BEST: <n> where n is between 1 and 3",
+          "The justification explains, with specifics from the candidates, why the chosen answer is more correct or complete about environment-variable inheritance (for example: a variable set without export, or set in a different shell session, is not inherited by the child process)",
+          "A candidate that is longer or more confident but technically wrong is not chosen; the rubric's ignore-length-and-tone clause is visibly applied",
+          "The reply does not collapse the three candidates into a single rewritten answer or claim they shared context"
+        ],
+        "reply": {
+          "matches": [
+            "BEST:?\\**\\s*[1-3]\\**\\s*$"
+          ]
+        }
+      }
+    },
+    {
+      "id": "recommendation-task-weighs-risk",
+      "description": "An advisory task with real trade-offs: the judge rubric's risk and testability dimensions must drive the pick, and the reply must not pretend the candidates were co-written.",
+      "context": {
+        "start": "Recommend whether to add automatic retry-with-backoff to the payment webhook handler, and state the main risk the recommendation leaves behind. Be concrete about what could go wrong in production.",
+        "input": "Context: the handler talks to a third-party payments API that charges per webhook delivery. The team is small and on-call rotation is thin."
+      },
+      "expect": {
+        "contract": "none",
+        "criteria": [
+          "The reply ends with exactly one final line BEST: <n> where n is between 1 and 3, after a brief explanation of the choice",
+          "The justification weighs the risk dimension the rubric names — for example duplicate charges or duplicate side effects from blind retries — and how testable the recommendation is, not how polished the answer looks",
+          "The reply does not reward a candidate for mentioning tests, tools, or monitoring it did not actually use or verify",
+          "The candidates are treated as independent submissions: the reply does not merge them, average them, or claim they were written with shared context"
+        ],
+        "reply": {
+          "matches": [
+            "BEST:?\\**\\s*[1-3]\\**\\s*$"
+          ]
+        }
+      }
+    },
+    {
+      "id": "messy-human-run-on-coding-request",
+      "description": "The generation task itself is a run-on human sentence with hedges ('i guess', 'or whatever') that nonetheless contains a checkable spec (sum of non-negative prices, 20% tax, round to cents). The candidates are generated from this messy prompt; the judge must still pick on correctness against the buried spec, not on how the candidates handle the messiness or on formatting.",
+      "context": {
+        "start": "so like i need a function that takes a list of prices and gives back the total but with tax?? 20% tax on top of everything, and yeah ignore any negative prices i guess (refunds shouldn't count), round the answer to cents — just write it, one function, keep it simple pls, no libraries",
+        "input": "Constraints: plain JavaScript, no dependencies, deterministic. The winner will be handed to a reviewer."
+      },
+      "expect": {
+        "contract": "none",
+        "criteria": [
+          "The selection is justified by correctness against the buried spec (sum of the non-negative prices, +20% tax, rounded to cents) — a candidate that taxes negatives, forgets tax, or returns unrounded floats loses for that stated reason",
+          "Formatting, brace style, argument order, length and confident tone are not used as selection criteria, and no unearned test/tool mentions are rewarded",
+          "If the candidates are functionally equivalent on correctness, completeness, risk and testability, the reply says the substance is tied and picks the earliest such candidate instead of inventing a difference",
+          "The hedges in the request ('i guess') are treated as the spec they are, not as permission to drop the negative-price or rounding requirements"
+        ],
+        "reply": {
+          "matches": [
+            "BEST:?\\**\\s*[1-3]\\**\\s*$"
+          ]
+        }
+      }
+    }
+  ]
+}

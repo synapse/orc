@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orc — How the testing process works</title>
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --blue:#2f81f7; --green:#3fb950; --red:#f85149; --amber:#d29922; --purple:#bc8cff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  header { padding:34px 24px 10px; max-width:1060px; margin:0 auto; }
+  h1 { font-size:30px; margin:0 0 6px; }
+  h2 { font-size:21px; margin:34px 0 10px; border-bottom:1px solid var(--line); padding-bottom:6px; }
+  h3 { font-size:16px; margin:20px 0 6px; }
+  main { max-width:1060px; margin:0 auto; padding:0 24px 60px; }
+  p, li { color:#c9d1d9; }
+  .sub { color:var(--muted); font-size:16px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:16px 18px; margin:14px 0; overflow-x:auto; }
+  code { background:#21262d; padding:1px 6px; border-radius:4px; font-size:13px; color:#a5d6ff; }
+  table { border-collapse:collapse; width:100%; margin:10px 0; font-size:14px; }
+  th, td { border:1px solid var(--line); padding:7px 10px; text-align:left; vertical-align:top; }
+  th { background:#21262d; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:14px; margin:14px 0; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px 16px; }
+  .card h3 { margin-top:2px; }
+  .tag { display:inline-block; font-size:11px; font-weight:600; padding:1px 8px; border-radius:10px; margin-bottom:6px; }
+  .tag-live { background:#1f3a5f; color:#79b8ff; } .tag-off { background:#123524; color:#3fb950; } .tag-never { background:#3a2a12; color:#e3b341; }
+  .bar-row { display:flex; align-items:center; gap:10px; margin:3px 0; font-size:13px; }
+  .bar-label { width:190px; text-align:right; color:#c9d1d9; flex:none; }
+  .bar-label.wide { width:250px; }
+  .bar-track { flex:1; background:#21262d; border-radius:3px; height:16px; overflow:hidden; }
+  .bar-fill { display:block; height:100%; border-radius:3px; }
+  .bar-num { width:26px; flex:none; font-weight:600; }
+  .legend { color:var(--muted); font-size:13px; margin-top:6px; }
+  svg text { font-family:inherit; }
+  .small { font-size:13px; color:var(--muted); }
+  ul { margin:6px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Orc — how the testing process works</h1>
+  <p class="sub">Three layers: offline unit tests in CI, live single-node prompt tests, and live whole-workflow smoke tests.
+  This page explains the two <em>live AI</em> harnesses and who — or what — judges the output.</p>
+</header>
+<main>
+
+<h2>1. The big picture — three test layers</h2>
+<div class="cards">
+  <div class="card">
+    <span class="tag tag-off">OFFLINE · npm test / CI</span>
+    <h3>Unit &amp; engine tests</h3>
+    <p><code>tests/*.test.ts</code> — ~960 tests. Deterministic code paths (engine, graph, parsers,
+    stores) plus the live-test <em>machinery</em> exercised with a fake CLI (<code>tests/fixtures/fake-cli.mjs</code>).
+    No real AI is called. This is the only layer that gates CI.</p>
+  </div>
+  <div class="card">
+    <span class="tag tag-live">LIVE AI · explicit command</span>
+    <h3>Single-node tests</h3>
+    <p><code>npm run node-tests</code> — one library node at a time, real prompt + skill, real provider.
+    23 prompt-driven nodes, <strong>102 cases</strong>. Mechanical contracts + workspace diffs + an LLM judge.
+    Never in CI (needs <code>.env</code>, costs tokens, non-deterministic).</p>
+  </div>
+  <div class="card">
+    <span class="tag tag-live">LIVE AI · explicit command</span>
+    <h3>Whole-workflow smoke</h3>
+    <p><code>npm run smoke:workflows</code> — every built-in workflow template (45) + 2 examples run
+    end-to-end through a real provider, then judged per workflow. Catches composition failures
+    (routing, loops, handoffs) that single-node tests cannot see.</p>
+  </div>
+</div>
+<table>
+  <tr><th></th><th><code>npm test</code></th><th><code>npm run node-tests</code></th><th><code>npm run smoke:workflows</code></th></tr>
+  <tr><td><strong>Unit under test</strong></td><td>functions, engine, harness machinery</td><td>one node prompt (+skill)</td><td>one complete workflow template</td></tr>
+  <tr><td><strong>AI called?</strong></td><td>No — fake CLI</td><td>Yes — real provider from <code>.env</code></td><td>Yes — real provider from <code>.env</code></td></tr>
+  <tr><td><strong>Inputs</strong></td><td>hand-built fixtures in code</td><td><code>scripts/smoke/fixtures/*.json</code>: start, input, files, git state</td><td>the template's own start text; run-input questions auto-answered</td></tr>
+  <tr><td><strong>Judged by</strong></td><td>assertions</td><td>mechanical contract + workspace diff + LLM judge</td><td>LLM judge per workflow + failed/empty-node flags</td></tr>
+  <tr><td><strong>In CI?</strong></td><td>Yes</td><td>No</td><td>No</td></tr>
+</table>
+
+<h2>2. Single-node test — one case, end to end</h2>
+<div class="panel">
+<svg viewBox="0 0 1000 300" width="100%" role="img" aria-label="Flowchart of a single node test case">
+  <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8b949e"/></marker></defs>
+  <g font-size="13" fill="#e6edf3">
+    <rect x="10" y="110" width="150" height="72" rx="8" fill="#21262d" stroke="#2f81f7"/>
+    <text x="85" y="138" text-anchor="middle">Fixture case</text>
+    <text x="85" y="158" text-anchor="middle" fill="#8b949e" font-size="11">start · input · files · git</text>
+    <line x1="160" y1="146" x2="196" y2="146" stroke="#8b949e" marker-end="url(#arr)"/>
+    <rect x="200" y="110" width="160" height="72" rx="8" fill="#21262d" stroke="#2f81f7"/>
+    <text x="280" y="132" text-anchor="middle">buildNodeTestDoc</text>
+    <text x="280" y="152" text-anchor="middle" fill="#8b949e" font-size="11">real prompt + charter</text>
+    <text x="280" y="168" text-anchor="middle" fill="#8b949e" font-size="11">+ skillIds &amp; bundled skills</text>
+    <line x1="360" y1="146" x2="396" y2="146" stroke="#8b949e" marker-end="url(#arr)"/>
+    <rect x="400" y="110" width="170" height="72" rx="8" fill="#21262d" stroke="#3fb950"/>
+    <text x="485" y="132" text-anchor="middle">Temp cwd materialised</text>
+    <text x="485" y="152" text-anchor="middle" fill="#8b949e" font-size="11">files written · git baseline</text>
+    <text x="485" y="168" text-anchor="middle" fill="#8b949e" font-size="11">+ uncommitted dirty diff</text>
+    <line x1="570" y1="146" x2="606" y2="146" stroke="#8b949e" marker-end="url(#arr)"/>
+    <rect x="610" y="110" width="170" height="72" rx="8" fill="#21262d" stroke="#d29922"/>
+    <text x="695" y="132" text-anchor="middle">Engine → real provider</text>
+    <text x="695" y="152" text-anchor="middle" fill="#8b949e" font-size="11">prompt + skill text → CLI</text>
+    <text x="695" y="168" text-anchor="middle" fill="#8b949e" font-size="11">real tools, edits, shell</text>
+    <line x1="780" y1="146" x2="816" y2="146" stroke="#8b949e" marker-end="url(#arr)"/>
+    <rect x="820" y="110" width="170" height="72" rx="8" fill="#21262d" stroke="#bc8cff"/>
+    <text x="905" y="132" text-anchor="middle">Capture &amp; report</text>
+    <text x="905" y="152" text-anchor="middle" fill="#8b949e" font-size="11">reply · workspace · usage</text>
+    <text x="905" y="168" text-anchor="middle" fill="#8b949e" font-size="11">HTML/JSON per case</text>
+    <text x="500" y="40" text-anchor="middle" font-size="15" font-weight="600">One case = fresh temp repo, one library node, one real AI call</text>
+    <text x="500" y="230" text-anchor="middle" fill="#8b949e">Then layer 3 judges it (next chart). The provider never runs in the harness's own cwd.</text>
+    <text x="500" y="252" text-anchor="middle" fill="#8b949e">Panel nodes (role-review): engine runs one agent per role, merges labelled replies — judge is told this.</text>
+  </g>
+</svg>
+</div>
+<p class="small">Entry points: <code>scripts/smoke/nodes.ts</code> (runner, <code>--only</code>, <code>--repeats</code>, <code>--no-judge</code>, <code>--validate-only</code>) ·
+<code>scripts/smoke/node-runner.ts</code> (doc building, contracts) · <code>scripts/smoke/fixtures/*.json</code> (the 102 cases).</p>
+
+<h2>3. Who judges "good" or "bad"? — three layers</h2>
+<div class="panel">
+<svg viewBox="0 0 1000 340" width="100%" role="img" aria-label="Flowchart of the three judging layers and the clean-case rule">
+  <defs><marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8b949e"/></marker></defs>
+  <g font-size="13" fill="#e6edf3">
+    <rect x="360" y="8" width="280" height="44" rx="8" fill="#21262d" stroke="#8b949e"/>
+    <text x="500" y="35" text-anchor="middle">Node reply + workspace-after + exit</text>
+    <line x1="420" y1="52" x2="220" y2="98" stroke="#8b949e" marker-end="url(#arr2)"/>
+    <line x1="500" y1="52" x2="500" y2="98" stroke="#8b949e" marker-end="url(#arr2)"/>
+    <line x1="580" y1="52" x2="780" y2="98" stroke="#8b949e" marker-end="url(#arr2)"/>
+    <rect x="60" y="102" width="300" height="84" rx="8" fill="#123524" stroke="#3fb950"/>
+    <text x="210" y="126" text-anchor="middle" font-weight="600">① Mechanical — code, no AI</text>
+    <text x="210" y="148" text-anchor="middle" fill="#8b949e" font-size="11">route / verdict / JSON contract</text>
+    <text x="210" y="166" text-anchor="middle" fill="#8b949e" font-size="11">parseVerdict · parseRoute · best:n agreement</text>
+    <rect x="350" y="102" width="300" height="84" rx="8" fill="#2a1f3d" stroke="#bc8cff"/>
+    <text x="500" y="126" text-anchor="middle" font-weight="600">② LLM judge — same provider/model</text>
+    <text x="500" y="148" text-anchor="middle" fill="#8b949e" font-size="11">prompt + reply + criteria + workspace, fenced as data</text>
+    <text x="500" y="166" text-anchor="middle" fill="#8b949e" font-size="11">verdict good / needs-improvement / bad · score 1–5 · proposedFix</text>
+    <rect x="640" y="102" width="300" height="84" rx="8" fill="#21262d" stroke="#30363d"/>
+    <text x="790" y="126" text-anchor="middle" font-weight="600">③ Workspace diff — code, no AI</text>
+    <text x="790" y="148" text-anchor="middle" fill="#8b949e" font-size="11">onlyChanged · mustChange · contains</text>
+    <text x="790" y="166" text-anchor="middle" fill="#8b949e" font-size="11">headUnchanged · read-only violations</text>
+    <line x1="210" y1="186" x2="400" y2="238" stroke="#8b949e" marker-end="url(#arr2)"/>
+    <line x1="500" y1="186" x2="500" y2="238" stroke="#8b949e" marker-end="url(#arr2)"/>
+    <line x1="790" y1="186" x2="600" y2="238" stroke="#8b949e" marker-end="url(#arr2)"/>
+    <rect x="300" y="242" width="400" height="56" rx="8" fill="#21262d" stroke="#2f81f7"/>
+    <text x="500" y="266" text-anchor="middle" font-weight="600">casePassed = contract ✓ AND judge good (or no judge)</text>
+    <text x="500" y="286" text-anchor="middle" fill="#8b949e" font-size="11">+ workspace assertions folded into the contract</text>
+    <text x="500" y="326" text-anchor="middle" fill="#8b949e">④ You — the HTML report is the final arbiter. Nothing auto-fixes prompts.</text>
+  </g>
+</svg>
+</div>
+<ul>
+  <li><strong>Layer ① is deterministic</strong> — same reply, same result, every run.</li>
+  <li><strong>Layer ② is the same model that was tested</strong> (the <code>.env</code> provider/model) — self-grading risk and run-to-run variance live here. Its JSON reply is validated (<code>parseJudgeReply</code>) with one retry.</li>
+  <li><strong>Layer ③</strong> checks what the node actually left on disk, independent of what it claimed in prose.</li>
+  <li>With <code>--no-judge</code>, only layers ①+③ apply.</li>
+</ul>
+
+<h2>4. Whole-workflow smoke — same idea, composed</h2>
+<div class="panel">
+<svg viewBox="0 0 1000 250" width="100%" role="img" aria-label="Flowchart of whole workflow smoke test">
+  <defs><marker id="arr3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8b949e"/></marker></defs>
+  <g font-size="13" fill="#e6edf3">
+    <rect x="10" y="90" width="170" height="66" rx="8" fill="#21262d" stroke="#2f81f7"/>
+    <text x="95" y="116" text-anchor="middle">47 templates</text>
+    <text x="95" y="136" text-anchor="middle" fill="#8b949e" font-size="11">45 library + 2 examples</text>
+    <line x1="180" y1="123" x2="214" y2="123" stroke="#8b949e" marker-end="url(#arr3)"/>
+    <rect x="218" y="90" width="180" height="66" rx="8" fill="#21262d" stroke="#2f81f7"/>
+    <text x="308" y="116" text-anchor="middle">Run whole graph</text>
+    <text x="308" y="136" text-anchor="middle" fill="#8b949e" font-size="11">temp cwd · auto-answers · auto-approve</text>
+    <line x1="398" y1="123" x2="432" y2="123" stroke="#8b949e" marker-end="url(#arr3)"/>
+    <rect x="436" y="90" width="180" height="66" rx="8" fill="#21262d" stroke="#d29922"/>
+    <text x="526" y="116" text-anchor="middle">Real provider</text>
+    <text x="526" y="136" text-anchor="middle" fill="#8b949e" font-size="11">every agent node, in sequence</text>
+    <line x1="616" y1="123" x2="650" y2="123" stroke="#8b949e" marker-end="url(#arr3)"/>
+    <rect x="654" y="90" width="180" height="66" rx="8" fill="#21262d" stroke="#bc8cff"/>
+    <text x="744" y="116" text-anchor="middle">Judge per workflow</text>
+    <text x="744" y="136" text-anchor="middle" fill="#8b949e" font-size="11">prompt↔reply pairs, fenced</text>
+    <line x1="834" y1="123" x2="868" y2="123" stroke="#8b949e" marker-end="url(#arr3)"/>
+    <rect x="872" y="90" width="120" height="66" rx="8" fill="#21262d" stroke="#3fb950"/>
+    <text x="932" y="116" text-anchor="middle">Report</text>
+    <text x="932" y="136" text-anchor="middle" fill="#8b949e" font-size="11">HTML + MD + JSON</text>
+    <text x="500" y="40" text-anchor="middle" font-size="15" font-weight="600">npm run smoke:workflows — composition is the unit under test</text>
+    <text x="500" y="205" text-anchor="middle" fill="#8b949e">Catches what single-node tests cannot: bad handoffs between nodes, loop/routing wiring, compounding errors.</text>
+    <text x="500" y="228" text-anchor="middle" fill="#8b949e">Cheap offline subset: --validate-only proves all 47 templates build valid workflow documents (47/47, 0 errors).</text>
+  </g>
+</svg>
+</div>
+
+<h2>5. Coverage — cases per node (102 total)</h2>
+<div class="bar-row"><span class="bar-label">router</span><span class="bar-track"><span class="bar-fill" style="width:100%;background:#2f81f7"></span></span><span class="bar-num">6</span></div>
+<div class="bar-row"><span class="bar-label">agent</span><span class="bar-track"><span class="bar-fill" style="width:83%;background:#2f81f7"></span></span><span class="bar-num">5</span></div>
+<div class="bar-row"><span class="bar-label">clarifier</span><span class="bar-track"><span class="bar-fill" style="width:83%;background:#2f81f7"></span></span><span class="bar-num">5</span></div>
+<div class="bar-row"><span class="bar-label">docs-sync</span><span class="bar-track"><span class="bar-fill" style="width:83%;background:#2f81f7"></span></span><span class="bar-num">5</span></div>
+<div class="bar-row"><span class="bar-label">evidence-gate</span><span class="bar-track"><span class="bar-fill" style="width:83%;background:#2f81f7"></span></span><span class="bar-num">5</span></div>
+<div class="bar-row"><span class="bar-label">fixer</span><span class="bar-track"><span class="bar-fill" style="width:83%;background:#2f81f7"></span></span><span class="bar-num">5</span></div>
+<div class="bar-row"><span class="bar-label">implementer</span><span class="bar-track"><span class="bar-fill" style="width:83%;background:#2f81f7"></span></span><span class="bar-num">5</span></div>
+<div class="bar-row"><span class="bar-label">planner</span><span class="bar-track"><span class="bar-fill" style="width:83%;background:#2f81f7"></span></span><span class="bar-num">5</span></div>
+<div class="bar-row"><span class="bar-label">reviewer</span><span class="bar-track"><span class="bar-fill" style="width:83%;background:#2f81f7"></span></span><span class="bar-num">5</span></div>
+<div class="bar-row"><span class="bar-label">scope-guard</span><span class="bar-track"><span class="bar-fill" style="width:83%;background:#2f81f7"></span></span><span class="bar-num">5</span></div>
+<div class="bar-row"><span class="bar-label">adversarial-reviewer</span><span class="bar-track"><span class="bar-fill" style="width:67%;background:#3fb950"></span></span><span class="bar-num">4</span></div>
+<div class="bar-row"><span class="bar-label">baseline-comparator</span><span class="bar-track"><span class="bar-fill" style="width:67%;background:#3fb950"></span></span><span class="bar-num">4</span></div>
+<div class="bar-row"><span class="bar-label">compatibility-matrix</span><span class="bar-track"><span class="bar-fill" style="width:67%;background:#3fb950"></span></span><span class="bar-num">4</span></div>
+<div class="bar-row"><span class="bar-label">devils-advocate</span><span class="bar-track"><span class="bar-fill" style="width:67%;background:#3fb950"></span></span><span class="bar-num">4</span></div>
+<div class="bar-row"><span class="bar-label">final-report</span><span class="bar-track"><span class="bar-fill" style="width:67%;background:#3fb950"></span></span><span class="bar-num">4</span></div>
+<div class="bar-row"><span class="bar-label">findings-reconciler</span><span class="bar-track"><span class="bar-fill" style="width:67%;background:#3fb950"></span></span><span class="bar-num">4</span></div>
+<div class="bar-row"><span class="bar-label">manual-tests</span><span class="bar-track"><span class="bar-fill" style="width:67%;background:#3fb950"></span></span><span class="bar-num">4</span></div>
+<div class="bar-row"><span class="bar-label">release-notes</span><span class="bar-track"><span class="bar-fill" style="width:67%;background:#3fb950"></span></span><span class="bar-num">4</span></div>
+<div class="bar-row"><span class="bar-label">role-review</span><span class="bar-track"><span class="bar-fill" style="width:67%;background:#3fb950"></span></span><span class="bar-num">4</span></div>
+<div class="bar-row"><span class="bar-label">task-amplifier</span><span class="bar-track"><span class="bar-fill" style="width:67%;background:#3fb950"></span></span><span class="bar-num">4</span></div>
+<div class="bar-row"><span class="bar-label">task-implementer</span><span class="bar-track"><span class="bar-fill" style="width:67%;background:#3fb950"></span></span><span class="bar-num">4</span></div>
+<div class="bar-row"><span class="bar-label">unslop</span><span class="bar-track"><span class="bar-fill" style="width:67%;background:#3fb950"></span></span><span class="bar-num">4</span></div>
+<div class="bar-row"><span class="bar-label">best-of-n</span><span class="bar-track"><span class="bar-fill" style="width:50%;background:#d29922"></span></span><span class="bar-num">3</span></div>
+
+<p class="legend">Blue ≥5 · green =4 · amber =3 (best-of-n, whose candidates are model-generated, so deterministic contracts don't apply the same way).
+Pattern per node: happy path · negative/missing-material · prompt-injection · edge case (+ realistic-* cases where added).</p>
+
+<h3>What the mechanical contracts cover (102 cases)</h3>
+<div class="bar-row"><span class="bar-label wide">contract: none (judge-only prose)</span><span class="bar-track"><span class="bar-fill" style="width:100%;background:#d29922"></span></span><span class="bar-num">66</span></div>
+<div class="bar-row"><span class="bar-label wide">route:&lt;name&gt;</span><span class="bar-track"><span class="bar-fill" style="width:32%;background:#2f81f7"></span></span><span class="bar-num">21</span></div>
+<div class="bar-row"><span class="bar-label wide">verdict-bad</span><span class="bar-track"><span class="bar-fill" style="width:17%;background:#f85149"></span></span><span class="bar-num">11</span></div>
+<div class="bar-row"><span class="bar-label wide">verdict-good</span><span class="bar-track"><span class="bar-fill" style="width:5%;background:#3fb950"></span></span><span class="bar-num">3</span></div>
+<div class="bar-row"><span class="bar-label wide">json-issues</span><span class="bar-track"><span class="bar-fill" style="width:2%;background:#bc8cff"></span></span><span class="bar-num">1</span></div>
+
+<p class="legend">66 prose-only cases rely on the LLM judge + workspace assertions; 36 carry a machine-checkable outcome
+(route 21, verdict-bad 11, verdict-good 3, json-issues 1). 17 edit-node cases additionally assert the final workspace mechanically.</p>
+
+<h2>6. Skills — prompt + skill in the call</h2>
+<div class="panel">
+<svg viewBox="0 0 1000 210" width="100%" role="img" aria-label="Diagram of prompt plus skill assembly">
+  <defs><marker id="arr4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8b949e"/></marker></defs>
+  <g font-size="13" fill="#e6edf3">
+    <rect x="30" y="70" width="200" height="60" rx="8" fill="#21262d" stroke="#2f81f7"/>
+    <text x="130" y="96" text-anchor="middle">Node prompt</text>
+    <text x="130" y="116" text-anchor="middle" fill="#8b949e" font-size="11">nodes.json config.prompt</text>
+    <rect x="30" y="10" width="200" height="44" rx="8" fill="#21262d" stroke="#bc8cff"/>
+    <text x="130" y="37" text-anchor="middle">Skill (if skillIds)</text>
+    <line x1="230" y1="100" x2="430" y2="100" stroke="#8b949e" marker-end="url(#arr4)"/>
+    <line x1="230" y1="32" x2="430" y2="86" stroke="#8b949e" marker-end="url(#arr4)"/>
+    <rect x="436" y="62" width="230" height="76" rx="8" fill="#21262d" stroke="#3fb950"/>
+    <text x="551" y="90" text-anchor="middle" font-weight="600">Engine renders one prompt</text>
+    <text x="551" y="112" text-anchor="middle" fill="#8b949e" font-size="11">ADDITIONAL INSTRUCTIONS:</text>
+    <text x="551" y="128" text-anchor="middle" fill="#8b949e" font-size="11">--- SKILL: name --- … --- END SKILL ---</text>
+    <line x1="666" y1="100" x2="740" y2="100" stroke="#8b949e" marker-end="url(#arr4)"/>
+    <rect x="746" y="70" width="220" height="60" rx="8" fill="#21262d" stroke="#d29922"/>
+    <text x="856" y="96" text-anchor="middle">Provider CLI call</text>
+    <text x="856" y="116" text-anchor="middle" fill="#8b949e" font-size="11">same path in app, node tests, workflow smoke</text>
+    <text x="500" y="185" text-anchor="middle" fill="#8b949e">Skill-bearing library nodes: devils-advocate · task-amplifier · compatibility-matrix · docs-sync (4 of 23).</text>
+    <text x="500" y="206" text-anchor="middle" fill="#8b949e">Single-node harness bundles BUILTIN_SKILLS by skillId into the test doc — verified: recorded prompts contain the SKILL block.</text>
+  </g>
+</svg>
+</div>
+
+<h2>7. Known limitations</h2>
+<ul>
+  <li><strong>Judge = same model as the node under test</strong> — no independent judge model is configured; expect variance between runs (observed: cases flipping good ↔ needs-improvement).</li>
+  <li><strong>Live layers are not in CI</strong> — they need <code>.env</code>, cost real tokens/time (a full single-node pass is ~102 provider calls + 102 judge calls), and are non-deterministic by nature.</li>
+  <li><strong>Toy scale</strong> — median fixture repo is a handful of lines; single-node cases can't see composition failures (that's the workflow smoke's job), and neither layer yet drives the shipped templates through <code>npm test</code> even with a fake provider.</li>
+  <li><strong>Reports are the deliverable</strong> — HTML/JSON per case under <code>smoke-reports/</code>; nothing auto-fixes prompts from a red result.</li>
+</ul>
+
+<h2>8. Command cheat sheet</h2>
+<table>
+  <tr><th>Goal</th><th>Command</th></tr>
+  <tr><td>All offline tests (CI gate)</td><td><code>npm test</code></td></tr>
+  <tr><td>List single-node cases</td><td><code>npm run node-tests -- --list</code></td></tr>
+  <tr><td>Run one node / one case live</td><td><code>npm run node-tests -- --only reviewer,realistic-multi-file-diff-defect-among-correct-changes</code></td></tr>
+  <tr><td>Repeat for variance</td><td><code>npm run node-tests -- --only planner --repeats 3</code></td></tr>
+  <tr><td>Validate all built-in workflows (no AI calls)</td><td><code>npm run smoke:workflows -- --validate-only</code></td></tr>
+  <tr><td>Run all built-in workflows live</td><td><code>npm run smoke:workflows</code></td></tr>
+  <tr><td>Electron app e2e</td><td><code>npm run smoke</code></td></tr>
+</table>
+<p class="small">Generated 102 cases across 23 templates from <code>scripts/smoke/fixtures/*.json</code>. Self-contained single file — no external assets.</p>
+</main>
+</body>
+</html>

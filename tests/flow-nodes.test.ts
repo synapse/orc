@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
+import { execFileSync } from 'node:child_process';
 import { parseItems, parseRoute, runWorkflow } from '../src/core/engine.ts';
 import { validate } from '../src/core/graph.ts';
 import { BUILTIN_LIBRARY } from '../src/core/library.ts';
@@ -41,6 +42,37 @@ test('code node: node and bash get inputs via env and stdin; gate mode branches 
   assert.equal(run.nodes.js.outputs!.text, 'HELLO|hello');
   assert.equal(run.nodes.sh.outputs!.text, 'got HELLO|hello');
   assert.deepEqual([run.nodes.sh.exit, run.nodes.ok.status, run.nodes.bad.status], ['fail', 'skipped', 'succeeded']);
+});
+
+test('worktree-inspector library template runs as a code node (ESM): reports revision, status, in-progress ops', async () => {
+  // Regression: the template shipped CommonJS `require(...)` while the engine writes node code
+  // as script.mjs (ESM), so every run died with "require is not defined in ES module scope".
+  const entry = BUILTIN_LIBRARY.find((e) => e.id === 'worktree-inspector')!;
+  assert.ok(entry, 'worktree-inspector is in the builtin library');
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'orc-inspect-'));
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, stdio: 'pipe' });
+  try {
+    git('init', '-q');
+    git('config', 'user.email', 'test@orc.local');
+    git('config', 'user.name', 'orc test');
+    git('commit', '-q', '--allow-empty', '-m', 'baseline');
+    fs.writeFileSync(path.join(repo, '.git', 'MERGE_HEAD'), '0000000000000000000000000000000000000000\n');
+    const doc = flow(
+      [{ id: 'inspect', type: 'code', position: at, config: structuredClone(entry.config) }],
+      ['start>inspect', 'inspect>end'],
+      { cwd: repo },
+    );
+    assert.deepEqual(validate(doc).issues.filter((i) => i.severity === 'error'), []);
+    const run = await runWorkflow(doc, { runId: 'inspect-1' });
+    assert.equal(run.status, 'succeeded', run.error ?? run.nodes.inspect.error ?? '');
+    const report = JSON.parse(run.nodes.inspect.outputs!.text);
+    assert.equal(report.root, fs.realpathSync(repo));
+    assert.equal(report.revision, git('rev-parse', '--verify', 'HEAD').toString().trim());
+    assert.match(report.status, /^## /m);
+    assert.deepEqual(report.inProgress, ['merge']);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
 });
 
 test('router follows the named route; condition branches without an agent', async () => {
@@ -140,6 +172,8 @@ test('vote runs N answers and returns the one the judge picks', async () => {
   const run = await runWorkflow(flow([agent('vote', 'v', 'BEST: 2', { count: 2 })], ['start>v', 'v>end']), { runId: 'v1' });
   assert.equal(run.status, 'succeeded');
   assert.equal(run.nodes.v.outputs!.choice, '2');
+  assert.match(run.nodes.v.outputs!.judgePrompt ?? '', /## Answer 1/, 'the rendered judge prompt (candidates included) is recorded for review');
+  assert.match(run.nodes.v.outputs!.judgePrompt ?? '', /BEST:/, 'the recorded judge prompt carries the selection contract');
 });
 
 test('approval waits for a decision and follows it; headless runs fail clearly', async () => {

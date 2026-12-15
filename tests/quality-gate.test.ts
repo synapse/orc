@@ -203,6 +203,54 @@ test('scenario 1: all agents succeed and all requirements pass → APPROVED, rep
   assert.equal(run.nodes.end.status, 'succeeded');
 });
 
+test('scenario 1b: builder json output may be a fenced block at the end of a markdown reply → APPROVED', async () => {
+  // The website templates instruct the builder to end its (markdown, charter-shaped) reply with
+  // one fenced JSON object; the gate's json check must accept that, not demand a JSON-only reply.
+  const cwd = tmp();
+  const artifactDir = path.join(cwd, 'run');
+  const builderReply = [
+    '## Steps completed', '', 'Built the page and ran the tests twice.', '',
+    '```json', JSON.stringify({ summary: 'built', changedFiles: ['index.html'], visualDecisions: ['one focal point'], verification: { tests: '3 pass' } }), '```',
+  ].join('\n');
+  const replies: Record<string, string[]> = {
+    builder: [builderReply],
+    critic1: [CLEAN],
+    refiner: [refinementReport([])],
+    critic2: [CLEAN],
+    a11y: [critique([])],
+    qa: [critique([])],
+  };
+  const gate = { ...STD_GATE, accessibilityNode: 'a11y', qaNode: 'qa', requireOutputs: [{ nodeId: 'builder', kind: 'json' }, { nodeId: 'critic2', kind: 'review' }] };
+  const run = await withMock(replies, () => runWorkflow(
+    gateDoc(cwd, { gate, placement: 'gate2' }),
+    { runId: 'gate-1b', artifactDir, providers: MOCK_PROVIDER },
+  ));
+  assert.equal(run.status, 'succeeded', run.error ?? '');
+  assert.equal(run.nodes.gate.outputs?.state, 'APPROVED', run.nodes.gate.error ?? '');
+});
+
+test('scenario 1c: builder json output with no parseable JSON anywhere → BLOCKED', async () => {
+  const cwd = tmp();
+  const artifactDir = path.join(cwd, 'run');
+  const replies: Record<string, string[]> = {
+    builder: ['Built the page. See the {summary} above for details — trust me, it is done.'],
+    critic1: [CLEAN],
+    refiner: [refinementReport([])],
+    critic2: [CLEAN],
+    a11y: [critique([])],
+    qa: [critique([])],
+  };
+  const gate = { ...STD_GATE, accessibilityNode: 'a11y', qaNode: 'qa', requireOutputs: [{ nodeId: 'builder', kind: 'json' }, { nodeId: 'critic2', kind: 'review' }] };
+  const run = await withMock(replies, () => runWorkflow(
+    gateDoc(cwd, { gate, placement: 'gate2' }),
+    { runId: 'gate-1c', artifactDir, providers: MOCK_PROVIDER },
+  ));
+  assert.equal(run.status, 'failed');
+  assert.equal(run.nodes.gate.outputs?.state, 'BLOCKED');
+  const report = fs.readFileSync(path.join(artifactDir, 'design-quality-gate-report.md'), 'utf8');
+  assert.match(report, /Output: builder: json — not valid JSON/);
+});
+
 // ---------------------------------------------------------------------------
 // Scenario 2 — builder claims success but the artifact is missing → BLOCKED
 

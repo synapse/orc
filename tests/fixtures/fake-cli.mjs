@@ -18,6 +18,7 @@
 // Set ORC_CAPTURE_ARGV=<file> to record the exact argv a provider CLI would receive
 // (everything after this script) and exit 0 without running a mode.
 import fs from 'node:fs';
+import path from 'node:path';
 import { spawn } from 'node:child_process';
 if (process.env.ORC_CAPTURE_ARGV) {
   fs.writeFileSync(process.env.ORC_CAPTURE_ARGV, JSON.stringify({ argv: process.argv.slice(2) }));
@@ -27,6 +28,7 @@ const [mode, arg] = process.argv.slice(2);
 const hang = () => setInterval(() => {}, 1000);
 switch (mode) {
   case 'echo': console.log(arg); break;
+  case 'touch': fs.writeFileSync(path.join(process.cwd(), arg), 'touched\n'); console.log('touched'); break;
   case 'stdin': process.stdin.on('data', (d) => process.stdout.write(d)); break;
   case 'fail': console.error('boom'); process.exit(Number(arg)); break;
   case 'sleep': setTimeout(() => console.log('slept'), Number(arg)); break;
