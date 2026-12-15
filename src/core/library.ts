@@ -10,7 +10,7 @@ export const LibraryEntryBase = z.object({
   id: z.string().regex(/^[\w-]+$/),
   skillIds: SkillIds,
   name: z.string().min(1),
-  type: z.enum(['start', 'end', 'agent', 'review', 'script', 'code', 'router', 'condition', 'foreach', 'loop', 'parallel', 'merge', 'vote', 'approval', 'plan', 'subworkflow', 'text', 'notify', 'redact', 'validate', 'compare', 'assert', 'discover', 'quality-gate', 'http', 'wait', 'file-read', 'file-write', 'git', 'json', 'filter', 'replace', 'variable']),
+  type: z.enum(['start', 'end', 'agent', 'review', 'script', 'code', 'router', 'condition', 'foreach', 'loop', 'parallel', 'serial', 'merge', 'vote', 'approval', 'plan', 'subworkflow', 'text', 'notify', 'redact', 'validate', 'compare', 'assert', 'discover', 'quality-gate', 'http', 'wait', 'file-read', 'file-write', 'git', 'json', 'filter', 'replace', 'variable']),
   icon: z.string().min(1).max(16),
   color: z.enum(NODE_COLORS),
   description: z.string().default(''),
@@ -33,7 +33,7 @@ export const NODE_ICONS = ['play', 'flag', 'compass', 'hammer', 'scan-eye', 'wre
  * here instead of copied into every entry, so a catalog entry only says what makes it different. Role-neutral: whether
  * the node may edit project files is the role's call, so a write role is never told to leave the project alone.
  */
-export const OUTPUT_RULES_HINT = 'Output rules: you are one step in an automated workflow, and the next step receives ONLY your final reply text. Report the result in the reply instead of writing separate plan, review or report files; edit project files only when your role above tells you to. Do not call ExitPlanMode. Put the complete result (plus the required final review JSON, VERDICT, ROUTE or BEST line) directly in your final reply.';
+export const OUTPUT_RULES_HINT = 'Output rules: you are one step in an automated workflow, and the next step receives ONLY your final reply text. Report the result in the reply instead of writing separate plan, review or report files; edit project files only when your role above tells you to. Do not call ExitPlanMode. Put the complete result directly in your final reply.';
 
 /** Editable source defaults; saved user overrides are applied separately. */
 export function loadBuiltinNodes(input: unknown): LibraryEntry[] {

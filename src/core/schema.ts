@@ -364,6 +364,8 @@ export const LoopNode = z.object({
 
 /** Passes its input on; the nodes it connects to directly run at the same time. */
 export const ParallelNode = z.object({ ...base, type: z.literal('parallel'), config: z.object({ errorExit }).default({}) });
+/** Passes its input on; the nodes it connects to directly run one after another. */
+export const SerialNode = z.object({ ...base, type: z.literal('serial'), config: z.object({ errorExit }).default({}) });
 /** Waits for every incoming branch and joins their outputs. */
 export const MergeNode = z.object({ ...base, type: z.literal('merge'), config: z.object({ errorExit }).default({}) });
 
@@ -581,7 +583,7 @@ const foldNodePrompt = (node: unknown) => {
 
 export const WorkflowNode = z.preprocess(
   foldNodePrompt,
-  z.discriminatedUnion('type', [StartNode, EndNode, AgentNode, ReviewNode, ScriptNode, CodeNode, RouterNode, ConditionNode, ForEachNode, LoopNode, ParallelNode, MergeNode, VoteNode, ApprovalNode, PlanNode, SubworkflowNode, TextNode, NotifyNode, RedactNode, ValidateNode, CompareNode, AssertNode, DiscoverNode, QualityGateNode, HttpNode, WaitNode, FileReadNode, FileWriteNode, GitNode, JsonNode, FilterNode, ReplaceNode, VariableNode]),
+  z.discriminatedUnion('type', [StartNode, EndNode, AgentNode, ReviewNode, ScriptNode, CodeNode, RouterNode, ConditionNode, ForEachNode, LoopNode, ParallelNode, SerialNode, MergeNode, VoteNode, ApprovalNode, PlanNode, SubworkflowNode, TextNode, NotifyNode, RedactNode, ValidateNode, CompareNode, AssertNode, DiscoverNode, QualityGateNode, HttpNode, WaitNode, FileReadNode, FileWriteNode, GitNode, JsonNode, FilterNode, ReplaceNode, VariableNode]),
 );
 
 /** The exit a node with errorExit takes when it fails. */

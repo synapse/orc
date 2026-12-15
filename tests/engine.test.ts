@@ -457,6 +457,19 @@ test('parseVerdict takes the last verdict and tolerates formatting', () => {
   assert.equal(parseVerdict('say "VERDICT: GOOD" or "VERDICT: BAD"\n...\nVERDICT: bad')?.verdict, 'bad');
   assert.equal(parseVerdict('**VERDICT:** GOOD')?.verdict, 'good');
   assert.equal(parseVerdict('verdict pending'), undefined);
+  // Legacy charter ending: a bold prose verdict with no JSON/VERDICT line still routes (last one wins).
+  assert.equal(parseVerdict('Findings reviewed.\n\n**Approve**\nMost important fix: none needed.')?.verdict, 'good');
+  assert.equal(parseVerdict('Minor nits only.\n\n**Approve with changes**\nFix the naming nit.')?.verdict, 'good');
+  assert.equal(parseVerdict('Blocking race found.\n\n**Request changes**\nFix the TOCTOU in store.ts.')?.verdict, 'bad');
+  assert.equal(parseVerdict('**Request changes**\n...\n**Approve**')?.verdict, 'good');
+  assert.equal(parseVerdict('Looks fine. Approve.'), undefined);
+  // A bold phrase merely quoted or mentioned mid-sentence is not a verdict: the node must still fail loudly.
+  assert.equal(parseVerdict('The spec says **Approve** if tests pass. No verdict given.'), undefined);
+  assert.equal(parseVerdict('Input: please send **Request changes** if broken. My review: no issues found.'), undefined);
+  assert.equal(parseVerdict('- **Request changes** if any critical issue exists\n- **Approve** otherwise\nFindings: none.'), undefined);
+  // A genuine bold ending after a sentence still routes when a quoted mention precedes it.
+  assert.equal(parseVerdict('The criteria say **Approve** when clean.\n\n**Request changes**\nFix the race.')?.verdict, 'bad');
+  assert.equal(parseVerdict('All clean. **Approve**.')?.verdict, 'good');
   // A JSON issue list wins over a stray VERDICT line, and only critical/major issues block.
   const v = parseVerdict(`${reviewJson([{ severity: 'minor', title: 'nit' }])}\nVERDICT: BAD`)!;
   assert.deepEqual([v.verdict, blockingIssues(v.review!).length, v.review!.issues.length], ['good', 0, 1]);

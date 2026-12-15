@@ -410,6 +410,14 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
       && forward.some((e) => e.target === t && parents.includes(e.source))
       && forward.every((e) => e.target !== t || run.nodes[e.source].status !== 'pending'));
   };
+  /** Nodes later in the order that share a succeeded Serial parent with `id` and are ready now. */
+  const serialSiblings = (id: string, from: number) => {
+    const parents = forward.filter((e) => e.target === id && byId.get(e.source)!.type === 'serial' && run.nodes[e.source].status === 'succeeded').map((e) => e.source);
+    if (!parents.length) return [];
+    return order.slice(from).filter((t) => run.nodes[t].status === 'pending'
+      && forward.some((e) => e.target === t && parents.includes(e.source))
+      && forward.every((e) => e.target !== t || run.nodes[e.source].status !== 'pending'));
+  };
   const batched = new Set<string>(); // already executed together with an earlier Parallel sibling
   const kept = new Set<string>(); // a body past its last round (For each items, Loop rounds): keeps its results while the scheduler passes it again
 
@@ -449,9 +457,22 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
       continue;
     }
     if (!pre) {
-      const siblings = parallelSiblings(id, i).filter((t) => forward.some((e) => e.target === t && isLive(e)));
-      await Promise.all([id, ...siblings].map(execute));
-      for (const t of siblings) batched.add(t);
+      const serialBatch = serialSiblings(id, i).filter((t) => forward.some((e) => e.target === t && isLive(e)));
+      if (serialBatch.length) {
+        // A failed sibling does not stop the batch, but an aborted run must not start the next one:
+        // unstarted siblings stay out of `batched` so the scheduler marks them cancelled itself.
+        const ran: string[] = [];
+        for (const t of [id, ...serialBatch]) {
+          if (o.signal?.aborted) break;
+          await execute(t);
+          ran.push(t);
+        }
+        for (const t of ran.slice(1)) batched.add(t);
+      } else {
+        const parallelBatch = parallelSiblings(id, i).filter((t) => forward.some((e) => e.target === t && isLive(e)));
+        await Promise.all([id, ...parallelBatch].map(execute));
+        for (const t of parallelBatch) batched.add(t);
+      }
     }
     if (nr.status === 'succeeded') {
       const exits = exitsOf(node);
@@ -832,6 +853,7 @@ const executors: { [T in WorkflowNode['type']]: Executor<Extract<WorkflowNode, {
   },
 
   parallel: async (_n, ctx) => ({ inputs: {}, outputs: { text: ctx.lookup('input') ?? '' }, exitCode: null }),
+  serial: async (_n, ctx) => ({ inputs: {}, outputs: { text: ctx.lookup('input') ?? '' }, exitCode: null }),
   merge: async (_n, ctx) => ({ inputs: {}, outputs: { text: ctx.lookup('input') ?? '' }, exitCode: null }),
 
   vote: async (n, ctx) => {
@@ -1635,7 +1657,13 @@ export function parseVerdict(reply: string): Verdict | undefined {
     return { verdict: issues.length ? 'bad' : 'good', review, issues };
   }
   const m = [...reply.matchAll(/VERDICT:?\**\s*\**\s*(GOOD|BAD)\b/gi)].pop();
-  return m ? { verdict: m[1].toLowerCase() as 'good' | 'bad' } : undefined;
+  if (m) return { verdict: m[1].toLowerCase() as 'good' | 'bad' };
+  // Reviewer charters also end with a bold prose verdict; accept that legacy shape (last one wins, like VERDICT:)
+  // instead of failing the node when the model omitted the JSON block and the VERDICT: line. Only a bold phrase
+  // standing at a line or sentence opening (optional bullet or "Verdict:" label, ending the line or sentence)
+  // counts: a bold phrase quoted mid-sentence from the criteria or the input is a mention, not a verdict.
+  const bold = [...reply.matchAll(/(?:^[ \t]*|[.!?][ \t]+)(?:[-*+>][ \t]*)?(?:(?:\*\*Verdict:?\*\*:?|Verdict:)[ \t]*)?\*\*(Request changes|Approve with changes|Approve)\*\*(?=[ \t]*(?:[.:;—–-]|$))/gim)].pop();
+  return bold ? { verdict: /request/i.test(bold[1]) ? 'bad' : 'good' } : undefined;
 }
 
 interface AgentCall {

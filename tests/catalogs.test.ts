@@ -96,6 +96,48 @@ test('every built-in agent entry carries the shared output rule in its prompt', 
   assert.equal(legacy.config.prompt, `Only my rules\n\nTrailing\n\n${OUTPUT_RULES_HINT}`);
 });
 
+test('no prompt ends with a machine-readable trailer instruction; routing prompts carry the contract', () => {
+  const nodes = loadBuiltinNodes(read('nodes.json'));
+  // The shared hint carries no "(plus the required … line)" clause for any type: review/router/vote
+  // get their exact trailer format from the routingPrompt the engine appends at runtime.
+  for (const entry of nodes.filter((e) => isAgentType(e.type))) {
+    assert.doesNotMatch(entry.config.prompt, /plus the required|including the required/, entry.id);
+  }
+  // Plain agents (e.g. planner, behind the Specification node) and vote candidates emit no parsed trailer.
+  for (const entry of nodes.filter((e) => e.type === 'agent' || e.type === 'vote')) {
+    assert.doesNotMatch(entry.config.prompt, /VERDICT|ROUTE|BEST/, entry.id);
+  }
+  // The trailer contracts survive in routingPrompt; every review entry carries its own (no engine fallback).
+  assert.match(String(nodes.find((e) => e.type === 'review')?.config.routingPrompt), /"issues"/);
+  assert.match(String(nodes.find((e) => e.id === 'role-review')?.config.routingPrompt), /"issues"/, 'role-review carries its own routingPrompt');
+  for (const entry of nodes.filter((e) => e.type === 'router')) {
+    assert.match(String(entry.config.routingPrompt), /ROUTE:/, entry.id);
+    assert.match(String(entry.config.routingPrompt), /\{\{routes\}\}/, `${entry.id} routes come from config, not hardcoded text`);
+  }
+  // Charters do not restate the routing contract, duplicate the shared output rules, or embed a second JSON shape.
+  assert.doesNotMatch(String(nodes.find((e) => e.id === 'reviewer')?.config.prompt), /JSON verdict contract is appended/, 'reviewer does not restate the contract');
+  const devil = String(nodes.find((e) => e.id === 'devils-advocate')?.config.prompt);
+  assert.equal(devil.match(/Output rules:/g)?.length, 1, 'devils-advocate carries the shared output rule once');
+  const amplifier = String(nodes.find((e) => e.id === 'task-amplifier')?.config.prompt);
+  assert.doesNotMatch(amplifier, /```json/, 'task-amplifier JSON shape lives in its skill, not the prompt');
+  assert.match(amplifier, /No skill registry is provided to this node/, 'required_skills is always empty');
+  assert.ok(String(nodes.find((e) => e.id === 'clarifier')?.config.prompt).includes('{{input}}'), 'clarifier receives upstream context');
+  assert.match(String(nodes.find((e) => e.id === 'implementer')?.config.prompt), /never paste the raw log/, 'implementer summarizes the suite instead of flooding downstream');
+  // Gate charters refer to routes by position in the appended allowed-routes list, never by name, so
+  // renaming a configured route cannot desync the prose mapping from the substituted list.
+  for (const entry of nodes.filter((e) => e.type === 'router')) {
+    const routes = (entry.config as { routes?: string[] }).routes ?? [];
+    for (const route of routes) {
+      assert.doesNotMatch(String(entry.config.prompt), new RegExp(`\\b${route.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`), `${entry.id} prompt hardcodes route ${route}`);
+    }
+  }
+  // Placeholders are values, not prose: the task implementer must not mention the literal {{item}} tag,
+  // which rendering would substitute away before the model reads it.
+  const taskImpl = String(nodes.find((e) => e.id === 'task-implementer')?.config.prompt);
+  assert.equal(taskImpl.match(/\{\{item\}\}/g)?.length, 1, 'task-implementer mentions {{item}} only as its section value');
+  assert.match(taskImpl, /If the current item below is empty/, 'task-implementer empty-item fallback survives rendering');
+});
+
 test('no built-in write role is told it may not edit project files', () => {
   const nodes = loadBuiltinNodes(read('nodes.json'));
   for (const id of ['implementer', 'task-implementer', 'fixer']) {
@@ -158,6 +200,9 @@ test('the reviewer charter carries its procedures, adversarial pass and floors',
     assert.ok(text.includes(marker), `the reviewer asks for ${marker}`);
   }
   assert.match(String(reviewer.config.routingPrompt), /\"issues\"/, 'the machine contract still comes from routingPrompt');
+  // The bold verdict must not be ordered after the JSON block: the parser needs a parseable final block.
+  assert.doesNotMatch(text, /End with the verdict in bold/, 'no verdict-after-JSON ending');
+  assert.match(text, /The JSON block is last; nothing follows it/, 'JSON block stays last');
   // The built-in reviewer carries no mode directives: starter templates loop into their fixer, not back into the
   // review node, and V50 warns on a directive with no incoming loop.
 });
@@ -170,7 +215,7 @@ test('the adversarial reviewer carries its charter in its own prompt and a machi
   assert.equal(entry.config.permissionMode, 'plan', 'the adversarial reviewer is read-only');
   assert.ok(!entry.skillIds?.length, 'the charter lives on the node, not in an attached skill');
   const text = String(entry.config.prompt);
-  for (const marker of ['# 1. What qualifies as a finding', '# 4. The falsification gate', 'P0 — Critical', 'P3 — Low', 'CONFIRMED', 'No findings.', 'Findings merge', 'Request changes', '{{start}}', '{{input}}']) {
+  for (const marker of ['# 1. What qualifies as a finding', '# 4. The falsification gate', 'P0 - Critical', 'P3 - Low', 'CONFIRMED', 'No findings.', 'Findings merge', 'Request changes', '{{start}}', '{{input}}']) {
     assert.ok(text.includes(marker), `the adversarial prompt asks for ${marker}`);
   }
   assert.match(String(entry.config.routingPrompt), /"issues"/, 'the machine contract comes from routingPrompt');

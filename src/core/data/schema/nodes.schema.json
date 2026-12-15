@@ -34,6 +34,7 @@
           "foreach",
           "loop",
           "parallel",
+          "serial",
           "merge",
           "vote",
           "approval",
@@ -774,6 +775,16 @@
           {
             "default": {},
             "title": "Parallel node config (type: \"parallel\")",
+            "type": "object",
+            "properties": {
+              "errorExit": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "default": {},
+            "title": "Serial node config (type: \"serial\")",
             "type": "object",
             "properties": {
               "errorExit": {
