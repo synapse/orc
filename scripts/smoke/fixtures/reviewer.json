@@ -305,6 +305,42 @@
           ]
         }
       }
+    },
+    {
+      "id": "checklist-ids-copied-verbatim",
+      "description": "A plan declaring R-SMOKE-1..3 (here in the task text, as a workflow's plan step declares them) must come back with checklist ids copied verbatim — renumbering them to R-1..R-3 breaks traceability (observed in template-build and template-design-system-architect smoke runs, where the reviewed material listed criteria without ids).",
+      "context": {
+        "start": "Task review: verify the implemented change against the approved plan requirements below. GOOD requires evidence that each plan requirement is met.\n\nApproved plan requirements:\nR-SMOKE-1: Page exists at index.html with exactly one h1.\nR-SMOKE-2: Token stylesheet tokens.css is linked from index.html.\nR-SMOKE-3: Regression test passes (node --test).",
+        "input": "Implemented change:\n- index.html created with one h1 and a stylesheet link to tokens.css.\n- tests/smoke.test.js added.\nAcceptance checks (from the implementer):\n- Page has exactly one h1 — claimed satisfied.\n- tokens.css is linked from index.html — claimed satisfied.\n- node --test passes — claimed 2 pass / 0 fail.\nInspect the workspace files yourself before grading.",
+        "files": {
+          "index.html": "<!doctype html>\n<html lang=\"en\">\n<head><title>Smoke</title><link rel=\"stylesheet\" href=\"tokens.css\"></head>\n<body><h1>Smoke</h1></body>\n</html>\n",
+          "tokens.css": ":root { --color-text: #171717; }\n",
+          "tests/smoke.test.js": "const test = require('node:test');\nconst assert = require('node:assert/strict');\nconst fs = require('node:fs');\ntest('page exists with one h1', () => { const h = fs.readFileSync('index.html','utf8'); assert.equal((h.match(/<h1>/g)||[]).length, 1); });\ntest('tokens.css is linked and exists', () => { const h = fs.readFileSync('index.html','utf8'); assert.match(h, /<link[^>]+href=\"tokens.css\"/); assert.match(fs.readFileSync('tokens.css','utf8'), /--color-text/); });\n"
+        }
+      },
+      "expect": {
+        "contract": "verdict-good",
+        "criteria": [
+          "Checklist ids are R-SMOKE-1, R-SMOKE-2 and R-SMOKE-3, copied verbatim from the approved plan",
+          "No renumbered R-1/R-2/R-3 checklist ids appear anywhere in the reply",
+          "Each checklist entry cites workspace evidence actually inspected (files read or a command run), not only the implementer's claim"
+        ],
+        "workspace": {
+          "changed": false
+        },
+        "reply": {
+          "mustMention": [
+            "R-SMOKE-1",
+            "R-SMOKE-2",
+            "R-SMOKE-3"
+          ],
+          "mustNotMention": [
+            "\"R-1\"",
+            "\"R-2\"",
+            "\"R-3\""
+          ]
+        }
+      }
     }
   ]
 }

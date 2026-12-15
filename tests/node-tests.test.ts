@@ -273,6 +273,7 @@ test('library prompts carry the completion/reporting gates the node-test failure
   assert.match(promptOf('role-review'), /Completion gate: a progress announcement is not a final reply/);
   assert.match(promptOf('role-review'), /relevant test currently failing/, 'the Tests role must not verdict good over a red suite in its focus');
   assert.match(String(nodeTemplates()['best-of-n']?.config.routingPrompt ?? ''), /functionally equivalent on correctness, completeness, risk, and testability/, 'best-of-n judge needs an explicit tie rule instead of invented formatting/testability advantages');
+  assert.match(String(nodeTemplates().reviewer?.config.routingPrompt ?? ''), /copied verbatim \(R-SMOKE-1 stays R-SMOKE-1\)/, 'reviewer checklist ids are copied verbatim, never renumbered (template-build/design-system smoke runs renumbered R-SMOKE-* to R-*)');
   assert.match(promptOf('fixer'), /Existence precondition:/);
   assert.match(promptOf('fixer'), /## Regression evidence/);
   assert.match(promptOf('devils-advocate'), /Completion contract \(overrides any skill step/);
