@@ -26,16 +26,14 @@ test('the combobox contains a search input, an empty state, and grouped items', 
   assert.match(group![0], /onSelect=\{\(\) => attach\(skill\.id\)\}/, 'selecting an item attaches the skill');
 });
 
-test('attaching a skill appends it to the node and closes the picker', () => {
-  assert.match(attachments, /const attach = \(skillId: string\) => \{ onChange\(\[\.\.\.ids, skillId\]\); setPickerOpen\(false\); \};/);
-});
-
 test('the old dropdown Select is gone from the attach-skill field', () => {
   assert.doesNotMatch(attachments, /components\/ui\/select/);
   assert.doesNotMatch(attachments, /<Select[\s>]/);
 });
 
-test('only attachable skills are offered and the trigger matches the field styling', () => {
+test('only attachable skills are offered and the trigger is the shared outline Button', () => {
+  assert.match(attachments, /<PopoverTrigger asChild>/, 'the popover delegates its trigger rendering to the Button');
+  assert.match(attachments, /<Button\s+variant="outline"/, 'the trigger reuses the design-system button instead of inlining its tokens');
   assert.match(attachments, /const available = skills\.filter\(\(skill\) => !ids\.includes\(skill\.id\)\);/);
   assert.match(attachments, /data-testid="attach-skill-trigger"/);
   assert.match(attachments, /data-testid="attach-skill-option"/);

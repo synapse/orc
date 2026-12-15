@@ -11,7 +11,10 @@ export function skillMatchesQuery(
 ): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
-  return `${skill.name} ${skill.description}`.toLowerCase().includes(q);
+  // Match each field separately: concatenating would coerce a missing
+  // description to the literal string "undefined" and let a query match
+  // across the name/description boundary.
+  return skill.name.toLowerCase().includes(q) || (skill.description ?? '').toLowerCase().includes(q);
 }
 
 /** cmdk filter adapter: 1 when the skill behind `value` matches `search`, 0 otherwise. */

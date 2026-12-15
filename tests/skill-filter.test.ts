@@ -13,6 +13,13 @@ test('the combobox query matcher is case-insensitive and matches name or descrip
   assert.ok(!skillMatchesQuery(review, 'deploy'), 'unrelated queries do not match');
 });
 
+test('a missing description never matches the literal query "undefined" and cannot match across the field boundary', () => {
+  const bare = { id: 's1', name: 'Deploy', description: undefined as unknown as string };
+  assert.ok(!skillMatchesQuery(bare, 'undefined'));
+  assert.ok(skillMatchesQuery(bare, 'deploy'), 'name still matches when description is missing');
+  assert.ok(!skillMatchesQuery(skill('s2', 'Code Review', 'Checks a diff'), 'review checks'), 'a query spanning name and description does not match');
+});
+
 test('an empty or whitespace query matches every skill so the list opens unfiltered', () => {
   assert.ok(skillMatchesQuery(skill('s1', 'Any skill'), ''));
   assert.ok(skillMatchesQuery(skill('s1', 'Any skill'), '   '));
