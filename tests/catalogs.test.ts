@@ -200,6 +200,11 @@ test('the reviewer charter carries its procedures, adversarial pass and floors',
     assert.ok(text.includes(marker), `the reviewer asks for ${marker}`);
   }
   assert.match(String(reviewer.config.routingPrompt), /\"issues\"/, 'the machine contract still comes from routingPrompt');
+  // The strengthened rules: tag-first findings, ordered blocker proof, and a pre-verdict self-check.
+  for (const marker of ['must start with', 'Self-check before that verdict', 'Call:`/`Returns:`/`Expected:`', 'downgraded to minor']) {
+    assert.ok(text.includes(marker), `the reviewer charter carries ${marker}`);
+  }
+  assert.match(text, /a finding line whose first word is a severity word/, 'tag-first rule names the illegal ordering');
   // The bold verdict must not be ordered after the JSON block: the parser needs a parseable final block.
   assert.doesNotMatch(text, /End with the verdict in bold/, 'no verdict-after-JSON ending');
   assert.match(text, /The JSON block is last; nothing follows it/, 'JSON block stays last');

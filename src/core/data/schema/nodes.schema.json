@@ -168,6 +168,9 @@
               "prompt": {
                 "type": "string"
               },
+              "requireTaskItem": {
+                "type": "boolean"
+              },
               "promptHints": {
                 "type": "string"
               },
@@ -259,6 +262,9 @@
               },
               "prompt": {
                 "type": "string"
+              },
+              "requireTaskItem": {
+                "type": "boolean"
               },
               "promptHints": {
                 "type": "string"
@@ -383,6 +389,9 @@
               "prompt": {
                 "type": "string"
               },
+              "requireTaskItem": {
+                "type": "boolean"
+              },
               "promptHints": {
                 "type": "string"
               },
@@ -484,6 +493,9 @@
               },
               "prompt": {
                 "type": "string"
+              },
+              "requireTaskItem": {
+                "type": "boolean"
               },
               "promptHints": {
                 "type": "string"

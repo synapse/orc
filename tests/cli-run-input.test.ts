@@ -4,13 +4,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { createRequire } from 'node:module';
 
 // The CLI collects run-input answers on a TTY, so the tests fake `isTTY` on a wrapper that hands
 // over to cli.ts, and pipe the answers in. tsx runs the child the same way `npm test` runs the
 // suite — Node 20 has no native TypeScript support (see scripts/run-tests.mjs).
-const require = createRequire(import.meta.url);
-const tsxCli = path.join(path.dirname(require.resolve('tsx/package.json')), 'dist', 'cli.mjs');
+const tsxLoader = import.meta.resolve('tsx');
 const cli = path.join(import.meta.dirname, '..', 'src', 'cli.ts');
 
 /** A script node that writes its filled arguments to a capture file, so the test can read them back. */
@@ -38,7 +36,7 @@ function runCli(dir: string, wf: string, answers: string): Promise<{ code: numbe
     'await import(pathToFileURL(cli).href);',
   ].join('\n'));
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [tsxCli, wrapper], { cwd: dir, env: { ...process.env, ORC_TEST_CLI: cli, ORC_TEST_WF: wf } });
+    const child = spawn(process.execPath, ['--import', tsxLoader, wrapper], { cwd: dir, env: { ...process.env, ORC_TEST_CLI: cli, ORC_TEST_WF: wf } });
     let output = '';
     child.stdout.on('data', (d: Buffer) => { output += d; });
     child.stderr.on('data', (d: Buffer) => { output += d; });

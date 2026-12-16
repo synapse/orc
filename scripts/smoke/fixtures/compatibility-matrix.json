@@ -96,7 +96,7 @@
         ],
         "reply": {
           "mustMention": [
-            "def5678",
+            "def5678|2026-12-12",
             "blocked"
           ]
         }

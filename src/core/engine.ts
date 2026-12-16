@@ -1,4 +1,6 @@
+import { claimWorkspace, isolatedCheckout, workspaceDigest } from './workspace.ts';
 import crypto from 'node:crypto';
+import { writerRoot, boundedContext, captureBaseline, createBudget, handoff, preflight, promptVersion, repeatedFailure, RunLimit, selection, verifyCompletion } from './execution.ts';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -17,6 +19,9 @@ import { retryNodeStates, prepareRetry } from './retry.ts';
 import { evaluateQualityGate, fsFileAccess } from './quality-gate.ts';
 
 export interface RunOptions {
+  // Desktop and CLI hold a second lease while operating on a detached checkout.
+  claimCheckout?: (checkout:string)=>void;
+  parentBudget?: ReturnType<typeof createBudget>;
   runId: string;
   retry?: { run: RunRecord; nodeId: string };
   signal?: AbortSignal;
@@ -70,6 +75,7 @@ interface ApprovalAnswer { approved: boolean; note?: string; text?: string; form
 interface Feedback { from: string; text: string; cycle: number; port?: string } // port: the input slot the loop edge labelled
 
 interface Ctx {
+  budget: ReturnType<typeof createBudget>;
   doc: Workflow;
   feedback?: Feedback; // set when this node is re-run by a loop
   lookup: (path: string) => string | undefined;
@@ -85,6 +91,8 @@ interface Ctx {
   /** The provider conversation this node continues on later loop rounds, when session reuse is on. */
   session?: { id: string; rounds: number };
   /** This pass number (1 on the first run, 2 after a loop rewinds it): what a mock reply can key on. */
+  retrying: boolean;
+  recordSpend(provider:string, usage:TokenUsage):void;
   round: number;
   /** Tokens spent so far, grouped by provider id (including earlier loop rounds). */
   usageByProvider: () => Record<string, TokenUsage>;
@@ -105,6 +113,15 @@ interface Ctx {
  * The nodes a Parallel node connects to directly run at the same time; everything else runs one at a time.
  * ponytail: only a Parallel node's direct targets overlap; longer branches after them run sequentially.
  */
+export function runProject(input:unknown,o:RunOptions) {
+  const doc=input as Workflow;
+  const root=writerRoot({...doc,cwd:doc.cwd || process.cwd()});
+  const release=claimWorkspace(root);
+  let releaseCheckout: (()=>void) | undefined;
+  const claimCheckout=(folder:string)=>{ releaseCheckout=claimWorkspace(fs.realpathSync(folder)); };
+  return runWorkflow(input,{...o,claimCheckout}).finally(()=>releaseCheckout?.()).finally(release);
+}
+
 export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRecord> {
   if (o.retry?.run.id === o.runId) throw new Error('Retry must create a new run ID to preserve the previous run.');
   const providers = o.providers ?? BUILTIN_PROVIDERS;
@@ -113,6 +130,9 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
   if (!doc || !order) throw new Error(`invalid workflow: ${issues.map((i) => i.message).join('; ')}`);
   const snapshot: Workflow = structuredClone(doc); // run is tied to this immutable copy
   for (const node of snapshot.nodes) node.resolvedSkills = structuredClone(nodeSkills(node, snapshot));
+  const policy = snapshot.settings.execution;
+  const budget = createBudget(policy ?? {}, o.parentBudget);
+  const originalCwd = o.retry?.run.originalCwd ?? (policy?.isolate && !o.parentBudget ? snapshot.cwd || process.cwd() : undefined);
   const first = o.retry ? order.indexOf(o.retry.nodeId) : 0;
   const states: Record<string, NodeRun> = o.retry
     ? retryNodeStates(o.retry.run, order, o.retry.nodeId)
@@ -122,6 +142,8 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
   const run: RunRecord = {
     id: o.runId,
     workflowId: snapshot.id,
+    ...(originalCwd ? {originalCwd} : {}),
+    ...(snapshot.cwd || o.claimCheckout ? {checkpointDigest:null} : {}),
     status: 'running',
     startedAt: new Date().toISOString(),
     snapshot,
@@ -238,7 +260,16 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
   const feedback: Record<string, Feedback> = run.loopState!.feedback;
   const cycles = run.loopState!.cycles;
   // Variables set mid-run by Variable nodes: they shadow the saved runVars for every later node in this run.
-  const runtimeVars: Record<string, string> = {};
+  const runtimeVars: Record<string, string> = Object.create(null);
+  if (o.retry) {
+    const before = o.retry.run.nodes[o.retry.nodeId].variablesBefore;
+    if (before) Object.assign(runtimeVars, before);
+    else for (const id of order.slice(0,first)) {
+      const saved = states[id];
+      if (byId.get(id)?.type === 'variable' && saved.status === 'succeeded' && typeof saved.inputs?.name === 'string')
+        runtimeVars[saved.inputs.name] = saved.outputs?.text ?? '';
+    }
+  }
   const exitOf = (r: NodeRun) => r.exit ?? r.outputs?.verdict;
   const foreachState: Record<string, ForEachState> = (run.loopState!.foreach ??= {});
   /** {{item}} / {{index}}: the nearest For each upstream. */
@@ -277,7 +308,9 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
     if (!live) return;
     const { issues, doc: liveDoc } = validate(live, providers);
     if (!liveDoc || issues.some((issue) => issue.severity === 'error')) return;
-    snapshot.settings = liveDoc.settings;
+    // Run limits and verification requirements stay fixed until a new run or explicit retry.
+    snapshot.settings = { ...liveDoc.settings, ...(policy ? { execution:policy } : {}) };
+    if (!policy) delete snapshot.settings.execution;
     snapshot.runVars = liveDoc.runVars;
     snapshot.skills = liveDoc.skills;
     const liveById = new Map(liveDoc.nodes.map((n) => [n.id, n]));
@@ -293,12 +326,53 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
     }
   };
 
+  const testsCode = BUILTIN_LIBRARY.find(n=>n.id==='project-tests')?.config.code;
+  const verifyFresh = () => {
+    verifyCompletion(run);
+    const required = policy?.verifyNodes ?? [];
+    const checks = Object.entries(run.nodes).filter(([id,r])=>required.includes(id) || r.verifiedDigest);
+    if (!checks.length) return;
+    const current = workspaceDigest(snapshot.cwd || process.cwd());
+    for (const [id,node] of checks) if (node.verifiedDigest !== current)
+      throw Error('Workspace changed since check ' + id + '. Run verification again before accepting the result.');
+  };
+  let checked = false;
+  const checkPrerequisites = () => {
+    if (checked) return;
+    if (o.retry) {
+      if (originalCwd && snapshot.cwd) o.claimCheckout?.(snapshot.cwd);
+      const digest=o.retry.run.checkpointDigest;
+      if (digest === null || (digest !== undefined && workspaceDigest(snapshot.cwd || process.cwd()) !== digest))
+        throw Error('Workspace changed or the checkpoint was interrupted. Start a fresh run.');
+    } else if (originalCwd) {
+      snapshot.cwd=isolatedCheckout(originalCwd);
+      o.claimCheckout?.(snapshot.cwd);
+      emit({type:'stdout',nodeId:snapshot.nodes.find(n=>n.type==='start')!.id,text:'Isolated worktree: '+snapshot.cwd});
+      save();
+    }
+    checked=true;
+    if (!policy) return;
+    const commands: string[] = [];
+    if (policy.checkTools) for (const n of snapshot.nodes) {
+      if (retry && !retry.executionNodes.has(n.id)) continue;
+      if (n.type === 'script' || n.type === 'code') {
+        const cmd = n.type === 'script' ? n.config.command : n.config.command || interpreter(n.config.language);
+        if (!cmd.includes('{{')) commands.push(cmd);
+      } else if ('prompt' in n.config) {
+        const r = resolveProvider(n.config, providers, startProvider(snapshot), acpExecutable);
+        commands.push(r.acp?.command ?? r.command);
+      }
+    }
+    preflight(snapshot,commands);
+    run.fileBaseline = captureBaseline(snapshot,o.retry?.run.fileBaseline);
+  };
   /** Run one node (with its retries) and record the result on its NodeRun. */
   const execute = async (id: string) => {
     const node = byId.get(id)!;
     const nr = run.nodes[id];
     while (true) {
       nr.attempt++;
+      if (Object.keys(runtimeVars).length) nr.variablesBefore = { ...runtimeVars };
       nr.status = 'running';
       nr.startedAt = new Date().toISOString();
       delete nr.error; delete nr.finishedAt; delete nr.exitCode; delete nr.exit; delete nr.inputs; delete nr.sessionId;
@@ -312,13 +386,32 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
       const nodeAbort = new AbortController();
       o.onNodeAbort?.(id, nodeAbort);
       const attemptSignal = o.signal ? AbortSignal.any([o.signal, nodeAbort.signal]) : nodeAbort.signal;
+      const spent: Record<string,TokenUsage> = Object.create(null);
+      let accounted = false;
+      delete nr.bypassed;
+      let terminal = false;
       try {
+        budget.check();
+        try { checkPrerequisites(); }
+        catch (error) { throw new RunLimit('Preflight failed: ' + (error as Error).message); }
+        if (node.type === 'end') {
+          try { verifyFresh(); }
+          catch (error) { throw new RunLimit('Verification failed: ' + (error as Error).message); }
+        }
+        const fields = node.type === 'agent' ? policy?.handoffs?.[id] : undefined;
+        const version = promptVersion(node,fields);
+        if (version) nr.promptVersion = version;
         // Resolve named inputs inside the error boundary so a missing wired value fails this node cleanly.
         const carried = [...new Set(forward.filter((e) => e.target === id && e.targetPort && isLive(e)).map((e) => e.targetPort!))];
         if (carried.length) nr.ports = Object.fromEntries(carried.map((port) => [port, inputPort(id, port)]));
         else delete nr.ports;
+        delete nr.verifiedDigest;
+        const verifyHere = policy?.verifyNodes?.includes(id) || (node.type==='code' && node.config.code===testsCode);
+        const before = verifyHere ? workspaceDigest(snapshot.cwd || process.cwd()) : undefined;
         const r = await executors[node.type](node as never, {
-          doc: snapshot, signal: attemptSignal, killGraceMs: o.killGraceMs, providers, feedback: feedback[id],
+          retrying: !!retry || nr.attempt > 1,
+          recordSpend(provider,usage) { spent[provider] = addUsage(spent[provider],usage)!; },
+          budget, doc: snapshot, signal: attemptSignal, killGraceMs: o.killGraceMs, providers, feedback: feedback[id],
           lookup: nodeLookup(id),
           emit, setPid: (pid) => { nr.pid = pid; save(); },
           setInputs: (inputs) => { nr.inputs = inputs; save(); },
@@ -338,7 +431,7 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
             finally { delete nr.waiting; save(); }
           },
           runChild: (doc) => runWorkflow(doc, {
-            runId: `${run.id}-${id}`, signal: attemptSignal, killGraceMs: o.killGraceMs, providers, loadWorkflow: o.loadWorkflow, notify: o.notify,
+            parentBudget: budget, runId: `${run.id}-${id}`, signal: attemptSignal, killGraceMs: o.killGraceMs, providers, loadWorkflow: o.loadWorkflow, notify: o.notify,
             ...(o.artifactDir ? { artifactDir: path.join(o.artifactDir, `sub-${id}`) } : {}),
             // Approvals inside the child surface on this node, so the person sees them on the canvas they're watching.
             onApproval: o.onApproval && (async (req) => {
@@ -354,9 +447,18 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
         });
         const { usage: attemptUsage, providerUsage: attemptProviderUsage, sessionId, ...result } = r;
         Object.assign(nr, result);
+        if (result.inputs.bypassed) nr.bypassed = true;
         publishPorts(node, nr.outputs);
         if (attemptUsage) nr.usage = addUsage(nr.usage, attemptUsage);
         if (attemptProviderUsage) nr.providerUsage = addUsageByProvider(nr.providerUsage, attemptProviderUsage);
+        accounted = true;
+        if (fields && nr.outputs) Object.assign(nr.outputs, handoff(nr.outputs.text,fields));
+        budget.check();
+        if (before && (!r.exit || ['pass','valid','true','approved'].includes(r.exit))) {
+          if (workspaceDigest(snapshot.cwd || process.cwd()) !== before)
+            throw new RunLimit('Workspace changed during check '+id+'. Verify on a stable workspace.');
+          nr.verifiedDigest=before;
+        }
         if (sessionId) {
           nr.sessionId = sessionId;
           // Count rounds in one conversation. A fresh round restarts the count, including the fallback after a
@@ -370,10 +472,20 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
         nr.status = 'succeeded' as NodeStatus;
       } catch (e) {
         const err = e as Error & { result?: Partial<NodeResult>; cancelled?: boolean };
-        const { usage: attemptUsage, providerUsage: attemptProviderUsage, ...result } = err.result ?? {};
+        const { usage, providerUsage, ...result } = err.result ?? {};
+        const attemptProviderUsage = accounted ? undefined : Object.keys(spent).length ? spent : providerUsage;
+        const attemptUsage = accounted ? undefined : Object.keys(spent).length
+          ? Object.values(spent).reduce<TokenUsage | undefined>((sum,u)=>addUsage(sum,u),undefined) : usage;
         Object.assign(nr, { error: err.message, ...result });
         if (attemptUsage) nr.usage = addUsage(nr.usage, attemptUsage); // failed attempts still spend tokens
         if (attemptProviderUsage) nr.providerUsage = addUsageByProvider(nr.providerUsage, attemptProviderUsage);
+        try { budget.check(); }
+        catch (limit) { terminal = true; nr.error = (limit as Error).message; }
+        if (terminal || e instanceof RunLimit) {
+          terminal = true;
+          run.status = 'failed';
+          run.error = nr.error;
+        }
         delete sessions[id]; // never continue a conversation whose round failed
         nr.status = err.cancelled ? 'cancelled' : 'failed';
       } finally {
@@ -399,7 +511,7 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
         finally { delete nr.waiting; save(); }
         if (restarted) continue; // another attempt, just as it would start the first time
       }
-      if (nr.status !== 'failed' || nr.attempt >= maxAttempts || o.signal?.aborted) break;
+      if (terminal || nr.status !== 'failed' || nr.attempt >= maxAttempts || o.signal?.aborted) break;
     }
   };
   /** Nodes later in the order that share a succeeded Parallel parent with `id` and are ready now. */
@@ -463,7 +575,7 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
         // unstarted siblings stay out of `batched` so the scheduler marks them cancelled itself.
         const ran: string[] = [];
         for (const t of [id, ...serialBatch]) {
-          if (o.signal?.aborted) break;
+          if (o.signal?.aborted || (run.status as RunStatus) !== 'running') break;
           await execute(t);
           ran.push(t);
         }
@@ -505,7 +617,11 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
         // The rounds on show: a Loop node sets its own, every other loop carries its budget on the connection.
         const maxCycles = head.type === 'loop' ? head.config.maxCycles : guard.loop.maxCycles;
         const { onExhausted } = guard.loop;
-        if (!bounded && done >= maxCycles) {
+        if (!bounded && repeatedFailure(nr,policy?.repeatLimit,done)) {
+          nr.status = 'failed';
+          nr.error = 'Stopped after ' + policy!.repeatLimit + ' identical failures at ' + id + '. Inspect the evidence before retrying.';
+          emit({type:'node',nodeId:id,status:'failed',attempt:nr.attempt,error:nr.error});
+        } else if (!bounded && done >= maxCycles) {
           emit({ type: 'loop', nodeId: guard.source, target: guard.target, cycle: done, maxCycles, exhausted: true });
           const reason = `loop back to "${guard.target}" exhausted after ${maxCycles} round(s)`;
           // A routing node can hand the run to its "exhausted" exit instead of failing or pretending another verdict.
@@ -559,6 +675,7 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
       if (rewound) continue;
     }
     if (nr.status === 'cancelled' || o.signal?.aborted) run.status = 'cancelled';
+    else if ((run.status as RunStatus) === 'failed') continue;
     else if (nr.status === 'failed' && (node.config as { errorExit?: boolean }).errorExit) {
       // Handled failure: the node stays failed, the run continues through its error exit.
       nr.exit = ERROR_EXIT;
@@ -569,7 +686,14 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
     else if (nr.status === 'failed') { run.status = 'failed'; run.error = `${node.name || id}: ${nr.error}`; }
   }
 
-  if ((run.status as RunStatus) === 'running') run.status = 'succeeded';
+  if ((run.status as RunStatus) === 'running') {
+    try { budget.check(); verifyFresh(); run.status = 'succeeded'; }
+    catch (error) { run.status = 'failed'; run.error = (error as Error).message; }
+  }
+  if (run.status !== 'succeeded' && run.checkpointDigest === null && checked) {
+    try { run.checkpointDigest=workspaceDigest(snapshot.cwd || process.cwd()); }
+    catch { run.checkpointDigest=null; }
+  }
   run.finishedAt = new Date().toISOString();
   writeManifest();
   emit({ type: 'run', status: run.status, error: run.error });
@@ -722,7 +846,7 @@ const executors: { [T in WorkflowNode['type']]: Executor<Extract<WorkflowNode, {
     const roles = n.config.roles?.length ? n.config.roles : undefined;
     // One independent reviewer per role; without roles, one reviewer holds the whole review.
     const runs = roles
-      ? await Promise.all(roles.map((role) => runAgent(
+      ? await settleAgents(roles.map((role) => runAgent(
         { ...n, config: { ...n.config, ...(role.model ? { model: role.model } : {}), ...(role.effort ? { effort: role.effort } : {}) } },
         ctx,
         { session: false, mockRole: role.key, suffix: `\n\n## Your role: ${role.label || role.key}${role.focus.trim() ? `\n${role.focus.trim()}` : ''}\n\n${routingPrompt(n)}` },
@@ -857,7 +981,7 @@ const executors: { [T in WorkflowNode['type']]: Executor<Extract<WorkflowNode, {
   merge: async (_n, ctx) => ({ inputs: {}, outputs: { text: ctx.lookup('input') ?? '' }, exitCode: null }),
 
   vote: async (n, ctx) => {
-    const runs = await Promise.all(Array.from({ length: n.config.count }, () => runAgent(n, ctx, { session: false })));
+    const runs = await settleAgents(Array.from({ length: n.config.count }, () => runAgent(n, ctx, { session: false })));
     const candidates = runs.map((r, k) => `## Answer ${k + 1}\n\n${r.outputs.text}`).join('\n\n');
     // Filled by plain replacement, never template-rendered: the answers are agent text.
     const judgePrompt = routingPrompt(n).replaceAll('{{request}}', render(n.config.prompt, ctx.lookup)).replaceAll('{{count}}', String(runs.length)).replaceAll('{{answers}}', candidates);
@@ -1295,7 +1419,8 @@ const executors: { [T in WorkflowNode['type']]: Executor<Extract<WorkflowNode, {
     ctx.emit({ type: 'stdout', nodeId: n.id, text: `Quality gate: ${result.state} (${result.counts.unresolved} unresolved)` });
     if (result.decision === 'approved') return { inputs, outputs, exitCode: null, exit: 'approved' };
     // An unroutable verdict is a failure, never a silent continuation to success.
-    if (result.decision === 'needs-refinement' && n.config.refinementLoopId) return { inputs, outputs, exitCode: null, exit: 'needs-refinement' };
+    const hasFindingsRoute = ctx.doc.edges.some(e=>e.source===n.id && e.sourceHandle==='needs-refinement' && !e.loop);
+    if (result.decision === 'needs-refinement' && (n.config.refinementLoopId || hasFindingsRoute)) return { inputs, outputs, exitCode: null, exit: 'needs-refinement' };
     if (result.decision === 'needs-refinement') {
       outputs.report = result.report;
       const summary = `quality gate: issues remain but no refinement loop is connected — see the report in the run folder`;
@@ -1446,7 +1571,9 @@ async function runCommand(n: ScriptNode | CodeNode, ctx: Ctx, cmd: string, pre: 
 /** For each input: a JSON array (optionally in a ``` fence), else one item per non-empty line (list markers stripped). */
 export function parseItems(text: string, separator?: string): string[] {
   if (separator) return text.split(separator).map((t) => t.trim()).filter(Boolean);
-  for (const candidate of [text, text.match(/```(?:json)?\s*([\s\S]*?)```/)?.[1]]) {
+  // Last fenced block first: plans often hold earlier code fences and end with the real JSON list.
+  const fences = [...text.matchAll(/```(?:json)?\s*([\s\S]*?)```/g)].map((m) => m[1]).reverse();
+  for (const candidate of [text, ...fences]) {
     try {
       const j = JSON.parse(candidate?.trim() ?? '');
       if (Array.isArray(j)) return j.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).filter((x) => x.trim());
@@ -1695,20 +1822,48 @@ interface AgentCall {
 const sessionGone = (stderr: string) =>
   /no conversation|conversation .*not found|session .*not found|no session found|unknown session|cannot resume|failed to resume|thread .*not found|no such session/i.test(stderr);
 
+async function settleAgents(calls: Promise<NodeResult>[]) {
+  const results = await Promise.allSettled(calls);
+  return results.map(result => {
+    if (result.status === 'rejected') throw result.reason;
+    return result.value;
+  });
+}
+
 async function runAgent(n: AgentNode | ReviewNode | RouterNode | VoteNode, ctx: Ctx, call: AgentCall = {}): Promise<NodeResult> {
   const c = n.config;
-  const resolved = resolveProvider({ ...c, model: c.model ?? ctx.doc.settings.model, effort: c.effort ?? ctx.doc.settings.effort }, ctx.providers, startProvider(ctx.doc), acpExecutable);
+  const policy = ctx.doc.settings.execution ?? {};
+  const choice = selection(n, policy, ctx.lookup('start') ?? '', ctx.retrying || !!ctx.feedback || ctx.round > 1);
+  if (choice.bypass) {
+    ctx.emit({ type:'stdout',nodeId:n.id,text:'Optional step bypassed for a short task. Passing input unchanged.' });
+    return { inputs:{bypassed:true},outputs:{text:ctx.lookup('input') ?? ''},exitCode:null };
+  }
+  ctx.budget.check();
+  const routedModel = !c.provider || c.provider === startProvider(ctx.doc) ? choice.model : undefined;
+  const resolved = resolveProvider({ ...c, model: c.model ?? routedModel ?? ctx.doc.settings.model, effort: c.effort ?? ctx.doc.settings.effort }, ctx.providers, startProvider(ctx.doc), acpExecutable);
+  const item = c.requireTaskItem ? ctx.lookup('item')?.trim() : undefined;
+  const missingItem = c.requireTaskItem && (!item || item === ctx.lookup('start')?.trim());
+  if (missingItem) {
+    if (resolved.execution !== 'cli' || !['pi','claude','codex'].includes(resolved.kind))
+      throw new RunLimit('Missing distinct task item. Implementation blocked before provider launch.');
+    resolved.permissionMode = resolved.kind === 'claude' ? 'plan' : 'read-only';
+  }
   const adapter = adapters[resolved.kind];
   // ACP sessions are named by the agent; only CLI templates need an id invented up front.
-  const reuse = call.session !== false && c.reuseSession && (resolved.execution === 'acp' || usesSessions(resolved));
+  const reuse = !missingItem && call.session !== false && c.reuseSession && (resolved.execution === 'acp' || usesSessions(resolved));
   const prior = reuse ? ctx.session : undefined;
   const resume = !!prior;
   const sessionId = reuse && resolved.execution === 'cli' ? prior?.id ?? crypto.randomUUID() : undefined;
   const full = fullPrompt(c);
   const resumeText = resume && c.resumePrompt?.trim() ? c.resumePrompt : '';
   const promptFor = (resumeMode: boolean) => {
+    if (missingItem) return 'The workflow provided no distinct current task item or handoff. Report this blocker only. Do not choose a task, edit files or claim verification.';
     const chosen = resumeMode && resumeText ? resumeText : full;
-    const rendered = call.rendered ?? render(chosen, ctx.lookup);
+    const rendered = call.rendered ?? render(chosen, ref => {
+      const value = ctx.lookup(ref);
+      if (value === ctx.lookup('start')) return value;
+      return ref === 'input' || /^nodes\.[^.]+\.output$/.test(ref) ? boundedContext(value,policy.contextChars) : value;
+    });
     // A continuation prompt already carries the session's instructions; fan-out guidance rides with every full prompt.
     const body = resumeMode && resumeText ? rendered : [rendered, c.fanOut ? FAN_OUT_HINT : ''].filter(Boolean).join('\n\n');
     const skills = resumeMode && resumeText ? '' : skillPrompt(n, ctx.doc);
@@ -1723,13 +1878,18 @@ async function runAgent(n: AgentNode | ReviewNode | RouterNode | VoteNode, ctx: 
       : '';
     // ORC_MOCK adds deterministic markers, so a mock CLI can script replies per node, round and role.
     const mock = process.env.ORC_MOCK ? `\n\nMOCK_NODE: ${n.id}\nMOCK_ROUND: ${ctx.round}${call.mockRole ? `\nMOCK_ROLE: ${call.mockRole}` : ''}` : '';
-    return [body, skills].filter(Boolean).join('\n\n') + feedback + (call.suffix ?? '') + mock;
+    const keys = n.type === 'agent' ? policy.handoffs?.[n.id] : undefined;
+    const contract = keys ? '\n\nReturn only one JSON object. Required nonempty fields: ' + keys.join(', ') + '.' : '';
+    const refinement = ctx.doc.nodes.some(g => g.type==='quality-gate' && g.config.refinerNode===n.id)
+      ? '\n\nRequired by the quality gate after all other output: finish with a fenced json object {"issues":[{"issue_id":"ID","status":"RESOLVED","changes":["observed change"]}]}. Replace the example with actual IDs. Use RESOLVED, PARTIALLY_RESOLVED, NOT_RESOLVED or WONT_FIX with a reason. Use {"issues":[]} only when no issues were assigned.' : '';
+    return [body, skills].filter(Boolean).join('\n\n') + feedback + contract + (call.suffix ?? '') + refinement + mock;
   };
   const keep = (p: string) => (p === 'prompt' || p === 'model' || p === 'effort' || p === 'sessionId' ? `{{${p}}}` : ctx.lookup(p));
   const cwd = resolveCwd(ctx);
   const timeoutMs = c.timeoutMs ?? ctx.doc.settings.defaultTimeoutMs;
 
   const invoke = async (prompt: string, session: { id: string; resume: boolean } | undefined) => {
+    const cap=ctx.budget.cap(resolved.kind,resolved.execution,estimateUsage(prompt,'').input);
     if (resolved.execution === 'acp' && resolved.acp) {
       const acp = resolved.acp;
       const inputs = {
@@ -1765,6 +1925,11 @@ async function runAgent(n: AgentNode | ReviewNode | RouterNode | VoteNode, ctx: 
       };
     }
     const inv = adapter.build({ ...resolved, session, args: resolved.args.map((a) => render(a, keep)) }, prompt);
+    if (cap!==undefined) {
+      if (!inv.args.includes('-p') || inv.args.some(a=>/^--max-budget-usd(?:=|$)/.test(a)))
+        throw new RunLimit('Strict spending requires Claude print mode without an existing budget flag.');
+      inv.args.unshift('--max-budget-usd',String(cap));
+    }
     const inputs = {
       prompt, cwd, command: [inv.cmd, ...inv.args], provider: `${resolved.def.name} (${resolved.kind})`, model: resolved.model, effort: resolved.effort,
       permissionMode: resolved.permissionMode, providerEnv: Object.keys(resolved.env),
@@ -1792,10 +1957,19 @@ async function runAgent(n: AgentNode | ReviewNode | RouterNode | VoteNode, ctx: 
     return { p, inputs, outputs: { text, stdout: p.stdout, stderr: p.stderr }, usage, sessionId: reported ?? (session?.resume ? session.id : undefined) };
   };
 
-  let attempt = await invoke(promptFor(resume), sessionId ? { id: sessionId, resume } : undefined);
+  const measured: typeof invoke = async (prompt,session) => ctx.budget.admit(async () => {
+    if (ctx.signal?.aborted) throw Object.assign(new Error('cancelled'),{cancelled:true});
+    ctx.budget.check();
+    const result = await invoke(prompt,session);
+    result.usage ??= estimateUsage(prompt,result.outputs.text);
+    ctx.budget.charge(result.usage);
+    ctx.recordSpend(resolved.def.id,result.usage);
+    return result;
+  });
+  let attempt = await measured(promptFor(resume), sessionId ? { id: sessionId, resume } : undefined);
   if (resume && attempt.p.exitCode !== 0 && !attempt.p.cancelled && !attempt.p.timedOut && !attempt.p.error && sessionGone(attempt.p.stderr)) {
     // The conversation is gone. Run this round in a fresh one rather than failing the node.
-    const retried = await invoke(promptFor(false), { id: crypto.randomUUID(), resume: false });
+    const retried = await measured(promptFor(false), { id: crypto.randomUUID(), resume: false });
     attempt = { ...retried, usage: addUsage(attempt.usage, retried.usage) };
   }
   const { p, inputs, outputs, usage: spent, sessionId: ranIn } = attempt;

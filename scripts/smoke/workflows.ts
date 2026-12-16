@@ -15,33 +15,36 @@
 //   npm run smoke:workflows -- [--list] [--only id1,id2] [--validate-only] [--no-examples]
 //                              [--cwd dir] [--env-file .env] [--report-dir dir] [--timeout-ms n]
 //                              [--providers providers.json] [--no-judge] [--keep-permissions] [--record-expectations]
-//                              [--retries n]
-//   --retries n extra attempts (default 3) for below-bar workflows only, so a provider flake
-//   (429, truncated reply) does not read as a template defect — deterministic failures fail
-//   every attempt identically.
+//                              [--retries n] [--progress]
+//   --progress  print the pending plan, live per-node transitions and the per-node timing
+//   table (silent by default — the report already carries the same numbers)
+//   --retries n extra attempts (default 3) for transient provider errors only.
 //
 // --record-expectations writes the exits each succeeded run took into workflow-expectations.json
 // (review the diff before committing: it records what happened, not what should happen).
 //
-// Agent nodes run at full permissions by default (permissionMode is cleared so smoke workflows can
-// edit); --keep-permissions keeps each template's own plan/acceptEdits charters. Optional route
+// Retain template permissions by default. --keep-permissions remains accepted. Optional route
 // assertions live in scripts/smoke/workflow-expectations.json: {"<workflowId>": {"<nodeId>": "<exit>"}}.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { randomUUID } from 'node:crypto';
-import { runWorkflow } from '../../src/core/engine.ts';
+import { runProject, runWorkflow } from '../../src/core/engine.ts';
 import { validate } from '../../src/core/graph.ts';
 import { fillAsks } from '../../src/core/asks.ts';
 import { WORKFLOW_TEMPLATES } from '../../src/core/catalogs.ts';
 import { snapshotCaseCwd } from './node-runner.ts';
 import { formatUsage } from '../../src/core/usage.ts';
 import { ProviderDef, Workflow } from '../../src/core/schema.ts';
-import { applySmokeProvider, autoAnswers, buildJudgePrompt, buildReport, checkExpectedExits, judgeableNodes, judgeReplyRetryable, liveRunWarnings, loadExpectations, loadSavedProviders, observedExits, resolveJudgeProvider, parseJudgeReply, parseSmokeEnv, renderHtml, renderIndexHtml, prepareWorkflowCwd, renderMarkdown, paint, reportFailed, mergeWorkflowReports, workflowRerunIds, resolveSmokeProvider, savedProvidersFile, type RunReport, reportPathDisplay, unknownFlags } from './lib.ts';
+import { createNodeProgress } from './node-progress.ts';
+import { calibrationStats, calibrationReport, controls } from './readiness.ts';
+import { localPrScript, seedScenario, verifyScenario } from './scenarios.ts';
+import { smokeOutcome, smokePermission, applySmokeProvider, autoAnswers, buildJudgePrompt, buildReport, checkExpectedExits, judgeableNodes, limitSmokeRun, completedJudgeReply, judgeReplyRetryable, liveRunWarnings, loadExpectations, loadSavedProviders, observedExits, resolveJudgeProvider, parseJudgeReply, parseSmokeEnv, renderHtml, renderIndexHtml, prepareWorkflowCwd, renderMarkdown, paint, reportFailed, mergeWorkflowReports, workflowRerunIds, resolveSmokeProvider, savedProvidersFile, type RunReport, reportPathDisplay, unknownFlags } from './lib.ts';
 
 interface Options {
   list: boolean;
+  calibrate?: boolean;
   only?: string[];
   validateOnly: boolean;
   noExamples: boolean;
@@ -54,16 +57,18 @@ interface Options {
   keepPermissions: boolean;
   recordExpectations: boolean;
   retries: number;
+  progress: boolean;
 }
 
 function parseArgs(argv: string[]): Options {
-  const options: Options = { list: false, validateOnly: false, noExamples: false, envFile: '.env', timeoutMs: 15 * 60_000, noJudge: false, keepPermissions: false, recordExpectations: false, retries: 3 };
+  const options: Options = { list: false, validateOnly: false, noExamples: false, envFile: '.env', timeoutMs: 15 * 60_000, noJudge: false, keepPermissions: true, recordExpectations: false, retries: 3, progress: false };
   const value = (flag: string): string => {
     const i = argv.indexOf(flag);
     const next = i >= 0 ? argv[i + 1] : undefined;
     if (i < 0 || !next || next.startsWith('--')) throw new Error(`${flag} needs a value`);
     return next;
   };
+  if (argv.includes('--calibrate')) options.calibrate = true;
   if (argv.includes('--list')) options.list = true;
   if (argv.includes('--validate-only')) options.validateOnly = true;
   if (argv.includes('--no-examples')) options.noExamples = true;
@@ -80,12 +85,13 @@ function parseArgs(argv: string[]): Options {
     if (!Number.isInteger(n) || n <= 0) throw new Error('--timeout-ms needs a positive integer (milliseconds)');
     options.timeoutMs = n;
   }
+  if (argv.includes('--progress')) options.progress = true;
   if (argv.includes('--retries')) {
     const n = Number(value('--retries'));
-    if (!Number.isInteger(n) || n < 0) throw new Error('--retries needs a non-negative integer (extra attempts for below-bar workflows; 0 disables)');
+    if (!Number.isInteger(n) || n < 0) throw new Error('--retries needs a non-negative integer (extra attempts for transient errors in workflows; 0 disables)');
     options.retries = n;
   }
-  const unknown = unknownFlags(argv, ['--list', '--validate-only', '--no-examples', '--no-judge', '--keep-permissions', '--record-expectations'], ['--only', '--cwd', '--env-file', '--report-dir', '--timeout-ms', '--providers', '--retries']);
+  const unknown = unknownFlags(argv, ['--calibrate', '--list', '--validate-only', '--no-examples', '--no-judge', '--keep-permissions', '--record-expectations', '--progress'], ['--only', '--cwd', '--env-file', '--report-dir', '--timeout-ms', '--providers', '--retries']);
   if (unknown.length) throw new Error(`unknown option(s): ${unknown.join(', ')} — see the usage comment at the top of scripts/smoke/workflows.ts`);
   return options;
 }
@@ -117,7 +123,7 @@ function discover(options: Options, providerId: string): Discovered[] {
  * workflow run through the real adapter path, so it works for any provider the harness can run.
  * A judge that misbehaves is recorded as judgeError, never as a silent pass.
  */
-async function judgeRun(provider: ProviderDef, report: RunReport, reportRoot: string, timeoutMs: number): Promise<void> {
+async function judgeRun(provider: ProviderDef, report: RunReport, reportRoot: string, timeoutMs: number, progressEnabled: boolean): Promise<void> {
   const nodeIds = judgeableNodes(report).map((n) => n.id);
   if (!nodeIds.length) return;
   // Evidence of what the run left behind, captured before the judge starts.
@@ -134,7 +140,7 @@ async function judgeRun(provider: ProviderDef, report: RunReport, reportRoot: st
       cwd: judgeCwd,
       nodes: [
         { id: 'start', type: 'start', position: at, config: { text: prompt } },
-        { id: 'judge', type: 'agent', position: at, config: { provider: provider.id, prompt: '{{start}}', permissionMode: 'plan' } },
+        { id: 'judge', type: 'agent', position: at, config: { provider: provider.id, prompt: '{{start}}', permissionMode: smokePermission(provider.kind, 'plan') } },
         { id: 'end', type: 'end', position: at, config: {} },
       ],
       edges: [
@@ -144,15 +150,20 @@ async function judgeRun(provider: ProviderDef, report: RunReport, reportRoot: st
     } as never;
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), timeoutMs);
+    // Live per-node progress for the judge chain too: three tiny nodes, same tracker.
+    const progress = progressEnabled ? createNodeProgress(`[judge] ${report.workflowId}`, doc as Workflow, undefined) : undefined;
+    progress?.printPlan();
     try {
       const run = await runWorkflow(doc, {
         runId: randomUUID(),
         signal: ac.signal,
         providers: [provider],
         onApproval: async () => ({ approved: true }),
+        onEvent: progress ? (event) => progress.handle(event) : undefined,
         artifactDir: path.join(reportRoot, report.workflowId, 'judge'),
       });
-      return String(run.nodes.judge?.outputs?.text ?? '');
+      progress?.printTimingTable();
+      return completedJudgeReply(run);
     } finally {
       clearTimeout(timer);
     }
@@ -171,6 +182,7 @@ async function judgeRun(provider: ProviderDef, report: RunReport, reportRoot: st
     report.judgeError = (error as Error).message;
   }
 }
+
 
 const issueText = (issues: { code: string; nodeId?: string; message: string }[]) =>
   issues.map((i) => `${i.code}${i.nodeId ? ` [${i.nodeId}]` : ''}: ${i.message}`).join('; ');
@@ -225,6 +237,29 @@ async function main() {
   const reportRoot = path.resolve(process.cwd(), options.reportDir ?? path.join('smoke-reports', stamp));
   fs.mkdirSync(reportRoot, { recursive: true });
 
+  if (options.calibrate) {
+    if (options.validateOnly || options.noJudge) throw Error('Calibration requires a live judge.');
+    const results: string[] = [];
+    for (const [i, control] of controls.entries()) {
+      const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'orc-control-'));
+      try {
+        const report = calibrationReport(i, cwd);
+        await judgeRun(judgeProvider, report, reportRoot, options.timeoutMs, false);
+        const verdict = report.judgments?.[0]?.verdict ?? 'missing';
+        results.push(verdict);
+        console.log('Judge control', i + 1, 'expected', control.expected, 'observed', verdict);
+        fs.writeFileSync(path.join(reportRoot, 'control-' + i + '.json'), JSON.stringify(report, null, 2));
+      } finally {
+        fs.rmSync(cwd, {recursive:true,force:true});
+      }
+    }
+    fs.writeFileSync(path.join(reportRoot, 'calibration.json'), JSON.stringify(results));
+    const stats=calibrationStats(results);
+    console.log(stats.detail);
+    fs.writeFileSync(path.join(reportRoot,'calibration-summary.json'),JSON.stringify(stats,null,2));
+    return stats.pass ? 0 : 1;
+  }
+
   console.log(`smoke: ${discovered.length} workflow(s) → provider "${provider.name}" (${provider.id}, kind ${provider.kind}, execution ${provider.execution ?? 'cli'})${savedSource ? ` — saved providers from ${savedSource}` : ''}`);
   console.log(`smoke: model ${config.model}${config.args.length ? `, args ${config.args.map((a) => JSON.stringify(a)).join(' ')}` : ''}; cwd ${explicitCwd ?? '(fresh git repo per workflow)'}; reports ${reportPathDisplay(reportRoot)}`);
   console.log('smoke: nodes run through the real CLI with its tools — the agent can modify the cwd');
@@ -237,11 +272,20 @@ async function main() {
       const label = `[${index + 1}/${list.length}] ${workflow.id}`;
       const startedAt = new Date().toISOString();
       const cwd = prepareWorkflowCwd(explicitCwd);
-      const doc = { ...workflow.doc, cwd }; // every node of this workflow runs in its own cwd
+      const scenario = !explicitCwd && workflow.source === 'library' ? seedScenario(workflow.id, cwd) : undefined;
+      const doc = { ...structuredClone(workflow.doc), cwd }; // every node of this workflow runs in its own cwd
+      // Exercise the real PR scripts against local data. Never publish smoke feedback.
+      if (workflow.id === 'template-review-pr' && workflow.source === 'library') {
+        for (const node of doc.nodes) {
+          if (node.type === 'code' && ['fetch', 'post'].includes(node.id)) {
+            node.config.code = localPrScript(node.config.code);
+          }
+        }
+      }
       // Generated answer fixtures go to a scratch dir, never the (possibly caller's own) run cwd.
-      const answers = autoAnswers(doc, cwd, fs.mkdtempSync(path.join(os.tmpdir(), 'orc-smoke-fixtures-')));
+      const answers = autoAnswers(doc, cwd, fs.mkdtempSync(path.join(os.tmpdir(), 'orc-smoke-fixtures-')), scenario);
       const filled = fillAsks(doc, answers.answers);
-      const { issues } = validate(filled, [provider]);
+      const { issues, order: topoOrder } = validate(filled, [provider]);
       const errors = issues.filter((i) => i.severity === 'error');
       const warnings = issues.filter((i) => i.severity === 'warning').map((i) => ({ code: i.code, nodeId: i.nodeId, message: i.message }));
 
@@ -262,14 +306,18 @@ async function main() {
         let approvals = 0;
         let run;
         let thrown: Error | undefined;
+        const progress = options.progress ? createNodeProgress(label, filled, topoOrder) : undefined;
+        progress?.printPlan();
         try {
-          run = await runWorkflow(filled, {
+          limitSmokeRun(filled);
+          run = await runProject(filled, {
             runId: randomUUID(),
             signal: ac.signal,
             providers: [provider],
             notify: ({ title, message }) => console.error(`🔔 ${title}: ${message.slice(0, 200)}`),
             // Smoke runs decide for themselves: every approval and plan gate is approved.
             onApproval: async () => { approvals++; return { approved: true }; },
+            onEvent: progress ? (event) => progress.handle(event) : undefined,
             artifactDir: path.join(reportRoot, workflow.id, 'artifacts'),
           });
         } catch (error) {
@@ -277,6 +325,7 @@ async function main() {
         } finally {
           clearTimeout(timer);
         }
+        progress?.printTimingTable();
         const finishedAt = new Date().toISOString();
         if (thrown || !run) {
           report = {
@@ -288,15 +337,20 @@ async function main() {
         } else {
           report = buildReport(workflow.doc, run, { source: workflow.source, cwd, provider: provider.id, model: config.model, startedAt, finishedAt }, answers.resolved, warnings);
           report.findings.push(...checkExpectedExits(report, expectations[workflow.id]));
+          if (report.status === 'succeeded' && !report.findings.some(f => f.level === 'error')) {
+            const result = scenario ? verifyScenario(scenario, report) : { level: 'warning' as const, message: 'Outcome unverified: custom workspace or example.' };
+            report.findings.push(result);
+            console.log(label + ' — ' + result.message);
+          }
           if (approvals) report.findings.unshift({ level: 'info', message: `${approvals} approval/plan gate(s) auto-approved` });
         }
       }
-      if (!options.validateOnly && !options.noJudge) {
-        await judgeRun(judgeProvider, report, reportRoot, options.timeoutMs);
+      if (!options.validateOnly && !options.noJudge && judgeableNodes(report).some(n => n.output?.trim())) {
+        await judgeRun(judgeProvider, report, reportRoot, options.timeoutMs, options.progress);
         if (report.judgeError) console.log(`${label} — ${paint(`judge failed: ${report.judgeError}`, 'red')}`);
         else if (report.judgments) {
           const count = (v: string) => report.judgments!.filter((j) => j.verdict === v).length;
-          console.log(`${label} — judge: ${paint(`${count('good')} good`, 'green')} · ${paint(`${count('needs-improvement')} needs-improvement`, count('needs-improvement') ? 'yellow' : 'dim')} · ${paint(`${count('bad')} bad`, count('bad') ? 'red' : 'dim')}`);
+          console.log(`${label} — node feedback only: ${paint(`${count('good')} good`, 'green')} · ${paint(`${count('needs-improvement')} needs-improvement`, count('needs-improvement') ? 'yellow' : 'dim')} · ${paint(`${count('bad')} bad`, count('bad') ? 'red' : 'dim')}`);
         }
       }
       reports.push(report);
@@ -310,7 +364,7 @@ async function main() {
 
       const errorsFound = report.findings.filter((f) => f.level === 'error').length;
       const warns = report.findings.filter((f) => f.level === 'warning').length;
-        console.log(`${label} — ${paint(report.status, report.status === 'succeeded' ? 'green' : 'red')}${report.usage ? ` · ${formatUsage(report.usage)}` : ''} · ${paint(`${errorsFound} error(s)`, errorsFound ? 'red' : 'dim')}, ${paint(`${warns} warning(s)`, warns ? 'yellow' : 'dim')}`);
+        console.log(`${label} — ${paint(smokeOutcome(report), reportFailed(report) ? 'red' : smokeOutcome(report) === 'unverified' ? 'yellow' : 'green')}${report.usage ? ` · ${formatUsage(report.usage)}` : ''} · ${paint(`${errorsFound} error(s)`, errorsFound ? 'red' : 'dim')}, ${paint(`${warns} warning(s)`, warns ? 'yellow' : 'dim')}`);
       for (const f of report.findings.filter((f) => f.level !== 'info')) console.log(`    ${paint(f.level, f.level === 'error' ? 'red' : 'yellow')}: ${f.message}`);
       // Validate-only never runs a node, so its scratch repo goes straight away (real runs keep theirs: the report links the cwd).
       if (options.validateOnly && !explicitCwd) fs.rmSync(cwd, { recursive: true, force: true });
@@ -321,17 +375,17 @@ async function main() {
 
   const summarize = (list: RunReport[], label: string) => {
     const failed = list.filter(reportFailed).length;
+    const unverified = list.filter(r => smokeOutcome(r) === 'unverified').length;
+    if (unverified) console.log('smoke: ' + unverified + ' run(s) have no independent outcome check.');
     console.log(`\nsmoke: ${label}${paint(`${list.length - failed}/${list.length} workflow(s) succeeded`, failed ? 'yellow' : 'green')}${failed ? `; ${paint(`${failed} failed`, 'red')}` : ''}; reports in ${reportPathDisplay(reportRoot)} (open index.html)`);
     return failed;
   };
 
   let reports = await runWorkflows(discovered);
-  // Automatic retries: rerun only the below-bar workflows, up to --retries extra attempts, so
-  // a provider flake (429, truncated reply) does not read as a template defect on first failure.
-  // Deterministic failures fail every attempt identically — that repetition is the evidence.
+  // Only retry transient infrastructure failures automatically.
   // Runs before --record-expectations so recorded routes come from the final attempts.
   for (let attempt = 1; attempt <= options.retries && !options.validateOnly; attempt++) {
-    const retryIds = workflowRerunIds(reports);
+    const retryIds = workflowRerunIds(reports, true);
     if (!retryIds.length) break;
     console.log(`\nsmoke: retry attempt ${attempt}/${options.retries} — rerunning ${retryIds.length} below-bar workflow(s):`);
     for (const id of retryIds) console.log(`  ${id}`);
@@ -350,7 +404,7 @@ async function main() {
   let failed = summarize(reports, '');
   const candidates = options.validateOnly ? [] : workflowRerunIds(reports);
   if (candidates.length) {
-    console.log(`\nsmoke: ${candidates.length} workflow(s) below the clean bar (a rerun often clears provider flakes such as upstream 429s):`);
+    console.log(`\nsmoke: ${candidates.length} workflow(s) below the clean bar:`);
     for (const id of candidates) console.log(`  ${id}`);
     console.log(`Re-run with: npm run smoke:workflows -- --only ${candidates.join(',')}`);
     if (process.stdin.isTTY) {
@@ -365,7 +419,7 @@ async function main() {
         const rerun = await runWorkflows(discovered.filter((w) => candidates.includes(w.id)));
         reports = mergeWorkflowReports(reports, rerun);
         renderIndex();
-        failed = summarize(rerun, 'rerun: ');
+        failed = summarize(reports, 'rerun: ');
       }
     }
   }

@@ -35,6 +35,13 @@ export const FixtureContext = z.object({
     /** Uncommitted edits expressed as find/replace on a committed file (every `find` must match exactly once): big files stay out of the fixture JSON. */
     patch: z.record(z.string(), z.array(z.object({ find: z.string().min(1), replace: z.string() }))).optional(),
     message: z.string().optional(),
+    /**
+     * Append the captured `git status --short` / `git diff HEAD` of the materialised case directory
+     * to the input text (see nodeTestInputText). A plan-mode node has no exec tool, so diff-review
+     * evidence that lives only in git is unreachable and the missing-material gate fires on a change
+     * that is plainly reviewable (node smoke 2026-12-18_11-58-47). Opt in per case.
+     */
+    embedDiff: z.boolean().optional(),
   }).optional(),
 });
 

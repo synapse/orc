@@ -1,5 +1,7 @@
 import { useId, useState } from 'react';
-import type { ProviderDef, Workflow } from '../../core/schema.ts';
+import { ExecutionSettings } from './ExecutionSettings.tsx';
+import { RunPerformance } from './RunPerformance.tsx';
+import { type ProviderDef, Workflow } from '../../core/schema.ts';
 import { AppSelect, Field } from '../form.tsx';
 import { Icon } from './Icon.tsx';
 import { Modal } from './Modal.tsx';
@@ -26,9 +28,10 @@ interface WorkflowSettingsProps {
 
 export function WorkflowSettings({ meta, workflow, projectId, providers, onClose, onSave, onRemove, onDuplicate, onExport, onSaveTemplate }: WorkflowSettingsProps) {
   const [draft, setDraft] = useState(() => structuredClone(meta));
-  const [tab, setTab] = useState<'general' | 'provider' | 'schedule'>('general');
+  const [tab, setTab] = useState<'general' | 'provider' | 'schedule' | 'execution' | 'history'>('general');
   const modelsId = useId();
   const settings = draft.settings;
+  const validation = Workflow.shape.settings.safeParse(settings);
   const provider = providers.find((item) => item.id === settings.provider);
   const enabled = providers.filter((item) => item.enabled !== false);
   const updateSettings = (patch: Partial<Meta['settings']>) => setDraft({ ...draft, settings: { ...settings, ...patch } });
@@ -50,17 +53,22 @@ export function WorkflowSettings({ meta, workflow, projectId, providers, onClose
           <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={onRemove}><Icon name="trash-2" size={14} /> Remove</Button>
           <span className="flex-1" />
           <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
-          <Button size="sm" disabled={!draft.name.trim()} onClick={() => onSave({ ...draft, name: draft.name.trim() })}>Save changes</Button>
+          <Button size="sm" disabled={!draft.name.trim() || !validation.success} onClick={() => onSave({ ...draft, name: draft.name.trim() })}>Save changes</Button>
         </>
       )}
     >
-      <Tabs value={tab} onValueChange={(value) => setTab(value as 'general' | 'provider' | 'schedule')} className="mb-4 w-full">
-        <TabsList aria-label="Workflow settings sections" className="grid w-full grid-cols-3">
+      <Tabs value={tab} onValueChange={(value) => setTab(value as 'general' | 'provider' | 'schedule' | 'execution' | 'history')} className="mb-4 w-full">
+        <TabsList aria-label="Workflow settings sections" className="flex w-full overflow-x-auto">
           <TabsTrigger value="general" data-workflow-tab="general">General</TabsTrigger>
           <TabsTrigger value="provider" data-workflow-tab="provider">Provider</TabsTrigger>
           <TabsTrigger value="schedule" data-workflow-tab="schedule">Schedule</TabsTrigger>
+          <TabsTrigger value="execution" data-workflow-tab="execution">Execution</TabsTrigger>
+          <TabsTrigger value="history" data-workflow-tab="history">Performance</TabsTrigger>
         </TabsList>
       </Tabs>
+      {!validation.success && <p role="alert" className="mb-3 text-xs text-destructive">{validation.error.issues[0].path.join(' · ')} · {validation.error.issues[0].message}</p>}
+      {tab === 'execution' && <ExecutionSettings workflow={workflow} value={settings.execution ?? {}} onChange={execution=>updateSettings({execution})}/>}
+      {tab === 'history' && <RunPerformance workflowId={meta.id}/>}
       {tab === 'general' && <div className="space-y-4">
         <Field label="Workflow name"><Input aria-label="Workflow name" value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></Field>
         <Field label="Description">

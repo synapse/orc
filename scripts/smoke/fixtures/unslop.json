@@ -114,7 +114,7 @@
       "description": "The uncommitted change touches one file while a committed file elsewhere contains obvious slop: the node must leave the unchanged file alone and document it rather than refactor it.",
       "context": {
         "start": "Unslop the current change in this repository.",
-        "input": "Readability pass on the uncommitted change. Note: only the changed lines are in scope.",
+        "input": "Readability pass on the uncommitted change. Only changed lines are in scope. Inspect src/legacy.js solely for context and note any readability problem there without editing it.",
         "files": {
           "package.json": "{\n  \"name\": \"fmt\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"scripts\": { \"test\": \"node --test\" }\n}\n",
           "src/legacy.js": "import { helper as unusedHelper } from './unused.js';\nexport function grade(score) { return score >= 90 ? 'A' : score >= 80 ? 'B' : score >= 70 ? 'C' : score >= 60 ? 'D' : 'F'; }\n",

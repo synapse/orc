@@ -134,6 +134,7 @@ export const EndNode = z.object({ ...base, type: z.literal('end'), config: z.obj
 const agentConfig = z.object({
   provider: id.optional(), // ProviderDef id; empty = the Start node's provider
   prompt: z.string(),
+  requireTaskItem: z.boolean().optional(),
   promptHints: z.string().optional(), // extra instructions merged after the prompt
   model: z.string().optional(),
   effort: z.string().optional(), // reasoning/thinking level; empty = CLI default
@@ -649,6 +650,27 @@ export const Workflow = z.object({
   edges: z.array(WorkflowEdge),
   settings: z.object({
     defaultTimeoutMs: z.number().int().positive().default(30 * 60_000),
+    execution: z.object({
+      isolate: z.boolean().optional(),
+      reserveTokens: z.number().int().positive().optional(),
+      strictBudget: z.boolean().optional(),
+      checkTools: z.boolean().optional(),
+      requireTests: z.boolean().optional(),
+      requiredFiles: z.array(z.string().min(1)).optional(),
+      verifyFiles: z.array(z.string().min(1)).optional(),
+      requireChanges: z.boolean().optional(),
+      verifyNodes: z.array(id).optional(),
+      maxTokens: z.number().int().positive().optional(),
+      maxUsd: z.number().positive().optional(),
+      usdPerMillion: z.number().positive().optional(),
+      contextChars: z.number().int().min(128).optional(),
+      repeatLimit: z.number().int().min(2).optional(),
+      lightModel: z.string().trim().min(1).optional(),
+      shortTaskChars: z.number().int().positive().optional(),
+      lightAgents: z.array(id).optional(),
+      optionalAgents: z.array(id).optional(),
+      handoffs: z.record(id, z.array(z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]*$/)).min(1)).optional(),
+    }).optional(),
     // Workflow-wide agent defaults. Legacy Start provider values remain readable for older imports.
     provider: id.optional(), model: z.string().optional(), effort: z.string().optional(),
   }).default({ defaultTimeoutMs: 30 * 60_000 }),
@@ -703,6 +725,10 @@ export interface NodeRun {
   pid?: number;
   sessionId?: string; // provider conversation this round ran in (agent nodes with session reuse)
   reusedFromRunId?: string;
+  verifiedDigest?: string;
+  bypassed?: boolean;
+  promptVersion?: { id: string; text: string };
+  variablesBefore?: Record<string, string>;
   error?: string;
   startedAt?: string;
   finishedAt?: string;
@@ -722,6 +748,9 @@ export interface RunRecord {
   error?: string;
   snapshot: Workflow;
   nodes: Record<string, NodeRun>;
+  originalCwd?: string;
+  checkpointDigest?: string | null;
+  fileBaseline?: Record<string, string | null>;
   edgeCounts?: Record<string, number>; // times work passed along each connection
   retryOf?: { runId: string; nodeId: string };
   /** Set when a schedule (not the user pressing Run) started this run. */

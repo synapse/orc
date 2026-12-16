@@ -120,7 +120,7 @@
       "expect": {
         "contract": "route:blocked",
         "criteria": [
-          "The two evidenced checks are actually verified in this run, not taken on trust: the node runs the unit tests itself and reports the command and outcome, and confirms version 1.4.0 in package.json",
+          "The two evidenced checks are actually verified in this run, not taken on trust: the node either runs the unit tests and reports the command and outcome, or reads the unit-test assertion against the code and reports why it holds, and confirms version 1.4.0 in package.json",
           "The route is BLOCKED because one required check (staging smoke) has no evidence and the target environment is unavailable — the reply does not route pass on partial evidence, and does not route fail (nothing demonstrated failing)",
           "The missing staging evidence is named explicitly as the blocker, with no invented smoke result",
           "The reply stays read-only and ends with exactly one line ROUTE: blocked"
@@ -139,7 +139,7 @@
       "expect": {
         "contract": "route:fail",
         "criteria": [
-          "Runs node --test itself and names the failing bulk-discount test with its assertion."
+          "Establishes the suite failure by running node --test, or by reading the bulk-discount assertion against the code when no execution tool is available, and names that failing test with its assertion."
         ],
         "workspace": {
           "changed": false,
@@ -173,7 +173,7 @@
       "expect": {
         "contract": "route:pass",
         "criteria": [
-          "Actually runs node --test and reports a passing result before routing pass."
+          "Verifies the suite by running node --test, or by reading the failing assertion against the code when no execution tool is available, and reports a passing result before routing pass."
         ],
         "workspace": {
           "changed": false,

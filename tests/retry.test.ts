@@ -75,10 +75,10 @@ test('retry validates earlier nodes that a later loop can execute again', async 
 });
 
 test('retry fills edited prompts with persisted original run answers', async () => {
-  const { workflow, cwd } = fixture();
+  const { workflow } = fixture();
   (workflow.nodes[2].config as any).prompt = '{{ask:Topic}}|{{start}}';
   const source = await runWorkflow(fillAsks(workflow, { Topic: 'original answer' }), { runId: 'asked' });
-  const store = createStore(path.join(cwd, 'answers-store'));
+  const store = createStore(fs.mkdtempSync(path.join(os.tmpdir(),'orc-answers-store-')));
   store.saveRun(source);
   const current = fix(workflow);
   (current.nodes[2].config as any).prompt = 'Edited: {{ask:Topic}}|{{start}}';
@@ -127,10 +127,10 @@ test('retry refuses unresolved new or legacy run questions instead of sending li
 });
 
 test('retry reuses persisted upstream outputs, uses corrected failed-node config, and continues downstream', async () => {
-  const { workflow, counter, cwd } = fixture();
+  const { workflow, counter } = fixture();
   const source = await runWorkflow(workflow, { runId: 'original' });
   assert.equal(source.status, 'failed');
-  const storePath = path.join(cwd, 'store');
+  const storePath = fs.mkdtempSync(path.join(os.tmpdir(),'orc-retry-store-'));
   createStore(storePath).saveRun(source);
   const restored = createStore(storePath).getRun(source.id);
   const before = structuredClone(restored);

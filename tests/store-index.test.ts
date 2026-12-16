@@ -177,3 +177,14 @@ test('listRuns returns summaries with finishedAt so the run list can show outcom
     assert.equal(summary?.finishedAt, '2026-11-29T10:00:00Z');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('compact records round trip and interrupted last events preserve history',()=>{
+  const dir=tmp(), s=createStore(dir), r=makeRun('audit');
+  s.saveRun(r);
+  assert.equal(fs.readFileSync(path.join(dir,'runs/audit.json'),'utf8'),JSON.stringify(r));
+  const file=path.join(dir,'runs/audit.events.jsonl');
+  fs.writeFileSync(file,eventLine('audit',1)+'\n{"partial"');
+  assert.equal(s.getEvents('audit').length,1);
+  fs.appendFileSync(file,'\n'+eventLine('audit',2)+'\n');
+  assert.throws(()=>s.getEvents('audit'));
+});

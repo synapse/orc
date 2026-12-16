@@ -123,6 +123,113 @@
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991
           },
+          "execution": {
+            "type": "object",
+            "properties": {
+              "isolate": {
+                "type": "boolean"
+              },
+              "reserveTokens": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "strictBudget": {
+                "type": "boolean"
+              },
+              "checkTools": {
+                "type": "boolean"
+              },
+              "requireTests": {
+                "type": "boolean"
+              },
+              "requiredFiles": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "verifyFiles": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "requireChanges": {
+                "type": "boolean"
+              },
+              "verifyNodes": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[\\w-]+$"
+                }
+              },
+              "maxTokens": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "maxUsd": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "usdPerMillion": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "contextChars": {
+                "type": "integer",
+                "minimum": 128,
+                "maximum": 9007199254740991
+              },
+              "repeatLimit": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 9007199254740991
+              },
+              "lightModel": {
+                "type": "string",
+                "minLength": 1
+              },
+              "shortTaskChars": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "lightAgents": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[\\w-]+$"
+                }
+              },
+              "optionalAgents": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[\\w-]+$"
+                }
+              },
+              "handoffs": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[\\w-]+$"
+                },
+                "additionalProperties": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$"
+                  }
+                }
+              }
+            }
+          },
           "provider": {
             "type": "string",
             "pattern": "^[\\w-]+$"

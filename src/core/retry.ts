@@ -9,7 +9,9 @@ export function prepareRetry(source: RunRecord, input: unknown, nodeId: string):
   const current = Workflow.parse(input);
   const previous = Workflow.parse(source.snapshot);
   if (source.workflowId !== current.id || previous.id !== current.id) throw new Error('Retry must use the same workflow.');
-  if (previous.cwd !== current.cwd) throw new Error('The project folder changed. Start a new workflow run.');
+  if (!!previous.settings.execution?.isolate !== !!current.settings.execution?.isolate)
+    throw Error('Workspace isolation changed. Start a new workflow run.');
+  if (source.originalCwd ? source.originalCwd !== (current.cwd || process.cwd()) : previous.cwd !== current.cwd) throw new Error('The project folder changed. Start a new workflow run.');
   const structure = (workflow: Workflow) => JSON.stringify({
     nodes: workflow.nodes.map((n) => [n.id, n.type]),
     edges: [...workflow.edges].sort((a, b) => a.id.localeCompare(b.id)),
@@ -46,7 +48,7 @@ export function prepareRetry(source: RunRecord, input: unknown, nodeId: string):
   if (missing.length) throw new Error(`No saved answer for ${missing.join(', ')}. Replace these questions with their values in the node inspector or start a new workflow run.`);
   const filled = fillAsks(pending, previous.runInputs ?? {});
   const resolved = new Map(filled.nodes.map((node) => [node.id, node]));
-  return { snapshot: { ...previous, skills: current.skills, runVars: filled.runVars, nodes: nodes.map((node) => resolved.get(node.id) ?? node) }, executionNodes };
+  return { snapshot: { ...previous, settings: current.settings, skills: current.skills, runVars: filled.runVars, nodes: nodes.map((node) => resolved.get(node.id) ?? node) }, executionNodes };
 }
 
 /** Restore only steps before the retry point; later steps execute again. */

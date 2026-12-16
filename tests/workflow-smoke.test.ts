@@ -10,7 +10,7 @@ import { ProviderDef } from '../src/core/schema.ts';
 import {
   applySmokeProvider, assess, autoAnswers, buildJudgePrompt, buildReport, judgeableNodes, loadSavedProviders,
   parseJudgeReply, parseSmokeEnv, renderHtml, renderIndexHtml, renderJudgeMarkdown, renderMarkdown,
-  JUDGE_RUBRIC, checkExpectedExits, mergeWorkflowReports, observedExits, resolveJudgeProvider, globalConfigFiles, judgeReplyRetryable, liveRunWarnings, loadExpectations, paint, prepareWorkflowCwd, reportFailed, workflowRerunIds, resolveSmokeProvider, unknownFlags, type RunReport,
+  JUDGE_RUBRIC, checkExpectedExits, mergeWorkflowReports, observedExits, parseEventStream, resolveJudgeProvider, globalConfigFiles, judgeReplyRetryable, liveRunWarnings, loadExpectations, paint, prepareWorkflowCwd, reportFailed, workflowRerunIds, resolveSmokeProvider, unknownFlags, type RunReport,
 } from '../scripts/smoke/lib.ts';
 
 const at = { x: 0, y: 0 };
@@ -111,14 +111,18 @@ test('applySmokeProvider repoints pinned AI nodes and clears their old-CLI setti
     nodes: [
       { id: 'start', type: 'start', position: at, config: { text: 'go', provider: 'claude' } },
       { id: 'a', type: 'agent', position: at, config: { provider: 'claude', prompt: 'p', model: 'opus', permissionMode: 'plan', command: 'claude', args: ['--foo'] } },
-      { id: 'r', type: 'review', position: at, config: { provider: 'codex', prompt: 'review' } },
+      { id: 'r', type: 'review', position: at, config: { provider: 'codex', prompt: 'review', roles:[{key:'a',model:'old',effort:'high'}] } },
       { id: 's', type: 'script', position: at, config: { command: 'git status', args: [] } },
       { id: 'end', type: 'end', position: at, config: {} },
     ],
-    edges: [], settings: { defaultTimeoutMs: 1000, provider: 'claude' },
+    edges: [], settings: { defaultTimeoutMs: 1000, provider: 'claude',model:'old',effort:'high',execution:{lightModel:'old'} },
   } as never;
   const out = applySmokeProvider(doc as never, 'pi') as any;
   assert.equal(out.settings.provider, 'pi');
+  assert.equal(out.settings.model,undefined);
+  assert.equal(out.settings.effort,undefined);
+  assert.equal(out.settings.execution.lightModel,undefined);
+  assert.deepEqual(out.nodes[2].config.roles,[{key:'a'}]);
   assert.equal(out.nodes[0].config.provider, 'pi');
   assert.equal(out.nodes[1].config.provider, 'pi');
   for (const key of ['model', 'permissionMode', 'command', 'args']) assert.equal(out.nodes[1].config[key], undefined, `${key} belongs to the previous CLI`);
@@ -307,6 +311,62 @@ test('renderIndexHtml links every report and summarises the run', () => {
   assert.match(html, /72\.0 s/);
 });
 
+test('parseEventStream digests a JSONL agent event stream and rejects anything else', () => {
+  const stream = [
+    JSON.stringify({ type: 'session', id: 'sess-1', cwd: '/tmp/run' }),
+    JSON.stringify({ type: 'agent_start' }),
+    JSON.stringify({ type: 'message_update', assistantMessageEvent: { type: 'thinking_delta', delta: 'x' } }),
+    JSON.stringify({ type: 'message_end', message: { role: 'assistant', content: [{ type: 'thinking', thinking: 'noise' }, { type: 'text', text: 'Done <here>' }] } }),
+    JSON.stringify({ type: 'tool_execution_end', toolName: 'bash', isError: true, durationMs: 5 }),
+    JSON.stringify({ type: 'tool_execution_end', toolName: 'bash', isError: false, durationMs: 5 }),
+    JSON.stringify({ type: 'tool_execution_end', toolName: 'write', isError: false, durationMs: 1 }),
+    JSON.stringify({ type: 'agent_settled', aborted: false }),
+  ].join('\n');
+  const summary = parseEventStream(stream)!;
+  assert.equal(summary.eventCount, 8);
+  assert.deepEqual(summary.session, { id: 'sess-1', cwd: '/tmp/run' });
+  assert.deepEqual(summary.texts, ['Done <here>'], 'assistant text blocks survive; thinking blocks do not');
+  assert.deepEqual(summary.tools, [{ name: 'bash', calls: 2, errors: 1 }, { name: 'write', calls: 1, errors: 0 }]);
+  assert.equal(summary.aborted, false);
+  assert.deepEqual(summary.counts.find(([t]) => t === 'message_update'), ['message_update', 1], 'delta spam is one counted event type, not rendered');
+  const aborted = parseEventStream([
+    JSON.stringify({ type: 'agent_start' }),
+    JSON.stringify({ type: 'agent_settled', aborted: true }),
+    JSON.stringify({ type: 'x' }),
+  ].join('\n'))!;
+  assert.equal(aborted.aborted, true);
+  assert.equal(parseEventStream('plain output\nwith lines\nof text'), null, 'non-JSON text is not a stream');
+  assert.equal(parseEventStream('{"type":"only","one":"line"}'), null, 'a single line is not a stream');
+  assert.equal(parseEventStream('{"type":"a"}\nnot json\n{"type":"b"}'), null, 'a truncated or corrupt stream stays raw');
+  assert.equal(parseEventStream('{\n  "pretty": "printed"\n}\nmore\nlines'), null, 'pretty-printed JSON is not line-delimited');
+});
+
+test('renderHtml digests event-stream outputs, keeps the raw stream collapsed, and adds a TOC', () => {
+  const stream = [
+    JSON.stringify({ type: 'session', id: 'sess-9', cwd: '/tmp/run' }),
+    JSON.stringify({ type: 'message_end', message: { role: 'assistant', content: [{ type: 'text', text: 'All good <here>' }] } }),
+    JSON.stringify({ type: 'tool_execution_end', toolName: 'bash', isError: false, durationMs: 5 }),
+    JSON.stringify({ type: 'agent_settled', aborted: false }),
+  ].join('\n');
+  const html = renderHtml(htmlReport({
+    nodes: [{ id: 'agent', name: 'Agent', type: 'agent', status: 'succeeded', attempts: 1, skills: [], outputs: { stdout: stream } }],
+  }));
+  assert.match(html, /<nav class="toc"><b>Contents<\/b><a href="#findings">Findings<\/a>/, 'the sticky TOC links every section');
+  assert.match(html, /<a href="#node-agent">\[agent\] Agent<\/a>/, 'every node card is an anchor target');
+  assert.match(html, /<div class="node" id="node-agent">/);
+  assert.match(html, /Output <code>stdout<\/code> — event stream, 4 events/, 'the summary names the stream size');
+  assert.match(html, /session <code>sess-9<\/code> · cwd <code>\/tmp\/run<\/code>/);
+  assert.match(html, /1 tool call\(s\)/);
+  assert.match(html, /<code>bash<\/code> ×1/);
+  assert.match(html, /message_end ×1/, 'the event mix is summarized');
+  assert.match(html, /All good &lt;here&gt;/, 'the assistant text is surfaced and escaped');
+  assert.match(html, /Raw stream \([\d,]+ chars\)/, 'the raw stream stays available');
+  assert.ok(html.indexOf('Raw stream') > html.indexOf('All good'), 'the digest leads, the raw wall is collapsed underneath');
+  assert.ok(!html.includes('<script>'), 'stream text never becomes live markup');
+  // A plain (non-stream) output is untouched: reply still open, no digest scaffolding.
+  assert.match(renderHtml(htmlReport()), /<details open><summary>Reply<\/summary>/);
+});
+
 test('buildJudgePrompt pairs every agent prompt with its reply and fences the material as data', () => {
   const report = htmlReport({
     nodes: [
@@ -323,6 +383,12 @@ test('buildJudgePrompt pairs every agent prompt with its reply and fences the ma
   assert.match(prompt, /verdict.*good.*needs-improvement.*bad/s, 'the answer contract is stated');
   const long = buildJudgePrompt(htmlReport({ nodes: [{ id: 'a', name: 'a', type: 'agent', status: 'succeeded', attempts: 1, skills: [], prompt: 'x'.repeat(9000), output: 'y'.repeat(9000) }] }));
   assert.match(long, /clipped/, 'oversized material is clipped for the judge');
+});
+
+test('buildJudgePrompt strips NUL bytes so the judge argv is spawnable', () => {
+  const prompt = buildJudgePrompt(htmlReport({ nodes: [{ id: 'a', name: 'a', type: 'agent', status: 'succeeded', attempts: 1, skills: [], prompt: 'p\0q', output: 'o\0k' }] }));
+  assert.ok(!prompt.includes('\0'));
+  assert.match(prompt, /pq[\s\S]*ok/);
 });
 
 test('buildJudgePrompt excludes nodes that never ran (no prompt, no reply)', () => {
@@ -356,6 +422,27 @@ test('parseJudgeReply accepts fenced, bare and wrapped answers but never fakes a
   assert.match(parseJudgeReply('I think node a is fine.', ['a']).error ?? '', /did not return a JSON array/);
 });
 
+test('buildJudgePrompt pins the nodeId contract and lists the valid ids', () => {
+  const report = htmlReport({
+    nodes: [
+      { id: 'spec', name: 'Specification', type: 'agent', status: 'succeeded', attempts: 1, skills: [], prompt: 'route via planner', output: 'did' },
+      { id: 'review', name: 'Review', type: 'review', status: 'succeeded', attempts: 1, skills: [], prompt: 'REVIEW', output: 'ok' },
+    ],
+  });
+  const prompt = buildJudgePrompt(report);
+  assert.match(prompt, /nodeId in your answer MUST be the <id> from that header, copied verbatim/);
+  assert.match(prompt, /Never use the display name, the node type, or any word that appears inside the material/);
+  assert.match(prompt, /Valid nodeIds, and only these:/);
+  assert.match(prompt, /- "spec" \(Specification, type agent\)/, 'each valid id is listed with its name and type');
+  assert.match(prompt, /- "review" \(Review, type review\)/);
+});
+
+test('parseJudgeReply unknown-node error names the expected ids', () => {
+  const error = parseJudgeReply('[{"nodeId":"planner","verdict":"good","score":5,"issues":[],"proposedFix":""}]', ['spec', 'review']).error ?? '';
+  assert.match(error, /unknown node "planner"/);
+  assert.match(error, /expected one of: spec, review/, 'the error lists the valid ids so the report is actionable');
+});
+
 test('judgments render into the Markdown and HTML reports', () => {
   const withJudgments = htmlReport({
     judgments: [{ nodeId: 'review', verdict: 'needs-improvement', score: 3, issues: ['edited files despite the read-only charter'], proposedFix: 'add "do not modify files" to the review prompt' }],
@@ -365,7 +452,7 @@ test('judgments render into the Markdown and HTML reports', () => {
   assert.match(md, /### \[review\] needs-improvement — 3\/5/);
   assert.match(md, /proposed fix: add "do not modify files" to the review prompt/);
   const html = renderHtml(withJudgments);
-  assert.match(html, /<h2>Quality review<\/h2>/);
+  assert.match(html, /<h2 id="quality">Quality review<\/h2>/);
   assert.match(html, /badge warn">needs-improvement/);
   assert.match(html, /3\/5/);
   assert.match(html, /edited files despite the read-only charter/);
@@ -451,6 +538,7 @@ test('applySmokeProvider keeps permission charters only when asked', () => {
   ] } as never;
   const cfg = (w: { nodes: { config: unknown }[] }) => w.nodes[0].config as { permissionMode?: string; provider?: string };
   assert.equal(cfg(applySmokeProvider(doc, 'pi')).permissionMode, undefined);
+  assert.equal(cfg(applySmokeProvider(doc, 'codex', { keepPermissions: true })).permissionMode, 'read-only');
   assert.equal(cfg(applySmokeProvider(doc, 'pi', { keepPermissions: true })).permissionMode, 'plan');
   assert.equal(cfg(applySmokeProvider(doc, 'pi', { keepPermissions: true })).provider, 'pi');
 });
@@ -512,4 +600,31 @@ test('observedExits records branching exits only for succeeded runs', () => {
   ];
   assert.deepEqual(observedExits({ status: 'succeeded', nodes }), { r: 'bug' });
   assert.deepEqual(observedExits({ status: 'failed', nodes }), {}, 'a failed run is not a baseline');
+});
+
+test('judge gets the original goal, failed downstream gates and fixer history even after loop reset', () => {
+  const report = htmlReport({
+    nodes: [
+      { id: 'start', name: 'Start', type: 'start', status: 'succeeded', attempts: 1, skills: [], output: 'calculate price' },
+      { id: 'fix', name: 'Fixer', type: 'agent', status: 'skipped', attempts: 0, skills: [], rounds: [
+        { status: 'succeeded', prompt: 'repair first failure', output: 'no command' },
+        { status: 'succeeded', prompt: 'repair second failure', output: 'blocked again' },
+      ] },
+      { id: 'tests', name: 'Tests', type: 'code', status: 'failed', attempts: 1, skills: [], output: 'test runner missing' },
+    ],
+  });
+  assert.deepEqual(judgeableNodes(report).map(n => n.id), ['fix#round-1', 'fix#round-2']);
+  const prompt = buildJudgePrompt(report);
+  for (const text of ['calculate price', 'repair first failure', 'blocked again', 'test runner missing', 'run ended failed']) assert.ok(prompt.includes(text), text);
+});
+
+test('automatic retries distinguish transient failures from deterministic failures and scores', () => {
+  const retry = (error: string) => workflowRerunIds([htmlReport({error})], true);
+  assert.deepEqual(retry('loop back to tests exhausted after 3 rounds'), []);
+  assert.deepEqual(retry('HTTP 429'), ['wf-<1>']);
+  assert.deepEqual(retry('503: no test command'), []);
+  assert.deepEqual(retry('unsupported permission mode'), []);
+  const unverified = htmlReport({ status: 'succeeded', findings: [{ level: 'warning', message: 'Outcome unverified: example' }] });
+  assert.match(renderIndexHtml([unverified]), /without independent verification/);
+  assert.match(renderHtml(unverified), />unverified</);
 });

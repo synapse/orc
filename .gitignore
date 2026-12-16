@@ -11,3 +11,6 @@ src-tauri/resources/
 graft/
 tasks/
 scripts/release-download-counts.mjs
+production-audit.html
+prompt-review.html
+orc-testing-process.html

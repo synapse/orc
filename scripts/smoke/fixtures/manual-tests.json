@@ -6,11 +6,11 @@
       "id": "checklist-from-plan-and-change",
       "description": "A concrete plan plus implementation report for a CLI flag must yield a checklist in the prompt's format, scoped to that change.",
       "context": {
-        "start": "Write the manual test checklist for the change: `orc list` gains a --json flag.",
-        "input": "Plan: add a --json flag to the `list` command of the `orctool` CLI (a small Node project, src/cli.js). Implementation report: src/cli.js now parses --json and prints the list of runs as JSON instead of a text table; without the flag the text table is unchanged. No UI, no config files touched. `npm test` passes (3 tests).",
+        "start": "Write the manual test checklist for the change: `orctool list` gains a --json flag.",
+        "input": "Plan: add a --json flag to the `list` command of the `orctool` CLI (a small Node project, src/cli.js). Implementation report: src/cli.js now parses --json and prints the list of runs as JSON instead of a text table; without the flag the text table is unchanged. No UI, no config files touched. No automated test result was supplied.",
         "files": {
           "package.json": "{\n  \"name\": \"orctool\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"bin\": { \"orctool\": \"src/cli.js\" }\n}\n",
-          "src/cli.js": "#!/usr/bin/env node\n// orctool list --json: print runs as JSON; default: text table.\nconsole.log('list ok');\n"
+          "src/cli.js": "#!/usr/bin/env node\nconst [command, flag] = process.argv.slice(2);\nif (command !== 'list' || (flag && flag !== '--json')) process.exit(1);\nconst runs = [{ id: 1, status: 'done' }];\nconsole.log(flag ? JSON.stringify(runs) : 'ID  STATUS\\n1   done');\n"
         }
       },
       "expect": {

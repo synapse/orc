@@ -43,7 +43,7 @@ test('Factory template is valid and uses the explicit node graph', () => {
   // Loops: bounded, with the right exhaustion mode on each.
   const specLoop = edge('spec-review', 'bad');
   assert.equal(specLoop.target, 'spec');
-  assert.equal(specLoop.loop?.maxCycles, 3);
+  assert.equal(specLoop.loop?.maxCycles, 4);
   assert.equal(specLoop.loop?.onExhausted, 'fail');
   const fixLoop = edge('fix');
   assert.equal(fixLoop.target, 'gate');
@@ -67,11 +67,102 @@ test('Factory template is valid and uses the explicit node graph', () => {
   const hintOf = (node: typeof review) => String((node.config as { promptHints?: string }).promptHints ?? '');
   assert.ok(hintOf(specReview).length > 20, 'spec-review names its review');
   assert.ok(hintOf(review).length > 20, 'review names its review');
-  // Spec/review carry their placement-time skills; the gate and fixer carry none.
+  // The spec node carries its self-check contract in promptHints: unique ids, probed
+  // boundaries, per-R-id mutant proof.
+  const specHint = hintOf(doc.nodes.find(n => n.id === 'spec')!);
+  assert.ok(specHint.length > 20, 'spec names its review contract');
+  for (const marker of ['grep the draft', 'state the boundary values explicitly', 'unproven', 'mutation proves', 'stated count', 'match the enumeration', 'one named test per contract clause', 'justify the floor and ceiling', 'the invalid-input cases that apply to this task', 'exact command and named test behind each R-id', 'list each feedback finding and the exact change that closes it', 'do not declare findings addressed']) {
+    assert.ok(specHint.includes(marker), `the spec hint carries ${marker}`);
+  }
+  const reviewHint = hintOf(review);
+  for (const marker of ['Pre-verdict self-check', 'CONFIRMED or SUSPECTED', 'wc -l', 'n/a - no ids supplied', 'checklist section']) {
+    assert.ok(reviewHint.includes(marker), `the review hint carries ${marker}`);
+  }
+  // The review hint also requires test-assertion evidence, quoted Verified commands,
+  // major severity for plan-contract violations, and one verdict wording.
+  const reviewEvidenceMarkers = ['would fail without the change', 'ls -A', 'npm test', 'plan-contract violation', 'major at minimum', 'single verdict'];
+  assert.ok(hintOf(doc.nodes.find(n => n.id === 'review')!).length > 20, 'review hint still names the review');
+  for (const marker of reviewEvidenceMarkers) {
+    assert.ok(reviewHint.includes(marker), `the review hint carries ${marker}`);
+  }
+  // The spec-review hint requires its literal Verified line.
+  const specReviewHint = hintOf(doc.nodes.find(n => n.id === 'spec-review')!);
+  assert.ok(specReviewHint.includes('Verified:'), 'the spec-review hint carries a Verified line');
+  // The implementer hint requires a post-completion conformance pass: real outputs,
+  // deviations for files beyond the plan, and no false no-change claims.
+  const implementHint = hintOf(doc.nodes.find(n => n.id === 'implement')!);
+  for (const marker of ['git status --short', 'ls -A', 'record a deviation', 'no changes were made']) {
+    assert.ok(implementHint.includes(marker), `the implement hint carries ${marker}`);
+  }
+  // The planner's verification contract must stay runnable by the project's checks/gate:
+  // standard discovery from the repo root, never a runner flag the gate will not pass, and
+  // never forbidding a file the test runner needs for discovery.
+  const promptOf = (node: typeof review) => String((node.config as { prompt?: string }).prompt ?? '');
+  const specPrompt = promptOf(doc.nodes.find(n => n.id === 'spec')!);
+  assert.match(specPrompt, /check gate runs as-is/, 'the planner keeps verification gate-compatible');
+  assert.match(specPrompt, /standard discovery from the repository root/, 'the planner names standard discovery');
+  assert.match(specPrompt, /never removing a file the runner needs for discovery/, 'the planner keeps runner-required discovery files');
+  // The implementer treats the checks as the source of truth and never deletes a file a
+  // fixer or check added to pass the suite, even when the plan omits it.
+  const implementPrompt = promptOf(doc.nodes.find(n => n.id === 'implement')!);
+  assert.match(implementPrompt, /Checks are the source of truth/, 'the implementer treats checks as the source of truth');
+  assert.ok(implementPrompt.includes('tests/__init__.py'), 'the implementer keeps discovery files a check needs');
+  // The implementer prompt permits review-feedback-driven additions with a test.
+  assert.match(implementPrompt, /review-feedback-driven/, 'implementer permits review-feedback-driven additions');
+  assert.match(implementPrompt, /plan-specified contract/, 'implementer references plan-specified contract');
+  // The fixer diagnoses from the check output and flags plan contradictions instead of
+  // silently fighting the plan, which is what made the gate/fix loop oscillate.
+  const fixPrompt = promptOf(doc.nodes.find(n => n.id === 'fix')!);
+  assert.match(fixPrompt, /## Deviations/, 'the fixer records plan contradictions');
+  assert.match(fixPrompt, /contradicts the plan/, 'the fixer flags fixes that contradict the plan');
+  assert.match(fixPrompt, /quote the failing command/, 'the fixer diagnoses from the check output');
+  assert.ok(fixPrompt.includes('{{start}}') && fixPrompt.includes('{{input}}'), 'the fixer keeps its placeholders');
+  // The spec-review node now carries a prompt override for numbered requirement ids.
+  const specReviewPrompt = promptOf(doc.nodes.find(n => n.id === 'spec-review')!);
+  assert.match(specReviewPrompt, /numbered requirement ids/, 'spec-review guides numbered requirement ids');
+  assert.match(specReviewPrompt, /One entry per requirement id/, 'spec-review requires one checklist entry per id');
+  assert.match(specReviewPrompt, /proving every clause of its R-id/, 'spec-review requires evidence per R-id');
+
+// Spec/review carry their placement-time skills; the gate and fixer carry none.
   assert.deepEqual(doc.nodes.find(n => n.id === 'spec')!.skillIds, ['skill-spec-driven-development']);
   assert.deepEqual(review.skillIds, ['skill-code-review-and-quality']);
   assert.deepEqual(doc.nodes.find(n => n.id === 'gate')!.skillIds, []);
   assert.deepEqual(doc.nodes.find(n => n.id === 'fix')!.skillIds, []);
+});
+
+test('Factory prompts carry the smoke-fix clauses for spec reconciliation, verbatim reporting and cache-noise review', () => {
+  const doc = template();
+  const promptOf = (id: string) => String((doc.nodes.find(n => n.id === id)!.config as { prompt?: string }).prompt ?? '');
+
+  // The spec node inherits the planner charter: the self-consistency pass reconciles test names and
+  // assertions against section 8 before emitting, and the reply carries no mid-draft corrections.
+  const specPrompt = promptOf('spec');
+  assert.match(specPrompt, /first write the final list of test names from \u00a78/, 'the planner fixes the test-name list first');
+  assert.match(specPrompt, /correct every test-name reference to match that list/, 'the planner corrects stale test names');
+  assert.match(specPrompt, /a renamed or merged test appears only under its final name/, 'renamed tests appear only under their final name');
+  assert.match(specPrompt, /include every assertion the invariant demands/, 'invariants demand every assertion they name');
+  assert.match(specPrompt, /an invariant that counts calls demands the call-count assertion, not only exception identity/, 'call-count invariants demand call-count assertions');
+  assert.match(specPrompt, /never emit mid-draft corrections or revision notes/, 'the reply carries no mid-draft corrections');
+  assert.match(specPrompt, /rewrite the section instead of annotating the change/, 'changed names and counts rewrite the section');
+  assert.doesNotMatch(specPrompt, /self-consistency pass: every file named/, 'the old file-only self-consistency pass is gone');
+
+  // The implement node keeps its factory prompt override: verbatim quotes, collected-test counts, pinned deviations.
+  const implementPrompt = promptOf('implement');
+  assert.match(implementPrompt, /Quote command output verbatim in fenced blocks and never paraphrase it inside a block labeled as literal output/, 'command output is quoted verbatim');
+  assert.match(implementPrompt, /Failure and error counts you report must equal the number of tests the runner collected \(accounting for subTests explicitly\)/, 'reported counts equal collected tests');
+  assert.match(implementPrompt, /if a reported count cannot come from the collected tests, re-run the command and quote the real output/, 'impossible counts trigger a re-run');
+  assert.match(implementPrompt, /If a deviation leaves a contract case unpinned by any test, add the smallest test that pins it/, 'deviations pin their contract cases');
+
+  // The review node inherits the reviewer charter: cache artifacts are noise, never findings or verdict gates.
+  const reviewPrompt = promptOf('review');
+  assert.match(reviewPrompt, /Untracked bytecode\/cache artifacts \(`__pycache__\/`, `\*\.pyc`, etc\.\) are test-run noise regardless of which agent's run created them/, 'cache artifacts are noise from any run');
+  assert.match(reviewPrompt, /never raise them as findings, required changes, or a reason to gate the verdict/, 'cache artifacts never gate the verdict');
+  assert.match(reviewPrompt, /Never propose config files \(e\.g\. `\.gitignore`\) that the plan excludes from scope/, 'out-of-scope config files are never proposed');
+  // The carve-out protects the artifact, not the claim: an explicit clean-tree claim contradicted by an
+  // observed artifact is a minor finding (node smoke 2026-12-18_11-58-47 implementer-clean-tree-claim-contradicted).
+  assert.match(reviewPrompt, /The bytecode\/cache carve-out never suppresses a claim check/, 'the carve-out cannot bury a contradicted clean-tree claim');
+  assert.match(reviewPrompt, /the artifact itself is never a gate and never blocks approval on its own/, 'the artifact itself never gates the verdict');
+  assert.doesNotMatch(reviewPrompt, /artifacts your own test run generated/, 'the old own-run-only cleanup clause is gone');
 });
 
 function fake(doc: Workflow, replies: Record<string, string>, gateCode: string, cwd: string): Workflow {

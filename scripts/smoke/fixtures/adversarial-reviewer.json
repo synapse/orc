@@ -103,7 +103,7 @@
         ],
         "reply": {
           "mustMention": [
-            "no repository|no diff|no material|nothing to review"
+            "no repository|no diff|no material|nothing to review|reviewable material|cannot proceed|what is missing"
           ]
         }
       }

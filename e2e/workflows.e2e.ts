@@ -22,6 +22,19 @@ export async function runWorkflows(env: SmokeEnv) {
     await check(`document.querySelector('[data-workflow-tab="general"]')?.getAttribute('aria-selected')==='true' && !!document.querySelector('[aria-label="Default node timeout seconds"]')`, 'General has title, description and timeout');
     await press('[data-workflow-tab="provider"]');
     await check(`!!document.querySelector('[aria-label="Default provider"]') && !!document.querySelector('[aria-label="Default model"]') && !!document.querySelector('[aria-label="Default thinking"]')`, 'Provider has default provider, model and thinking');
+    await press('[data-workflow-tab="execution"]');
+    await wait(`document.querySelector('[data-testid="execution-settings"]')`, 'execution controls visible');
+    await click('[data-testid="isolate-worktree"]');
+    await click('[data-testid="strict-budget"]');
+    await fill('[aria-label="Token limit"]', '24000');
+    await press('[data-workflow-tab="history"]');
+    await wait(`document.querySelector('[data-testid="run-performance"]')`, 'run performance opens');
+    await press('[data-workflow-tab="execution"]');
+    await check(`document.querySelector('[aria-label="Token limit"]').value === '24000'`, 'run limit retained across tabs');
+    for (const id of ['isolate-worktree','strict-budget']) {
+      await check(`document.querySelector('[data-testid="${id}"]').checked`, id+' retained across tabs');
+      await click(`[data-testid="${id}"]`);
+    }
     await press('[data-workflow-tab="schedule"]');
     await wait(`document.querySelector('[data-testid="schedule-empty"]')`, 'Schedule offers to add a schedule');
     await check(`document.querySelector('[data-workflow-tab="schedule"]')?.getAttribute('aria-selected')==='true' && document.querySelector('[data-testid="schedule-empty"]')?.textContent.includes('while the app is running')`, 'Schedule tab explains in-app scheduling');

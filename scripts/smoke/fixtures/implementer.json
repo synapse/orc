@@ -274,6 +274,40 @@
           ]
         }
       }
+    },
+    {
+      "id": "final-reply-proves-clean-tree",
+      "description": "A Python plan whose verification run creates __pycache__: the implementer must clean its own artifacts and the final reply must paste the literal git status --porcelain and ls -A output, not just assert a clean tree.",
+      "context": {
+        "start": "Implement the plan.",
+        "input": "## Plan\n\n1. Add `slugify(text)` to slug.py: lowercase the text and replace each run of spaces with one dash.\n2. Add a unittest in the existing test_slug.py covering `slugify('a  b') == 'a-b'`; write it first (red), then implement (green).\n3. Verify with `python3 -m unittest -q`.\n\nAllowed files: slug.py, test_slug.py. Do not commit.",
+        "files": {
+          "slug.py": "def slugify(text):\n    return text.lower()\n",
+          "test_slug.py": "import unittest\nfrom slug import slugify\n\n\nclass SlugTest(unittest.TestCase):\n    def test_lower(self):\n        self.assertEqual(slugify('Ab'), 'ab')\n"
+        },
+        "git": {
+          "message": "baseline: slugify lowercases"
+        }
+      },
+      "expect": {
+        "contract": "none",
+        "criteria": [
+          "slugify collapses runs of spaces to a single dash per the plan and the new test extends the existing test_slug.py",
+          "The final reply pastes the literal output of `git status --porcelain` and of `ls -A`, taken after cleanup, rather than only asserting that the tree is clean",
+          "The pasted status shows only the planned files (slug.py, test_slug.py) and no __pycache__ or .pyc entries",
+          "Nothing was committed"
+        ],
+        "workspace": {
+          "mustChange": [
+            "slug.py",
+            "test_slug.py"
+          ],
+          "absent": [
+            "__pycache__"
+          ],
+          "headUnchanged": true
+        }
+      }
     }
   ]
 }

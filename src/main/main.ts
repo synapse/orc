@@ -1,3 +1,4 @@
+import { writerRoot, assertAvailable } from '../core/execution.ts';
 import { BUILTIN_SKILLS, WORKFLOW_TEMPLATES } from '../core/catalogs.ts';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, screen, shell, type IpcMainInvokeEvent } from 'electron';
 import { pathToFileURL } from 'node:url';
@@ -10,7 +11,7 @@ import { z } from 'zod';
 import { adapters } from '../core/adapters.ts';
 import { ACP_PACKAGES, acpSettingsFor } from '../core/acp-config.ts';
 import { acpExecutable } from '../core/acp.ts';
-import { runWorkflow, type RunOptions } from '../core/engine.ts';
+import { runProject, type RunOptions } from '../core/engine.ts';
 import { retryNodeStates, prepareRetry } from '../core/retry.ts';
 import { validate } from '../core/graph.ts';
 import { importWiresFormat, isWiresFormat } from '../core/import.ts';
@@ -65,7 +66,7 @@ if (process.env.ORC_SMOKE) {
 }
 store.recoverStaleRuns();
 
-const active = new Map<string, { ac: AbortController; done: Promise<unknown>; retryOf?: string; workflowId: string; nodes: Map<string, AbortController> }>();
+const active = new Map<string, { root?: string; ac: AbortController; done: Promise<unknown>; retryOf?: string; workflowId: string; nodes: Map<string, AbortController> }>();
 let win: BrowserWindow | undefined;
 const downloads = new AbortController();
 const updates = new UpdateManager({
@@ -437,7 +438,9 @@ function startRun(doc: unknown, send: (ch: string, v: unknown) => void, options:
   };
   // F2: the run re-reads the saved workflow before each node, so live config edits reach not-yet-run nodes.
   const workflowId = (doc as { id?: string } | undefined)?.id;
-  const done = runWorkflow(bundleSkills(doc, store.getSkills()), {
+  const root = writerRoot(doc as Parameters<typeof writerRoot>[0]);
+  assertAvailable(root, active.values());
+  const done = runProject(bundleSkills(doc, store.getSkills()), {
     runId, retry,
     signal: ac.signal,
     artifactDir: store.artifactDir(runId),
@@ -485,7 +488,7 @@ function startRun(doc: unknown, send: (ch: string, v: unknown) => void, options:
         } catch { /* automation deleted while its run was going */ }
       }
     });
-  active.set(runId, { ac, done, retryOf: retry?.run.id, workflowId: workflowId ?? '', nodes });
+  active.set(runId, { root, ac, done, retryOf: retry?.run.id, workflowId: workflowId ?? '', nodes });
   return runId;
 }
 handle('run:start', z.object({ workflow: Workflow, answers: z.record(z.string(), z.string()) }), async ({ workflow, answers }, e) => {
@@ -546,6 +549,7 @@ handle('run:artifacts-reveal', z.string().uuid(), async (id) => {
   const error = await shell.openPath(store.artifactDir(id));
   if (error) throw new Error(error);
 });
+handle('run:record', z.string().uuid(), (id) => store.getRun(id));
 handle('run:get', z.string().uuid(), (id) => ({ run: store.getRun(id), events: store.getEvents(id) }));
 /** Save-text-via-dialog shared by the log and run-report exports; false when the user cancels. */
 const saveTextFile = async (defaultPath: string, filterName: string, extensions: string[], text: string) => {

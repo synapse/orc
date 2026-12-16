@@ -71,6 +71,7 @@ export interface OrcApi {
   stopNode(request: { runId: string; nodeId: string }): Promise<void>;
   restartNode(request: { runId: string; nodeId: string }): Promise<void>;
   listRuns(workflowId?: string): Promise<RunSummary[]>;
+  getRunRecord(id: string): Promise<RunRecord>;
   getRun(id: string): Promise<{ run: RunRecord; events: RunEvent[] }>;
   listArtifacts(runId: string): Promise<ArtifactFile[]>;
   openArtifact(request: { runId: string; name: string }): Promise<void>;

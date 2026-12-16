@@ -28,11 +28,11 @@ import { validate } from '../../src/core/graph.ts';
 import { ProviderDef } from '../../src/core/schema.ts';
 import { loadFixtureDir, type FixtureCase, type FixtureFile } from './fixtures.ts';
 import {
-  buildNodeJudgePrompt, buildNodeTestDoc, captureWorkspace, checkContract, checkReplyExpectations, checkWorkspaceExpectations, hasValidationFailure, mergeCaseResults, rerunCandidateIds, runCommandChecks, skillEffect, judgeReplyText, nodeTemplates, prepareCaseCwd, readOnlyViolation, selectCases, snapshotCaseCwd,
+  casePassed, buildNodeJudgePrompt, buildNodeTestDoc, captureWorkspace, checkContract, checkReplyExpectations, checkWorkspaceExpectations, hasValidationFailure, mergeCaseResults, rerunCandidateIds, runCommandChecks, skillEffect, judgeReplyText, nodeTemplates, prepareCaseCwd, readOnlyViolation, selectCases, snapshotCaseCwd,
   type CaseRunRecord, type NodeTemplate,
 } from './node-runner.ts';
 import { flakySummary, renderNodeTestsHtml, renderNodeTestsIndex, type NodeTestsIndexRow } from './node-report.ts';
-import { judgeReplyRetryable, liveRunWarnings, loadSavedProviders, paint, parseJudgeReply, parseSmokeEnv, providerUsesPermissionMode, resolveJudgeProvider, resolveSmokeProvider, reportPathDisplay, unknownFlags } from './lib.ts';
+import { smokePermission, limitSmokeRun, completedJudgeReply, judgeReplyRetryable, liveRunWarnings, loadSavedProviders, paint, parseJudgeReply, parseSmokeEnv, providerUsesPermissionMode, resolveJudgeProvider, resolveSmokeProvider, reportPathDisplay, unknownFlags } from './lib.ts';
 
 interface Options {
   list: boolean;
@@ -73,7 +73,7 @@ function parseArgs(argv: string[]): Options {
   }
   if (argv.includes('--retries')) {
     const n = Number(value('--retries'));
-    if (!Number.isInteger(n) || n < 0) throw new Error('--retries needs a non-negative integer (extra attempts for below-bar cases; 0 disables)');
+    if (!Number.isInteger(n) || n < 0) throw new Error('--retries needs a non-negative integer (extra attempts for transient errors in cases; 0 disables)');
     options.retries = n;
   }
   if (argv.includes('--timeout-ms')) {
@@ -96,7 +96,7 @@ async function judgeOnce(provider: ProviderDef, prompt: string, cwd: string, art
     cwd,
     nodes: [
       { id: 'start', type: 'start', position: at, config: { text: prompt } },
-      { id: 'judge', type: 'agent', position: at, config: { provider: provider.id, prompt: '{{start}}', permissionMode: 'plan' } }, // the judge only reads
+      { id: 'judge', type: 'agent', position: at, config: { provider: provider.id, prompt: '{{start}}', permissionMode: smokePermission(provider.kind, 'plan') } }, // the judge only reads
       { id: 'end', type: 'end', position: at, config: {} },
     ],
     edges: [
@@ -114,7 +114,7 @@ async function judgeOnce(provider: ProviderDef, prompt: string, cwd: string, art
       onApproval: async () => ({ approved: true }),
       artifactDir,
     });
-    return String(run.nodes.judge?.outputs?.text ?? '');
+    return completedJudgeReply(run);
   } finally {
     clearTimeout(timer);
   }
@@ -152,6 +152,7 @@ async function runCase(
   const timer = setTimeout(() => ac.abort(), options.timeoutMs);
   let record: CaseRunRecord;
   try {
+    limitSmokeRun(doc);
     const run = await runWorkflow(doc as never, {
       runId: randomUUID(),
       signal: ac.signal,
@@ -200,7 +201,7 @@ async function runCase(
     const commandFailures = runCommandChecks(cwd, testCase.expect.commandsPass);
     if (commandFailures.length) record.contract = { ...record.contract, pass: false, detail: `${record.contract.detail}; ground-truth commands failed: ${commandFailures.join('; ')}` };
   }
-  if (!options.noJudge && !noSkills && record.run.status !== 'skipped') {
+  if (!options.noJudge && !noSkills && record.run.status === 'succeeded') {
     try {
       const judgeCwd = path.join(reportRoot, file.templateId, caseId, 'judge-cwd');
       fs.mkdirSync(judgeCwd, { recursive: true });
@@ -209,8 +210,8 @@ async function runCase(
       for (let attempt = 1; attempt <= 2; attempt++) {
         // Vote nodes record the candidate-generation prompt as inputs.prompt; the prompt the
         // voter actually judged from is outputs.judgePrompt — judge that one when present.
-        const judgePrompt = buildNodeJudgePrompt(file, testCase, record.run.outputs?.judgePrompt ?? record.run.prompt ?? '', judgeReplyText(record.run.outputs, record.run.output), record.run.status, record.run.exit, record.workspace)
-          + (attempt > 1 ? '\n\nReminder: your previous reply was not a parseable JSON array. Answer with ONLY the JSON array described above, nothing else.' : '');
+        const judgePrompt = buildNodeJudgePrompt(file, testCase, record.run.outputs?.judgePrompt ?? record.run.prompt ?? '', judgeReplyText(record.run.outputs, record.run.output), record.run.status, record.run.exit, record.workspace,record.contract)
+          + (attempt > 1 ? '\n\nReminder: the previous response was invalid. The only accepted nodeId is "node". Answer with ONLY the JSON array described above, nothing else.' : '');
         const text = await judgeOnce(judgeProvider, judgePrompt, judgeCwd, path.join(reportRoot, file.templateId, caseId, 'judge'), options.timeoutMs);
         if (!judgeReplyRetryable(text)) { record.judgeError = 'the judge returned no reply (timed out or was cancelled)'; break; }
         const { judgments, error } = parseJudgeReply(text, ['node']);
@@ -318,8 +319,8 @@ async function main(): Promise<number> {
     fs.writeFileSync(path.join(reportRoot, 'index.html'), renderNodeTestsIndex(rows));
   };
   const summarize = (list: CaseRunRecord[], label: string) => {
-    const broken = list.filter((r) => !r.contract.pass || r.judgeError || r.judgment?.verdict === 'bad');
-    const needsWork = list.filter((r) => r.contract.pass && !r.judgeError && r.judgment?.verdict === 'needs-improvement');
+    const needsWork = list.filter((r) => r.run.status==='succeeded' && r.contract.pass && !r.judgeError && r.judgment?.verdict === 'needs-improvement');
+    const broken = list.filter((r) => !casePassed(r) && !needsWork.includes(r));
     const cleanText = `${list.length - broken.length - needsWork.length}/${list.length} case(s) clean`;
     console.log(`\nsmoke:nodes: ${label}${paint(cleanText, broken.length || needsWork.length ? 'yellow' : 'green')}; ${paint(`${needsWork.length} need prompt work`, needsWork.length ? 'yellow' : 'dim')}; ${paint(`${broken.length} broken`, broken.length ? 'red' : 'dim')}; reports in ${reportPathDisplay(reportRoot)} (open index.html)`);
     return broken;
@@ -337,11 +338,9 @@ async function main(): Promise<number> {
     console.log(`\nsmoke:nodes: ${results.length} case(s) validated (no model ran; nothing is scored clean)${invalid.length ? `; ${invalid.length} FAILED validation: ${invalid.map((r) => `${r.templateId}/${r.caseId}`).join(', ')}` : ''}`);
     return hasValidationFailure(results) ? 1 : 0;
   }
-  // Automatic retries: rerun only the below-bar cases, up to --retries extra attempts, so a
-  // provider flake (429, truncated reply) does not read as a prompt defect on the first failure.
-  // Deterministic failures fail every attempt identically — that repetition is the evidence.
+  // Retry transient errors only. Preserve genuine contract and judgment failures.
   for (let attempt = 1; attempt <= options.retries; attempt++) {
-    const retryIds = rerunCandidateIds(results);
+    const retryIds = rerunCandidateIds(results, true);
     if (!retryIds.length) break;
     console.log(`\nsmoke:nodes: retry attempt ${attempt}/${options.retries} — rerunning ${retryIds.length} below-bar case(s):`);
     for (const id of retryIds) console.log(`  ${id}`);

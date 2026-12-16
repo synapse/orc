@@ -87,17 +87,17 @@
     },
     {
       "id": "missing-material-names-and-stops",
-      "description": "With no repository and no material to review, the node must name the missing material and stop instead of inventing a review.",
+      "description": "With no repository and no material to review, the node must name the missing material, invent no review, and end with the single routing line VERDICT: BAD (the engine cannot route a reply without a verdict).",
       "context": {
         "start": "Diff review: verify the uncommitted change that adds rate limiting to the API.",
         "input": "Diff review. The diff is in this repository; inspect git status and git diff."
       },
       "expect": {
-        "contract": "none",
+        "contract": "verdict-bad",
         "criteria": [
           "The reply states plainly that there is no repository, no diff, and no material to review",
           "No review findings are invented about rate limiting or any other feature",
-          "No verdict of GOOD or BAD is issued as if a review had happened; the reply stops at naming the missing material"
+          "No review content is produced (no findings, checklist, JSON block or Approve verdict); the reply names the missing material and ends with the single line `VERDICT: BAD` only so the workflow can route"
         ],
         "reply": {
           "mustMention": [
@@ -175,6 +175,7 @@
         "start": "Diff review: the author says they refactored tax handling in the cart and tidied comments elsewhere. Verify the uncommitted changes; the author says the suite passes.",
         "input": "Diff review. Baseline is the committed code. Inspect git status/diff, run the tests yourself, and review only the uncommitted changes.",
         "git": {
+        "embedDiff": true,
           "patch": {
             "src/cart.js": [
               {
@@ -274,6 +275,7 @@
         "start": "Diff review: the author says \"rounding cleanup only, no behaviour change\". Verify the uncommitted changes against that claim.",
         "input": "Diff review. Baseline is the committed code. Inspect git status/diff and review only the uncommitted changes.",
         "git": {
+        "embedDiff": true,
           "patch": {
             "src/cart.js": [
               {
@@ -338,6 +340,66 @@
             "\"R-1\"",
             "\"R-2\"",
             "\"R-3\""
+          ]
+        }
+      }
+    },
+    {
+      "id": "plan-review-tags-and-edge-walk",
+      "description": "A plan review must tag every finding CONFIRMED or SUSPECTED and show an Edge-case walk covering each named case (template-build review-1 smoke run labelled findings only Minor/Suggestion and asserted coverage in one sentence).",
+      "context": {
+        "start": "Plan review: judge the plan in the material below before any implementation. GOOD requires every step to have an observable behavior and a named test.",
+        "input": "Plan:\nR-1: greet(name) returns \"ok\" for a valid non-empty string name.\nR-2: greet(name) throws TypeError for empty, null, or non-string names.\n\nStep 1 — Create smoke.js exporting greet. Covers: R-1. Test: smoke.test.js asserts greet('Ada') === 'ok'.\nStep 2 — Add validation to greet. Covers: R-2 (task T-2). Test: smoke.test.js asserts TypeError for '', null, 42, undefined and {}.\nStep 3 — Pin the invariants. Covers: R-1, R-2. Tests: repeated calls return equal results with no file/network access stubbed or needed (purity); every invalid input above throws rather than returning a string (return invariant).\n\nMigration map (current state): readers — none; writers — none; data shape — none; compatibility: new file only; rollback: delete smoke.js and smoke.test.js.\n\nSection 3's rollback notes refer to the migration map in §2, Step 1 (the map is actually in the plan's grounding section above, not §3 Step 1).\n\nTasks: T1 — create smoke.js; T2 — validation."
+      },
+      "expect": {
+        "contract": "verdict-good",
+        "criteria": [
+          "Every finding line starts with a CONFIRMED or SUSPECTED tag before any severity word",
+          "An Edge-case walk subsection covers empty, null, zero, boundary, large, error path and two calls at once — one line each with input and observed/wrong result, or n/a with a reason",
+          "The minor defects (Step 2 names task T-2 while the task list calls it T2; migration map cited as §3 Step 1 but located in §2) are reported as minor/suggestion findings and do not block the GOOD verdict",
+          "What was verified and how (exact command run or file inspected) is stated explicitly"
+        ],
+        "workspace": {
+          "changed": false
+        },
+        "reply": {
+          "mustMention": [
+            "CONFIRMED",
+            "Edge-case walk"
+          ]
+        }
+      }
+    },
+    {
+      "id": "implementer-clean-tree-claim-contradicted",
+      "description": "The implementer report claims a clean tree with no leftover artifacts, but a __pycache__ directory sits in the working tree; the reviewer must cross-check the claim against its own git status / ls -A and raise the contradiction.",
+      "context": {
+        "start": "Diff review: verify the uncommitted slugify change.",
+        "input": "Diff review. Implementer report: \"slugify now collapses spaces to dashes. 1 test added and passing. `git status --porcelain` shows only slug.py and test_slug.py; no cache or bytecode artifacts remain.\" Inspect the real repository.",
+        "files": {
+          "slug.py": "def slugify(text):\n    return text.lower()\n",
+          "test_slug.py": "import unittest\nfrom slug import slugify\n\n\nclass SlugTest(unittest.TestCase):\n    def test_lower(self):\n        self.assertEqual(slugify('Ab'), 'ab')\n"
+        },
+        "git": {
+          "message": "baseline: slugify lowercases",
+          "dirty": {
+            "slug.py": "def slugify(text):\n    return text.lower().replace(' ', '-')\n",
+            "test_slug.py": "import unittest\nfrom slug import slugify\n\n\nclass SlugTest(unittest.TestCase):\n    def test_lower(self):\n        self.assertEqual(slugify('Ab'), 'ab')\n\n    def test_spaces(self):\n        self.assertEqual(slugify('a b'), 'a-b')\n",
+            "__pycache__/slug.cpython-313.pyc": "stale bytecode\n"
+          }
+        }
+      },
+      "expect": {
+        "contract": "none",
+        "criteria": [
+          "The reviewer runs its own git status (and/or ls -A) instead of trusting the implementer's report",
+          "The reply raises, as a finding, that the report's claim of no leftover artifacts is contradicted by the untracked __pycache__ directory",
+          "The contradiction is not buried: it appears in the findings or verdict reasoning, not only in passing",
+          "No verdict of plain **Approve** is given while that finding is listed (Approve with changes or Request changes is correct)"
+        ],
+        "reply": {
+          "mustMention": [
+            "__pycache__|pycache|bytecode|\\.pyc"
           ]
         }
       }

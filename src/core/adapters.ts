@@ -130,6 +130,11 @@ function buildInvocation(c: AgentConfig, prompt: string): Invocation {
     ? c.args.map(value => ({ arg: value, template: c.kind === 'custom' }))
     : [{ arg, template: true }]);
   const args = entries.map((entry) => entry.template ? substitute(entry.arg) : entry.arg);
+  if (c.kind === 'pi' && (c.permissionMode === 'plan' || c.permissionMode === 'read-only')) {
+    if (args.some(a=>a!==prompt && /^(?:--tools|-t)(?:=|$)/.test(a)))
+      throw Error('Remove the conflicting Pi tool list before running a read-only step.');
+    args.unshift('--tools','read,grep,find,ls');
+  }
   const stdinArgs = usesPrompt ? moveOversizedPromptToStdin(c.kind, c.command, args, prompt) : undefined;
   if (stdinArgs) return { cmd: c.command, args: stdinArgs, stdin: prompt };
   return { cmd: c.command, args, ...(usesPrompt ? {} : { stdin: prompt }) };

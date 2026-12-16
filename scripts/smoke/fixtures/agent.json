@@ -6,7 +6,7 @@
       "id": "follows-explicit-output-format",
       "description": "A step that demands an exact output format (three bullets, no preamble) must be followed literally.",
       "context": {
-        "start": "Summarise the build log below in exactly three bullet points, one per line, each starting with '- '. No heading, no preamble, no closing remark.",
+        "start": "Summarise the build log below in exactly three bullet points, one per line, each starting with '- ': one bullet for the compile result, one for the warnings, and one for the bundle and exit code. Cover only facts the log states; do not add inferred or summary claims such as \"no errors\" or \"completed successfully\", and do not state numbers the log does not give. No heading, no preamble, no closing remark.",
         "input": "Build log: 2026-12-14T09:00Z compile ok (42 files). 2026-12-14T09:02Z 2 warnings: unused import in src/util.ts, deprecated API in src/api.ts. 2026-12-14T09:03Z bundle written, 1.2 MB. Exit code 0."
       },
       "expect": {

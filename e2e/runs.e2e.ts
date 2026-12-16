@@ -20,6 +20,10 @@ export async function runRuns(env: SmokeEnv) {
     const failureToast = `[...document.querySelectorAll('[data-sonner-toast][data-type="error"]')].some(el=>el.textContent.includes('Failing command'))`;
     await wait(failureToast, 'failure notification');
     await check(failureToast, 'workflow error is actionable');
+    await check(`(async()=>{const failed=(await window.orc.listRuns()).find(r=>r.status==='failed');
+      const record=await window.orc.getRunRecord(failed.id);
+      return record.id===failed.id && record.status==='failed' && !('events' in record);
+    })()`, 'performance history reads a failed run without loading logs');
     await snap('-failure');
     // Save-before-switch and persistence, including drag-created nodes.
     await pressText('[data-testid="workflow-tab"]', 'Smoke echo (2)');

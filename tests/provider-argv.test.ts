@@ -122,3 +122,14 @@ test('custom CLI argv can inline the prompt or stream it over stdin', posixOnly,
   assert.deepEqual(stdin.argv, ['--flag'], 'no prompt placeholder means no prompt on the command line');
   assert.equal(stdin.run.nodes.agent.inputs?.prompt, PROMPT, 'the prompt, skills included, is handed to stdin instead');
 });
+
+test('Pi restricts read-only tasks and missing assignments at invocation time',posixOnly,async()=>{
+  for(const mode of ['plan','read-only']) {
+    const r=await capture('pi-read-'+mode,provider('pi'),{permissionMode:mode});
+    assert.deepEqual(r.argv.slice(0,2),['--tools','read,grep,find,ls']);
+  }
+  const blocked=await capture('pi-missing',provider('pi'),{permissionMode:'acceptEdits',requireTaskItem:true});
+  assert.deepEqual(blocked.argv.slice(0,2),['--tools','read,grep,find,ls']);
+  assert.match(blocked.argv.at(-1)!,/Report this blocker only/);
+  await assert.rejects(capture('pi-conflict',provider('pi'),{permissionMode:'plan',args:['--tools','bash']}),/conflicting Pi tool list/);
+});

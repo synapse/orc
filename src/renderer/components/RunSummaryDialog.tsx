@@ -1,7 +1,7 @@
 import type { RunRecord, TokenUsage } from '../../core/schema.ts';
 import { formatUsage, totalTokens } from '../../core/usage.ts';
 import { buildRunSummary } from '../utils/run-summary.ts';
-import { buildRunReport } from '../utils/run-report.ts';
+import { buildDiagnostics, buildRunReport } from '../utils/run-report.ts';
 import { errorMessage } from '../utils/errors.ts';
 import { formatElapsed } from './elapsed.tsx';
 import { Modal } from './Modal.tsx';
@@ -25,14 +25,14 @@ const OUTCOME_LABEL: Record<string, string> = { succeeded: 'Succeeded', failed: 
 export function RunSummaryDialog({ run, onClose }: { run: RunRecord; onClose: () => void }) {
   const summary = buildRunSummary({ ...run, graph: run.snapshot.nodes });
   const outcome = OUTCOME_LABEL[summary.status] ?? summary.status;
-  const exportReport = async () => {
+  const exportReport = async (safe = false) => {
     if (typeof orc.exportReport !== 'function') {
       toast.error('Export report needs an app restart to pick up the new bridge method.');
       return;
     }
     try {
-      const name = `${run.snapshot.name}-${new Date(run.startedAt).toISOString().replace(/[:.]/g, '-')}`;
-      if (await orc.exportReport({ name, text: buildRunReport(run) })) toast.success('Report saved', { description: 'Markdown report written to the chosen file.' });
+      const name = safe ? 'run-diagnostics' : `${run.snapshot.name}-${new Date(run.startedAt).toISOString().replace(/[:.]/g, '-')}`;
+      if (await orc.exportReport({ name, text: safe ? buildDiagnostics(run) : buildRunReport(run) })) toast.success('Report saved', { description: 'Markdown report written to the chosen file.' });
     } catch (error) {
       toast.error(errorMessage(error));
     }
@@ -48,12 +48,14 @@ export function RunSummaryDialog({ run, onClose }: { run: RunRecord; onClose: ()
           <span className="flex-1 text-xs text-muted-foreground">
             {summary.succeeded} succeeded · {summary.failed} failed · {summary.skipped} skipped
           </span>
-          <Button size="sm" variant="outline" data-testid="summary-export-report" onClick={exportReport}>Export report</Button>
+          <Button size="sm" variant="outline" data-testid="summary-export-report" onClick={() => exportReport()}>Export full report</Button>
+          <Button size="sm" variant="outline" data-testid="summary-diagnostics" onClick={() => exportReport(true)}>Export anonymous counts</Button>
           <Button size="sm" data-testid="summary-close" onClick={onClose}>Close</Button>
         </>
       )}
     >
       <div className="flex flex-col gap-4">
+        {run.originalCwd && run.snapshot.cwd !== run.originalCwd && <p className="break-all text-xs">Retained Git worktree · {run.snapshot.cwd}</p>}
         {summary.error && <p className="text-xs text-destructive">{summary.error}</p>}
         <div className="grid grid-cols-3 gap-3">
           <div>

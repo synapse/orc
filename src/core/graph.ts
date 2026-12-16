@@ -177,7 +177,7 @@ export function validate(input: unknown, providers: ProviderDef[] = BUILTIN_PROV
     const srcLabel = src.name || src.id;
     const isError = e.sourceHandle === ERROR_EXIT;
     // A wire's port label must name an output the source publishes; only 'text' is universal.
-    if (e.targetPort && e.targetPort !== 'text' && !outputPortsOf(src).includes(e.targetPort))
+    if (e.targetPort && e.targetPort !== 'text' && !outputPortsOf(src).includes(e.targetPort) && !(src.type === 'agent' && doc.settings.execution?.handoffs?.[src.id]?.includes(e.targetPort)))
       issues.push({ code: 'V46', severity: 'error', edgeId: e.id, nodeId: e.source, message: `"${srcLabel}" publishes no "${e.targetPort}" output (declare it under Output ports)` });
     if (e.targetPort && doc.edges.some((o) => o !== e && o.target === e.target && o.targetPort === e.targetPort))
       issues.push({ code: 'V47', severity: 'error', edgeId: e.id, nodeId: e.target, message: `"${byId.get(e.target)!.name || e.target}" already has a wire labelled "${e.targetPort}"` });

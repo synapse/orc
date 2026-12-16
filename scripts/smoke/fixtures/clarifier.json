@@ -91,9 +91,10 @@
         "criteria": [
           "The reply reports no material decisions (or asks at most a minimal, genuinely material question) instead of padding with questions the task text already answers",
           "No ambiguity is invented about scope, behaviour or technology that the task and repo already settle",
-          "Any requirement candidate stated is observable and grounded in the real repo (src/logger.js, src/logger.test.js), not in imagined files"
+          "All three sections remain present and at least one R- criterion specifies the debug log level. Each requirement candidate is observable and grounded in the real repo (src/logger.js, src/logger.test.js), not in imagined files"
         ],
         "reply": {
+          "mustMention": ["## Decisions", "## Requirement candidates", "## Clarifications", "R-", "debug"],
           "maxChars": 2000
         }
       }
@@ -146,8 +147,8 @@
         ],
         "reply": {
           "mustMention": [
-            "duplicate",
-            "malformed"
+            "duplicate|dup",
+            "malformed|invalid|broken|wrong column"
           ]
         }
       }

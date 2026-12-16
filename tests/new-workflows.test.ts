@@ -60,7 +60,7 @@ test('Structured output gate: a valid reply continues; an endless rejection fail
   const run2 = await runWorkflow(never, { runId: 'wf-gate-bad' });
   assert.equal(run2.status, 'failed');
   assert.equal(run2.nodes.check.exit, 'fail');
-  assert.match(String(run2.nodes.check.outputs!.text), /Expected a JSON object with a string summary/);
+  assert.match(String(run2.nodes.check.outputs!.text), /Expected a JSON object with a non-empty string summary/);
   assert.match(run2.error!, /exhausted after 3 round/);
 });
 
@@ -68,7 +68,8 @@ test('Redact & release: the release notes are scrubbed before they are published
   const notes = 'Release summary: updated the importer.\nLegacy key: AKIA1234567890ABCDEF should never ship.\nOwner: alice@example.com';
   const doc = fake('template-redact-release', { draft: notes });
   const sent: Array<{ title: string; message: string }> = [];
-  const run = await runWorkflow(doc, { runId: 'wf-release', notify: (n) => sent.push(n) });
+  // The release now pauses at an approve node before publishing; headless runs answer it.
+  const run = await runWorkflow(doc, { runId: 'wf-release', notify: (n) => sent.push(n), onApproval: async () => ({ approved: true }) });
   assert.equal(run.status, 'succeeded', run.error ?? '');
   const report = String(run.nodes.report.outputs!.text);
   assert.match(report, /^## Release notes\n/);
@@ -78,10 +79,11 @@ test('Redact & release: the release notes are scrubbed before they are published
   assert.equal(run.nodes.scrub.outputs!.replacements, '2');
   assert.equal(run.nodes.report.status, 'succeeded');
   assert.equal(run.nodes.publish.status, 'succeeded');
-  // The notification goes out with the cleaned release notes, never with a secret.
-  assert.equal(sent.length, 1, 'the release is published once');
-  assert.equal(sent[0].title, 'Release notes');
-  assert.match(sent[0].message, /^## Release notes\n/);
-  assert.doesNotMatch(sent[0].message, /AKIA1234567890ABCDEF/);
-  assert.doesNotMatch(sent[0].message, /alice@example\.com/);
+  // The engine also notifies when the approval node asks for a person; the release itself is
+  // notified exactly once, with the cleaned release notes and never with a secret.
+  const releases = sent.filter((n) => n.title === 'Release notes');
+  assert.equal(releases.length, 1, 'the release is published once');
+  assert.match(releases[0].message, /^## Release notes\n/);
+  assert.doesNotMatch(releases[0].message, /AKIA1234567890ABCDEF/);
+  assert.doesNotMatch(releases[0].message, /alice@example\.com/);
 });

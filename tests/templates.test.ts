@@ -26,7 +26,12 @@ function fake(id: string, replies: Record<string, string>, testsExit = 0): Workf
 
 test('Plan, approve & build each task: builds every planned task, then reviews', async () => {
   const approvals: string[] = [];
-  const run = await runWorkflow(fake('template-each', { plan: '```json\n["task A", "task B"]\n```', 'plan-review': 'VERDICT: GOOD', 'final-review': 'VERDICT: GOOD' }),
+  const doc = fake('template-each', { plan: '```json\n["task A", "task B"]\n```', 'plan-review': 'VERDICT: GOOD', 'final-review': 'VERDICT: GOOD' });
+  // fake() blanks every code node for determinism, but initialize-tasks must really parse the plan's
+  // fenced JSON array — the tasks foreach iterates its output, so restore the shipped code.
+  const rawInit = WORKFLOW_TEMPLATES.find((w) => w.id === 'template-each')!.nodes.find((n) => n.id === 'initialize-tasks')!;
+  Object.assign(doc.nodes.find((n) => n.id === 'initialize-tasks')!.config, structuredClone(rawInit.config));
+  const run = await runWorkflow(doc,
     { runId: 't1', onApproval: async ({ message }) => { approvals.push(message); return { approved: true }; } });
   assert.equal(run.status, 'succeeded', run.error ?? '');
   assert.match(approvals[0], /task A/);
@@ -145,8 +150,11 @@ test('Release & commit: a clean review writes the notes and report, then commits
     notes: '# Release notes — Foo\n\n## Added\n- x',
     report: '# Final report — Foo\n\n## Verdict\ndone',
   });
-  // The review's {{ask[reviewedPaths]…}} lives in promptHints: the launch dialog collects it and fills it in
-  // at launch, the same way the app does.
+  // The {{ask[reviewedPaths]…}} lives in the start node's task text and the review reads it back as
+  // {{vars.reviewedPaths}}: the launch dialog collects it and fills it in at launch, the same way the
+  // app does. fake() blanks the start text, so put the ask back before collecting.
+  const rawStart = WORKFLOW_TEMPLATES.find((w) => w.id === 'template-release')!.nodes.find((n) => n.id === 'start')!;
+  Object.assign(doc.nodes.find((n) => n.id === 'start')!.config, { text: (rawStart.config as any).text });
   const askKey = findAsks(doc)[0];
   assert.ok(askKey, 'the review ask is collected for the launch dialog');
   const launched = fillAsks(doc, { [askKey]: 'src/foo.ts' });
@@ -177,4 +185,20 @@ test('Security & hardening audit: a confirmed finding is fixed and re-verified b
     assert.equal(run.nodes.review.history!.length, 1, 'the review ran twice');
     assert.equal(run.nodes.notify.status, 'succeeded');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('Each accepts complete structured slices without losing the approved criteria',async t=>{
+  const a={id:'T1',task:'add a test',prerequisites:[],acceptance_criteria:['test runs'],verification:'npm test'};
+  for(const [tasks,valid] of [[[a],true],[[a,a],false],[[{...a,prerequisites:['later']}],false],[[{...a,verification:''}],false]] as const) {
+    const cwd=fs.mkdtempSync(path.join(os.tmpdir(),'orc-each-'));
+    t.after(()=>fs.rmSync(cwd,{recursive:true,force:true}));
+    const doc=fake('template-each',{plan:'\x60\x60\x60json\n'+JSON.stringify(tasks)+'\n\x60\x60\x60','plan-review':'VERDICT: GOOD','final-review':'VERDICT: GOOD'});
+    doc.cwd=cwd;
+    const init=WORKFLOW_TEMPLATES.find(w=>w.id==='template-each')!.nodes.find(n=>n.id==='initialize-tasks')!;
+    Object.assign(doc.nodes.find(n=>n.id===init.id)!.config,init.config);
+    const result=await runWorkflow(doc,{runId:'each',onApproval:async()=>({approved:true})});
+    assert.equal(result.status,valid?'succeeded':'failed',result.error ?? '');
+    if(valid) assert.match(String(result.nodes.build.inputs?.prompt),/test runs/);
+    else assert.equal(result.nodes.build.status,'skipped');
+  }
 });

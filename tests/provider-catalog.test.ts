@@ -58,7 +58,7 @@ test('catalog invocations preserve complete CLI argument order and optional sett
   };
   assert.deepEqual(build('claude').args, ['-p', 'Full task', '--output-format', 'stream-json', '--verbose', '--settings', '{"disableAllHooks":true}', '--disable-slash-commands', '--model', 'chosen model', '--effort', 'high', '--permission-mode', 'plan', '--extra', 'one argument']);
   assert.deepEqual(build('codex').args, ['exec', '--json', '--skip-git-repo-check', '-c', 'skills.include_instructions=false', '-c', 'skills.bundled.enabled=false', '-m', 'chosen model', '-c', 'model_reasoning_effort="high"', '--sandbox', 'workspace-write', '--extra', 'one argument', 'Full task']);
-  assert.deepEqual(build('pi').args, ['-p', '-a', '--mode', 'json', '--no-session', '--no-skills', '--model', 'chosen model', '--thinking', 'high', '--extra', 'one argument', 'Full task']);
+  assert.deepEqual(build('pi').args, ['--tools', 'read,grep,find,ls', '-p', '-a', '--mode', 'json', '--no-session', '--no-skills', '--model', 'chosen model', '--thinking', 'high', '--extra', 'one argument', 'Full task']);
   assert.deepEqual(build('omp').args, ['-p', '--auto-approve', '--mode', 'json', '--no-session', '--no-skills', '--model', 'chosen model', '--thinking', 'high', '--extra', 'one argument', 'Full task']);
   assert.deepEqual(build('hermes').args, ['chat', '-q', 'Full task', '--format', 'stream-json', '--yolo', '--ignore-rules', '-m', 'chosen model', '--reasoning', 'high', '--extra', 'one argument']);
   assert.deepEqual(build('opencode').args, ['run', '--format', 'json', '--model', 'chosen model', '--auto', '--extra', 'one argument', 'Full task']);

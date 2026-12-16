@@ -23,6 +23,8 @@ const roundLines = (round: NodeRun): string[] => {
     lines.push(`- Duration: ${duration(Math.max(0, Date.parse(round.finishedAt) - Date.parse(round.startedAt)))}`);
   }
   if (round.usage) lines.push(`- Usage: ${formatUsage(round.usage)}`);
+  if (round.promptVersion) lines.push('- Prompt revision: ' + round.promptVersion.id);
+  if (round.bypassed) lines.push('- Optional agent bypassed. Input passed through unchanged.');
   const prompt = round.inputs?.prompt;
   if (typeof prompt === 'string' && prompt) lines.push('', 'Prompt:', '', ...fenced(prompt));
   if (round.error) lines.push('', 'Error:', '', round.error);
@@ -72,4 +74,11 @@ export function buildRunReport(run: RunRecord): string {
     lines.push('');
   }
   return `${lines.join('\n').trimEnd()}\n`;
+}
+export function buildDiagnostics(run: RunRecord) {
+  const nodes = Object.values(run.nodes);
+  return ['# Anonymous run counts', ...['succeeded','failed','skipped','cancelled','running','pending'].map(
+    status => '- ' + status + ' ' + nodes.filter(n => n.status === status).length),
+    '- optional bypasses ' + nodes.filter(n => n.bypassed).length,
+    '- retried steps ' + nodes.filter(n => n.attempt > 1).length].join('\n');
 }

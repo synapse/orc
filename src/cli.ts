@@ -2,7 +2,7 @@
 // Headless runner: node src/cli.ts <workflow.json>   (Ctrl+C cancels and kills agent process trees)
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { runWorkflow } from './core/engine.ts';
+import { runProject } from './core/engine.ts';
 import { validate } from './core/graph.ts';
 import { fillAsks, findAskDefinitions } from './core/asks.ts';
 import { resolveRunInput } from './core/fileInputs.ts';
@@ -53,7 +53,7 @@ if (asks.length) {
 
 const ac = new AbortController();
 process.on('SIGINT', () => { console.error('\ncancelling…'); ac.abort(); });
-const run = await runWorkflow(doc, {
+const run = await runProject(doc, {
   runId: randomUUID(), signal: ac.signal, providers,
   notify: ({ title, message }) => console.error(`\n🔔 ${title}\n${message}`),
   // Approval nodes: decide in the terminal (y = approve; anything else rejects and becomes the note).
@@ -75,6 +75,7 @@ const run = await runWorkflow(doc, {
     }
   },
 });
+if (run.originalCwd && run.snapshot.cwd !== run.originalCwd) console.error('Worktree',run.snapshot.cwd);
 console.error(`run ${run.status}${run.error ? `: ${run.error}` : ''}`);
 for (const [id, node] of Object.entries(run.nodes)) if (node.usage) console.error(`[${id}] ${formatUsage(node.usage)}`);
 process.exit(run.status === 'succeeded' ? 0 : 1);

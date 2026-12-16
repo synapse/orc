@@ -52,6 +52,7 @@ contextBridge.exposeInMainWorld('orc', {
   stopNode: invoke('run:stop-node'),
   restartNode: invoke('run:restart-node'),
   listRuns: invoke('run:list'),
+  getRunRecord: invoke('run:record'),
   getRun: invoke('run:get'),
   listArtifacts: invoke('run:artifacts'),
   openArtifact: invoke('run:artifact-open'),

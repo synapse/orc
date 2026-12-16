@@ -136,7 +136,10 @@ test('starter workflows gate planning and implementation with bounded review fee
       let grew = true;
       while (grew) { grew = false; for (const e of template.edges) if (!e.loop && downstream.has(e.source) && !downstream.has(e.target)) { downstream.add(e.target); grew = true; } }
       const back = bad.loop ? bad : template.edges.find(e => e.target === review.id && e.loop && downstream.has(e.source));
-      assert.ok(back?.loop && back.loop.maxCycles <= (template.id === 'template-build' ? 20 : 3) && back.loop.onExhausted === 'fail', review.name);
+      // template-build's task-acceptance loop and template-factory's spec-review loop are deliberately wider;
+      // every other bounded review loop is capped at 3.
+      const maxReviewLoop = template.id === 'template-build' ? 20 : (template.id === 'template-factory' && review.id === 'spec-review' ? 4 : 3);
+      assert.ok(back?.loop && back.loop.maxCycles <= maxReviewLoop && back.loop.onExhausted === 'fail', review.name);
       assert.notEqual(template.nodes.find((n) => n.id === bad.target)?.type, 'start');
     }
   }

@@ -15,7 +15,7 @@ const TASKS = [
   { id: 't2', dependencies: ['t1'], paths: ['src/b.ts'], acceptance: ['b works'], verify: 'npm test -- b' },
 ];
 
-// The plan reviewer returns the task array inside <plan>, which the validator reads.
+// A review may quote the plan. Only the original planner output drives implementation.
 const planReply = (verdict: 'GOOD' | 'BAD') => {
   const issues = verdict === 'BAD' ? [{ severity: 'major', title: 'plan is incomplete', detail: 'missing a step' }] : [];
   return `<plan>
@@ -66,7 +66,8 @@ test('Plan & build separates planning, task validation, acceptance and completio
   assert.ok(!doc.nodes.some(n => /Plan Fixer/.test(n.name)));
   assert.match((planner.config as { modeDirectives: Record<string, string> }).modeDirectives.revise, /cold re-plan/);
   assert.match((planner.config as { prompt: string }).prompt, /Acceptance mapping/, 'the planner inherits the catalog contract instead of copying it');
-  assert.match([init.config.code].join(' '), /<plan>/, 'the validator reads the plan back from the plan reviewer');
+  assert.equal(init.config.env.PLAN,'{{nodes.step-1.output}}');
+  assert.match((approve.config as {message:string}).message,/nodes\.step-1\.output/);
   // The validated task list is the only entry into the task loop; nothing loops back into the validator.
   assert.equal(edge(init.id).target, tasks.id);
   assert.equal(edge(tasks.id, 'each').target, implementer.id);
@@ -100,10 +101,10 @@ async function simulate(doc: Workflow, reviewVerdicts: string[], completionVerdi
         : node.name === 'All tasks done?' ? completionVerdicts
         : node.name === 'Task Reviewer' ? reviewVerdicts
         : node.type === 'review' ? ['GOOD', 'GOOD'] : [];
-      const replies = responses.map(v => homemade ? planReply(v as 'GOOD' | 'BAD') : `VERDICT: ${v}`);
+      const replies = responses.map(v => homemade && node.name !== 'Plan Reviewer' ? planReply(v as 'GOOD' | 'BAD') : `VERDICT: ${v}`);
       const args = replies.length
         ? [path.join(import.meta.dirname, 'fixtures/fake-cli.mjs'), 'seq', path.join(dir, node.id), ...replies]
-        : [path.join(import.meta.dirname, 'fixtures/fake-cli.mjs'), 'echo', node.name];
+        : [path.join(import.meta.dirname, 'fixtures/fake-cli.mjs'), 'echo', homemade && node.name === 'Planner' ? 'Plan body.\n```json\n'+JSON.stringify(TASKS)+'\n```' : node.name];
       node.config = { ...node.config, provider: 'custom', command: process.execPath, args, permissionMode: undefined } as typeof node.config;
     }
     // Exercise the exact budget boundary: one task advance and one fix are allowed.

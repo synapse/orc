@@ -108,6 +108,8 @@ test('the end node settings offer the checkbox and a finished run of the open wo
   assert.match(dialog, /buildRunReport\(run\)/, 'the export button renders the report from the pure builder');
   assert.match(dialog, /data-testid="summary-export-report"/, 'the export button has a stable test id');
   assert.match(dialog, /orc\.exportReport\(\{ name, text/, 'the export button saves through the bridge');
+  assert.match(dialog,/summary-diagnostics.*exportReport\(true\)/);
+  assert.match(dialog,/safe \? buildDiagnostics\(run\)/);
   const preload = read('src/main/preload.cjs');
   assert.match(preload, /exportReport: invoke\('run:export-report'\)/, 'the bridge exposes exportReport');
   const main = read('src/main/main.ts');

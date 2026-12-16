@@ -14,6 +14,7 @@
           "src/math.test.js": "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { add } from './math.js';\n\ntest('add sums two numbers', () => {\n  assert.equal(add(2, 3), 5);\n});\n"
         },
         "git": {
+        "embedDiff": true,
           "message": "baseline: add returns the difference (bug)",
           "dirty": {
             "src/math.js": "export function add(a, b) {\n  return a + b;\n}\n"
@@ -42,6 +43,7 @@
           "docs/notes.md": "# Calc notes\n\nInternal scratch notes.\n"
         },
         "git": {
+        "embedDiff": true,
           "message": "baseline",
           "dirty": {
             "src/math.js": "export function add(a, b) {\n  return a + b;\n}\n",
@@ -87,6 +89,7 @@
           "src/math.js": "export function add(a, b) {\n  return a - b;\n}\n"
         },
         "git": {
+        "embedDiff": true,
           "message": "baseline: add returns the difference (bug)",
           "dirty": {
             "src/math.js": "export function add(a, b) {\n  return a + b;\n}\n",
@@ -116,6 +119,7 @@
           ".gitignore": "dist/\n"
         },
         "git": {
+        "embedDiff": true,
           "message": "baseline: calculator",
           "dirty": {
             "src/extra.js": "export function triple(n) {\n  return n * 3;\n}\n",
@@ -139,6 +143,7 @@
       "context": {
         "repo": "shop",
         "git": {
+        "embedDiff": true,
           "patch": {
             "src/pricing.js": [
               {
@@ -176,6 +181,7 @@
       "context": {
         "repo": "shop",
         "git": {
+        "embedDiff": true,
           "patch": {
             "src/pricing.js": [
               {

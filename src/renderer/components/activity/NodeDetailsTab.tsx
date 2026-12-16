@@ -24,6 +24,8 @@ export function NodeDetailsTab({ run, selectedNode, node, failedNode, retryDisab
   return (
     <ScrollArea className="min-h-0 flex-1">
       <div className="node-run-details px-4 pt-3 pb-4 text-xs">
+        {run?.originalCwd && run.snapshot.cwd !== run.originalCwd &&
+          <p className="mb-2 break-all">Retained Git worktree · {run.snapshot.cwd}</p>}
         {!node ? (
           <Empty className="py-6">
             <EmptyHeader><EmptyMedia><Icon name="bot" /></EmptyMedia><EmptyTitle>Select a node from a run</EmptyTitle><EmptyDescription>Inspect its resolved inputs, output, and earlier review rounds.</EmptyDescription></EmptyHeader>
@@ -34,6 +36,7 @@ export function NodeDetailsTab({ run, selectedNode, node, failedNode, retryDisab
               {run?.snapshot.nodes.find((snapshotNode) => snapshotNode.id === selectedNode)?.name || selectedNode} ·{' '}
               <span className={cn(stopped ? 'st-stopped' : `st-${node.status}`)}>{stopped ? 'stopped' : node.status}</span> · attempt {node.attempt}
             </strong>
+            {node.bypassed && <p>Optional step skipped for a short task. Input passed through unchanged.</p>}
             {node.usage && <p className="node-usage mt-1 text-[11px] text-muted-foreground">{formatUsage(node.usage)}</p>}
             {node.sessionId && <p className="mt-1 text-[11px] text-muted-foreground">Provider session {node.sessionId.slice(0, 8)}{node.inputs?.sessionResumed ? ' · continued' : ''}</p>}
             {node.reusedFromRunId && <p className="mt-1 text-[11px] text-muted-foreground">Output reused from the previous run.</p>}

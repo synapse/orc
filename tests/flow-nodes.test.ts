@@ -629,3 +629,9 @@ test('discover lists a glob relative to the workflow cwd; over maxFiles fails; a
     assert.match(deepRun.nodes.disco.error!, /deeper than 32/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('parseItems takes the last fenced JSON array even after earlier code fences', () => {
+  const plan = '# Plan\n\n```\nnot json, just a code sample\n```\n\nmore text\n\n```json\n["T1: first", "T2: second"]\n```\n';
+  assert.deepEqual(parseItems(plan), ['T1: first', 'T2: second']);
+  assert.deepEqual(parseItems('```json\n["a"]\n```\n```\nx\n```\n```json\n["b"]\n```'), ['b'], 'the last parseable array wins');
+});

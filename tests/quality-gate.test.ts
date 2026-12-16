@@ -605,6 +605,13 @@ test('needs-refinement with no refinement loop connected → FAILED, never a sil
   assert.equal(run.status, 'failed');
   assert.match(run.error ?? '', /quality gate/i);
   assert.notEqual(run.status, 'succeeded', 'issues must not be bypassed by a missing loop');
+  doc.nodes.push({id:'findings',type:'text',position:at,config:{template:'Changes required: {{nodes.gate.outputs.report}}'}});
+  doc.edges.push({id:'report',source:'gate',sourceHandle:'needs-refinement',target:'findings'},{id:'done',source:'findings',target:'end'});
+  const audit=await withMock({critic1:[critique([{issue_id:'VIS-001',severity:'critical',title:'Broken'}])]},
+    ()=>runWorkflow(doc,{runId:'audit',providers:MOCK_PROVIDER}));
+  assert.equal(audit.status,'succeeded',audit.error ?? '');
+  assert.equal(audit.nodes.gate.exit,'needs-refinement');
+  assert.match(audit.nodes.findings.outputs!.text,/Changes required[\s\S]*VIS-001/);
 });
 
 // ----------------------------------------------------------------------------
@@ -634,6 +641,7 @@ test('Premium Website Creation: a clean run passes both gates and writes the rep
   };
   const run = await withMock(replies, () => runWorkflow(fakePremium(cwd), { runId: 'gate-p1', artifactDir, providers: CUSTOM_PROVIDERS }));
   assert.equal(run.status, 'succeeded', run.error ?? '');
+  assert.match(String(run.nodes.refiner.inputs?.prompt),/Required by the quality gate.*issue_id/);
   assert.equal(run.nodes['gate-1'].outputs?.state, 'APPROVED');
   assert.equal(run.nodes['gate-2'].outputs?.state, 'APPROVED');
   assert.deepEqual(run.loopState?.cycles?.['gate-1-loop'], undefined, 'no refinement cycle');
@@ -704,7 +712,13 @@ test('frontend presets each wire the Design Quality Gate per the spec', () => {
       assert.ok(gate.config.requireArtifacts.some((a: any) => a.path === 'design-system.md'));
       assert.ok(gate.config.requireArtifacts.some((a: any) => a.path === 'tokens.json'));
       assert.equal(gate.config.critiqueNode, 'critic');
-      assert.ok(!gate.config.refinementLoopId);
+      assert.equal(gate.config.refinementLoopId, 'gate-loop');
+      assert.equal(gate.config.refinerNode, 'builder');
+      // The refinement loop originates at the gate and goes back to the builder, bounded.
+      const loop = doc.edges.find((e: any) => e.id === 'gate-loop');
+      assert.ok(loop && loop.source === gate.id && loop.target === 'builder' && !!loop.loop, `${id}: gate-loop must loop the gate back to the builder`);
+      assert.equal(loop!.loop.maxCycles, 3);
+      assert.equal(loop!.loop.onExhausted, 'fail');
       assert.equal(doc.edges.find((e: any) => e.source === gate.id && e.sourceHandle === 'approved')?.target, 'end');
     }
     assert.ok(reviewNodes.length >= 1, `${id}: must carry review stages`);

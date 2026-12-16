@@ -102,12 +102,13 @@ test('severity-gate reads the last JSON block and also accepts a bare array', as
   assert.equal(bare.gate.exit, 'fail', 'a bare JSON array is an issue list');
 });
 
-test('severity-gate passes without JSON by default, and fails with ON_MISSING=fail', async () => {
-  const lax = await runGate('severity-gate', { input: 'All good, I found nothing. VERDICT: Approve' });
-  assert.equal(lax.gate.exit, 'pass');
+test('severity-gate fails without JSON by default, and only warns with ON_MISSING=pass', async () => {
+  const strict = await runGate('severity-gate', { input: 'All good, I found nothing. VERDICT: Approve' });
+  assert.equal(strict.gate.exit, 'fail', 'the missing JSON contract fails the gate by default');
+  assert.match(strict.gate.outputs!.text, /no JSON issue list/);
+  const lax = await runGate('severity-gate', { input: 'All good, I found nothing.', env: { ON_MISSING: 'pass' } });
+  assert.equal(lax.gate.exit, 'pass', 'ON_MISSING=pass downgrades the missing contract to a warning');
   assert.match(lax.gate.outputs!.text, /no JSON issue list/);
-  const strict = await runGate('severity-gate', { input: 'All good, I found nothing.', env: { ON_MISSING: 'fail' } });
-  assert.equal(strict.gate.exit, 'fail', 'ON_MISSING=fail enforces the JSON contract');
 });
 
 test('severity-gate honours a custom BLOCK_ON list', async () => {

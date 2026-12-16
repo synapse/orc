@@ -92,7 +92,7 @@ export function createStore(dir: string) {
   };
   const readJson = (f: string) => JSON.parse(fs.readFileSync(f, 'utf8'));
   const writeJson = (f: string, v: unknown) => {
-    fs.writeFileSync(`${f}.tmp`, JSON.stringify(v, null, 2));
+    fs.writeFileSync(`${f}.tmp`, JSON.stringify(v, null, path.dirname(f) === runDir ? undefined : 2));
     fs.renameSync(`${f}.tmp`, f); // atomic replace: a crash never leaves half a file
   };
   const preferenceFile = path.join(dir, 'preferences.json');
@@ -429,7 +429,15 @@ export function createStore(dir: string) {
       const f = path.join(runDir, `${safe(id)}.events.jsonl`);
       if (!fs.existsSync(f)) return [];
       const stat = fs.statSync(f);
-      return tailLines(f, stat.size, MAX_EVENTS).map((line) => JSON.parse(line));
+      const lines = tailLines(f, stat.size, MAX_EVENTS);
+      return lines.flatMap((line,i) => {
+        try { return [JSON.parse(line)]; }
+        catch (error) {
+          // A crash can interrupt the final append. Surface corruption elsewhere.
+          if (i === lines.length - 1) return [];
+          throw error;
+        }
+      });
     },
     listRuns: (workflowId?: string) =>
       ensureIndex()
