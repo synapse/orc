@@ -8,6 +8,7 @@ const KIND_ICON: Record<AdapterKind, string> = {
   omp: 'cpu',
   hermes: 'rocket',
   opencode: 'package',
+  freehand: 'sparkles',
   custom: 'terminal',
 };
 

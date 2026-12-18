@@ -21,6 +21,7 @@
           "omp",
           "hermes",
           "opencode",
+          "freehand",
           "custom"
         ]
       },

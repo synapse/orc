@@ -16,11 +16,21 @@ function withPlatform<T>(platform: NodeJS.Platform, run: () => T): T {
 test('Windows moves an oversized prompt to stdin for CLIs that read a piped prompt', () => {
   const prompt = `Task\n${'x'.repeat(20_000)}`;
   withPlatform('win32', () => {
-    for (const kind of ['claude', 'codex', 'pi', 'omp', 'opencode'] as const) {
+    for (const kind of ['claude', 'codex', 'pi', 'omp', 'opencode', 'freehand'] as const) {
       const invocation = build(kind, prompt);
       assert.equal(invocation.stdin, prompt, `${kind}: the prompt rides stdin`);
       assert.ok(!invocation.args.includes(prompt), `${kind}: argv no longer carries the prompt`);
     }
+  });
+});
+
+test('Windows moves an oversized Freehand prompt to stdin via -p -', () => {
+  const prompt = `Task\n${'x'.repeat(20_000)}`;
+  withPlatform('win32', () => {
+    const invocation = build('freehand', prompt);
+    assert.equal(invocation.stdin, prompt, 'freehand: the prompt rides stdin');
+    assert.ok(!invocation.args.includes(prompt), 'freehand: argv no longer carries the prompt');
+    assert.deepEqual(invocation.args.slice(0, 3), ['-p', '-', '--json'], 'freehand: -p - reads the task from stdin');
   });
 });
 

@@ -46,18 +46,22 @@ interface NodeState {
   hadText: boolean;
   hermesTextRun: number;
   hermesTextOpen: boolean;
+  freehandTextRun: number;
+  freehandTextOpen: boolean;
   piMessageId?: string;
   plainRun: number;
   plainOpen: boolean;
   stderrRun: number;
   stderrOpen: boolean;
-  tools: Map<string, { name: string; args: unknown; result?: string }>;
+  tools: Map<string, { name: string; args: unknown; result?: string; key?: string }>;
 }
 
 const emptyNodeState = (): NodeState => ({
   hadText: false,
   hermesTextRun: 0,
   hermesTextOpen: false,
+  freehandTextRun: 0,
+  freehandTextOpen: false,
   plainRun: 0,
   plainOpen: false,
   stderrRun: 0,
@@ -424,6 +428,50 @@ function opencodeBlocks(event: StdoutEvent, data: Obj, state: NodeState): Block[
   return [];
 }
 
+/** Freehand headless JSON (schema 1): text and reasoning stream `delta` and fold into one entry each, tools
+ * pair tool_start with tool_end by name (the events carry no id), and the terminal result repeats the summary
+ * only when no text deltas arrived (e.g. a replay gap). */
+function freehandBlocks(event: StdoutEvent, data: Obj, state: NodeState): Block[] {
+  const type = text(data.type) ?? '';
+  if (type === 'text') {
+    const body = text(data.delta) ?? '';
+    if (!body) return [];
+    state.hadText = true;
+    if (!state.freehandTextOpen) { state.freehandTextRun++; state.freehandTextOpen = true; }
+    return [{ key: keyFor(event.nodeId, `freehand:text:${state.freehandTextRun}`, 0, 'text'), nodeId: event.nodeId, kind: 'text', text: body, mode: 'append' }];
+  }
+  if (type === 'reasoning') {
+    const body = text(data.delta) ?? '';
+    if (!body) return [];
+    return [{ key: keyFor(event.nodeId, `freehand:reasoning:${state.freehandTextRun}`, 0, 'thinking'), nodeId: event.nodeId, kind: 'thinking', text: body, mode: 'append' }];
+  }
+  state.freehandTextOpen = false;
+  if (type === 'tool_start') {
+    const name = text(data.name) ?? 'tool';
+    const key = keyFor(event.nodeId, `freehand:tool:${event.seq}`, 0, 'code');
+    state.tools.set(name, { name, args: data.args, key });
+    return [{ key, nodeId: event.nodeId, kind: 'code', text: toolText(name, data.args), language: 'json', mode: 'replace', fresh: true }];
+  }
+  if (type === 'tool_end') {
+    const name = text(data.name) ?? 'tool';
+    const tool = state.tools.get(name) ?? { name, args: undefined };
+    const result = textFrom(data.result ?? data.output);
+    const key = tool.key ?? keyFor(event.nodeId, `freehand:tool:${event.seq}`, 0, 'code');
+    state.tools.set(name, { ...tool, result, key });
+    const body = [toolText(tool.name, tool.args), result].filter(Boolean).join('\n\n');
+    return body ? [{ key, nodeId: event.nodeId, kind: 'code', text: body, language: 'json', mode: 'replace' }] : [];
+  }
+  if (type === 'result') {
+    const body = text(data.summary) ?? '';
+    if (body && !state.hadText) {
+      state.hadText = true;
+      return [{ key: keyFor(event.nodeId, `freehand:result:${event.seq}`, 0, 'text'), nodeId: event.nodeId, kind: 'text', text: body, mode: 'replace' }];
+    }
+    return [];
+  }
+  return []; // session, model_call, context_edit, compaction and retry records carry nothing to show
+}
+
 /** Hermes stream-json: bare `text` deltas (concatenated byte for byte), `tool_use`/`tool_result` pairs keyed by
  * `tool_call_id`, and one terminal `result` envelope. Every record carries a numeric `timestamp`. */
 function hermesBlocks(event: StdoutEvent, data: Obj, state: NodeState): Block[] {
@@ -496,6 +544,12 @@ function parseStdout(line: string, event: StdoutEvent, state: NodeState): Block[
   const data = object(parsed);
   if (!data) return undefined;
   const type = text(data.type) ?? '';
+  // Freehand headless JSON: the session event carries `schema`, text/reasoning carry `delta`, tools are
+  // tool_start/tool_end, and the result carries `summary` — all specific enough to gate before the others.
+  if (type === 'session' && typeof data.schema === 'number') return freehandBlocks(event, data, state);
+  if (type === 'model_call' || type === 'tool_start' || type === 'tool_end') return freehandBlocks(event, data, state);
+  if ((type === 'text' || type === 'reasoning') && typeof data.delta === 'string') return freehandBlocks(event, data, state);
+  if (type === 'result' && typeof data.summary === 'string') return freehandBlocks(event, data, state);
   // Hermes stream-json tags every record with a numeric `timestamp` and uses bare `text`/`tool_use` names;
   // OpenCode's events carry `sessionID`, Claude's do not carry a numeric timestamp, so the gate stays specific.
   if (typeof data.timestamp === 'number' && typeof data.sessionID !== 'string'

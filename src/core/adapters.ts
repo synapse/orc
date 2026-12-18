@@ -80,8 +80,9 @@ function windowsCommandLineLength(cmd: string, args: string[]): number {
 
 /** Windows-only: return argv without the prompt argument when the prompt can ride stdin instead.
  * Only providers whose CLI reads a piped prompt when no prompt argument is given qualify.
- * Hermes is the exception: it needs its `-q` flag, so swap `-q <prompt>` for `--query-file -`
- * (Hermes reads the query from stdin there) and let the prompt ride stdin. */
+ * Hermes and Freehand are the exceptions: they need their prompt flag, so swap `-q <prompt>` for
+ * `--query-file -` and `-p <prompt>` for `-p -` (both read the task from stdin there) and let the
+ * prompt ride stdin. */
 function moveOversizedPromptToStdin(kind: AdapterKind, cmd: string, args: string[], prompt: string): string[] | undefined {
   const isWindows = process.platform === 'win32';
   const commandLineTooLong = windowsCommandLineLength(cmd, args) > WINDOWS_COMMAND_LINE_LIMIT;
@@ -91,6 +92,10 @@ function moveOversizedPromptToStdin(kind: AdapterKind, cmd: string, args: string
   if (kind === 'hermes') {
     if (args[index - 1] !== '-q') return undefined;
     return [...args.slice(0, index - 1), '--query-file', '-', ...args.slice(index + 1)];
+  }
+  if (kind === 'freehand') {
+    if (args[index - 1] !== '-p') return undefined;
+    return [...args.slice(0, index - 1), '-p', '-', ...args.slice(index + 1)];
   }
   if (!STDIN_PROMPT_KINDS.has(kind)) return undefined;
   return [...args.slice(0, index), ...args.slice(index + 1)];
@@ -215,6 +220,24 @@ const opencodeOutput = (line: string): Parsed => {
   }
   return parsed;
 };
+// Freehand headless JSON (`-p --json`, schema 1): the session event names the conversation, text and reasoning
+// stream as deltas, and the terminal result carries the summary plus the run's token and cost totals.
+const freehandOutput = (line: string): Parsed => {
+  const e = json(line);
+  if (e?.type === 'session' && typeof e.id === 'string') return { sessionId: e.id };
+  if (e?.type === 'text' && typeof e.delta === 'string') return { text: e.delta };
+  if (e?.type === 'result') return {
+    ...(typeof e.summary === 'string' && e.summary ? { final: e.summary } : {}),
+    ...(e.usage ? { usage: {
+      input: tokenCount(e.usage.input_tokens),
+      output: tokenCount(e.usage.output_tokens),
+      cacheRead: tokenCount(e.usage.cached_tokens),
+      cacheWrite: tokenCount(e.usage.cache_write_tokens),
+      ...costField(e.usage.cost_usd),
+    } } : {}),
+  };
+  return {};
+};
 export const adapters: Record<AdapterKind, Adapter> = {
   claude: {
     defaultCommand: defaultsFor('claude')?.command ?? '',
@@ -273,6 +296,11 @@ export const adapters: Record<AdapterKind, Adapter> = {
     defaultCommand: defaultsFor('opencode')?.command ?? '',
     build: buildInvocation,
     parseLine: opencodeOutput,
+  },
+  freehand: {
+    defaultCommand: defaultsFor('freehand')?.command ?? '',
+    build: buildInvocation,
+    parseLine: freehandOutput,
   },
   custom: {
     defaultCommand: defaultsFor('custom')?.command ?? '',

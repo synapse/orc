@@ -35,7 +35,7 @@ const SECOND_TEXT = `--- SKILL: ${SECOND.name} ---\n${SECOND.instructions}\n--- 
 /** What every provider receives: task plus both skills in attachment order. */
 const PROMPT = `${TASK}\n\nADDITIONAL INSTRUCTIONS:\n\n${SKILL_TEXT}\n\n${SECOND_TEXT}`;
 
-type ProviderId = 'claude' | 'codex' | 'pi' | 'omp' | 'hermes' | 'opencode' | 'custom';
+type ProviderId = 'claude' | 'codex' | 'pi' | 'omp' | 'hermes' | 'opencode' | 'freehand' | 'custom';
 const builtin = (id: ProviderId) => BUILTIN_PROVIDERS.find((p) => p.id === id)!;
 const provider = (id: ProviderId, patch: Partial<ProviderDef> = {}) => ProviderDef.parse({ ...builtin(id), ...patch });
 
@@ -91,6 +91,10 @@ test('default argv for every provider carries both skills in the prompt', posixO
   const opencode = await capture('opencode-default', provider('opencode'));
   assert.deepEqual(opencode.argv, ['run', '--format', 'json', PROMPT], 'opencode: the prompt is the final argument');
   assert.equal(opencode.run.nodes.agent.inputs?.prompt, PROMPT);
+
+  const freehand = await capture('freehand-default', provider('freehand'));
+  assert.deepEqual(freehand.argv, ['-p', PROMPT, '--json'], 'freehand: the headless task rides -p and the events ride --json');
+  assert.equal(freehand.argv.filter((arg) => arg === PROMPT).length, 1, 'freehand: the whole prompt is one argument');
 });
 
 test('configured argv keeps model, effort, permissions and extra args around the prompt', posixOnly, async () => {
@@ -111,6 +115,9 @@ test('configured argv keeps model, effort, permissions and extra args around the
 
   const opencode = await capture('opencode-configured', provider('opencode', { useHooks: true, useCliSkills: true }), { model: 'test-model', effort: 'high', permissionMode: 'auto', args: ['--extra', 'value'] });
   assert.deepEqual(opencode.argv, ['run', '--format', 'json', '--model', 'test-model', '--auto', '--extra', 'value', PROMPT], 'opencode: effort has no flag; auto opts into approvals');
+
+  const freehand = await capture('freehand-configured', provider('freehand'), { model: 'test-model', effort: 'high', args: ['--extra', 'value'] });
+  assert.deepEqual(freehand.argv, ['-p', PROMPT, '--json', '--model', 'test-model', '--effort', 'high', '--extra', 'value'], 'freehand: model, effort and extra args sit between the flags and the task');
 });
 
 test('custom CLI argv can inline the prompt or stream it over stdin', posixOnly, async () => {

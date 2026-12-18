@@ -18,6 +18,7 @@ export interface AcpExecutableResult {
  * This module stays free of Node imports because the renderer reads these defaults. */
 export const ACP_DEFAULTS: Partial<Record<AdapterKind, AcpSettings>> = {
   opencode: { command: 'opencode', args: ['acp'], env: {}, permission: 'reject' },
+  freehand: { command: 'freehand', args: ['acp'], env: {}, permission: 'reject' },
   codex: { command: 'npx', args: ['-y', '@agentclientprotocol/codex-acp'], env: {}, permission: 'reject' },
   claude: { command: 'npx', args: ['-y', '@agentclientprotocol/claude-agent-acp'], env: {}, permission: 'reject' },
   pi: { command: 'npx', args: ['-y', 'pi-acp'], env: {}, permission: 'reject' },

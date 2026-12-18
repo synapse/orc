@@ -94,7 +94,7 @@ test('loadSavedProviders parses a providers.json file and fails loudly on a corr
     { id: 'mine', name: 'Mine', kind: 'custom', command: 'echo', models: [] },
   ]));
   const parsed = loadSavedProviders(good);
-  assert.deepEqual(parsed.map((p) => p.id), ['claude', 'pi', 'omp', 'hermes', 'opencode', 'custom', 'mine'], 'the tombstoned codex is gone, the saved pi overrides the catalog, the custom provider is appended');
+  assert.deepEqual(parsed.map((p) => p.id), ['claude', 'pi', 'omp', 'hermes', 'opencode', 'freehand', 'custom', 'mine'], 'the tombstoned codex is gone, the saved pi overrides the catalog, the custom provider is appended');
   const pi = parsed.find((p) => p.id === 'pi')!;
   assert.equal(pi.name, 'My Pi', 'the saved override wins over the catalog entry');
   assert.deepEqual(pi.args, ['--provider', 'pc']);

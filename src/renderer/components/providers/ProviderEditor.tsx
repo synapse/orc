@@ -25,6 +25,7 @@ const PROMPT_FORM: Record<AdapterKind, string> = {
   omp: 'omp -p … <prompt>',
   hermes: 'hermes chat -q <prompt>',
   opencode: 'opencode run … <prompt>',
+  freehand: 'freehand -p … <prompt>',
   custom: '',
 };
 

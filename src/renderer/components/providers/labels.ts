@@ -7,5 +7,6 @@ export const KIND_LABEL: Record<AdapterKind, string> = {
   omp: 'OMP',
   hermes: 'Hermes',
   opencode: 'OpenCode',
+  freehand: 'Freehand',
   custom: 'Custom CLI',
 };

@@ -20,7 +20,7 @@
     "permissionLabel": "Permission mode",
     "permissionLabels": {
       "plan": "plan (read-only)",
-      "bypassPermissions": "bypassPermissions ⚠"
+      "bypassPermissions": "bypassPermissions \u26a0"
     },
     "invocation": {
       "args": [
@@ -112,7 +112,7 @@
     ],
     "permissionLabel": "Sandbox",
     "permissionLabels": {
-      "danger-full-access": "danger-full-access ⚠"
+      "danger-full-access": "danger-full-access \u26a0"
     },
     "invocation": {
       "args": [
@@ -381,7 +381,7 @@
     ],
     "permissionLabel": "Permissions",
     "permissionLabels": {
-      "auto": "auto-approve ⚠"
+      "auto": "auto-approve \u26a0"
     },
     "invocation": {
       "args": [
@@ -410,6 +410,57 @@
         },
         "{{args}}",
         "{{prompt}}"
+      ]
+    },
+    "models": [],
+    "args": [],
+    "env": {},
+    "useHooks": false,
+    "useCliSkills": false,
+    "enabled": true
+  },
+  {
+    "id": "freehand",
+    "name": "Freehand",
+    "kind": "freehand",
+    "command": "freehand",
+    "efforts": [
+      "none",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "permissions": [],
+    "permissionLabel": "Permission mode",
+    "invocation": {
+      "args": [
+        "-p",
+        "{{prompt}}",
+        "--json",
+        {
+          "when": "sessionResume",
+          "args": [
+            "--resume",
+            "{{sessionId}}"
+          ]
+        },
+        {
+          "when": "model",
+          "args": [
+            "--model",
+            "{{model}}"
+          ]
+        },
+        {
+          "when": "effort",
+          "args": [
+            "--effort",
+            "{{effort}}"
+          ]
+        },
+        "{{args}}"
       ]
     },
     "models": [],

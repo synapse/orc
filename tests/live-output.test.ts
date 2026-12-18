@@ -29,6 +29,23 @@ test('Claude streamed messages update in place and expose thinking and tool code
   assert.match(entries[2].text, /^Read\n\{/);
 });
 
+test('Freehand headless JSON streams text, folds tool pairs, and repeats the summary only on a gap', () => {
+  const entries = liveEntries([
+    stdout(json({ type: 'session', schema: 1, id: 'ses-a' })),
+    stdout(json({ type: 'reasoning', delta: 'Thinking ' })),
+    stdout(json({ type: 'reasoning', delta: 'through it.' })),
+    stdout(json({ type: 'text', delta: 'Hello ' })),
+    stdout(json({ type: 'text', delta: 'world' })),
+    stdout(json({ type: 'tool_start', name: 'bash', args: { command: 'ls' } })),
+    stdout(json({ type: 'tool_end', name: 'bash', output: 'a.ts', ok: true })),
+    stdout(json({ type: 'result', status: 'done', summary: 'Hello world' })),
+  ]);
+  assert.deepEqual(entries.map((entry) => entry.kind), ['thinking', 'text', 'code']);
+  assert.equal(entries[0].text, 'Thinking through it.');
+  assert.equal(entries[1].text, 'Hello world');
+  assert.match(entries[2].text, /bash[\s\S]*a\.ts/);
+});
+
 test('ACP updates stream messages, then thinking, tool results and plans in order', () => {
   const acp = (update: any): RunEvent => ({ runId: 'run', seq: seq++, ts: '2026-11-19T10:00:00Z', type: 'acp', nodeId: 'agent', update });
   const events = [
