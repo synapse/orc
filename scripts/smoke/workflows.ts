@@ -12,10 +12,11 @@
 // nothing waits for a person.
 //
 // Usage:
-//   npm run smoke:workflows -- [--list] [--only id1,id2] [--validate-only] [--no-examples]
+//   npm run smoke:workflows -- [--list] [--only id1,id2] [--from n] [--validate-only] [--no-examples]
 //                              [--cwd dir] [--env-file .env] [--report-dir dir] [--timeout-ms n]
 //                              [--providers providers.json] [--no-judge] [--keep-permissions] [--record-expectations]
 //                              [--retries n] [--progress]
+//   --from n start at the nth selected workflow (1-based); earlier workflows are skipped.
 //   --progress  print the pending plan, live per-node transitions and the per-node timing
 //   table (silent by default — the report already carries the same numbers)
 //   --retries n extra attempts (default 3) for transient provider errors only.
@@ -39,13 +40,14 @@ import { formatUsage } from '../../src/core/usage.ts';
 import { ProviderDef, Workflow } from '../../src/core/schema.ts';
 import { createNodeProgress } from './node-progress.ts';
 import { calibrationStats, calibrationReport, controls } from './readiness.ts';
-import { localPrScript, seedScenario, verifyScenario } from './scenarios.ts';
-import { smokeOutcome, smokePermission, applySmokeProvider, autoAnswers, buildJudgePrompt, buildReport, checkExpectedExits, judgeableNodes, limitSmokeRun, completedJudgeReply, judgeReplyRetryable, liveRunWarnings, loadExpectations, loadSavedProviders, observedExits, resolveJudgeProvider, parseJudgeReply, parseSmokeEnv, renderHtml, renderIndexHtml, prepareWorkflowCwd, renderMarkdown, paint, reportFailed, mergeWorkflowReports, workflowRerunIds, resolveSmokeProvider, savedProvidersFile, type RunReport, reportPathDisplay, unknownFlags } from './lib.ts';
+import { localPrScript, seedScenario, verifyScenario, workflowScenarioVariants } from './scenarios.ts';
+import { smokeOutcome, smokePermission, applySmokeProvider, autoAnswers, buildJudgePrompt, buildReport, checkExpectedExits, judgeableNodes, limitSmokeRun, completedJudgeReply, judgeReplyRetryable, liveRunWarnings, loadExpectations, loadSavedProviders, observedExits, resolveJudgeProvider, parseJudgeReply, parseSmokeEnv, renderHtml, renderIndexHtml, prepareWorkflowCwd, renderMarkdown, paint, reportFailed, mergeWorkflowReports, workflowRerunIds, resolveSmokeProvider, savedProvidersFile, type RunReport, reportPathDisplay, unknownFlags, parseFrom, sliceFrom, reportKey } from './lib.ts';
 
 interface Options {
   list: boolean;
   calibrate?: boolean;
   only?: string[];
+  from: number;
   validateOnly: boolean;
   noExamples: boolean;
   cwd?: string;
@@ -61,7 +63,7 @@ interface Options {
 }
 
 function parseArgs(argv: string[]): Options {
-  const options: Options = { list: false, validateOnly: false, noExamples: false, envFile: '.env', timeoutMs: 15 * 60_000, noJudge: false, keepPermissions: true, recordExpectations: false, retries: 3, progress: false };
+  const options: Options = { list: false, from: 1, validateOnly: false, noExamples: false, envFile: '.env', timeoutMs: 15 * 60_000, noJudge: false, keepPermissions: true, recordExpectations: false, retries: 3, progress: false };
   const value = (flag: string): string => {
     const i = argv.indexOf(flag);
     const next = i >= 0 ? argv[i + 1] : undefined;
@@ -73,6 +75,7 @@ function parseArgs(argv: string[]): Options {
   if (argv.includes('--validate-only')) options.validateOnly = true;
   if (argv.includes('--no-examples')) options.noExamples = true;
   if (argv.includes('--only')) options.only = value('--only').split(',').map((id) => id.trim()).filter(Boolean);
+  if (argv.includes('--from')) options.from = parseFrom(value('--from'));
   if (argv.includes('--cwd')) options.cwd = value('--cwd');
   if (argv.includes('--env-file')) options.envFile = value('--env-file');
   if (argv.includes('--report-dir')) options.reportDir = value('--report-dir');
@@ -91,7 +94,7 @@ function parseArgs(argv: string[]): Options {
     if (!Number.isInteger(n) || n < 0) throw new Error('--retries needs a non-negative integer (extra attempts for transient errors in workflows; 0 disables)');
     options.retries = n;
   }
-  const unknown = unknownFlags(argv, ['--calibrate', '--list', '--validate-only', '--no-examples', '--no-judge', '--keep-permissions', '--record-expectations', '--progress'], ['--only', '--cwd', '--env-file', '--report-dir', '--timeout-ms', '--providers', '--retries']);
+  const unknown = unknownFlags(argv, ['--calibrate', '--list', '--validate-only', '--no-examples', '--no-judge', '--keep-permissions', '--record-expectations', '--progress'], ['--only', '--from', '--cwd', '--env-file', '--report-dir', '--timeout-ms', '--providers', '--retries']);
   if (unknown.length) throw new Error(`unknown option(s): ${unknown.join(', ')} — see the usage comment at the top of scripts/smoke/workflows.ts`);
   return options;
 }
@@ -129,7 +132,7 @@ async function judgeRun(provider: ProviderDef, report: RunReport, reportRoot: st
   // Evidence of what the run left behind, captured before the judge starts.
   report.workspace = snapshotCaseCwd(report.cwd);
   // The judge only reads, in its own empty directory — never in the workspace under test.
-  const judgeCwd = path.join(reportRoot, report.workflowId, 'judge-cwd');
+  const judgeCwd = path.join(reportRoot, reportKey(report), 'judge-cwd');
   fs.mkdirSync(judgeCwd, { recursive: true });
   const at = { x: 0, y: 0 };
   const judgeOnce = async (prompt: string): Promise<string> => {
@@ -160,7 +163,7 @@ async function judgeRun(provider: ProviderDef, report: RunReport, reportRoot: st
         providers: [provider],
         onApproval: async () => ({ approved: true }),
         onEvent: progress ? (event) => progress.handle(event) : undefined,
-        artifactDir: path.join(reportRoot, report.workflowId, 'judge'),
+        artifactDir: path.join(reportRoot, reportKey(report), 'judge'),
       });
       progress?.printTimingTable();
       return completedJudgeReply(run);
@@ -192,9 +195,10 @@ async function main() {
 
   // Listing never touches a model, so it works without a .env.
   if (options.list) {
-    for (const w of discover(options, 'smoke')) {
+    for (const w of sliceFrom(discover(options, 'smoke'), options.from)) {
       const agents = w.doc.nodes.filter((n) => ['agent', 'review', 'router', 'vote'].includes(n.type)).length;
-      console.log(`${w.id}  —  ${w.name}  (${w.source}, ${w.doc.nodes.length} nodes, ${agents} agent nodes)`);
+      const scenarioCount = workflowScenarioVariants(w.id).length;
+      console.log(`${w.id}  —  ${w.name}  (${w.source}, ${w.doc.nodes.length} nodes, ${agents} agent nodes, ${scenarioCount} scenario${scenarioCount === 1 ? '' : 's'})`);
     }
     return 0;
   }
@@ -216,20 +220,23 @@ async function main() {
   const provider = resolveSmokeProvider(config, saved);
   const judgeProvider = options.noJudge ? provider : resolveJudgeProvider(config, saved, provider);
 
-  const discovered = discover(options, provider.id);
+  const allDiscovered = discover(options, provider.id);
   if (options.only?.length) {
-    const known = new Set(discovered.map((w) => w.id));
+    const known = new Set(allDiscovered.map((w) => w.id));
     const unknown = options.only.filter((id) => !known.has(id));
     if (unknown.length) throw new Error(`unknown workflow id(s): ${unknown.join(', ')} — run with --list to see ids`);
   }
+  const discovered = sliceFrom(allDiscovered, options.from);
 
   if (!discovered.length) {
-    console.error('no workflows to run (check --only ids, or --list)');
+    console.error('no workflows to run (check --only/--from, or --list)');
     return 1;
   }
 
   // An explicit cwd is shared by every workflow (it is the caller's own project); otherwise each workflow gets its own fresh git repo.
   const explicitCwd = options.cwd ?? (process.env.ORC_SMOKE_CWD?.trim() || undefined);
+  const variantsFor = (workflow: { id: string; source: string }) =>
+    !explicitCwd && workflow.source === 'library' ? workflowScenarioVariants(workflow.id) : ['default' as const];
   // One human-readable datetime folder per invocation: <workflow-id>.html reports plus an index.html.
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -260,7 +267,7 @@ async function main() {
     return stats.pass ? 0 : 1;
   }
 
-  console.log(`smoke: ${discovered.length} workflow(s) → provider "${provider.name}" (${provider.id}, kind ${provider.kind}, execution ${provider.execution ?? 'cli'})${savedSource ? ` — saved providers from ${savedSource}` : ''}`);
+  console.log(`smoke: ${discovered.length} workflow(s) · ${discovered.reduce((n, w) => n + variantsFor(w).length, 0)} scenario run(s) → provider "${provider.name}" (${provider.id}, kind ${provider.kind}, execution ${provider.execution ?? 'cli'})${savedSource ? ` — saved providers from ${savedSource}` : ''}`);
   console.log(`smoke: model ${config.model}${config.args.length ? `, args ${config.args.map((a) => JSON.stringify(a)).join(' ')}` : ''}; cwd ${explicitCwd ?? '(fresh git repo per workflow)'}; reports ${reportPathDisplay(reportRoot)}`);
   console.log('smoke: nodes run through the real CLI with its tools — the agent can modify the cwd');
 
@@ -268,11 +275,12 @@ async function main() {
   const expectations = loadExpectations(path.join(import.meta.dirname, 'workflow-expectations.json'));
   const runWorkflows = async (list: typeof discovered): Promise<RunReport[]> => {
     const reports: RunReport[] = [];
-    for (const [index, workflow] of list.entries()) {
-      const label = `[${index + 1}/${list.length}] ${workflow.id}`;
+    const targets = list.flatMap((workflow) => variantsFor(workflow).map((variant) => ({ workflow, variant })));
+    for (const [index, { workflow, variant }] of targets.entries()) {
+      const label = `[${index + 1}/${targets.length}] ${workflow.id}${variant === 'default' ? '' : ` · ${variant}`}`;
       const startedAt = new Date().toISOString();
       const cwd = prepareWorkflowCwd(explicitCwd);
-      const scenario = !explicitCwd && workflow.source === 'library' ? seedScenario(workflow.id, cwd) : undefined;
+      const scenario = !explicitCwd && workflow.source === 'library' ? seedScenario(workflow.id, cwd, variant) : undefined;
       const doc = { ...structuredClone(workflow.doc), cwd }; // every node of this workflow runs in its own cwd
       // Exercise the real PR scripts against local data. Never publish smoke feedback.
       if (workflow.id === 'template-review-pr' && workflow.source === 'library') {
@@ -318,7 +326,7 @@ async function main() {
             // Smoke runs decide for themselves: every approval and plan gate is approved.
             onApproval: async () => { approvals++; return { approved: true }; },
             onEvent: progress ? (event) => progress.handle(event) : undefined,
-            artifactDir: path.join(reportRoot, workflow.id, 'artifacts'),
+            artifactDir: path.join(reportRoot, reportKey({ workflowId: workflow.id, scenario: variant }), 'artifacts'),
           });
         } catch (error) {
           thrown = error as Error;
@@ -345,6 +353,7 @@ async function main() {
           if (approvals) report.findings.unshift({ level: 'info', message: `${approvals} approval/plan gate(s) auto-approved` });
         }
       }
+      report.scenario = variant;
       if (!options.validateOnly && !options.noJudge && judgeableNodes(report).some(n => n.output?.trim())) {
         await judgeRun(judgeProvider, report, reportRoot, options.timeoutMs, options.progress);
         if (report.judgeError) console.log(`${label} — ${paint(`judge failed: ${report.judgeError}`, 'red')}`);
@@ -356,11 +365,12 @@ async function main() {
       reports.push(report);
 
       // Write the report even when the run failed: a broken reply contract is the point of the smoke test.
-      const dir = path.join(reportRoot, workflow.id);
+      const key = reportKey(report);
+      const dir = path.join(reportRoot, key);
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify(report, null, 2));
       fs.writeFileSync(path.join(dir, 'report.md'), renderMarkdown(report));
-      fs.writeFileSync(path.join(reportRoot, `${workflow.id}.html`), renderHtml(report));
+      fs.writeFileSync(path.join(reportRoot, `${key}.html`), renderHtml(report));
 
       const errorsFound = report.findings.filter((f) => f.level === 'error').length;
       const warns = report.findings.filter((f) => f.level === 'warning').length;
@@ -377,7 +387,7 @@ async function main() {
     const failed = list.filter(reportFailed).length;
     const unverified = list.filter(r => smokeOutcome(r) === 'unverified').length;
     if (unverified) console.log('smoke: ' + unverified + ' run(s) have no independent outcome check.');
-    console.log(`\nsmoke: ${label}${paint(`${list.length - failed}/${list.length} workflow(s) succeeded`, failed ? 'yellow' : 'green')}${failed ? `; ${paint(`${failed} failed`, 'red')}` : ''}; reports in ${reportPathDisplay(reportRoot)} (open index.html)`);
+    console.log(`\nsmoke: ${label}${paint(`${list.length - failed}/${list.length} run(s) succeeded`, failed ? 'yellow' : 'green')}${failed ? `; ${paint(`${failed} failed`, 'red')}` : ''}; reports in ${reportPathDisplay(reportRoot)} (open index.html)`);
     return failed;
   };
 

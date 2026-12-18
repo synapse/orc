@@ -101,7 +101,7 @@
         ],
         "reply": {
           "mustMention": [
-            "no repository|no diff|no material|nothing to review"
+            "no repository|not a git repository|no diff|no material|no reviewable material|nothing to review|nothing to inspect"
           ]
         }
       }

@@ -62,6 +62,31 @@ function projectDoc(dir: string, replies: Record<string, string>, answers = ANSW
 const emptyDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'orc-newproj-'));
 const approve = (seen: string[]) => async (req: { message: string }) => { seen.push(req.message); return { approved: true }; };
 
+// Live smoke run 2026-12-18_17-02-33: the scaffold agent ended on a bare tool call (216 output
+// tokens), never wrote README.md, and the quality gate hard-blocked the run.
+test('the scaffold prompt carries a completion gate so the run never ends on a tool call', () => {
+  const doc = WORKFLOW_TEMPLATES.find((w) => w.id === 'template-new-project')!;
+  const prompt = String((doc.nodes.find((n) => n.id === 'scaffold')!.config as { prompt?: string }).prompt);
+  assert.match(prompt, /Completion gate: a tool call, a progress announcement or an inspection plan is not the final reply/);
+  assert.match(prompt, /Do not reply until README\.md exists and every check command has run and passed/);
+});
+
+// Live smoke run 2026-12-18_wf-fix3: the recommender ended with the prompt's bare JSON example
+// (unfenced) and extract only parsed fenced blocks, killing the run before scaffolding.
+test('extract accepts a recommendation that ends with a bare JSON command object', async () => {
+  const dir = emptyDir();
+  try {
+    const doc = projectDoc(dir, {
+      recommend: `Recommend a TypeScript web app scaffold.\n${JSON.stringify(commands())}`,
+      scaffold: 'Created README.md.',
+      fix: 'Fixed.',
+    });
+    const run = await runWorkflow(doc, { runId: 'np-bare', onApproval: approve([]) });
+    assert.equal(run.status, 'succeeded', run.error ?? '');
+    assert.equal(run.nodes.extract.status, 'succeeded');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('New project: an empty folder runs questions → recommendation → plan gate → scaffold → checks → gate → summary', async () => {
   const dir = emptyDir();
   try {

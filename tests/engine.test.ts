@@ -613,6 +613,7 @@ test('role review runs one reviewer per role and merges their findings with a ro
   assert.deepEqual(issues.map((i: any) => [i.role, i.title]), [['Correctness', 'corr finding'], ['Security', 'sec finding']]);
   assert.match(run.nodes.review.outputs!.issues!, /^- \*\*major\*\* \[Correctness\] corr finding$/m);
   assert.match(String(run.nodes.review.inputs!.prompt), /## Your role: Correctness[\s\S]*## Your role: Security/);
+  assert.match(String(run.nodes.review.inputs!.prompt), /any other role heading, any other role's verdict, or any additional JSON block is a contract failure/, 'the single-role rule sits beside the role line, next to the output contract (smoke run 2026-12-18_18-14-56: each role agent emitted all three role reviews)');
   assert.match(run.nodes.review.outputs!.text, /^## Correctness[\s\S]*## Security/);
 });
 

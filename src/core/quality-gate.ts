@@ -131,20 +131,22 @@ export interface GateResult {
 // ---------------------------------------------------------------------------
 // Parsing
 
-/** JSON objects and arrays in a reply, last first: fenced ```json blocks, then balanced […] and {…} slices. */
+/** JSON objects and arrays in a reply, last first: fenced ```json blocks, then balanced {…} and […] slices.
+ * Objects come first because a review/refinement object's own arrays (checklist, changes) are not
+ * alternative top-level representations of the reply. */
 function* jsonCandidates(text: string): Generator<string> {
   const seen = new Set<string>();
   const out: string[] = [];
   const push = (s: string | undefined) => { if (s && !seen.has(s)) { seen.add(s); out.push(s); } };
   for (const m of [...text.matchAll(/```(?:json)?\s*\n?([\s\S]*?)```/gi)].reverse()) push(m[1].trim());
   let tries = 0;
-  for (let start = text.lastIndexOf('['); start >= 0 && tries < 60; start = text.lastIndexOf('[', start - 1), tries++) {
-    const end = matchingBracket(text, start);
+  for (let start = text.lastIndexOf('{'); start >= 0 && tries < 60; start = text.lastIndexOf('{', start - 1), tries++) {
+    const end = matchingBrace(text, start);
     if (end > start) push(text.slice(start, end + 1));
   }
   tries = 0;
-  for (let start = text.lastIndexOf('{'); start >= 0 && tries < 60; start = text.lastIndexOf('{', start - 1), tries++) {
-    const end = matchingBrace(text, start);
+  for (let start = text.lastIndexOf('['); start >= 0 && tries < 60; start = text.lastIndexOf('[', start - 1), tries++) {
+    const end = matchingBracket(text, start);
     if (end > start) push(text.slice(start, end + 1));
   }
   for (const s of out) yield s;
@@ -176,6 +178,29 @@ function matchingBrace(text: string, start: number): number {
 
 const text = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '');
 
+/** A checklist row (id/status/evidence) can sit in the same review object and must not be read as an issue. */
+function looksLikeChecklist(list: unknown[]): boolean {
+  return list.length > 0 && list.every((entry) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+    const e = entry as Record<string, unknown>;
+    const status = text(e.status).toLowerCase();
+    return !text(e.severity) && !text(e.title) && !text(e.message) && !text(e.issue)
+      && !text(e.issue_id) && !text(e.issueId) && (status === 'met' || status === 'unmet' || status === 'na');
+  });
+}
+
+/** A refinement entry carries an issue id and a recognised refinement status (not a checklist row). */
+function looksLikeRefinementList(list: unknown[]): boolean {
+  if (!list.length) return true;
+  return list.every((entry) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+    const e = entry as Record<string, unknown>;
+    const id = text(e.issue_id) || text(e.issueId) || text(e.id);
+    const status = text(e.status).trim().toUpperCase().replace(/[-\s]+/g, '_');
+    return !!id && (REFINEMENT_STATUSES as readonly string[]).includes(status);
+  });
+}
+
 /** Parse a critique's issue list. Accepts a JSON fence or a bare balanced object/array with an `issues` array. */
 export function parseCritiqueIssues(raw: string | undefined): GateIssue[] | undefined {
   if (!raw?.trim()) return undefined;
@@ -186,6 +211,7 @@ export function parseCritiqueIssues(raw: string | undefined): GateIssue[] | unde
     if (Array.isArray(value)) list = value;
     else if (value && typeof value === 'object' && Array.isArray((value as { issues?: unknown }).issues)) list = (value as { issues: unknown[] }).issues;
     if (!list) continue;
+    if (looksLikeChecklist(list)) continue;
     // A valid review with an empty issue list is valid; only an unparseable reply yields undefined.
     return list.flatMap((entry): GateIssue[] => {
       if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return [];
@@ -216,6 +242,7 @@ export function parseRefinementReport(raw: string | undefined): RefinementEntry[
         ? (Array.isArray((value as { issues?: unknown }).issues) ? (value as { issues: unknown[] }).issues : (value as { results: unknown[] }).results)
         : undefined;
     if (!list) continue;
+    if (!looksLikeRefinementList(list)) continue;
     // A valid report with no entries is valid; only an unparseable reply yields undefined.
     return list.flatMap((entry): RefinementEntry[] => {
       if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return [];
@@ -390,6 +417,12 @@ async function evaluate(ctx: GateContext, options: EvaluateOptions): Promise<Gat
   // The second critique is the independent re-check of what the refiner claims to have fixed.
   const critiqueSource = cfg.secondCritiqueNode ?? cfg.critiqueNode;
   const critiqueIssues = parseCritiqueIssues(nodeRun(critiqueSource)?.outputs?.review ?? nodeRun(critiqueSource)?.outputs?.text) ?? [];
+  // A refiner entry often refers to an id the first critique raised that the second critique no
+  // longer lists; keep the original severity so a minor WONT_FIX cannot be treated as a major.
+  const firstCritiqueIssues = cfg.critiqueNode && cfg.critiqueNode !== critiqueSource
+    ? parseCritiqueIssues(nodeRun(cfg.critiqueNode)?.outputs?.text) ?? []
+    : [];
+  const severityIssues = [...critiqueIssues, ...firstCritiqueIssues];
   const refinerReport = parseRefinementReport(nodeRun(cfg.refinerNode)?.outputs?.text ?? nodeRun(cfg.refinerNode)?.outputs?.review);
   // A refinement report that exists must be parseable: "Refinement completed" means the refinement happened and reported.
   if (cfg.refinerNode) {
@@ -416,10 +449,10 @@ async function evaluate(ctx: GateContext, options: EvaluateOptions): Promise<Gat
   }
   for (const entry of refinerEntries) {
     if (entry.status === 'RESOLVED') continue;
-    if (!blocked.has(severityOfRefinement(entry, critiqueIssues))) continue;
+    if (!blocked.has(severityOfRefinement(entry, severityIssues))) continue;
     const key = entry.id;
     const existing = remaining.get(key);
-    if (!existing) remaining.set(key, { id: entry.id, severity: severityOfRefinement(entry, critiqueIssues), title: `${entry.id}: ${entry.status}`, detail: entry.reason });
+    if (!existing) remaining.set(key, { id: entry.id, severity: severityOfRefinement(entry, severityIssues), title: `${entry.id}: ${entry.status}`, detail: entry.reason });
   }
   const remainingIssues = [...remaining.values()];
 

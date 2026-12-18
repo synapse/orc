@@ -86,7 +86,7 @@ test('Plan & build separates planning, task validation, acceptance and completio
   }
 });
 
-async function simulate(doc: Workflow, reviewVerdicts: string[], completionVerdicts: string[] = [], planVerdicts = ['GOOD']) {
+async function simulate(doc: Workflow, reviewVerdicts: string[], completionVerdicts: string[] = [], planVerdicts = ['GOOD'], planBody = 'Plan body.\n```json\n'+JSON.stringify(TASKS)+'\n```') {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orc-plan-build-'));
   try {
     doc.cwd = dir;
@@ -104,7 +104,7 @@ async function simulate(doc: Workflow, reviewVerdicts: string[], completionVerdi
       const replies = responses.map(v => homemade && node.name !== 'Plan Reviewer' ? planReply(v as 'GOOD' | 'BAD') : `VERDICT: ${v}`);
       const args = replies.length
         ? [path.join(import.meta.dirname, 'fixtures/fake-cli.mjs'), 'seq', path.join(dir, node.id), ...replies]
-        : [path.join(import.meta.dirname, 'fixtures/fake-cli.mjs'), 'echo', homemade && node.name === 'Planner' ? 'Plan body.\n```json\n'+JSON.stringify(TASKS)+'\n```' : node.name];
+        : [path.join(import.meta.dirname, 'fixtures/fake-cli.mjs'), 'echo', homemade && node.name === 'Planner' ? planBody : node.name];
       node.config = { ...node.config, provider: 'custom', command: process.execPath, args, permissionMode: undefined } as typeof node.config;
     }
     // Exercise the exact budget boundary: one task advance and one fix are allowed.
@@ -136,6 +136,26 @@ test('unfinished tasks fail at the task-loop budget instead of reporting complet
   assert.equal(result.status, 'failed');
   assert.match(result.error ?? '', /loop back to "review-2" exhausted/);
   assert.equal(result.nodes.end.status, 'skipped');
+});
+
+// The live smoke run 2026-12-18_16-46-03: the planner ended with a bare (unfenced) task array and
+// the validator rejected it. The trailing-array rule accepts either shape; trailing prose still fails.
+// Live smoke run 2026-12-18_17-40-09: the planner emitted a verification-only task with an empty
+// paths array, which the validator rejects; the contract must forbid that shape up front.
+test('the planner contract requires at least one path per task', () => {
+  const doc = template();
+  const hints = String((doc.nodes.find(n => n.id === 'step-1')!.config as { promptHints?: string }).promptHints);
+  assert.match(hints, /paths \(one or more allowed repository-relative paths/);
+  assert.match(hints, /never an empty array/);
+});
+
+test('the task validator accepts a bare trailing task array and still rejects trailing prose', async () => {
+  const ok = await simulate(template(), ['GOOD', 'GOOD', 'GOOD'], [], ['GOOD'], 'Plan body.\n'+JSON.stringify(TASKS));
+  assert.equal(ok.result.status, 'succeeded', ok.result.error ?? '');
+  assert.match(String(ok.result.nodes.tasks.outputs?.text), /t1/);
+  const bad = await simulate(template(), ['GOOD', 'GOOD', 'GOOD'], [], ['GOOD'], 'Plan body.\n```json\n'+JSON.stringify(TASKS)+'\n```\nDone.');
+  assert.equal(bad.result.status, 'failed');
+  assert.match(bad.result.error ?? '', /must end with a task array/);
 });
 
 test('the importable workflow preserves exported provider settings and runs the task cycle', async () => {

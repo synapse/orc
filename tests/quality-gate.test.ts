@@ -171,6 +171,60 @@ test('parseRefinementReport parses objects and arrays; garbage yields undefined'
   assert.equal(bare?.[0].reason, 'out of scope');
 });
 
+// Smoke run 2026-12-18_23-16-51: parseCritiqueIssues read a review object's checklist array as the
+// issue list (every checklist row became a major "untitled issue"), and parseRefinementReport did
+// the same with a bare report's nested `changes` arrays. Both hid the real issue data.
+test('parseCritiqueIssues reads the outer review object, not its checklist array', () => {
+  const review = JSON.stringify({
+    issues: [{ severity: 'minor', title: 'Unused token', detail: 'No rule reads it.' }],
+    summary: 'one minor issue',
+    checklist: [
+      { id: 'R-1', status: 'met', evidence: 'read' },
+      { id: 'R-2', status: 'na', evidence: 'none' },
+    ],
+  }, null, 2);
+  const parsed = parseCritiqueIssues(review);
+  assert.equal(parsed?.length, 1);
+  assert.equal(parsed?.[0].severity, 'minor');
+  assert.equal(parsed?.[0].title, 'Unused token');
+  assert.deepEqual(parseCritiqueIssues(JSON.stringify({
+    issues: [],
+    summary: 'clean',
+    checklist: [{ id: 'R-1', status: 'met', evidence: 'read' }],
+  })), [], 'a clean review with a checklist is still a clean issue list');
+});
+
+test('parseRefinementReport reads the outer report, not its nested changes arrays', () => {
+  const report = JSON.stringify({
+    issues: [
+      { issue_id: 'VIS-001', status: 'RESOLVED', changes: ['fixed one', 'fixed two'] },
+      { issue_id: 'VIS-002', status: 'WONT_FIX', reason: 'narrative only' },
+    ],
+    summary: 'done',
+  }, null, 2);
+  const parsed = parseRefinementReport(report);
+  assert.deepEqual(parsed?.map((entry) => `${entry.id}:${entry.status}`), ['VIS-001:RESOLVED', 'VIS-002:WONT_FIX']);
+});
+
+test('a reasoned WONT_FIX for a minor issue does not block the standard gate', async () => {
+  const cwd = tmp();
+  const artifactDir = path.join(cwd, 'run');
+  const replies: Record<string, string[]> = {
+    builder: ['built the page'],
+    critic1: [critique([{ issue_id: 'VIS-001', severity: 'minor', title: 'Unused token' }])],
+    refiner: [refinementReport([{ issue_id: 'VIS-001', status: 'wont_fix', reason: 'narrative only; no code change applies' }])],
+    critic2: [CLEAN],
+    a11y: [critique([])],
+    qa: [critique([])],
+  };
+  const run = await withMock(replies, () => runWorkflow(
+    gateDoc(cwd, { gate: { ...STD_GATE, accessibilityNode: 'a11y', qaNode: 'qa' }, placement: 'gate2' }),
+    { runId: 'gate-wontfix', artifactDir, providers: MOCK_PROVIDER },
+  ));
+  assert.equal(run.status, 'succeeded', run.error ?? '');
+  assert.equal(run.nodes.gate.outputs?.state, 'APPROVED', run.nodes.gate.error ?? '');
+});
+
 // ---------------------------------------------------------------------------
 // Scenario 1 — everything passes → APPROVED
 

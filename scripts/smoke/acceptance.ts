@@ -50,7 +50,10 @@ const checks: Record<string,Check> = {
   'new-project': ({stage,file}) => {
     stage('checks','pass'); stage('gate','approved');
     const pkg = JSON.parse(file('package.json'));
-    requireEvidence(pkg.scripts?.test && pkg.scripts?.build && /npm|test/i.test(file('README.md')), 'Missing scaffold scripts or instructions');
+    // The workflow's checks are install/typecheck/lint/test/e2e — no build command is ever selected,
+// and the quality gate explicitly tolerates an unverified build, so a build script is not part
+// of the contract (smoke run 2026-12-18_wf-fix2 blocked a complete, gate-approved scaffold on it).
+requireEvidence(pkg.scripts?.test && /npm|test/i.test(file('README.md')), 'Missing scaffold scripts or instructions');
   },
   review: ({stage,prices}) => { stage('fix'); stage('fix-tests','pass'); prices(); },
   verify: ({stage,prices}) => { stage('fix2'); stage('fix2-tests','pass'); prices(); },

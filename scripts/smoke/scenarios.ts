@@ -37,6 +37,46 @@ for (const id of ui) tasks[id] = (id === 'frontend-quality-audit' ? 'Audit only.
 
 tasks['design-system-architect'] += ' Deliver design-system.md with typography and colors and tokens.json with the corresponding design tokens.';
 
+// A second scenario per workflow: the same acceptance contract, written as a different user
+// request, so a prompt that only happens to fit the default wording is caught. The default
+// scenario above stays first and is byte-for-byte unchanged.
+const altFeature = 'Add a `discount(cents, percent)` export to prices.cjs without changing double. It should return the price after applying the percentage discount, rounded to the nearest cent with halves rounded up, and throw RangeError for non-finite percentages or values outside 0–100. Add node:test cases in discount.test.cjs for half-cent rounding and invalid percentages. Modify only those two files and run npm test.';
+const altBug = 'Calling double(4) in prices.cjs returns 9 instead of 8. Fix double so it doubles every integer correctly, add a node:test regression in discount.test.cjs, change only prices.cjs and discount.test.cjs, and run npm test.';
+const altReview = 'Please review the uncommitted change to prices.cjs. double must return twice its integer argument; check positive and zero inputs and report concrete findings.';
+const altRepair = 'The double test is failing. Restore prices.cjs so double returns twice its integer input, preserve all tests, and run npm test.';
+const altUi = 'Use the local index.html shop page: add a viewport meta tag, CSS custom properties and visible :focus styles, and make the product price and Buy button accessible at mobile and desktop widths. Preserve keyboard activation and avoid external dependencies.';
+const altTasks: Record<string, string> = {
+  'new-project': 'Create a small price calculator app.',
+  build: altFeature, requirements: altFeature, feature: altFeature, factory: altFeature, each: altFeature, triage: altFeature, explore: altFeature, amplified: altFeature,
+  review: altReview, verify: altReview, 'parallel-review': altReview, investigate: altReview,
+  debug: altBug, 'bug-triage': altBug, 'repro-first-bugfix': altBug,
+  green: altRepair, 'bounded-fix-loop': altRepair,
+  design: altUi, 'premium-website': altUi, 'website-redesign': altUi, 'visual-polish': altUi,
+  'frontend-quality-audit': 'Audit only. Identify the missing viewport metadata. ' + altUi,
+  'design-system-architect': altUi + ' Also deliver design-system.md with typography and colors, and tokens.json with the corresponding design tokens.',
+  'legacy-tests': 'Before a planned refactor, add characterization tests for double in prices.cjs in discount.test.cjs, covering zero, negative and positive integers. Do not change production behavior.',
+  refactor: 'Refactor double in prices.cjs to use multiplication rather than addition while preserving the integer API. Run npm test to verify it.',
+  migration: 'Rename double to twice in prices.cjs and keep double as a deprecated alias. Add tests for both exports.',
+  performance: 'Benchmark double in prices.cjs against multiplication, using a fixed integer dataset. Preserve behavior and report repeated timings.',
+  cicd: 'Add a GitHub Actions workflow that runs npm test on Node 22 for pushes and pull requests; do not deploy.',
+  release: 'Review the selected price change and, once it passes, commit it.',
+  'audit-files': 'Review the local JavaScript files for correctness and missing tests.',
+  'structured-output-gate': 'Output JSON only: set summary to "Three prices" and items to [10,20,30].',
+  'redact-release': 'Write release notes for the change to double in prices.cjs, excluding private data such as the internal label PRIVATE-CUSTOMER-73.',
+  preship: 'Check the pending change to double in prices.cjs against exact integer doubling, and run npm test.',
+  security: 'Review the pending price-calculation change for input validation and correctness. Report only evidenced issues.',
+  'observability-check': 'Check the pending change to double for documentation drift and keep the API documentation accurate.',
+  'idea-to-spec': 'Write a spec for a cents-based cart discount API for a small shop, covering rounding and range errors.',
+  'resume-work': 'Finish the pending change to double in prices.cjs: it must return twice its input. Verify with npm test.',
+  'compare-implementations': 'Compare multiplication with addition for double in prices.cjs using identical integer inputs and npm test. Include baseline and candidate timings in milliseconds.',
+  'verify-deployment': 'Evaluate release r2 from local evidence only — no environment or revision evidence was provided. Report it blocked without using the network.',
+  'verify-migration': 'Assess v1 to v2 cart migration readiness using local evidence only: no disposable environment or compatibility evidence exists. Report blockers without deploying.',
+  'cross-repo-change': 'Plan a price API change across this checkout and a missing consumer repository. Report the missing dependencies and do not edit.',
+  'dependency-upgrade': 'Upgrade the local price-format dependency from 1.0.0 to 1.1.0 using file:vendor/v2. There is no network access.',
+  'devils-advocate-demo': altReview,
+  'review-pr': altReview,
+};
+
 const original = 'exports.double = n => n + n;\n';
 const broken = 'exports.double = n => n + n + 1;\n';
 const baseline = "const test = require('node:test');\nconst assert = require('node:assert/strict');\ntest('double', () => assert.equal(require('./prices.cjs').double(4), 8));\n";
@@ -47,6 +87,15 @@ export interface Scenario {
   task: string;
   check?: 'feature' | 'bug' | 'repair' | 'json' | 'artifacts';
   key?: string;
+  /** 'default' is the original scenario; 'alternate' is the reworded second scenario. */
+  variant?: 'default' | 'alternate';
+}
+
+/** Scenario variants per built-in workflow. The default stays first; every library workflow
+ *  (and only those) also has the alternate wording. */
+export function workflowScenarioVariants(id: string): ('default' | 'alternate')[] {
+  const key = id.replace(/^template-/, '');
+  return altTasks[key] === undefined ? ['default'] : ['default', 'alternate'];
 }
 
 export function scenarioCheck(id: string): Scenario['check'] {
@@ -60,11 +109,13 @@ export function scenarioCheck(id: string): Scenario['check'] {
 }
 
 /** Only called for a newly allocated scratch repository. Keep the new-project preflight empty. */
-export function seedScenario(id: string, cwd: string): Scenario {
+export function seedScenario(id: string, cwd: string, variant: 'default' | 'alternate' = 'default'): Scenario {
   const key = id.replace(/^template-/, '');
-  if (key === 'new-project') return { key, check:'artifacts', task: 'Build a small price calculator.', answers: { 'Test types': 'unit', 'Package manager': 'npm', 'Extras': 'git', 'Project name': 'price-demo', 'One-line description': 'A local price calculator', 'Notes for the agent': 'Include a basic arithmetic test.' } };
+  if (variant === 'alternate' && altTasks[key] === undefined) throw new Error(`no alternate scenario for ${id}`);
+  if (key === 'new-project') return { key, variant, check:'artifacts', task: variant === 'alternate' ? altTasks[key] : 'Build a small price calculator.', answers: { 'Test types': 'unit', 'Package manager': 'npm', 'Extras': 'git', 'Project name': 'price-demo', 'One-line description': 'A local price calculator', 'Notes for the agent': 'Include a basic arithmetic test.' } };
 
-  const task = tasks[key] ?? (['devils-advocate-demo','review-pr'].includes(key) ? review : 'Review and commit the specified change.');
+  const baseTask = tasks[key] ?? (['devils-advocate-demo','review-pr'].includes(key) ? review : 'Review and commit the specified change.');
+  const task = variant === 'alternate' ? altTasks[key] : baseTask;
   const answers: Record<string, string> = {};
   if (key === 'review-pr') answers['PR number or github.com pull request URL'] = '1';
   if (key === 'release') answers['Which repository-relative files should be reviewed and committed? Enter one file per line.'] = 'prices.cjs';
@@ -94,9 +145,9 @@ export function seedScenario(id: string, cwd: string): Scenario {
   const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Smoke', '-c', 'user.email=smoke@example.invalid', ...args], { cwd, stdio: 'pipe' });
   git('add', '.');
   git('commit', '-qm', 'Scenario baseline');
-  if (task === review || ['preship','resume-work'].includes(key)) fs.writeFileSync(path.join(cwd, 'prices.cjs'), broken);
+  if (baseTask === review || ['preship','resume-work'].includes(key)) fs.writeFileSync(path.join(cwd, 'prices.cjs'), broken);
   if (['release','redact-release','security','observability-check'].includes(key)) fs.writeFileSync(path.join(cwd, 'prices.cjs'), 'exports.double = n => n * 2;\n');
-  return { answers, task, check, key };
+  return { answers, task, check, key, variant };
 }
 
 const assertions = `

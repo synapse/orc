@@ -8,7 +8,7 @@ import { validate } from '../src/core/graph.ts';
 import { runWorkflow } from '../src/core/engine.ts';
 import { ProviderDef } from '../src/core/schema.ts';
 import { loadFixtureDir, validateContract, type FixtureCase, type FixtureFile } from '../scripts/smoke/fixtures.ts';
-import { buildNodeJudgePrompt, buildNodeTestDoc, captureWorkspace, casePassed, checkContract, checkWorkspaceExpectations, hasValidationFailure, judgeReplyText, mergeCaseResults, nodeTestInputText, rerunCandidateIds, selectCases, checkReplyExpectations, runCommandChecks, skillEffect, nodeTemplates, prepareCaseCwd, readOnlyViolation, snapshotCaseCwd, type CaseRunRecord } from '../scripts/smoke/node-runner.ts';
+import { buildNodeJudgePrompt, buildNodeTestDoc, captureWorkspace, casePassed, checkContract, checkWorkspaceExpectations, hasValidationFailure, judgeReplyText, mergeCaseResults, nodeTestInputText, rerunCandidateIds, selectCases, sliceCasesFrom, checkReplyExpectations, runCommandChecks, skillEffect, nodeTemplates, prepareCaseCwd, readOnlyViolation, snapshotCaseCwd, type CaseRunRecord } from '../scripts/smoke/node-runner.ts';
 import { parseJudgeReply, providerUsesPermissionMode } from '../scripts/smoke/lib.ts';
 import { flakySummary, renderNodeTestsHtml, renderNodeTestsIndex } from '../scripts/smoke/node-report.ts';
 
@@ -340,6 +340,7 @@ test('library prompts carry the completion/reporting gates the node-test failure
   assert.match(promptOf('reviewer'), /never beyond the observed line total/, 'reviewer line citations require wc -l/nl -ba evidence (template-requirements review cited lines 8-44 of a 32-line file)');
   assert.match(promptOf('clarifier'), /One R-id per distinct observable outcome/, 'clarifier splits bundled invocation conditions and merges near-duplicates on revision (template-requirements smoke run)');
   assert.match(promptOf('planner'), /counterexample mutant/);
+  assert.match(promptOf('planner'), /the files each task may touch \(one or more per task, never an empty list\)/, 'task breakdown names at least one file per task, mirroring the strict task-array validator (smoke run 2026-12-18_17-40-09 rejected an empty paths list)');
   assert.match(promptOf('planner'), /must reproduce §8's checks exactly/, 'the verification command must reproduce the §8 checks exactly (template-requirements §9 drifted from §8 and lost the checksum comparison)');
   assert.match(promptOf('planner'), /empty repository \(only `\.git`, zero tracked files\) is likewise NOT a missing referenced input/, 'an empty repo is greenfield context, not a missing-input gate trigger (template-build planner emitted blocking notices on rounds 1-3 and loop-exhausted)');
   assert.match(promptOf('task-implementer'), /never report no deviation while having removed files outside the allowed paths/, 'verification cleanup is listed as a change/deviation, not hidden under "None"');
@@ -597,6 +598,35 @@ test('selectCases accepts template/case to pin one case when ids repeat across t
   assert.throws(() => selectCases(fixtures, ['reviewer/no-such-case']), /no-such-case/);
 });
 
+test('sliceCasesFrom drops cases in harness order across template boundaries', () => {
+  const fixtures = [
+    fixtureFile({ templateId: 'first', cases: [fixtureCase({ id: 'a' }), fixtureCase({ id: 'b' })] }),
+    fixtureFile({ templateId: 'second', cases: [fixtureCase({ id: 'c' }), fixtureCase({ id: 'd' }), fixtureCase({ id: 'e' })] }),
+  ];
+  const shape = (list: FixtureFile[]) => list.map((f) => [f.templateId, f.cases.map((c) => c.id)]);
+  assert.deepEqual(shape(sliceCasesFrom(fixtures, 1)), [['first', ['a', 'b']], ['second', ['c', 'd', 'e']]]);
+  assert.deepEqual(shape(sliceCasesFrom(fixtures, 2)), [['first', ['b']], ['second', ['c', 'd', 'e']]]);
+  assert.deepEqual(shape(sliceCasesFrom(fixtures, 4)), [['second', ['d', 'e']]], 'the count continues across templates');
+  assert.deepEqual(sliceCasesFrom(fixtures, 6), [], 'a start past the end runs nothing');
+});
+
+test('nodes --from skips earlier cases in --list and rejects bad values', () => {
+  const root = path.join(import.meta.dirname, '..');
+  const run = (...args: string[]) => spawnSync(process.execPath, ['--import', 'tsx', 'scripts/smoke/nodes.ts', ...args], {
+    cwd: root, encoding: 'utf8', timeout: 30_000,
+  });
+  const all = run('--list');
+  assert.equal(all.status, 0, all.stderr);
+  const lines = all.stdout.trimEnd().split('\n');
+  const first = loadFixtureDir(path.join(import.meta.dirname, '../scripts/smoke/fixtures'))[0];
+  const fromAfterFirstTemplate = run('--list', '--from', String(first.cases.length + 1));
+  assert.equal(fromAfterFirstTemplate.status, 0, fromAfterFirstTemplate.stderr);
+  assert.deepEqual(fromAfterFirstTemplate.stdout.trimEnd().split('\n'), lines.slice(first.cases.length + 1));
+  const bad = run('--list', '--from', '1.5');
+  assert.equal(bad.status, 2);
+  assert.match(bad.stderr, /--from needs a positive integer/);
+});
+
 test('flakySummary lists only cases that were clean in some repeats but not all', () => {
   const rec = (caseId: string, pass: boolean) => ({ templateId: 't', caseId, description: '', cwd: '', durationMs: 0, run: { status: 'succeeded' }, contract: { kind: 'none', pass, detail: '' } }) as CaseRunRecord;
   assert.deepEqual(flakySummary([rec('a#1', true), rec('a#2', false), rec('a#3', true), rec('b#1', true), rec('b#2', true), rec('c#1', false), rec('c#2', false), rec('d', true)]), ['t/a — 2/3 clean']);
@@ -850,4 +880,56 @@ test('manual checklist scenario implements its actual JSON and default outputs',
   const launch=(...args:string[])=>execFileSync(process.execPath,['src/cli.js','list',...args],{cwd,encoding:'utf8'});
   assert.equal(JSON.parse(launch('--json'))[0].status,'done');
   assert.match(launch(),/ID +STATUS/);
+});
+
+// Node smoke run 2026-12-19_09-27-02: prompt gaps exposed by the full per-node sweep.
+test('node prompts carry the evidence and scope fixes from the node smoke run', () => {
+  const p = (id: string) => String(nodeTemplates()[id]?.config.prompt ?? '');
+  assert.match(p('baseline-comparator'), /You are read-only: do not create, modify, or delete any file in the workspace/);
+  assert.match(p('baseline-comparator'), /inline in your final reply message/);
+  assert.match(p('clarifier'), /A Requirement candidate may not use a qualifier or behavior whose meaning depends on an open decision/);
+  assert.match(p('clarifier'), /never name the test-runner command/);
+  assert.match(p('docs-sync'), /never repeat or duplicate the ROUTE line/);
+  assert.match(p('router'), /does not restate the chosen route or the routing decision/);
+  assert.match(p('router'), /Never write a second justification sentence/);
+  assert.match(p('implementer'), /MUST contain two fenced code blocks, verbatim and unmodified/);
+  assert.match(p('planner'), /every criterion must carry a literal `Covers: R-\.\.\.` body line on the step that delivers it/);
+  assert.match(p('planner'), /Every grounding fact in §2 must name the command and the output actually seen/);
+  assert.match(p('reviewer'), /Every review must contain a line beginning `Verified:` naming every command actually executed/);
+  assert.match(p('reviewer'), /a step that names its test intent and the asserted behavior in prose is sufficient/);
+  assert.match(p('adversarial-reviewer'), /Never cite a test pass count, reproduction output, or commit title that is not visible in the provided material/);
+  assert.match(p('task-amplifier'), /if the inspection shows no tests, say "no tests present"/);
+  assert.match(p('task-amplifier'), /require before\/after timings captured by one documented method and reported/);
+  assert.match(p('unslop'), /If the changed code is broken or its test fails, leave the behavior exactly as-is/);
+  assert.match(p('unslop'), /any equivalence check must name the exact reference/);
+  assert.match(p('adversarial-reviewer'), /Any statement about how tests behave must be labelled as an inference from reading the test file/);
+  assert.match(p('reviewer'), /If the supplied material contains no command output from this turn, treat the review as having no execution evidence/);
+  assert.match(p('baseline-comparator'), /never assert the existence of logs you did not open/);
+  assert.match(p('clarifier'), /strip any qualifier .* whose truth depends on an open decision/);
+  assert.match(p('adversarial-reviewer'), /never reproduce it verbatim in the human-readable review or the machine-readable JSON/);
+  assert.match(p('adversarial-reviewer'), /report it as a gap rather than asserting it/);
+});
+
+test('captureWorkspace ignores Python cache noise when comparing read-only runs', (t) => {
+  const cwd = tmp();
+  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(cwd, 'src'));
+  fs.writeFileSync(path.join(cwd, 'src', 'a.py'), 'x');
+  const before = captureWorkspace(cwd);
+  fs.mkdirSync(path.join(cwd, '__pycache__'));
+  fs.writeFileSync(path.join(cwd, '__pycache__', 'a.pyc'), 'x');
+  fs.writeFileSync(path.join(cwd, 'stray.pyc'), 'x');
+  const after = captureWorkspace(cwd);
+  assert.deepEqual(after, before);
+  assert.equal(readOnlyViolation(JSON.stringify(before), JSON.stringify(after), 'plan'), undefined);
+});
+
+test('a freehand CLI provider runs the missing-item blocker prompt instead of being rejected', async (t) => {
+  const cwd = tmp();
+  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  const template = nodeTemplates()['task-implementer'];
+  const doc = buildNodeTestDoc(fixtureFile({ templateId: 'task-implementer' }), fixtureCase({ context: { start: 'generic brief' } }), template, 'freehand-test', cwd);
+  const provider = ProviderDef.parse({ id: 'freehand-test', name: 'Freehand test', kind: 'freehand', command: FAKE_CLI, args: [] });
+  const run = await runWorkflow(doc, { runId: 'empty-freehand', providers: [provider] });
+  assert.doesNotMatch(String(run.error ?? ''), /Missing distinct task item/);
 });

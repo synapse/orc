@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { autoAnswers, prepareWorkflowCwd, smokeOutcome, type RunReport } from '../scripts/smoke/lib.ts';
-import { localPrScript, scenarioCheck, seedScenario, verifyScenario } from '../scripts/smoke/scenarios.ts';
+import { localPrScript, scenarioCheck, seedScenario, verifyScenario, workflowScenarioVariants } from '../scripts/smoke/scenarios.ts';
 import { WORKFLOW_TEMPLATES } from '../src/core/catalogs.ts';
 
 const solution = `exports.discount = (n,p) => {
@@ -57,6 +57,10 @@ if (prompt.includes('meticulous reviewer of AI agent workflows')) {
     assert.doesNotMatch(log, /retry attempt/);
     assert.match(report.asks[0].answer, /discount\(cents, percent\)/);
     assert.equal(report.nodes.find(n => n.id === 'tests')?.exit, 'pass');
+    const alternate: RunReport = JSON.parse(fs.readFileSync(path.join(dir,'template-feature--alternate','report.json'), 'utf8'));
+    assert.equal(alternate.scenario, 'alternate', log);
+    assert.equal(alternate.status, 'succeeded', log);
+    assert.equal(smokeOutcome(alternate), implement === 'yes' ? 'verified' : 'failed', log);
   }
 });
 
@@ -191,5 +195,28 @@ test('specialized scenarios require their own files, observations or branch exit
     }
     const result = verify();
     assert.equal(result.level,'info',key + ' ' + result.message);
+  }
+});
+
+test('every library workflow has a default scenario plus a second scenario', () => {
+  for (const template of WORKFLOW_TEMPLATES) {
+    assert.deepEqual(workflowScenarioVariants(template.id), ['default', 'alternate'], template.id);
+  }
+  assert.deepEqual(workflowScenarioVariants('not-a-library-workflow'), ['default'], 'unknown/custom ids have no alternate to seed');
+});
+
+test('alternate scenarios reuse the same acceptance check but change the request wording', (t) => {
+  for (const id of ['template-feature', 'template-debug', 'template-migration', 'template-premium-website', 'template-new-project']) {
+    const a = prepareWorkflowCwd();
+    const b = prepareWorkflowCwd();
+    t.after(() => { fs.rmSync(a, { recursive: true, force: true }); fs.rmSync(b, { recursive: true, force: true }); });
+    const base = seedScenario(id, a);
+    const alt = seedScenario(id, b, 'alternate');
+    assert.equal(base.variant, 'default');
+    assert.equal(alt.variant, 'alternate');
+    assert.equal(alt.check, base.check, id + ' keeps its acceptance check');
+    assert.equal(alt.key, base.key);
+    assert.notEqual(alt.task, base.task, id + ' uses different task wording');
+    assert.deepEqual(fs.readdirSync(b).sort(), fs.readdirSync(a).sort(), id + ' seeds the same repository shape');
   }
 });

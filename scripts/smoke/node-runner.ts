@@ -268,6 +268,9 @@ export function captureWorkspace(cwd: string): WorkspaceCapture {
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
     for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
       if (entry.name === '.git') continue;
+      // Cache/bytecode files are test-run noise (the reviewer charter allows deleting them);
+      // excluding them keeps a test run from looking like a read-only charter violation.
+      if (entry.name === '__pycache__' || entry.name.endsWith('.pyc')) continue;
       const r = rel ? `${rel}/${entry.name}` : entry.name;
       if (entry.isDirectory()) walk(path.join(dir, entry.name), r);
       else if (entry.isFile() && Object.keys(files).length < 200) {
@@ -437,6 +440,24 @@ export function selectCases(fixtures: FixtureFile[], only: string[]): FixtureFil
   return fixtures
     .map((f) => (only.includes(f.templateId) ? f : { ...f, cases: f.cases.filter((c) => only.includes(c.id) || only.includes(`${f.templateId}/${c.id}`)) }))
     .filter((f) => f.cases.length);
+}
+
+/**
+ * Drop the first `from - 1` cases in harness order (fixture files sorted, cases in file order),
+ * so `--from n` starts at the nth case and continues across template boundaries.
+ */
+export function sliceCasesFrom(fixtures: FixtureFile[], from: number): FixtureFile[] {
+  let skip = from - 1;
+  const out: FixtureFile[] = [];
+  for (const file of fixtures) {
+    if (skip >= file.cases.length) {
+      skip -= file.cases.length;
+      continue;
+    }
+    out.push(skip ? { ...file, cases: file.cases.slice(skip) } : file);
+    skip = 0;
+  }
+  return out;
 }
 
 /** True when any record failed validation — the --validate-only preflight must exit non-zero then. */

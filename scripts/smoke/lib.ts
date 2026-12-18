@@ -249,6 +249,8 @@ export interface NodeReport {
   model?: string;
   /** The node's primary output (agents: the reply). */
   output?: string;
+  /** Panel review nodes: how many roles ran. The recorded reply is the engine-merged panel result. */
+  roleCount?: number;
   /** Every other published output, e.g. review issue lists or script NAME=value lines. */
   outputs?: Record<string, string>;
   /** Earlier loop rounds, oldest first. */
@@ -257,6 +259,8 @@ export interface NodeReport {
 
 export interface RunReport {
   workflowId: string;
+  /** Scenario variant id when the report is one of several scenarios for this workflow. */
+  scenario?: string;
   name: string;
   source: string;
   status: string;
@@ -277,6 +281,14 @@ export interface RunReport {
   judgeError?: string;
   /** Post-run snapshot of the run cwd (see snapshotCaseCwd), shown to the judge as evidence. */
   workspace?: string;
+}
+
+/**
+ * The report folder/file stem for a report. The default scenario keeps the historical
+ * `<workflow-id>` layout; extra scenarios get `<workflow-id>--<scenario>`.
+ */
+export function reportKey(report: Pick<RunReport, 'workflowId' | 'scenario'>): string {
+  return report.scenario && report.scenario !== 'default' ? `${report.workflowId}--${report.scenario}` : report.workflowId;
 }
 
 export interface Finding { level: 'error' | 'warning' | 'info'; message: string }
@@ -350,6 +362,7 @@ export function buildJudgePrompt(report: RunReport): string {
       `### Node ${n.id} (${n.name}, type ${n.type}) — status ${n.status}${n.exit ? `, exit ${n.exit}` : ''}${n.error ? `, error: ${n.error}` : ''}`,
       'PROMPT:',
       block(n.prompt),
+      ...(n.roleCount ? [`PANEL NOTE: this is a panel review node with ${n.roleCount} roles. The REPLY shown is the engine-merged panel result: one section per role, each ending with its own JSON block — the merged shape (multiple role sections and JSON blocks) is by design and never a contract violation. Judge each role section against its single-role contract; the PROMPT shown is one role's rendered prompt.`] : []),
       'REPLY:',
       block(n.output),
     ].join('\n');
@@ -587,6 +600,8 @@ export function buildReport(
     if (nr?.exit) report.exit = nr.exit;
     if (nr?.error) report.error = nr.error;
     if (nr?.usage) report.usage = nr.usage;
+    const roles = (node.config as { roles?: unknown }).roles;
+    if (Array.isArray(roles) && roles.length) report.roleCount = roles.length;
     if (['agent', 'review', 'router', 'vote'].includes(node.type)) {
       // A vote node's inputs.prompt is the first candidate's prompt; the voter judged from
       // outputs.judgePrompt (candidates + routing rubric), which is what a review must see.
@@ -677,6 +692,7 @@ const statusBadge = (status: string) => `<span class="badge ${STATUS_CLASS[statu
 export function renderHtml(report: RunReport): string {
   const meta: [string, string][] = [
     ['Source', report.source],
+    ...(report.scenario ? [['Scenario', report.scenario] as [string, string]] : []),
     ['Provider', `${report.provider} · model ${report.model}`],
     ['cwd', report.cwd],
     ['Duration', seconds(report.durationMs)],
@@ -824,7 +840,7 @@ ${tools}${texts}
 </details>`;
 }
 
-/** The index.html of a datetime report folder: one row per workflow, linking to its HTML report. */
+/** The index.html of a datetime report folder: one row per workflow scenario, linking to its HTML report. */
 export function renderIndexHtml(reports: RunReport[]): string {
   const succeeded = reports.filter(r => !reportFailed(r)).length;
   const unverified = reports.filter(r => smokeOutcome(r) === 'unverified').length;
@@ -832,7 +848,7 @@ export function renderIndexHtml(reports: RunReport[]): string {
     const errors = r.findings.filter((f) => f.level === 'error').length;
     const warnings = r.findings.filter((f) => f.level === 'warning').length;
     return `<tr>
-<td><a href="${escapeHtml(`${r.workflowId}.html`)}">${escapeHtml(r.name)}</a><br><code>${escapeHtml(r.workflowId)}</code></td>
+<td><a href="${escapeHtml(`${reportKey(r)}.html`)}">${escapeHtml(r.name)}</a><br><code>${escapeHtml(r.workflowId)}</code>${r.scenario ? `<br><code>${escapeHtml(r.scenario)}</code>` : ''}</td>
 <td>${statusBadge(smokeOutcome(r))}</td>
 <td>${errors ? `<span class="finding-error">${errors} error(s)</span>` : '0'}</td>
 <td>${warnings ? `<span class="finding-warning">${warnings} warning(s)</span>` : '0'}</td>
@@ -868,7 +884,7 @@ code { font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; overflow
 <body>
 <main>
 <h1>Workflow smoke reports</h1>
-<p class="sub">${succeeded}/${reports.length} workflow(s) succeeded${unverified ? ' · ' + unverified + ' without independent verification' : ''}</p>
+<p class="sub">${succeeded}/${reports.length} run(s) succeeded${unverified ? ' · ' + unverified + ' without independent verification' : ''}</p>
 <table>
 <thead><tr><th>Workflow</th><th>Status</th><th>Errors</th><th>Warnings</th><th>Usage</th><th>Duration</th><th>Model</th></tr></thead>
 <tbody>
@@ -884,7 +900,7 @@ ${rows}
 /** The human-readable half of the report: prompts and replies per node, for reviewing prompt/skill design. */
 export function renderMarkdown(report: RunReport): string {
   const lines: string[] = [];
-  lines.push(`# Smoke run: ${report.name} (\`${report.workflowId}\`)`, '');
+  lines.push(`# Smoke run: ${report.name} (\`${report.workflowId}\`${report.scenario && report.scenario !== 'default' ? ` · ${report.scenario}` : ''})`, '');
   lines.push(`- **Source:** ${report.source}`);
   lines.push(`- **Status:** ${smokeOutcome(report)}${report.error ? ` — ${report.error}` : ''}`);
   lines.push(`- **Provider:** ${report.provider} · **Model:** ${report.model}`);
@@ -939,6 +955,18 @@ export function unknownFlags(argv: string[], booleans: string[], withValue: stri
     else if (argv[i].startsWith('--') && !booleans.includes(argv[i])) out.push(argv[i]);
   }
   return out;
+}
+
+/** Parse the 1-based `--from` start position shared by the smoke runners. */
+export function parseFrom(value: string | undefined): number {
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 1) throw new Error('--from needs a positive integer (1 = first item)');
+  return n;
+}
+
+/** Drop items before the 1-based `from` position, so `--from 5` starts at the fifth item. */
+export function sliceFrom<T>(items: T[], from: number): T[] {
+  return items.slice(from - 1);
 }
 
 /**

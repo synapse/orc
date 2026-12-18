@@ -202,3 +202,14 @@ test('Each accepts complete structured slices without losing the approved criter
     else assert.equal(result.nodes.build.status,'skipped');
   }
 });
+
+test('Release & commit: the report runs after the commit so it can cite the commit result', () => {
+  const doc = WORKFLOW_TEMPLATES.find(w => w.id === 'template-release')!;
+  assert.ok(doc.edges.some(e => e.source === 'notes' && e.target === 'confirm-commit'));
+  assert.ok(doc.edges.some(e => e.source === 'commit' && e.target === 'report'));
+  assert.ok(doc.edges.some(e => e.source === 'report' && e.target === 'end'));
+  const report = doc.nodes.find(n => n.id === 'report')!;
+  const prompt = String((report.config as { promptHints?: string }).promptHints ?? '');
+  assert.match(prompt, /\{\{nodes\.commit\.output\}\}/, 'the final report must receive the commit result');
+  assert.match(prompt, /\{\{nodes\.review\.output\}\}/, 'the final report must receive the review result');
+});

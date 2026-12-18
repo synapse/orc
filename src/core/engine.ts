@@ -849,7 +849,7 @@ const executors: { [T in WorkflowNode['type']]: Executor<Extract<WorkflowNode, {
       ? await settleAgents(roles.map((role) => runAgent(
         { ...n, config: { ...n.config, ...(role.model ? { model: role.model } : {}), ...(role.effort ? { effort: role.effort } : {}) } },
         ctx,
-        { session: false, mockRole: role.key, suffix: `\n\n## Your role: ${role.label || role.key}${role.focus.trim() ? `\n${role.focus.trim()}` : ''}\n\n${routingPrompt(n)}` },
+        { session: false, mockRole: role.key, suffix: `\n\n## Your role: ${role.label || role.key}${role.focus.trim() ? `\n${role.focus.trim()}` : ''}\n\nEmit exactly one review — for the role named above — and exactly one final JSON block for that role; any other role heading, any other role's verdict, or any additional JSON block is a contract failure.\n\n${routingPrompt(n)}` },
       )))
       : [await runAgent(n, ctx, { suffix: `\n\n${routingPrompt(n)}` })];
     const parsed = runs.map((r) => {
@@ -1844,7 +1844,7 @@ async function runAgent(n: AgentNode | ReviewNode | RouterNode | VoteNode, ctx: 
   const item = c.requireTaskItem ? ctx.lookup('item')?.trim() : undefined;
   const missingItem = c.requireTaskItem && (!item || item === ctx.lookup('start')?.trim());
   if (missingItem) {
-    if (resolved.execution !== 'cli' || !['pi','claude','codex'].includes(resolved.kind))
+    if (resolved.execution !== 'cli' || !['pi','claude','codex','freehand'].includes(resolved.kind))
       throw new RunLimit('Missing distinct task item. Implementation blocked before provider launch.');
     resolved.permissionMode = resolved.kind === 'claude' ? 'plan' : 'read-only';
   }

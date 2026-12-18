@@ -12,9 +12,10 @@
 // (materialised from the fixture: files, git baseline, uncommitted changes).
 //
 // Usage:
-//   npm run smoke:nodes -- [--list] [--only id1,id2 | template/case] [--validate-only] [--repeats n]
+//   npm run smoke:nodes -- [--list] [--only id1,id2 | template/case] [--from n] [--validate-only] [--repeats n]
 //                         [--retries n] [--env-file .env] [--report-dir dir] [--timeout-ms n]
 //                         [--providers providers.json] [--no-judge] [--ablate-skills]
+//   --from n start at the nth selected case (1-based); earlier cases are skipped.
 //   --retries n extra attempts (default 3) for below-bar cases only, so a provider flake (429,
 //   truncated reply) does not read as a prompt defect — deterministic failures fail every attempt.
 //   --ablate-skills re-runs each skill-bearing node's cases without its skills (mechanical checks only, no judge)
@@ -28,15 +29,16 @@ import { validate } from '../../src/core/graph.ts';
 import { ProviderDef } from '../../src/core/schema.ts';
 import { loadFixtureDir, type FixtureCase, type FixtureFile } from './fixtures.ts';
 import {
-  casePassed, buildNodeJudgePrompt, buildNodeTestDoc, captureWorkspace, checkContract, checkReplyExpectations, checkWorkspaceExpectations, hasValidationFailure, mergeCaseResults, rerunCandidateIds, runCommandChecks, skillEffect, judgeReplyText, nodeTemplates, prepareCaseCwd, readOnlyViolation, selectCases, snapshotCaseCwd,
+  casePassed, buildNodeJudgePrompt, buildNodeTestDoc, captureWorkspace, checkContract, checkReplyExpectations, checkWorkspaceExpectations, hasValidationFailure, mergeCaseResults, rerunCandidateIds, runCommandChecks, skillEffect, judgeReplyText, nodeTemplates, prepareCaseCwd, readOnlyViolation, selectCases, sliceCasesFrom, snapshotCaseCwd,
   type CaseRunRecord, type NodeTemplate,
 } from './node-runner.ts';
 import { flakySummary, renderNodeTestsHtml, renderNodeTestsIndex, type NodeTestsIndexRow } from './node-report.ts';
-import { smokePermission, limitSmokeRun, completedJudgeReply, judgeReplyRetryable, liveRunWarnings, loadSavedProviders, paint, parseJudgeReply, parseSmokeEnv, providerUsesPermissionMode, resolveJudgeProvider, resolveSmokeProvider, reportPathDisplay, unknownFlags } from './lib.ts';
+import { smokePermission, limitSmokeRun, completedJudgeReply, judgeReplyRetryable, liveRunWarnings, loadSavedProviders, paint, parseJudgeReply, parseSmokeEnv, providerUsesPermissionMode, resolveJudgeProvider, resolveSmokeProvider, reportPathDisplay, unknownFlags, parseFrom } from './lib.ts';
 
 interface Options {
   list: boolean;
   only?: string[];
+  from: number;
   validateOnly: boolean;
   repeats: number;
   retries: number;
@@ -50,7 +52,7 @@ interface Options {
 }
 
 function parseArgs(argv: string[]): Options {
-  const options: Options = { list: false, validateOnly: false, repeats: 1, retries: 3, envFile: '.env', timeoutMs: 10 * 60_000, noJudge: false, keepCwd: false, ablateSkills: false };
+  const options: Options = { list: false, from: 1, validateOnly: false, repeats: 1, retries: 3, envFile: '.env', timeoutMs: 10 * 60_000, noJudge: false, keepCwd: false, ablateSkills: false };
   const value = (flag: string): string => {
     const i = argv.indexOf(flag);
     const next = i >= 0 ? argv[i + 1] : undefined;
@@ -63,6 +65,7 @@ function parseArgs(argv: string[]): Options {
   if (argv.includes('--keep-cwd')) options.keepCwd = true;
   if (argv.includes('--ablate-skills')) options.ablateSkills = true;
   if (argv.includes('--only')) options.only = value('--only').split(',').map((id) => id.trim()).filter(Boolean);
+  if (argv.includes('--from')) options.from = parseFrom(value('--from'));
   if (argv.includes('--env-file')) options.envFile = value('--env-file');
   if (argv.includes('--report-dir')) options.reportDir = value('--report-dir');
   if (argv.includes('--providers')) options.providersFile = value('--providers');
@@ -81,7 +84,7 @@ function parseArgs(argv: string[]): Options {
     if (!Number.isInteger(n) || n <= 0) throw new Error('--timeout-ms needs a positive integer (milliseconds)');
     options.timeoutMs = n;
   }
-  const unknown = unknownFlags(argv, ['--list', '--validate-only', '--no-judge', '--keep-cwd', '--ablate-skills'], ['--only', '--env-file', '--report-dir', '--providers', '--repeats', '--retries', '--timeout-ms']);
+  const unknown = unknownFlags(argv, ['--list', '--validate-only', '--no-judge', '--keep-cwd', '--ablate-skills'], ['--only', '--from', '--env-file', '--report-dir', '--providers', '--repeats', '--retries', '--timeout-ms']);
   if (unknown.length) throw new Error(`unknown option(s): ${unknown.join(', ')} — see the usage comment at the top of scripts/smoke/nodes.ts`);
   return options;
 }
@@ -236,7 +239,7 @@ async function main(): Promise<number> {
   }
 
   if (options.list) {
-    for (const file of fixtures) {
+    for (const file of sliceCasesFrom(fixtures, options.from)) {
       console.log(`${file.templateId}  —  ${templates[file.templateId].name}  (${file.cases.length} case(s)${file.description ? `, ${file.description}` : ''})`);
       for (const c of file.cases) console.log(`    ${c.id}  —  ${c.description}  [${c.expect.contract}]`);
     }
@@ -255,9 +258,10 @@ async function main(): Promise<number> {
   const provider = resolveSmokeProvider(config, saved);
   const judgeProvider = options.noJudge ? provider : resolveJudgeProvider(config, saved, provider);
 
-  const targets = options.only?.length ? selectCases(fixtures, options.only) : fixtures;
+  const selected = options.only?.length ? selectCases(fixtures, options.only) : fixtures;
+  const targets = sliceCasesFrom(selected, options.from);
   if (!targets.length) {
-    console.error('no fixtures to run (check --only ids, or --list)');
+    console.error('no fixtures to run (check --only/--from, or --list)');
     return 1;
   }
 

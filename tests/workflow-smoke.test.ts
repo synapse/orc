@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,8 +9,8 @@ import { fillAsks } from '../src/core/asks.ts';
 import { ProviderDef } from '../src/core/schema.ts';
 import {
   applySmokeProvider, assess, autoAnswers, buildJudgePrompt, buildReport, judgeableNodes, loadSavedProviders,
-  parseJudgeReply, parseSmokeEnv, renderHtml, renderIndexHtml, renderJudgeMarkdown, renderMarkdown,
-  JUDGE_RUBRIC, checkExpectedExits, mergeWorkflowReports, observedExits, parseEventStream, resolveJudgeProvider, globalConfigFiles, judgeReplyRetryable, liveRunWarnings, loadExpectations, paint, prepareWorkflowCwd, reportFailed, workflowRerunIds, resolveSmokeProvider, unknownFlags, type RunReport,
+  parseJudgeReply, parseSmokeEnv, renderHtml, renderIndexHtml, renderJudgeMarkdown, renderMarkdown, reportKey,
+  JUDGE_RUBRIC, checkExpectedExits, mergeWorkflowReports, observedExits, parseEventStream, resolveJudgeProvider, globalConfigFiles, judgeReplyRetryable, liveRunWarnings, loadExpectations, paint, prepareWorkflowCwd, reportFailed, workflowRerunIds, resolveSmokeProvider, unknownFlags, parseFrom, sliceFrom, type RunReport,
 } from '../scripts/smoke/lib.ts';
 
 const at = { x: 0, y: 0 };
@@ -301,7 +301,7 @@ test('renderHtml produces a self-contained escaped report', () => {
 test('renderIndexHtml links every report and summarises the run', () => {
   const html = renderIndexHtml([htmlReport(), htmlReport({ workflowId: 'wf-2', name: 'Clean <run>', status: 'succeeded', findings: [] })]);
   assert.match(html, /^<!doctype html>/);
-  assert.match(html, /1\/2 workflow\(s\) succeeded/);
+  assert.match(html, /1\/2 run\(s\) succeeded/);
   assert.match(html, /<a href="wf-&lt;1&gt;.html">Escaping &lt;test&gt;<\/a>/, 'links and names are escaped');
   assert.match(html, /<a href="wf-2.html">Clean &lt;run&gt;<\/a>/);
   assert.match(html, /class="badge bad">failed/);
@@ -383,6 +383,17 @@ test('buildJudgePrompt pairs every agent prompt with its reply and fences the ma
   assert.match(prompt, /verdict.*good.*needs-improvement.*bad/s, 'the answer contract is stated');
   const long = buildJudgePrompt(htmlReport({ nodes: [{ id: 'a', name: 'a', type: 'agent', status: 'succeeded', attempts: 1, skills: [], prompt: 'x'.repeat(9000), output: 'y'.repeat(9000) }] }));
   assert.match(long, /clipped/, 'oversized material is clipped for the judge');
+});
+
+// Smoke run 2026-12-18_18-14-56: the judge scored the engine-merged panel reply (one section and
+// one JSON block per role, by design) as a single-role contract breach — three false positives.
+test('buildJudgePrompt tells the judge a panel review reply is merged by design', () => {
+  const panel = htmlReport({ nodes: [{ id: 'review', name: 'Panel', type: 'review', status: 'succeeded', attempts: 1, skills: [], roleCount: 3, prompt: '## Your role: Correctness', output: '## Correctness\nx\n## Security\ny' }] });
+  const prompt = buildJudgePrompt(panel);
+  assert.match(prompt, /PANEL NOTE: this is a panel review node with 3 roles/);
+  assert.match(prompt, /by design and never a contract violation/, 'the merged shape is not flagged as a violation');
+  const plain = htmlReport({ nodes: [{ id: 'a', name: 'a', type: 'agent', status: 'succeeded', attempts: 1, skills: [], prompt: 'p', output: 'o' }] });
+  assert.doesNotMatch(buildJudgePrompt(plain), /PANEL NOTE/, 'plain agent nodes get no panel note');
 });
 
 test('buildJudgePrompt strips NUL bytes so the judge argv is spawnable', () => {
@@ -494,6 +505,34 @@ test('unknownFlags reports typos even right after a boolean flag', () => {
   assert.deepEqual(unknownFlags(['--list', '--foo'], bools, withValue), ['--foo']);
   assert.deepEqual(unknownFlags(['--only', 'a,b', '--list'], bools, withValue), []);
   assert.deepEqual(unknownFlags(['--only', '--bogus'], bools, withValue), [], 'a value flag consumes the next entry');
+});
+
+test('--from is a 1-based start position', () => {
+  assert.equal(parseFrom('1'), 1);
+  assert.equal(parseFrom('5'), 5);
+  for (const bad of [undefined, '', '0', '-2', '2.5', 'abc']) {
+    assert.throws(() => parseFrom(bad), /--from needs a positive integer/);
+  }
+  const workflows = ['first', 'second', 'third', 'fourth', 'fifth'];
+  assert.deepEqual(sliceFrom(workflows, 1), workflows, '1 starts at the first item');
+  assert.deepEqual(sliceFrom(workflows, 5), ['fifth'], '5 starts at the fifth item');
+  assert.deepEqual(sliceFrom(workflows, 6), [], 'a start past the end runs nothing');
+});
+
+test('workflows --from skips earlier workflows in --list and rejects bad values', () => {
+  const root = path.join(import.meta.dirname, '..');
+  const run = (...args: string[]) => spawnSync(process.execPath, ['--import', 'tsx', 'scripts/smoke/workflows.ts', ...args], {
+    cwd: root, encoding: 'utf8', timeout: 30_000,
+  });
+  const all = run('--list');
+  assert.equal(all.status, 0, all.stderr);
+  const lines = all.stdout.trimEnd().split('\n');
+  const from5 = run('--list', '--from', '5');
+  assert.equal(from5.status, 0, from5.stderr);
+  assert.deepEqual(from5.stdout.trimEnd().split('\n'), lines.slice(4));
+  const bad = run('--list', '--from', '0');
+  assert.equal(bad.status, 2);
+  assert.match(bad.stderr, /--from needs a positive integer/);
 });
 
 test('the judge prompt shares one rubric and shows the workspace the run left behind', () => {
@@ -627,4 +666,18 @@ test('automatic retries distinguish transient failures from deterministic failur
   const unverified = htmlReport({ status: 'succeeded', findings: [{ level: 'warning', message: 'Outcome unverified: example' }] });
   assert.match(renderIndexHtml([unverified]), /without independent verification/);
   assert.match(renderHtml(unverified), />unverified</);
+});
+
+
+test('reportKey keeps the default scenario path and suffixes alternate scenarios', () => {
+  assert.equal(reportKey({ workflowId: 'wf', scenario: 'default' }), 'wf');
+  assert.equal(reportKey({ workflowId: 'wf' }), 'wf');
+  assert.equal(reportKey({ workflowId: 'wf', scenario: 'alternate' }), 'wf--alternate');
+});
+
+test('the index links scenario reports by their own file and labels the scenario', () => {
+  const html = renderIndexHtml([htmlReport(), htmlReport({ workflowId: 'wf', scenario: 'alternate', name: 'Alternate', status: 'succeeded', findings: [] })]);
+  assert.match(html, /href="wf--alternate\.html"/);
+  assert.match(html, /<code>alternate<\/code>/);
+  assert.match(html, /1\/2 run\(s\) succeeded/);
 });
