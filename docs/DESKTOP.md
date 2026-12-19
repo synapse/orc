@@ -66,49 +66,16 @@ Audit findings at high severity or above stop publishing by default. The dry run
 is available independently of audit/network access and changes no files,
 commits, tags, or releases. Run `npm run audit:release` to check the gate alone.
 
-### Temporary build-advisory acceptance
+### Build-advisory acceptance (resolved 2026-12-19)
 
-As of 2026-11-18, the latest `picomatch` (4.0.7) has no patched release for
-[GHSA-fc5q-39xc-vjpf](https://github.com/advisories/GHSA-fc5q-39xc-vjpf).
-The vulnerability is excessive regex backtracking when an attacker supplies
-crafted glob patterns. npm reports it through Vite and electron-builder's
-development dependency chains. Its suggested force fix downgrades major build
-tools; it does not install a patched picomatch.
+`tar` 8.1.10 includes the upstream fixes for the high-severity tar advisories npm reported against
+electron-builder's build tooling. electron-builder 26.18.0 still declares `tar ^7.5.7`, so
+`package.json` overrides `tar` to 8.1.10 and the lockfile resolves only that patched release.
+Native `npm audit` now reports 0 high and 0 critical findings. The former expiring
+`--allow-known-build-advisory` path remains fail-closed for old lockfiles and is no longer needed.
 
-As of 2026-12-02, `tar` (7.x) has no patched release for the high-severity
-advisories npm reports against **app-builder-lib** (e.g.
-[GHSA-25mm-r35j-6hgm](https://github.com/advisories/GHSA-25mm-r35j-6hgm) and
-[GHSA-3wwj-8j6r-q339](https://github.com/advisories/GHSA-3wwj-8j6r-q339) and
-[GHSA-9239-v992-p74f](https://github.com/advisories/GHSA-9239-v992-p74f) , [GHSA-5qxq-cgm8-6j7r](https://github.com/advisories/GHSA-5qxq-cgm8-6j7r) and
-[GHSA-343g-5v7x-x325](https://github.com/advisories/GHSA-343g-5v7x-x325)).
-The packaged runtime includes neither tar nor picomatch. Fixup upstream is
-pending a tar **8.0.0** major release, which electron-builder does not yet
-depend on. The acceptance verifies every affected tar node is development-only
-and version 7.x in the lockfile.
-
-For this build, patterns and archives come from the trusted checkout and build
-configuration. The packaged runtime includes only the compiled app and zod, not
-picomatch or tar. If you accept the residual risk of building with the
-vulnerable glob matcher or tar, use the explicit option below. Build only a
-trusted checkout with trusted glob configuration; do not accept attacker-supplied
-patterns or archives during the build.
-
-```sh
-npm run audit:release -- --allow-known-build-advisory
-npm run release -- --allow-known-build-advisory
-# Noninteractive alternative:
-npm run desktop:release -- 0.2.0 --allow-known-build-advisory
-```
-
-This does **not** fix the vulnerabilities. The option accepts only these exact
-high-severity advisories for picomatch **4.0.7** and tar **7.x**, verifies every
-affected package is development-only in the lockfile, and expires after
-**2026-12-18 UTC**. Unknown high/critical advisories, runtime dependencies,
-changed versions, incomplete audit responses, and an expired exception still
-stop the release. Moderate findings remain visible in native `npm audit` and
-keep the existing non-blocking policy. Remove the exception when upstream
-provides patched releases. Commit and push any release-tool changes before
-running a real release.
+Patterns and archives still come from the trusted checkout and build configuration. Do not accept
+attacker-supplied glob patterns or archives during a build.
 
 DMG creation and verification retry temporary resource-busy errors up to five
 times; other errors still fail immediately. Failed packaging or packaged

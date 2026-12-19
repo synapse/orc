@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { assertReleaseAudit } from '../scripts/release-audit.ts';
 
 const advisory = {
@@ -98,4 +99,13 @@ test('new tar advisory GHSA-5qxq-cgm8-6j7r is accepted through the same dev-only
   s.report.vulnerabilities.tar.via = [{ ...tarAdvisory, url: 'https://github.com/advisories/GHSA-5qxq-cgm8-6j7r' }];
   const warnings = assertReleaseAudit(s.report, s.lock, { now, allowKnownBuildAdvisory: true });
   assert.equal(warnings.length, 1);
+});
+
+
+test('the lockfile overrides tar to the upstream-patched major release', () => {
+  const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const lock = JSON.parse(fs.readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'));
+  const version = lock.packages['node_modules/tar'].version as string;
+  assert.equal(pkg.overrides?.tar, version, 'the npm override must match the locked patched tar');
+  assert.ok(Number(version.split('.')[0]) >= 8, `tar ${version} must include the upstream high-severity fixes`);
 });
