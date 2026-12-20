@@ -73,18 +73,16 @@ export function CommunityBadge({ source, variant = 'icon' }: { source: Community
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
-      <PopoverTrigger asChild>
-        <button
+      <PopoverTrigger render={<button
           type="button"
           className={isPill ? PILL_TRIGGER_CLASS : ICON_TRIGGER_CLASS}
           aria-label={`Community content from ${provenance} — details`}
           data-testid="community-badge"
           onMouseEnter={scheduleOpen}
           onMouseLeave={scheduleClose}
-        >
+        />} >
           <Icon name="globe" size={12} />
           {isPill && 'Community'}
-        </button>
       </PopoverTrigger>
       <PopoverContent
         side="top"

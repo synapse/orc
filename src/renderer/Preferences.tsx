@@ -165,10 +165,7 @@ export function PreferencesDialog({ providers, status, onClose, onSaved }: Props
         className="preferences flex h-[min(660px,88vh)] max-h-[calc(100dvh-40px)] w-[min(920px,94vw)] flex-col gap-0 p-0 outline-none sm:max-w-[min(920px,94vw)]"
         aria-label="Preferences"
         aria-describedby={undefined}
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          (event.currentTarget as HTMLElement).querySelector<HTMLElement>('#preferences-general-tab')?.focus();
-        }}
+        initialFocus={() => document.getElementById('preferences-general-tab') ?? undefined}
       >
         <header className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-b px-5 pb-2.5 pt-2.5">
           <div className="min-w-0">

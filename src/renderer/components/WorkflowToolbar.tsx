@@ -41,9 +41,7 @@ export function WorkflowToolbar({ meta, dirty, busy, currentRunning, onOpenSetti
       <h1 className="wf-title min-w-0 truncate text-[17px] font-semibold tracking-tight" data-testid="workflow-title">{meta.name || 'Untitled workflow'}</h1>
       <span className="flex-1 max-[600px]:hidden" />
       <Tooltip>
-        <TooltipTrigger asChild>
-          <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Workflow settings" onClick={onOpenSettings}><Icon name="settings" size={16} /></Button>
-        </TooltipTrigger>
+        <TooltipTrigger render={<Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Workflow settings" onClick={onOpenSettings} />}><Icon name="settings" size={16} /></TooltipTrigger>
         <TooltipContent>Workflow settings</TooltipContent>
       </Tooltip>
       <Button variant="outline" size="sm" onClick={onSave} disabled={busy} title="Save project · ⌘S"><Icon name={dirty ? 'save' : 'check'} size={14} />{dirty ? 'Save' : 'Saved'}</Button>

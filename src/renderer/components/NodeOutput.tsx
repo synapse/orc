@@ -16,11 +16,9 @@ import { cn } from '@/lib/utils';
 function FoldedSection({ title, className, children }: { title: string; className?: string; children: ReactNode }) {
   return (
     <Collapsible className={className}>
-      <CollapsibleTrigger asChild>
-        <Button variant="outline" size="xs" className="group flex h-auto w-full items-center justify-between gap-2 whitespace-nowrap py-1 text-left">
+      <CollapsibleTrigger render={<Button variant="outline" size="xs" className="group flex h-auto w-full items-center justify-between gap-2 whitespace-nowrap py-1 text-left" />}>
           <span className="min-w-0 truncate">{title}</span>
-          <Icon name="chevron-down" size={13} className="shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
-        </Button>
+          <Icon name="chevron-down" size={13} className="shrink-0 text-muted-foreground transition-transform group-data-open:rotate-180" />
       </CollapsibleTrigger>
       <CollapsibleContent>{children}</CollapsibleContent>
     </Collapsible>

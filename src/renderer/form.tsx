@@ -360,7 +360,7 @@ export function AppSelect({ value, onValueChange, options, placeholder = 'Select
   return (
     <Select
       value={selection}
-      onValueChange={(next) => onValueChange(next === EMPTY_VALUE ? '' : next)}
+      onValueChange={(next) => onValueChange(next == null || next === EMPTY_VALUE ? '' : String(next))}
       disabled={disabled}
     >
       <SelectTrigger aria-label={ariaLabel} className={cn('w-full min-w-0', className)}>
@@ -388,7 +388,7 @@ export function IconPicker({ value, onChange }: { value: string; onChange: (v: s
     <ToggleGroup
       type="single"
       value={value}
-      onValueChange={(next) => { if (next) onChange(next); }}
+      onValueChange={(next) => { if (typeof next === 'string' && next) onChange(next); }}
       className="grid w-full grid-cols-[repeat(auto-fill,minmax(2.25rem,1fr))] gap-1"
       aria-label="Icon"
     >
@@ -398,7 +398,7 @@ export function IconPicker({ value, onChange }: { value: string; onChange: (v: s
           value={ic}
           aria-label={`Icon ${ic}`}
           title={ic}
-          className="h-9 w-full rounded-md text-muted-foreground hover:text-foreground data-[state=on]:border-primary data-[state=on]:bg-primary/10 data-[state=on]:text-foreground"
+          className="h-9 w-full rounded-md text-muted-foreground hover:text-foreground data-pressed:border-primary data-pressed:bg-primary/10 data-pressed:text-foreground"
         >
           <Icon name={ic} />
         </ToggleGroupItem>
@@ -422,7 +422,7 @@ export function ColorPicker({ value, onChange }: { value: NodeColor; onChange: (
           value={c}
           aria-label={c}
           title={c}
-          className={`swatch c-${c} size-6 justify-self-center rounded-full! border-3 border-card bg-(--nc) p-0 outline outline-1 outline-transparent data-[state=on]:outline-(--nc)`}
+          className={`swatch c-${c} size-6 justify-self-center rounded-full! border-3 border-card bg-(--nc) p-0 outline outline-1 outline-transparent data-pressed:outline-(--nc)`}
           data-testid="swatch"
         />
       ))}

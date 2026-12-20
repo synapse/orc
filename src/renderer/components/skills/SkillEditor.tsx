@@ -57,7 +57,7 @@ export function SkillEditor({ skill, onSave, onClose, onDelete, onReset, onDupli
         <Field label="Description"><Input value={draft.description} onChange={(event) => update({ description: event.target.value })} /></Field>
         <Field label="Instructions" hint="Markdown added literally to the node’s agent prompt. Execution settings belong to the node."><MarkdownTextarea className="prompt min-h-80" previewClassName="min-h-80" data-testid="prompt-textarea" rows={16} value={draft.instructions} onChange={(instructions) => update({ instructions })} /></Field>
         <Collapsible className="advanced rounded-lg border px-3">
-          <CollapsibleTrigger className="advanced-summary group flex w-full items-center justify-between py-2.5 text-left text-sm font-medium">Appearance<Icon name="chevron-down" size={15} className="text-muted-foreground transition-transform group-data-[state=open]:rotate-180" /></CollapsibleTrigger>
+          <CollapsibleTrigger className="advanced-summary group flex w-full items-center justify-between py-2.5 text-left text-sm font-medium">Appearance<Icon name="chevron-down" size={15} className="text-muted-foreground transition-transform group-data-open:rotate-180" /></CollapsibleTrigger>
           <CollapsibleContent>
             <div className="flex flex-col gap-4 pb-3">
               <Field label="Icon"><IconPicker value={draft.icon} onChange={(icon) => update({ icon })} /></Field>

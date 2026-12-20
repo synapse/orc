@@ -28,7 +28,7 @@ export function NodeInspector({ entry, providers, defaultProvider, defaultModel 
       <div className="flex items-center gap-1">
         {onOpenHelp && <Button variant="ghost" size="icon-sm" aria-label="Help with node settings" title="Help with node settings" onClick={onOpenHelp}><Icon name="circle-help" size={17} /></Button>}
         {(onExport || onDuplicate) && <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="More node actions" title="More node actions"><Icon name="more-vertical" size={17} /></Button></DropdownMenuTrigger>
+          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="More node actions" title="More node actions" />}><Icon name="more-vertical" size={17} /></DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-40">
             {onExport && <DropdownMenuItem onClick={onExport}><Icon name="upload" size={14} /> Export</DropdownMenuItem>}
             {onDuplicate && <DropdownMenuItem onClick={onDuplicate}><Icon name="copy" size={14} /> Duplicate</DropdownMenuItem>}

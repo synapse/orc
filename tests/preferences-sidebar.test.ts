@@ -30,7 +30,7 @@ test('preferences dialog renders tabs with General, Appearance, Providers and Su
   }
   assert.match(preferencesSource, /role="tabpanel"/, 'panels carry tabpanel role');
   assert.match(preferencesSource, /hidden=\{tab !== /, 'panels hide inactive sections');
-  assert.match(preferencesSource, /querySelector<HTMLElement>\('#preferences-general-tab'\)/, 'first tab is the autofocus target');
+  assert.match(preferencesSource, /initialFocus=\{\(\) => document\.getElementById\('preferences-general-tab'\)/, 'first tab is the initial focus target');
   assert.match(preferencesSource, /<AppearancePreferences/, 'appearance panel is rendered');
   assert.match(preferencesSource, /<SupportPreferences/, 'support panel is rendered');
   assert.doesNotMatch(preferencesSource, /preferences-nav-/, 'sidebar nav ids are gone');

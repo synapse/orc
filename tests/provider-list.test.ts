@@ -101,7 +101,7 @@ test('builtinCopy resolves unknown ids to undefined', () => {
 });
 
 test('the + Add provider trigger is a small primary button centered in its footer', () => {
-  assert.match(providerList, /<Button size="sm">\s*\+ Add provider\s*<\/Button>/, 'the trigger is the smaller primary button with no extra sizing');
+  assert.match(providerList, /<PopoverTrigger render=\{<Button size="sm" \/>\}>\s*\+ Add provider/, 'the trigger is the smaller primary button with no extra sizing');
   assert.doesNotMatch(providerList, /<Button[^>]*variant=[^>]*>\s*\+ Add provider/, 'no variant override on the add trigger');
   assert.match(providerList, /data-testid="providers-footer" className="shrink-0 border-t p-1.5 text-center"/, 'the footer centers the trigger');
 });

@@ -54,7 +54,7 @@ test('workflow card shows node icons with a right-edge fade and a name tooltip',
   const source = readFileSync(new URL('../src/renderer/components/WorkflowLibrary.tsx', import.meta.url), 'utf8');
   assert.match(source, /data-testid="workflow-node-icons"/);
   assert.match(source, /edges=\{\['right'\]\}/);
-  assert.match(source, /<TooltipTrigger asChild>/);
+  assert.match(source, /<TooltipTrigger render=\{<span/);
   assert.match(source, /<TooltipContent/);
   assert.match(source, /workflowNodeIcons\(template\)/);
 });

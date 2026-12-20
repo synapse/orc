@@ -105,7 +105,7 @@ function ThinkingView({ group }: { group: LiveGroup }) {
       <span className="min-w-0 shrink truncate text-[10px] font-medium text-foreground/80">{liveGroupHeader(group)}</span>
       <span className="min-w-0 flex-1 truncate text-[9px] text-muted-foreground/80">{previewLine(entry.text)}</span>
       {time && <time className="ml-auto shrink-0 text-[9px] text-muted-foreground">{time}</time>}
-      <Icon name="chevron-down" size={12} className="shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+      <Icon name="chevron-down" size={12} className="shrink-0 text-muted-foreground transition-transform group-data-open:rotate-180" />
     </CollapsibleTrigger>
     <CollapsibleContent>
       <div className="min-w-0 border-t px-2.5 py-2 text-[11px] text-muted-foreground"><MessageContent text={entry.text} /></div>
@@ -123,7 +123,7 @@ function ToolItemView({ entry }: { entry: LiveEntry }) {
       <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-foreground/80">{preview || 'tool call'}</span>
       {entry.language && <span className="shrink-0 rounded-sm border border-border px-1 font-mono text-[9px] text-muted-foreground">{entry.language}</span>}
       {time && <time className="shrink-0 text-[9px] text-muted-foreground">{time}</time>}
-      <Icon name="chevron-down" size={11} className="shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+      <Icon name="chevron-down" size={11} className="shrink-0 text-muted-foreground transition-transform group-data-open:rotate-180" />
     </CollapsibleTrigger>
     <CollapsibleContent>
       <div className="min-w-0 border-t px-2 py-1.5"><CodeBlock text={entry.text} /></div>
@@ -140,7 +140,7 @@ function ToolsGroupView({ group }: { group: LiveGroup }) {
       <span className="min-w-0 flex-1 truncate text-[10px] font-medium text-foreground/80">{liveGroupHeader(group)}</span>
       <span className="shrink-0 rounded-sm border border-border px-1 text-[9px] text-muted-foreground">{group.entries.length} {group.entries.length === 1 ? 'call' : 'calls'}</span>
       {time && <time className="ml-auto shrink-0 text-[9px] text-muted-foreground">{time}</time>}
-      <Icon name="chevron-down" size={12} className="shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+      <Icon name="chevron-down" size={12} className="shrink-0 text-muted-foreground transition-transform group-data-open:rotate-180" />
     </CollapsibleTrigger>
     <CollapsibleContent>
       <div className="min-w-0 space-y-1.5 border-t px-2.5 py-2">
@@ -166,7 +166,7 @@ function FlatView({ group }: { group: LiveGroup }) {
         <Icon name={isError ? 'circle-alert' : 'terminal'} size={11} className="shrink-0" />
         <span className="min-w-0 flex-1 truncate font-medium text-foreground/80">{liveGroupHeader(group)}</span>
         {time && <time className="ml-auto shrink-0 text-[9px] text-muted-foreground">{time}</time>}
-        <Icon name="chevron-down" size={12} className="shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+        <Icon name="chevron-down" size={12} className="shrink-0 text-muted-foreground transition-transform group-data-open:rotate-180" />
       </CollapsibleTrigger>
       <CollapsibleContent>
         <div className="min-w-0 border-t px-2.5 py-2 whitespace-pre-wrap wrap-break-word">{entry.text}</div>

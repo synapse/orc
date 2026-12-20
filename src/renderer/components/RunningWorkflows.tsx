@@ -41,8 +41,7 @@ export function RunningWorkflows({ items, disabled, onSelect }: RunningWorkflows
 
   return <div className="running-workflows">
     <Popover open={open} onOpenChange={(next) => { setOpen(next); if (!next) setError(''); }}>
-      <PopoverTrigger asChild>
-        <Button
+      <PopoverTrigger render={<Button
           variant="outline"
           size="xs"
           className={cn(
@@ -52,7 +51,7 @@ export function RunningWorkflows({ items, disabled, onSelect }: RunningWorkflows
           aria-haspopup="dialog"
           aria-label={label}
           data-testid="running-workflows-trigger"
-        >
+        />} >
           <Icon name="activity" size={12} />
           {items.length >= 1 && (
             <span
@@ -71,8 +70,7 @@ export function RunningWorkflows({ items, disabled, onSelect }: RunningWorkflows
             {label}
           </span>
           <Icon name="chevron-down" size={10} className="ml-1" />
-        </Button>
-      </PopoverTrigger>
+        </PopoverTrigger>
       <PopoverContent align="end" sideOffset={8} className="running-workflows-popover w-[min(360px,calc(100vw-24px))] p-0" role="dialog" aria-label="Running workflows" data-testid="running-workflows-popover">
         <header className="flex items-center justify-between border-b px-3.5 py-3">
           <div><h2 className="text-sm font-semibold">Running workflows</h2><p className="text-[11px] text-muted-foreground">Across all projects</p></div>

@@ -14,19 +14,17 @@ function MarkdownToggle({ mode, onChange }: { mode: MarkdownMode; onChange: (mod
   const rendered = mode === 'rendered';
   return (
     <Tooltip>
-      <TooltipTrigger asChild>
-        <span className="pointer-events-auto inline-flex">
+      <TooltipTrigger render={<span className="pointer-events-auto inline-flex" />}>
           <Toggle
             pressed={rendered}
             onPressedChange={(pressed) => onChange(pressed ? 'rendered' : 'raw')}
             variant="outline"
             size="sm"
             aria-label={rendered ? 'View as text' : 'View as markdown'}
-            className="h-6 w-7 bg-background p-0 opacity-60 shadow-sm transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+            className="h-6 w-7 bg-background p-0 opacity-60 shadow-sm transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 data-pressed:bg-primary data-pressed:text-primary-foreground"
           >
             <Icon name="eye" size={12} className="size-3" />
           </Toggle>
-        </span>
       </TooltipTrigger>
       <TooltipContent side="top">{rendered ? 'View as text' : 'View as markdown'}</TooltipContent>
     </Tooltip>

@@ -43,19 +43,17 @@ export function SkillAttachments({ ids, type, onChange }: { ids: string[]; type:
       </ul>
       <Field label="Attach skill">
         <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
-          <PopoverTrigger asChild>
-            <Button
+          <PopoverTrigger render={<Button
               variant="outline"
               aria-label="Attach skill"
               data-testid="attach-skill-trigger"
               disabled={referenceOnly}
               className="w-full justify-between"
-            >
+            />} >
               <span className="truncate text-muted-foreground">Choose a skill…</span>
               <Icon name="chevron-down" size={16} className="opacity-50" />
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent align="start" className="w-(--radix-popover-trigger-width) min-w-52 p-0" data-testid="attach-skill-picker">
+            </PopoverTrigger>
+          <PopoverContent align="start" className="w-(--anchor-width) min-w-52 p-0" data-testid="attach-skill-picker">
             <Command filter={(value, search) => skillCommandFilter(available, value, search)}>
               <CommandInput placeholder="Search skills…" aria-label="Search skills" />
               <CommandList>

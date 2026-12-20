@@ -24,11 +24,7 @@ export function AppHeader({ project, libraryHidden, onToggleLibrary, running, di
       </div>
       <span className="mx-1.5 h-4.5 w-px bg-border max-[760px]:hidden" />
       <Tooltip>
-        <TooltipTrigger asChild>
-          <Button variant="ghost" size="icon-sm" className="shrink-0 text-muted-foreground" aria-label={libraryHidden ? 'Show library' : 'Hide library'} data-testid="library-toggle" onClick={onToggleLibrary}>
-            <Icon name={libraryHidden ? 'panel-left-open' : 'panel-left-close'} size={17} />
-          </Button>
-        </TooltipTrigger>
+        <TooltipTrigger render={<Button variant="ghost" size="icon-sm" className="shrink-0 text-muted-foreground" aria-label={libraryHidden ? 'Show library' : 'Hide library'} data-testid="library-toggle" onClick={onToggleLibrary} />}><Icon name={libraryHidden ? 'panel-left-open' : 'panel-left-close'} size={17} /></TooltipTrigger>
         <TooltipContent>{libraryHidden ? 'Show library' : 'Hide library'}</TooltipContent>
       </Tooltip>
       <Icon name="folder" size={16} className="shrink-0 text-muted-foreground max-[760px]:hidden" />

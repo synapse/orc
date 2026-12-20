@@ -138,11 +138,9 @@ export function ProviderList({ providers, builtins, selectedId, info, onSelect, 
 
       <div data-testid="providers-footer" className="shrink-0 border-t p-1.5 text-center">
         <Popover open={open} onOpenChange={setOpen}>
-          <PopoverTrigger asChild>
-            <Button size="sm">
+          <PopoverTrigger render={<Button size="sm" />}>
               + Add provider
-            </Button>
-          </PopoverTrigger>
+            </PopoverTrigger>
           <PopoverContent align="start" side="top" className="w-64 p-1.5" data-testid="providers-add-popover">
             <div className="flex flex-col gap-0.5">
               {builtins.map((builtin) => (

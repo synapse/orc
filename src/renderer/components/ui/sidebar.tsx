@@ -1,7 +1,8 @@
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
-import { Slot } from "radix-ui"
 import { cn } from "@/lib/utils"
+import { mergeProps } from "@base-ui/react/merge-props"
+import { useRender } from "@base-ui/react/use-render"
 
 /**
  * shadcn/ui sidebar primitives, minimal set for hierarchical in-app docs.
@@ -94,22 +95,24 @@ function SidebarMenuButton({
   variant = "default",
   size = "default",
   isActive = false,
-  asChild = false,
+  render,
   ...props
-}: React.ComponentProps<"button"> &
+}: useRender.ComponentProps<"button"> &
   VariantProps<typeof sidebarMenuButtonVariants> & {
     isActive?: boolean
-    asChild?: boolean
   }) {
-  const Comp = asChild ? Slot.Root : "button"
-  return (
-    <Comp
-      data-slot="sidebar-menu-button"
-      data-active={isActive ? true : undefined}
-      className={cn(sidebarMenuButtonVariants({ variant, size, className }), isActive && "bg-primary/10 font-medium text-foreground")}
-      {...props}
-    />
-  )
+  return useRender({
+    defaultTagName: "button",
+    render,
+    props: mergeProps<"button">(
+      {
+        "data-slot": "sidebar-menu-button",
+        "data-active": isActive ? true : undefined,
+        className: cn(sidebarMenuButtonVariants({ variant, size, className }), isActive && "bg-primary/10 font-medium text-foreground"),
+      } as React.ComponentProps<"button">,
+      props
+    ),
+  })
 }
 
 function SidebarMenuSub({ className, ...props }: React.ComponentProps<"ul">) {

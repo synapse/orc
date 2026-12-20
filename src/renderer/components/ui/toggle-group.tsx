@@ -1,9 +1,15 @@
 import * as React from "react"
 import { type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
-import { ToggleGroup as ToggleGroupPrimitive } from "radix-ui"
+import { ToggleGroup as ToggleGroupPrimitive } from "@base-ui/react/toggle-group"
+import { Toggle as TogglePrimitive } from "@base-ui/react/toggle"
 
 import { toggleVariants } from "@/components/ui/toggle"
+import {
+  toggleGroupArrayToValue,
+  toggleGroupValueToArray,
+  type ToggleGroupType,
+} from "@/components/ui/toggle-group-values"
 
 const ToggleGroupContext = React.createContext<
   VariantProps<typeof toggleVariants> & {
@@ -20,19 +26,39 @@ function ToggleGroup({
   variant,
   size,
   spacing = 0,
+  type,
+  value,
+  defaultValue,
+  onValueChange,
   children,
   ...props
-}: React.ComponentProps<typeof ToggleGroupPrimitive.Root> &
+}: Omit<
+    React.ComponentProps<typeof ToggleGroupPrimitive>,
+    "type" | "value" | "defaultValue" | "onValueChange" | "multiple"
+  > &
   VariantProps<typeof toggleVariants> & {
     spacing?: number
+    /** Legacy Radix-shaped API, preserved for consumers; translated to Base UI's `multiple`. */
+    type: ToggleGroupType
+    value?: string | string[]
+    defaultValue?: string | string[]
+    onValueChange?: (value: string | string[]) => void
   }) {
   return (
-    <ToggleGroupPrimitive.Root
+    <ToggleGroupPrimitive
       data-slot="toggle-group"
       data-variant={variant}
       data-size={size}
       data-spacing={spacing}
       style={{ "--gap": spacing } as React.CSSProperties}
+      multiple={type === "multiple"}
+      value={toggleGroupValueToArray(value, type)}
+      defaultValue={toggleGroupValueToArray(defaultValue, type)}
+      onValueChange={
+        onValueChange
+          ? (array) => onValueChange(toggleGroupArrayToValue(array, type))
+          : undefined
+      }
       className={cn(
         "group/toggle-group flex w-fit items-center gap-[--spacing(var(--gap))] rounded-md data-[spacing=default]:data-[variant=outline]:shadow-xs",
         className
@@ -42,7 +68,7 @@ function ToggleGroup({
       <ToggleGroupContext.Provider value={{ variant, size, spacing }}>
         {children}
       </ToggleGroupContext.Provider>
-    </ToggleGroupPrimitive.Root>
+    </ToggleGroupPrimitive>
   )
 }
 
@@ -52,12 +78,12 @@ function ToggleGroupItem({
   variant,
   size,
   ...props
-}: React.ComponentProps<typeof ToggleGroupPrimitive.Item> &
+}: React.ComponentProps<typeof TogglePrimitive> &
   VariantProps<typeof toggleVariants>) {
   const context = React.useContext(ToggleGroupContext)
 
   return (
-    <ToggleGroupPrimitive.Item
+    <TogglePrimitive
       data-slot="toggle-group-item"
       data-variant={context.variant || variant}
       data-size={context.size || size}
@@ -74,7 +100,7 @@ function ToggleGroupItem({
       {...props}
     >
       {children}
-    </ToggleGroupPrimitive.Item>
+    </TogglePrimitive>
   )
 }
 

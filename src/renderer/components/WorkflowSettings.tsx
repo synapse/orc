@@ -43,7 +43,7 @@ export function WorkflowSettings({ meta, workflow, projectId, providers, onClose
       footer={(
         <>
           <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button variant="outline" size="icon-sm" aria-label="More workflow actions" title="More workflow actions"><Icon name="more-vertical" size={16} /></Button></DropdownMenuTrigger>
+            <DropdownMenuTrigger render={<Button variant="outline" size="icon-sm" aria-label="More workflow actions" title="More workflow actions" />}><Icon name="more-vertical" size={16} /></DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-56">
               <DropdownMenuItem onClick={() => onDuplicate(draft)}><Icon name="copy" size={15} /> Duplicate in project</DropdownMenuItem>
               <DropdownMenuItem onClick={() => onSaveTemplate(draft)}><Icon name="layers" size={15} /> Save to workflow library</DropdownMenuItem>

@@ -28,10 +28,10 @@ const TONE_TEXT: Record<Anchor['tone'], string> = { good: 'text-success', bad: '
 type NodeRunLike = { outputs?: Record<string, string> };
 
 /** Keyboard- and pointer-accessible help for a connection point. */
-function SocketHint({ hint, children }: { hint: string; children: React.ReactNode }) {
+function SocketHint({ hint, children }: { hint: string; children: React.ReactElement }) {
   return (
     <Tooltip>
-      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipTrigger render={children} />
       <TooltipContent side="top" className="max-w-60 whitespace-pre-line text-[11px] leading-normal">{hint}</TooltipContent>
     </Tooltip>
   );
@@ -192,21 +192,13 @@ function OrcNode({ id, type, data, selected }: NodeProps<FNode>) {
         {/* Community provenance is in-memory only; the globe marks the node and never persists. */}
         {data.source && (
           <Tooltip>
-            <TooltipTrigger asChild>
-              <button type="button" className="community-node-badge nodrag nopan shrink-0 cursor-help text-amber-600 hover:text-amber-700 dark:text-amber-400" data-testid="community-node-badge" aria-label={`Community node. Review ${data.name || id} before use`}>
-                <Icon name="globe" size={12} />
-              </button>
-            </TooltipTrigger>
+            <TooltipTrigger render={<button type="button" className="community-node-badge nodrag nopan shrink-0 cursor-help text-amber-600 hover:text-amber-700 dark:text-amber-400" data-testid="community-node-badge" aria-label={`Community node. Review ${data.name || id} before use`} />}><Icon name="globe" size={12} /></TooltipTrigger>
             <TooltipContent side="top" className="max-w-64 text-[11px] leading-normal">Community node</TooltipContent>
           </Tooltip>
         )}
         {description && (
           <Tooltip>
-            <TooltipTrigger asChild>
-              <button type="button" className="node-info nodrag nopan shrink-0 cursor-help text-muted-foreground hover:text-foreground" data-testid="node-info" aria-label={`About ${data.name || id}`}>
-                <Icon name="info" size={12} />
-              </button>
-            </TooltipTrigger>
+            <TooltipTrigger render={<button type="button" className="node-info nodrag nopan shrink-0 cursor-help text-muted-foreground hover:text-foreground" data-testid="node-info" aria-label={`About ${data.name || id}`} />}><Icon name="info" size={12} /></TooltipTrigger>
             <TooltipContent side="top" className="max-w-64 text-[11px] leading-normal">{description}</TooltipContent>
           </Tooltip>
         )}

@@ -355,11 +355,9 @@ export function ProviderEditor({ provider, savedIds, info, testing, onUpdate, on
         {provider.builtin && <Button variant="outline" className="min-w-20" onClick={onReset}><RotateCcwIcon aria-hidden="true" />Restore defaults</Button>}
         <Button variant="ghost" className="min-w-20 text-destructive hover:text-destructive" onClick={onRemove}><Trash2Icon aria-hidden="true" />Remove provider</Button>
         {homepage && (
-          <Button asChild variant="link" className="ml-auto" data-testid="provider-homepage">
-            <a href={homepage} target="_blank" rel="noreferrer" aria-label={`Visit ${KIND_LABEL[provider.kind]} home page`}>
-              <ExternalLinkIcon aria-hidden="true" />
-              Homepage
-            </a>
+          <Button nativeButton={false} variant="link" className="ml-auto" data-testid="provider-homepage" render={<a href={homepage} target="_blank" rel="noreferrer" aria-label={`Visit ${KIND_LABEL[provider.kind]} home page`} />}>
+            <ExternalLinkIcon aria-hidden="true" />
+            Homepage
           </Button>
         )}
       </div>

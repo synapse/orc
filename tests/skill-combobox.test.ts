@@ -32,12 +32,12 @@ test('the old dropdown Select is gone from the attach-skill field', () => {
 });
 
 test('only attachable skills are offered and the trigger is the shared outline Button', () => {
-  assert.match(attachments, /<PopoverTrigger asChild>/, 'the popover delegates its trigger rendering to the Button');
+  assert.match(attachments, /<PopoverTrigger render=\{<Button/, 'the popover delegates its trigger rendering to the Button');
   assert.match(attachments, /<Button\s+variant="outline"/, 'the trigger reuses the design-system button instead of inlining its tokens');
   assert.match(attachments, /const available = skills\.filter\(\(skill\) => !ids\.includes\(skill\.id\)\);/);
   assert.match(attachments, /data-testid="attach-skill-trigger"/);
   assert.match(attachments, /data-testid="attach-skill-option"/);
-  assert.match(attachments, /w-\(--radix-popover-trigger-width\)/, 'the popup matches the trigger width');
+  assert.match(attachments, /w-\(--anchor-width\)/, 'the popup matches the trigger width');
 });
 
 test('the command component ships the registry primitives the combobox needs', () => {

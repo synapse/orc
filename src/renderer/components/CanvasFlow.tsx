@@ -87,7 +87,7 @@ export function CanvasFlow({ meta, nodes, edges, selectedNode, selectedEdge, ini
           {selectedEdge.data?.loop ? (
             <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
               When rounds run out
-              <Select value={(selectedEdge.data.loop as Loop).onExhausted} onValueChange={(value: Loop['onExhausted']) => onLoopExhaustedChange(selectedEdge.id, value)}>
+              <Select value={(selectedEdge.data.loop as Loop).onExhausted} onValueChange={(value) => { if (value) onLoopExhaustedChange(selectedEdge.id, value as Loop['onExhausted']); }}>
                 <SelectTrigger aria-label="When rounds run out" className="h-7 w-auto min-w-27.5"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="fail">Fail run</SelectItem>

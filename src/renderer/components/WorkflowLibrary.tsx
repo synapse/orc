@@ -24,11 +24,7 @@ import { cn } from '@/lib/utils';
 function NodeIconChip({ node }: { node: WorkflowNodeIcon }) {
   return (
     <Tooltip>
-      <TooltipTrigger asChild>
-        <span tabIndex={0} aria-label={node.name} className={`node-icon c-${node.color ?? 'slate'} relative size-6`}>
-          <Icon name={node.icon} size={12} />
-        </span>
-      </TooltipTrigger>
+      <TooltipTrigger render={<span tabIndex={0} aria-label={node.name} className={`node-icon c-${node.color ?? 'slate'} relative size-6`} />}><Icon name={node.icon} size={12} /></TooltipTrigger>
       <TooltipContent side="top">{node.name}</TooltipContent>
     </Tooltip>
   );

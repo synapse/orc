@@ -11,17 +11,13 @@ export function SupportPreferences() {
         <p className="mt-1 text-xs text-muted-foreground">Orc is free and open source.</p>
         <p className="mt-4 text-sm leading-relaxed">Financial support is never expected. A star on GitHub helps more people discover Orc and makes a real difference to its development.</p>
         <div className="mt-5 flex flex-wrap justify-center gap-2">
-          <Button asChild className="gap-2">
-            <a href="https://buymeacoffee.com/orcapp" target="_blank" rel="noopener">
-              <Icon name="link" size={15} />
-              Buy me a coffee
-            </a>
+          <Button nativeButton={false} className="gap-2" render={<a href="https://buymeacoffee.com/orcapp" target="_blank" rel="noopener" />}>
+            <Icon name="link" size={15} />
+            Buy me a coffee
           </Button>
-          <Button asChild variant="outline" className="gap-2">
-            <a href="https://github.com/synapse/orc" target="_blank" rel="noopener">
-              <Icon name="star" size={15} />
-              GitHub repository
-            </a>
+          <Button nativeButton={false} variant="outline" className="gap-2" render={<a href="https://github.com/synapse/orc" target="_blank" rel="noopener" />}>
+            <Icon name="star" size={15} />
+            GitHub repository
           </Button>
         </div>
         <p className="mt-4 text-xs text-muted-foreground">
@@ -31,11 +27,9 @@ export function SupportPreferences() {
           <h3 className="text-sm font-semibold">Contribute to the community library</h3>
           <p className="mt-1 text-xs text-muted-foreground">Built a workflow, node or skill worth sharing? Submit it to the community repo and let others discover and install it.</p>
           <div className="mt-4 flex flex-wrap justify-center gap-2">
-            <Button asChild variant="outline" className="gap-2">
-              <a href="https://github.com/synapse/orc-community" target="_blank" rel="noopener">
-                <Icon name="git-fork" size={15} />
-                Community repository
-              </a>
+            <Button nativeButton={false} variant="outline" className="gap-2" render={<a href="https://github.com/synapse/orc-community" target="_blank" rel="noopener" />}>
+              <Icon name="git-fork" size={15} />
+              Community repository
             </Button>
           </div>
         </div>

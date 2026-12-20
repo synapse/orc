@@ -58,7 +58,7 @@ const TokenInsert = ({ tokens, onInsert, tucked = true }: { tokens: string[]; on
       return tooltip
         ? (
           <Tooltip key={token}>
-            <TooltipTrigger asChild>{button}</TooltipTrigger>
+            <TooltipTrigger render={button} />
             <TooltipContent>{tooltip}</TooltipContent>
           </Tooltip>
         )
@@ -311,12 +311,10 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', def
         <TabsList aria-label="Node settings" className="w-full">
           {tabs.map((item) => (
             <Tooltip key={item}>
-              <TooltipTrigger asChild>
-                <span className="flex h-full flex-1 items-center">
+              <TooltipTrigger render={<span className="flex h-full flex-1 items-center" />}>
                   <TabsTrigger value={item} id={`${tabsId}-${item}`} data-node-tab={item} aria-label={TAB_LABEL[item]} aria-controls={`${tabsId}-panel`} className="w-full">
                     <Icon name={TAB_ICON[item]} size={16} />
                   </TabsTrigger>
-                </span>
               </TooltipTrigger>
               <TooltipContent side="bottom">{TAB_LABEL[item]}</TooltipContent>
             </Tooltip>
@@ -349,7 +347,7 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', def
                     {library && (draft.type === 'review' || draft.type === 'router' || draft.type === 'vote') && (
                       <Collapsible className="advanced rounded-lg border px-3">
                         <CollapsibleTrigger className="advanced-summary group flex w-full items-center justify-between py-2.5 text-left text-sm font-medium">
-                          Routing prompt<Icon name="chevron-down" size={15} className="text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+                          Routing prompt<Icon name="chevron-down" size={15} className="text-muted-foreground transition-transform group-data-open:rotate-180" />
                         </CollapsibleTrigger>
                         <CollapsibleContent>
                           <Alert data-testid="notice" data-tone="warn" className="notice warn" role="note">
@@ -364,7 +362,7 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', def
                     {draft.type === 'review' && (
                       <Collapsible className="advanced rounded-lg border px-3">
                         <CollapsibleTrigger className="advanced-summary group flex w-full items-center justify-between py-2.5 text-left text-sm font-medium">
-                          Roles<Icon name="chevron-down" size={15} className="text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+                          Roles<Icon name="chevron-down" size={15} className="text-muted-foreground transition-transform group-data-open:rotate-180" />
                         </CollapsibleTrigger>
                         <CollapsibleContent>
                           <Field label="Reviewer roles" hint={<>A JSON array of <code>{'{"key","label","focus","model?","effort?"}'}</code>. One independent reviewer runs per role, each with its own focus and optionally its own model; their findings merge into one verdict, with the role on every issue.</>}>
@@ -376,7 +374,7 @@ export function NodeFields({ draft, update, providers, defaultProvider = '', def
                     {isAgentType(draft.type) && (
                       <Collapsible className="advanced rounded-lg border px-3">
                         <CollapsibleTrigger className="mode-toggle advanced-summary group flex w-full items-center justify-start gap-1.5 py-2.5 text-left text-sm font-medium" data-testid="mode-toggle">
-                          <span>Mode directives</span>{(draft.config.modeDirectives && Object.keys(draft.config.modeDirectives).length > 0) && <span className="rounded-full bg-secondary px-1.5 text-[10px] font-normal text-muted-foreground">{Object.keys(draft.config.modeDirectives).length}</span>}<Icon name="chevron-down" size={15} className="ml-auto text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+                          <span>Mode directives</span>{(draft.config.modeDirectives && Object.keys(draft.config.modeDirectives).length > 0) && <span className="rounded-full bg-secondary px-1.5 text-[10px] font-normal text-muted-foreground">{Object.keys(draft.config.modeDirectives).length}</span>}<Icon name="chevron-down" size={15} className="ml-auto text-muted-foreground transition-transform group-data-open:rotate-180" />
                         </CollapsibleTrigger>
                         <CollapsibleContent className="space-y-3 pb-4">
                           <Alert data-testid="notice" data-tone="warn" className="notice warn mb-1" role="note">

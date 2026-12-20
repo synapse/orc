@@ -40,7 +40,7 @@ export function NodeEditor({ entry, title, providers, defaultProvider = '', defa
     onClose={close} className={cn('node-editor sm:max-w-185', communitySource && 'border-amber-500/50')} dataTestId="node-editor" footer={<>
       {onDelete && <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={onDelete}><Icon name="trash-2" size={14} /> Delete</Button>}
       {(onExport || onDuplicate || onReset) && <DropdownMenu>
-        <DropdownMenuTrigger asChild><Button variant="outline" size="sm" aria-label="More node actions" title="More node actions"><Icon name="more-vertical" size={16} /></Button></DropdownMenuTrigger>
+        <DropdownMenuTrigger render={<Button variant="outline" size="sm" aria-label="More node actions" title="More node actions" />}><Icon name="more-vertical" size={16} /></DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-40">
           {onExport && <DropdownMenuItem onClick={() => onExport(draft)}><Icon name="upload" size={14} /> Export</DropdownMenuItem>}
           {onDuplicate && <DropdownMenuItem onClick={() => onDuplicate(draft)}><Icon name="copy" size={14} /> Duplicate</DropdownMenuItem>}

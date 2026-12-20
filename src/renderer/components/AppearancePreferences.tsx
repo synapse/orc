@@ -94,16 +94,14 @@ export function AppearancePreferences() {
         >
           {MODE_OPTIONS.map((option) => (
             <Tooltip key={option.value}>
-              <TooltipTrigger asChild>
-                <ToggleGroupItem
+              <TooltipTrigger render={<ToggleGroupItem
                   value={option.value}
                   aria-label={option.label}
                   data-testid={`mode-${option.value}`}
-                  className="gap-1.5 px-2.5 aria-checked:bg-background aria-checked:text-foreground aria-checked:shadow-xs"
-                >
+                  className="gap-1.5 px-2.5 data-pressed:bg-background data-pressed:text-foreground data-pressed:shadow-xs"
+                />} >
                   <Icon name={option.icon} size={14} />
                   {option.value === 'auto' && <span>Auto</span>}
-                </ToggleGroupItem>
               </TooltipTrigger>
               <TooltipContent>{option.tooltip}</TooltipContent>
             </Tooltip>

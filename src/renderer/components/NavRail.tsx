@@ -25,8 +25,7 @@ export function NavRail({ mode, onSelectMode, onOpenPreferences, onOpenHelp }: {
         const active = mode === item.id;
         return (
           <Tooltip key={item.id}>
-            <TooltipTrigger asChild>
-              <Button
+            <TooltipTrigger render={<Button
                 variant={active ? 'default' : 'ghost'}
                 size="icon-lg"
                 className={cn(active ? 'cursor-default text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground')}
@@ -36,25 +35,20 @@ export function NavRail({ mode, onSelectMode, onOpenPreferences, onOpenHelp }: {
                 data-state={active ? 'active' : 'inactive'}
                 data-testid={`nav-${item.id}`}
                 onClick={() => onSelectMode(item.id)}
-              >
+              />} >
                 <Icon name={item.icon} size={20} />
-              </Button>
-            </TooltipTrigger>
+              </TooltipTrigger>
             <TooltipContent side="right">{item.label}</TooltipContent>
           </Tooltip>
         );
       })}
       <span className="flex-1" />
       <Tooltip>
-        <TooltipTrigger asChild>
-          <Button variant="ghost" size="icon-lg" className="text-muted-foreground" aria-label="Help and docs" data-testid="nav-help" onClick={onOpenHelp}><Icon name="circle-help" size={20} /></Button>
-        </TooltipTrigger>
+        <TooltipTrigger render={<Button variant="ghost" size="icon-lg" className="text-muted-foreground" aria-label="Help and docs" data-testid="nav-help" onClick={onOpenHelp} />}><Icon name="circle-help" size={20} /></TooltipTrigger>
         <TooltipContent side="right">Help &amp; docs</TooltipContent>
       </Tooltip>
       <Tooltip>
-        <TooltipTrigger asChild>
-          <Button variant="ghost" size="icon-lg" className="text-muted-foreground" aria-label="Preferences" onClick={onOpenPreferences}><Icon name="settings" size={20} /></Button>
-        </TooltipTrigger>
+        <TooltipTrigger render={<Button variant="ghost" size="icon-lg" className="text-muted-foreground" aria-label="Preferences" onClick={onOpenPreferences} />}><Icon name="settings" size={20} /></TooltipTrigger>
         <TooltipContent side="right">Preferences</TooltipContent>
       </Tooltip>
     </nav>
