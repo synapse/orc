@@ -105,3 +105,17 @@ test('a node retry raises the pending state before the retry request', () => {
   );
   assert.match(retry, /catch \(error\) \{\s*monitor\.abandonRun\(\);/);
 });
+
+test('collapsed activity panel reports no active tab value', () => {
+  assert.match(activityPanel, /<Tabs value=\{collapsed \? '' : tab\}/);
+});
+
+test('selected tab state is not reset when the panel collapses', () => {
+  const setTabUses = activityPanel.match(/setTab\(/g) ?? [];
+  assert.equal(setTabUses.length, 1, 'the tab selection is set only from the tab strip, never by collapsing');
+  assert.doesNotMatch(activityPanel, /setTab\('output'\)/);
+});
+
+test('tab click while collapsed activates the tab and expands the panel', () => {
+  assert.match(activityPanel, /onValueChange=\{\(value\) => \{ setTab\(value as ActivityTab\); if \(collapsed\) onToggle\(\); \}\}/);
+});

@@ -161,6 +161,15 @@ export async function runWorkflows(env: SmokeEnv) {
     await snap('-artifacts');
     await pressText('[data-testid="activity-tabs"] button', 'Run history');
     await check(`document.querySelectorAll('[data-testid="run-history-item"]').length === 1`, 'project run history contains the instance');
+    // Collapsing the panel hides every tab highlight, expanding restores the selected tab, and a
+    // tab click while collapsed both selects it and expands the panel.
+    await click('[aria-label="Collapse activity panel"]');
+    await check(`document.querySelectorAll('[data-testid="activity-tabs"] button[data-state="active"]').length === 0`, 'a collapsed activity panel highlights no tab');
+    await click('[aria-label="Expand activity panel"]');
+    await check(`document.querySelector('[data-testid="activity-tabs"] button[data-state="active"]')?.textContent.includes('Run history')`, 'expanding the panel restores the selected tab');
+    await click('[aria-label="Collapse activity panel"]');
+    await pressText('[data-testid="activity-tabs"] button', 'Files');
+    await check(`document.querySelector('[aria-label="Collapse activity panel"]') !== null && document.querySelector('[data-testid="activity-tabs"] button[data-state="active"]')?.textContent.includes('Files')`, 'clicking a tab while collapsed selects it and expands the panel');
     // A {{fileRead}} answer that names no readable file fails at run start: the dialog shows the cause,
     // stripped of the Electron RPC envelope, and no answer changes. The failure happens before a run record
     // exists, so the run history stays at one.
