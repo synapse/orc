@@ -213,3 +213,22 @@ test('Release & commit: the report runs after the commit so it can cite the comm
   assert.match(prompt, /\{\{nodes\.commit\.output\}\}/, 'the final report must receive the commit result');
   assert.match(prompt, /\{\{nodes\.review\.output\}\}/, 'the final report must receive the review result');
 });
+
+
+test('pre-implementation review nodes do not attach the code-review skill', () => {
+  const preImplementation = [
+    ['template-feature', 'review-1'], ['template-factory', 'spec-review'],
+    ['template-build', 'review-1'], ['template-debug', 'review-1'],
+    ['template-refactor', 'plan-review'], ['template-migration', 'plan-review'],
+    ['template-cicd', 'plan-review'], ['template-performance', 'plan-review'],
+  ] as const;
+  for (const [workflowId, nodeId] of preImplementation) {
+    const doc = WORKFLOW_TEMPLATES.find(w => w.id === workflowId)!;
+    const review = doc.nodes.find(n => n.id === nodeId)!;
+    assert.ok(!(review.skillIds ?? []).includes('skill-code-review-and-quality'), `${workflowId}/${nodeId} must not carry the code-review skill`);
+  }
+  for (const [workflowId, nodeId] of [['template-feature', 'review-2'], ['template-build', 'review-2']] as const) {
+    const doc = WORKFLOW_TEMPLATES.find(w => w.id === workflowId)!;
+    assert.ok(doc.nodes.find(n => n.id === nodeId)!.skillIds?.includes('skill-code-review-and-quality'), `${workflowId}/${nodeId} keeps the code-review skill`);
+  }
+});
