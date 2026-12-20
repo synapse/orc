@@ -27,7 +27,7 @@ const echoNode = (text: string) => (process.platform === 'win32'
   : { command: 'echo', args: [text] });
 
 export function seedSmoke(store: Store) {
-  const project = createProject(os.tmpdir()); project.name = 'Orc demo';
+  const project = createProject(fs.mkdtempSync(path.join(os.tmpdir(), 'orc-smoke-demo-'))); project.name = 'Orc demo';
   // The viewport smoke opens this project's "Plan & build" workflow by name. Pick the template by
   // id, not by position: inserting a template elsewhere in the catalog must not silently change
   // which workflow the demo project carries.

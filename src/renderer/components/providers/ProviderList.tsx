@@ -136,10 +136,10 @@ export function ProviderList({ providers, builtins, selectedId, info, onSelect, 
         </div>
       </ScrollArea>
 
-      <div data-testid="providers-footer" className="shrink-0 border-t p-1.5">
+      <div data-testid="providers-footer" className="shrink-0 border-t p-1.5 text-center">
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger asChild>
-            <Button variant="outline" className="h-9 w-full justify-center border-dashed text-xs">
+            <Button size="sm">
               + Add provider
             </Button>
           </PopoverTrigger>

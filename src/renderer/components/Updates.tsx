@@ -37,7 +37,7 @@ export function UpdatePreferences() {
     </label>
     {error && <p role="alert" className="mt-2 text-xs text-destructive">{error}</p>}
     <div className="update-actions mt-3 flex flex-wrap gap-2" data-testid="update-actions">
-      <Button variant="outline" size="sm" disabled={busy} onClick={() => void action('check')}>{actionLabel(state, busy)}</Button>
+      <Button size="sm" disabled={busy} onClick={() => void action('check')}>{actionLabel(state, busy)}</Button>
       {state.status === 'ready' && <Button size="sm" className="primary" onClick={() => void action('install')}><Icon name="refresh-cw" size={14} />Restart to update</Button>}
       {(state.status === 'ready' || (state.status === 'error' && state.version)) && <Button variant="outline" size="sm" onClick={() => void action('show_download')}>Show download</Button>}
       {state.status === 'installing' && <Button size="sm" className="primary" disabled><Icon name="refresh-cw" size={14} className="animate-spin" />Restarting…</Button>}

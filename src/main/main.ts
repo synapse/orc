@@ -266,7 +266,8 @@ handle('wf:import', None, async () => {
   return imported.document;
 });
 handle('dialog:dir', None, async () => {
-  if (process.env.ORC_SMOKE) return os.tmpdir();
+  // Each picked folder gets its own directory so smoke projects never share a writer root.
+  if (process.env.ORC_SMOKE) return fs.mkdtempSync(path.join(os.tmpdir(), 'orc-smoke-folder-'));
   const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory', 'createDirectory'] });
   return r.canceled ? null : r.filePaths[0];
 });

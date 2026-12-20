@@ -17,6 +17,8 @@ export async function runProviders(env: SmokeEnv) {
     await click('[aria-label="Preferences"]');
     await press('#preferences-providers-tab');
     await textClick('[data-testid="providers-body"] nav button', 'Pi');
+    await wait(`!!document.querySelector('[data-testid="provider-homepage"]')`, 'Pi home page link renders');
+    await check(`(() => { const link = document.querySelector('[data-testid="provider-homepage"]'); const bar = document.querySelector('[data-testid="provider-row-actions"]'); return !!link && link.getAttribute('href') === 'https://pi.dev' && link.getAttribute('target') === '_blank' && link.getAttribute('rel') === 'noreferrer' && link.textContent.trim() === 'Homepage' && !!link.querySelector('svg') && bar?.contains(link) && [...(bar?.querySelectorAll('button') ?? [])].map(b=>b.textContent).join(',').includes('Restore defaults') && link.getBoundingClientRect().left > (bar?.querySelector('button')?.getBoundingClientRect().left ?? 0); })()`, 'Pi home page link sits right of the action buttons in the actions bar, opens externally, and carries an icon');
     await click('#provider-enabled');
     await textClick('[data-testid="preferences-footer"] button', 'Save providers');
     await wait(`!document.querySelector('[data-testid="preferences-dialog"]')`, 'disabled provider saved');
@@ -29,6 +31,7 @@ export async function runProviders(env: SmokeEnv) {
     await press('#preferences-providers-tab');
     await textClick('[data-testid="providers-body"] nav button', 'Pi');
     await check(`document.querySelector('#provider-enabled').getAttribute('aria-checked')!=='true' && document.querySelector('[data-testid="providers-body"] nav [aria-current="true"]').textContent.includes('Disabled')`, 'disabled provider can still be managed');
+    await check(`document.querySelector('[data-testid="provider-homepage"]')?.getAttribute('href') === 'https://pi.dev'`, 'home page link stays available while Pi is disabled');
     await snap('-provider-disabled');
     await click('#provider-enabled');
     await textClick('[data-testid="preferences-footer"] button', 'Save providers');
@@ -56,7 +59,7 @@ export async function runProviders(env: SmokeEnv) {
     await click('[aria-label="Preferences"]');
     await press('#preferences-providers-tab');
     const offeredBuiltins = BUILTIN_PROVIDERS.filter((builtin) => builtin.id !== 'custom').length;
-    for (const name of ['Claude Code', 'Codex', 'Pi', 'OMP', 'Hermes', 'OpenCode']) {
+    for (const name of ['Claude Code', 'Codex', 'Pi', 'OMP', 'Hermes', 'OpenCode', 'Freehand']) {
       await textClick('[data-testid="providers-body"] nav button', '+ Add provider');
       await wait(`!!document.querySelector('[data-testid="providers-add-popover"]')`, `add provider popover opens for ${name}`);
       await click(`[data-testid="providers-add-popover"] button[aria-label="Add ${name}"]`);
@@ -95,6 +98,8 @@ export async function runProviders(env: SmokeEnv) {
     await press('#preferences-providers-tab');
     await check(`${rowOrder}.startsWith('Codex (copy),Claude Code (copy)')`, 'the persisted order is shown again after reopening');
     await textClick('[data-testid="providers-body"] nav li button', 'Codex');
+    await wait(`!!document.querySelector('[data-testid="provider-homepage"]')`, 'Codex copy home page link renders');
+    await check(`document.querySelector('[data-testid="provider-homepage"]')?.getAttribute('href') === 'https://developers.openai.com/codex/'`, 'a copied provider keeps its kind home page link');
     await click('#provider-enabled');
     await wait(`${rowOrder}==='Claude Code (copy),Pi (copy),OMP (copy),Hermes (copy),OpenCode (copy),Codex (copy)'`, 'disabling the first provider demotes it under the last enabled one');
     await saveProvidersClick();

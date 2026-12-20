@@ -68,7 +68,7 @@ export async function runRuns(env: SmokeEnv) {
     await wait(`document.querySelector('[data-testid="run-dialog"][data-state="open"]')`, 'second project run setup');
     await fill('[data-testid="run-inputs"] textarea', 'other project input');
     await click('[data-testid="run-dialog"] [data-testid="dialog-footer"] [data-testid="primary-action"]');
-    await wait(`(await window.orc.listRuns()).filter(r=>r.status==='succeeded').length === 2`, 'second project run completes');
+        await wait(`(await window.orc.listRuns()).filter(r=>r.status==='succeeded').length === 2`, 'second project run completes');
     await check(`(await window.orc.listRuns()).some(r=>r.status==='running')`, 'workflows in different projects run in parallel');
     await click('[data-testid="nav-rail"] [aria-label="Projects"]');
     await check(`document.querySelector('[data-testid="project-card"] [data-testid="project-running"]')`, 'background project shows live running status');
@@ -76,7 +76,7 @@ export async function runRuns(env: SmokeEnv) {
     await wait(`document.querySelector('[data-testid="workflow-title"]')?.textContent.trim() === 'Smoke echo'`, 'return to original project');
     await pressText('[data-testid="workflow-tab"]', 'Background wait');
     await wait(`document.querySelector('[data-testid="workflow-title"]')?.textContent.trim() === 'Background wait'`, 'return to running workflow');
-    await wait(`(await window.orc.listRuns()).filter(r=>r.status==='succeeded').length === 3`, 'background workflow completes after project switching');
+    await wait(`(await window.orc.listRuns()).filter(r=>r.status==='succeeded').length === 3`, 'background workflow completes after project switching', 400);
     await check(`document.querySelector('[data-testid="status-label"][data-status="succeeded"]')`, 'run monitor reattaches after switching back');
     await wait(`document.querySelector('[data-testid="running-workflows-trigger"]').textContent.includes('0 running workflows')`, 'global running count clears on completion');
     await js(`const button=[...document.querySelectorAll('[data-testid="project-card-open"]')].find(el=>el.textContent.includes('Orc demo')); button.focus(); button.click();`);

@@ -45,3 +45,9 @@ test('the update notice is a standard toast dismissed by its close button, with 
   assert.match(updates, /onDismiss:.*void action\('dismiss'\)/, 'closing the toast also dismisses in the main process');
   assert.doesNotMatch(updates, />Dismiss<\/Button>/, 'no labelled Dismiss button');
 });
+
+test('the Check for updates button is a primary button, not outlined', () => {
+  const updates = read('../src/renderer/components/Updates.tsx');
+  assert.match(updates, /<Button size="sm" disabled=\{busy\} onClick=\{\(\) => void action\('check'\)\}>/, 'the check button uses the default (primary) variant');
+  assert.doesNotMatch(updates, /variant="outline"[^>]*action\('check'\)/, 'no outline variant on the update check button');
+});

@@ -7,7 +7,9 @@ import { CodexSettingsRepair } from '../CodexSettingsRepair.tsx';
 import { useConfirm } from '../ConfirmProvider.tsx';
 import { AcpHelp } from './AcpHelp.tsx';
 import { ArgumentLine } from './ArgumentLine.tsx';
+import { providerHomepage } from './homepages.ts';
 import { KIND_LABEL } from './labels.ts';
+import { CopyIcon, ExternalLinkIcon, RotateCcwIcon, Trash2Icon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -53,6 +55,7 @@ export function ProviderEditor({ provider, savedIds, info, testing, onUpdate, on
   onReset: () => void;
 }) {
   const perms = providerPermissions(provider);
+  const homepage = providerHomepage(provider.kind);
   const confirm = useConfirm();
   const acpDefault = ACP_DEFAULTS[provider.kind];
   const acpPackage = ACP_PACKAGES[provider.kind];
@@ -348,9 +351,17 @@ export function ProviderEditor({ provider, savedIds, info, testing, onUpdate, on
       </Tabs>
       <Separator className="shrink-0" />
       <div className="row actions flex shrink-0 flex-wrap gap-2 px-5 pb-5 pt-3" data-testid="provider-row-actions">
-        <Button variant="outline" className="min-w-20" onClick={onDuplicate}>Duplicate</Button>
-        {provider.builtin && <Button variant="outline" className="min-w-20" onClick={onReset}>Reset to defaults</Button>}
-        <Button variant="ghost" className="min-w-20 text-destructive hover:text-destructive" onClick={onRemove}>Remove provider</Button>
+        <Button variant="outline" className="min-w-20" onClick={onDuplicate}><CopyIcon aria-hidden="true" />Duplicate</Button>
+        {provider.builtin && <Button variant="outline" className="min-w-20" onClick={onReset}><RotateCcwIcon aria-hidden="true" />Restore defaults</Button>}
+        <Button variant="ghost" className="min-w-20 text-destructive hover:text-destructive" onClick={onRemove}><Trash2Icon aria-hidden="true" />Remove provider</Button>
+        {homepage && (
+          <Button asChild variant="link" className="ml-auto" data-testid="provider-homepage">
+            <a href={homepage} target="_blank" rel="noreferrer" aria-label={`Visit ${KIND_LABEL[provider.kind]} home page`}>
+              <ExternalLinkIcon aria-hidden="true" />
+              Homepage
+            </a>
+          </Button>
+        )}
       </div>
     </div>
   );

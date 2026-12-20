@@ -127,10 +127,15 @@ test('exported workflow runs headlessly using embedded definitions without the d
   const { execFileSync } = await import('node:child_process');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orc-skills-cli-'));
   try {
+    const doc = bundleSkills(workflow(), [skill(), skill('t', 'Headless skill')]);
+    // Give the exported doc its own cwd: with no cwd the CLI falls back to
+    // process.cwd(), which a live desktop Orc run may already claim, and the
+    // workspace-claim guard then rejects the child before it runs anything.
+    doc.cwd = fs.realpathSync(dir);
     const file = path.join(dir, 'workflow.json');
-    fs.writeFileSync(file, JSON.stringify(bundleSkills(workflow(), [skill(), skill('t', 'Headless skill')])));
+    fs.writeFileSync(file, JSON.stringify(doc));
     const launch = (await import('./ts-child.ts')).tsChildLaunch(path.join(import.meta.dirname, '../src/cli.ts'), [file]);
-    const output = execFileSync(launch.cmd, launch.args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const output = execFileSync(launch.cmd, launch.args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], cwd: dir });
     assert.ok(output.includes(skill().instructions));
     assert.ok(output.includes('Headless skill'));
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
