@@ -2,6 +2,8 @@
   {
     "id": "claude",
     "name": "Claude Code",
+    "icon": "brain",
+    "homepage": "https://code.claude.com",
     "kind": "claude",
     "command": "claude",
     "efforts": [
@@ -95,6 +97,8 @@
   {
     "id": "codex",
     "name": "Codex",
+    "icon": "code",
+    "homepage": "https://developers.openai.com/codex/",
     "kind": "codex",
     "command": "codex",
     "efforts": [
@@ -179,6 +183,8 @@
   {
     "id": "pi",
     "name": "Pi",
+    "icon": "zap",
+    "homepage": "https://pi.dev",
     "kind": "pi",
     "command": "pi",
     "efforts": [
@@ -245,6 +251,8 @@
   {
     "id": "omp",
     "name": "OMP",
+    "icon": "cpu",
+    "homepage": "https://github.com/can1357/oh-my-pi",
     "kind": "omp",
     "command": "omp",
     "efforts": [
@@ -311,6 +319,8 @@
   {
     "id": "hermes",
     "name": "Hermes",
+    "icon": "rocket",
+    "homepage": "https://hermesagent.com",
     "kind": "hermes",
     "command": "hermes",
     "efforts": [
@@ -373,6 +383,8 @@
   {
     "id": "opencode",
     "name": "OpenCode",
+    "icon": "package",
+    "homepage": "https://opencode.ai",
     "kind": "opencode",
     "command": "opencode",
     "efforts": [],
@@ -422,6 +434,8 @@
   {
     "id": "freehand",
     "name": "Freehand",
+    "icon": "sparkles",
+    "homepage": "https://github.com/microsoft/FreeHand",
     "kind": "freehand",
     "command": "freehand",
     "efforts": [
@@ -473,6 +487,7 @@
   {
     "id": "custom",
     "name": "Custom CLI",
+    "icon": "terminal",
     "kind": "custom",
     "command": "",
     "efforts": [],

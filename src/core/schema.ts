@@ -48,6 +48,8 @@ export const AcpConfig = z.object({
 export const ProviderDef = z.object({
   id,
   name: z.string().min(1),
+  homepage: z.string().trim().url().optional(), // built-ins: the provider's home page; custom CLIs have none
+  icon: z.string().trim().min(1).optional(), // renderer icon name for the kind (lucide name in Icon.tsx)
   kind: z.enum(AdapterKinds),
   command: z.string().optional(), // executable path; default = kind's CLI name on PATH
   // How this provider's agent is driven. Absent (legacy and default) = the existing CLI integration.
