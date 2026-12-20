@@ -31,6 +31,12 @@ test('the docs tree covers every help section exactly once', () => {
   assert.deepEqual([...flattened].sort(), [...sections.map((s) => s.id), 'overview'].sort(), 'every help section appears exactly once in the tree');
 });
 
+test('the prompts entry lists the prompt, named-outputs, and data-passing children', () => {
+  const entry = DOCS_TREE.flatMap((group) => group.entries).find((e) => e.id === 'prompts-ports-and-modes');
+  assert.ok(entry, 'the prompts entry exists');
+  assert.deepEqual(entry.children?.map((child) => child.id), ['prompt-and-prompt-hints', 'named-outputs', 'data-passing'], 'the two new sections precede the syntax reference');
+});
+
 test('the docs tree groups sections under labeled groups with nested sub-sections', () => {
   assert.ok(DOCS_TREE.length >= 3, 'several topic areas');
   for (const group of DOCS_TREE) {

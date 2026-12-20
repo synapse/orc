@@ -472,7 +472,7 @@
   },
   {
     "id": "custom",
-    "name": "Custom CLI (set per node)",
+    "name": "Custom CLI",
     "kind": "custom",
     "command": "",
     "efforts": [],

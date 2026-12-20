@@ -39,8 +39,9 @@ export const DOCS_TREE: DocsGroup[] = [
       {
         id: 'prompts-ports-and-modes',
         children: [
+          { id: 'prompt-and-prompt-hints' },
+          { id: 'named-outputs' },
           { id: 'data-passing' },
-          { id: 'plain-output-or-named-port' },
         ],
       },
     ],

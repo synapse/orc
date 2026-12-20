@@ -15,7 +15,7 @@ test('the guide covers run safety, script outputs, and the preferences tabs', ()
   assert.match(safety, /### Run history/, 'the run history subsection exists');
   assert.match(safety, /every run in the current project/, 'the run list scope matches WorkflowView filtering');
   assert.match(safety, /status \(running, succeeded, failed, cancelled\)/, 'the status vocabulary matches RunStatus');
-  assert.match(section('Data passing') ?? '', /NAME=value/, 'script output declarations are explained');
+  assert.match(section('Data passing') ?? '', /\[Named outputs\]\(#named-outputs\)/, 'named-output cases link to the named-outputs section');
   assert.match(section('Data passing') ?? '', /\{\{fileRead:Title\}\}/, 'the file-read run input is documented');
   assert.match(section('Data passing') ?? '', /\{\{filePath:Title\}\}/, 'the file-path run input is documented');
   assert.match(section('Data passing') ?? '', /\{\{chooseOne:Title\|yes,no\}\}/, 'the single-choice run input is documented');
@@ -141,16 +141,46 @@ test('the guide documents HTTP webhooks', () => {
   assert.match(part, /rotate token/, 'the token rotation option is named');
 });
 
-test('the guide explains plain output versus a named port with a diagram and a worked example', () => {
-  const part = section('Plain output or named port?');
+test('the guide separates prompt and prompt hints by role versus placement', () => {
+  const part = section('Prompt and prompt hints');
+  assert.ok(part, 'the prompt section is discoverable in the table of contents');
+  assert.match(part, /after the prompt, separated by a blank line, and sends both as one prompt/, 'hints follow the prompt and travel as one prompt');
+  assert.match(part, /do not replace it/, 'hints are additive, never an override');
+  assert.match(part, /Both fields accept `\{\{…\}\}` references/, 'hints take the same references as the prompt');
+  assert.match(part, /hints may be left empty/, 'hints are optional');
+  assert.match(part, /\| The role, authority, rules, and usual procedure for this node \| \*\*Prompt\*\* \|/, 'the table sends standing instructions to Prompt');
+  assert.match(part, /\| A detail specific to this step's job in this workflow \| \*\*Prompt hints\*\* \|/, 'the table sends placement detail to hints');
+  assert.match(part, /reviews a plan, not the implementation/, 'the plan-review placement example is present');
+  assert.match(part, /reviews the implemented change/, 'the diff-review placement example is present');
+  assert.match(part, /attached skill/, 'shared instructions point at skills, not hints');
+  assert.match(part, /routing contract, not the prompt/, 'the routing contract is distinguished from the prompt');
+  assert.match(part, /Continuation prompt/, 'the session-reuse edge case is mentioned');
+});
+
+test('the guide explains named outputs with one model, three producers, and a worked example', () => {
+  const part = section('Named outputs');
   assert.ok(part, 'the section is discoverable in the table of contents');
+  assert.doesNotMatch(source, /^## Plain output or named port\?/m, 'the old top-level duplicate is gone');
   const html = marked.parse(part.slice(part.indexOf('\n')), { async: false });
   // A diagram has to stay a code block: the guide is Markdown, so nothing renders Mermaid.
-  assert.match(html, /<pre><code>/, 'the flowchart renders as preformatted text');
+  assert.match(html, /<pre><code>/, 'the diagrams render as preformatted text');
+  assert.match(html, /<table>/, 'the producer table reaches the reader');
   assert.match(html, /\{\{in\.plan\}\}/, 'the named reference appears in the rendered section');
-  assert.match(part, /"outputPorts"/, 'the example shows the producer side');
-  assert.match(part, /targetPort/, 'the example shows the wire label');
-  assert.match(part, /V49/, 'the failure mode is named');
+  assert.match(part, /shorthand for `\.outputs\.text`/, 'the whole-result shorthand is defined');
+  assert.match(part, /`\{\{input\}\}` is what arrives over the node's incoming wires/, 'input is defined as the wires, not a named output');
+  assert.match(part, /\*\*Prompting → Reply & ports → Output ports\*\*/, 'the agent producer path matches the UI');
+  assert.match(part, /\*\*Config → Outputs\*\*/, 'the script producer path matches the UI');
+  assert.match(part, /\*\*Config → Extracts\*\*/, 'the json producer path matches the UI');
+  assert.match(part, /last such line wins/, 'script outputs are last-line-wins');
+  assert.match(part, /declared name that is not printed has no value/, 'a missing script output is absent, not empty');
+  assert.match(part, /`text` is reserved/, 'the json extract name reservation is documented');
+  assert.match(part, /labelled wire still feeds `\{\{input\}\}`/, 'a labelled wire also merges into input');
+  assert.match(part, /empty text and a missing output are different/, 'missing versus empty is explicit');
+  assert.match(part, /NAME=value/, 'script output declarations are explained');
+  assert.match(part, /"outputPorts"/, 'the worked example shows the producer side');
+  assert.match(part, /targetPort/, 'the worked example shows the wire label');
+  assert.match(part, /V49/, 'the unmatched-label failure is named');
+  assert.match(part, /\*\*Output\*\* tab's \*\*Named outputs\*\* list/, 'the run inspector is the place to inspect published values');
 });
 
 test('the guide documents the global hotkeys', () => {

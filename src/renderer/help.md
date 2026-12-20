@@ -63,7 +63,7 @@ The nine deterministic nodes below run no AI and spend no tokens. They are non-b
 
 **Git** — read-only facts about the project folder, from the CLI on the path, via argv only (no shell). Ops: **status** (`git status --porcelain`), **diff-stat** (`git diff --stat`), **log** (`git log --oneline`, **count** lines, default 10), **branch** (`git branch --show-current`). A non-zero exit fails the node — a missing repository or a bad op is a real error, never an empty success. Outputs: `text` (trimmed stdout), `stdout`, `stderr`.
 
-**JSON** — parses a value (tolerating a single ```json fence) and pulls dot-path keys out as named outputs. Each row is an output **name** plus a **path** (dot-separated); the names must be unique, and `text` is reserved — it is the parsed value itself. A missing key fails the node — the empty would render downstream as if the value were there and blank. Outputs: `text` (the rendered input) plus one output per key — a string passes through, anything else is JSON-serialized.
+**JSON** — parses a value (tolerating a single ```json fence) and pulls dot-path keys out as named outputs. Each row is an output **name** plus a **path** (dot-separated); the names must be unique, and `text` is reserved — it is the parsed value itself. A missing key fails the node — the empty would render downstream as if the value were there and blank. Outputs: `text` (the rendered input) plus one output per key — a string passes through, anything else is JSON-serialized. See [Named outputs](#named-outputs) for how these names are read downstream.
 
 **Filter** — keeps or drops list items by pattern, e.g. before a For each fan-out. Items come from a JSON array or one item per non-empty line (or a custom **separator**). The **pattern** is a template like the other fields, so `{{…}}` references resolve before matching. **Match** is **contains** (default) or **regex**, **ignore case** is on by default, and **mode** is **keep** (default) or **drop**. Outputs: `text` (kept items joined by new lines), `count`, `total`.
 
@@ -95,12 +95,110 @@ A node's prompt is assembled in layers:
 `prompt` → `prompt hints` → attached skills → `## Mode` and loop feedback → routing contract.
 
 - **Prompt** is the role charter, task, and procedure. Use `{{start}}`, `{{input}}`, and `{{nodes.<id>.output}}` where the step needs them.
-- **Prompt hints** are added after the prompt and before attached skills. Use them when the same node type appears in several places: a reviewer told to check a plan in one workflow, and a reviewer told to check a diff in another. Hints accept the same `{{…}}` references as the prompt.
+- **Prompt hints** are the optional, placement-specific additions to that prompt. See [Prompt and prompt hints](#prompt-and-prompt-hints) for what belongs in each field.
 - **Output** is the reply template. `{{output}}` is the agent's reply; surrounding text is added to what the next step receives. Empty passes the reply through unchanged.
-- **Output ports** publish named parts of the reply. Each row is a name plus a template (`{{output}}`, or empty to publish the whole reply). Each port is a labelled socket on the node's right edge; drag from it to label a wire, and the next node reads `{{in.<name>}}`. The editor marks a port **Wired** when a wire already carries it. Port names allow letters, digits, `_` and `-`. A wired port that the source does not produce fails the receiving node instead of silently passing the whole reply.
+- **Output ports** name the value a wire carries to the next node: each row is a name plus a template, and each port is a labelled socket on the node's right edge. See [Named outputs](#named-outputs) for how names are produced and read.
 - **Mode directives** shape a loop round. Rows are mode name → instruction. Name a row after the label on a loop wire back into the node, or use `revise` for any other loop round. A single row is also a fallback. When the loop sends work back, the round starts with `## Mode: <name>` and the matching instruction, then the feedback text. This also applies to role/vote prompts and resumed provider sessions. The first pass sends neither. Loop labels select modes; they do not appear as named inputs.
 
 **Parallel research inside this agent** (fan-out) is an option that adds a block telling the agent to send independent dispatches in one message instead of waiting for them one by one. It is different from a **Parallel** node, which runs whole nodes at once.
+
+## Prompt and prompt hints
+
+**Prompt** holds the instructions this kind of node always needs: its role, rules, and procedure. **Prompt hints** are optional additions for this placement in a workflow. Orc puts the hints after the prompt, separated by a blank line, and sends both as one prompt. Hints add to the prompt; they do not replace it.
+
+| What you need to say | Where it belongs |
+| --- | --- |
+| The role, authority, rules, and usual procedure for this node | **Prompt** |
+| A detail specific to this step's job in this workflow | **Prompt hints** |
+| Instructions shared by otherwise unrelated nodes | An attached skill |
+| Instructions for a loop round, or feedback from that round | A mode directive or loop feedback |
+| The reply format that decides a Review/Router exit | The routing contract, not the prompt |
+| How the node's result is shaped and handed to the next node | **Output** or **Output ports** |
+
+**Example — the same reviewer in two placements.** The prompt carries the standing role: "You are a reviewer. Judge the work in front of you against its approved plan, and list blocking issues first." In a plan review, the prompt hint adds: "This placement reviews a plan, not the implementation. Check that every task has an observable acceptance criterion." In a diff review, the hint instead says: "This placement reviews the implemented change. Check the diff against the approved plan."
+
+If both fields contain instructions that conflict, the model sees both. Write a hint that agrees with the prompt rather than trying to undo it.
+
+The layers, in order:
+
+```
+Prompt
++ Prompt hints
+→ attached skills → loop mode and feedback → routing contract
+```
+
+Both fields accept `{{…}}` references, and hints may be left empty. One edge case: on a node reusing a provider session, the **Continuation prompt** replaces the prompt and attached skills on later rounds — see **Loops, reviews & approvals**.
+
+## Named outputs
+
+Every node publishes its whole result as its `text` output. A **named output** is an extra value the node publishes under a name beside `text`, in the same per-node map:
+
+```
+one node's outputs
+  text   the whole result
+         → {{nodes.plan.output}}
+         → {{nodes.plan.outputs.text}}
+  plan   one named value
+         → {{nodes.plan.outputs.plan}}
+         → {{in.plan}}, through a wire labelled plan
+```
+
+Four readers, each used once:
+
+- `{{input}}` is what arrives over the node's incoming wires — every live wire, labelled or not. It is not a named output; a wire labelled `plan` contributes to it too.
+- `{{in.plan}}` reads only the wire labelled `plan` into this node.
+- `{{nodes.<id>.outputs.plan}}` reads the named output directly from the source node.
+- `{{nodes.<id>.output}}` is shorthand for `.outputs.text` — the whole result.
+
+Three ways a user creates a named output:
+
+| Producer | Where to set it | When the named value exists |
+| --- | --- | --- |
+| Agent, Review, Router, or Vote | **Prompting → Reply & ports → Output ports** | One row gives the name and a template. The template is rendered to produce the value; an empty template publishes the whole result. |
+| Script or Code | **Config → Outputs** | Declare each name, then print it on its own stdout line as `NAME=value`. The last such line wins. A declared name that is not printed has no value. |
+| JSON | **Config → Extracts** | Give the name and a dot path into the parsed value. A missing path fails the node, and `text` is reserved. |
+
+Some node types publish fixed named outputs without user setup — a Review's `verdict` and `issues`, for example — and they follow the same reading rules; see **Loops, reviews & approvals** for each of their outputs.
+
+Rules for using names:
+
+- Names are local to a node: two nodes may both publish `plan`. A direct reference resolves by node ID; a wire label is local to the target input it feeds.
+- Output names accept letters, digits, `_`, and `-`. Do not confuse the output name with the node's display name.
+- Use a direct `outputs.<name>` reference when the source is known by ID. Use `{{in.<name>}}` when the target should receive a named value over a labelled wire.
+- A labelled wire still feeds `{{input}}`. A prompt that reads both gets the value twice; pick one style unless receiving it twice is intentional.
+- Reading a name that was never published fails the node — empty text and a missing output are different things. A declared Script/Code output with no printed line is missing.
+- **Validate** reports a wire whose source publishes no such port, duplicate labels into one node, and a `{{in.<name>}}` with no matching wire. A published port nothing reads is only a warning (`V48`): not every named output has to be read.
+
+After a run, the **Output** tab's **Named outputs** list shows what the node actually published, including a declared value the run did not produce; the **Input** tab shows the values a wired target read. The same values are in the run's `<node>.md` artifact.
+
+**Plain output or named port?** Use `{{input}}` when the next node simply consumes whatever came before it. Use a named output and a labelled wire when the next node needs one value chosen out of several incoming values, or when another wire should not change the value it reads.
+
+On the canvas, a labelled wire is drawn from the socket its label names, while the plain `out` socket keeps handing over the whole result:
+
+```
+agent reply
+   ├─ text ─► [ out ]   plain wire ────► {{input}}
+   └─ plan ─► [ plan ]  labelled wire ─► {{in.plan}}
+```
+
+**Example — Plan & build.** The Planner publishes `plan`, and the Plan Reviewer asks for it by name:
+
+```jsonc
+// Planner · Reply & ports
+"outputPorts": { "plan": "{{output}}" }
+
+// wire Planner → Plan Reviewer, dragged from the plan socket
+{
+  "source": "step-1",
+  "target": "node-0e97b4a1",
+  "targetPort": "plan"
+}
+
+// Plan Reviewer · Prompt
+"Material under review:\n{{in.plan}}"
+```
+
+The reviewer receives the plan alone. Reading it directly as `{{nodes.step-1.outputs.plan}}` gives the same value when the reviewer already knows the Planner's ID. Wire it from `out` instead and the wire carries no label, so `{{in.plan}}` has nothing to match and **Validate** reports `V49`. Wire it from `out` and read `{{input}}`, and a second wire into the reviewer (a diff, say) is merged into the same blob.
 
 ## Data passing
 
@@ -109,7 +207,7 @@ References are written with double braces and are filled from the run:
 - `{{start}}` — the Start node's task text.
 - `{{input}}` — the output of the node(s) wired into this one. Several inputs are joined under `## From <name>`.
 - `{{nodes.<id>.output}}` — another node's reply or printed text. A node that has not run yet reads as empty.
-- `{{nodes.<id>.outputs.<name>}}` — one of that node's named outputs, such as an output port or a script's declared output.
+- `{{nodes.<id>.outputs.<name>}}` — one of that node's named outputs. See [Named outputs](#named-outputs) for how names are produced and read.
 - `{{in.<port>}}` — the value a wire carried when it was dragged from an output port.
 - `{{ask:Title}}` — a value the person supplies when the run starts. Each tag becomes an input.
 - `{{fileRead:Title}}` — the same path input as `{{filePath}}`, but for a Markdown or text file; the run reads the file and its contents replace the tag (the dialog shows only the path).
@@ -122,60 +220,9 @@ References are written with double braces and are filled from the run:
 - `{{loop.feedback}}` and `{{loop.iteration}}` — the feedback and round number of a loop re-run.
 - `{{project.cwd}}` — the project folder.
 
-Unknown references fail the node. A reference to a node that has not run yet reads as empty text, which makes later steps and loop-backs safe.
+Unknown references fail the node. A reference to a node that has not run yet reads as empty text, which makes later steps and loop-backs safe. Named-output cases — agent output ports, Script/Code `NAME=value` declarations, and JSON extracts — are explained under [Named outputs](#named-outputs).
 
 A **Sub-workflow** node's **Input** answers every run-input question in the child workflow: `{{ask}}` takes it as text, `{{filePath}}` must name an existing file and passes its path, and `{{fileRead}}` reads it as the Markdown or text file it names (every `{{fileRead}}` in the child reads that same file).
-
-A Script or Code node can declare **Outputs**: names it prints as `NAME=value` on their own line of stdout (the last line for a name wins). Each becomes `{{nodes.<id>.outputs.NAME}}` and a port on the node; drag from that socket to hand the value to the next node as `{{in.NAME}}`. Declared names stay out of the text unless printed.
-
-## Plain output or named port?
-
-Every non-branching node hands its reply on twice: once as the whole text, once under each output port it publishes.
-
-```
-agent reply
-   │
-   ├─ outputs.text ─► [ out ] ── wire, no label ─────► {{input}}
-   │
-   └─ outputs.plan ─► [ plan ] ── wire labelled ─────► {{in.plan}}
-        ▲                          "plan"
-        └─ the port's template: {{output}}, or empty for the whole reply
-```
-
-Two readers, two rules:
-
-```
-{{input}}    every live wire into the node
-             one source  → its text
-             several     → sections headed "## From <name>"
-
-{{in.plan}}  only wires labelled "plan"
-             value       → the source's outputs.plan
-```
-
-- **Plain output** is the unnamed handover. Nothing to declare, nothing to label, and an empty input is legal. This is what `{{input}}` reads, and what every catalog prompt uses.
-- **Output ports** name the handover. Each port publishes a value the target can ask for by name, so several wires into one node stay apart instead of merging. A port nothing reads is only a warning (`V48`).
-- A labelled wire still feeds `{{input}}` as well. A prompt that uses both sends the reply twice — pick one.
-- On the canvas the wire is drawn from the socket its label names, so the `plan` socket is the one in use and `out` stays free.
-
-**Example — Plan & build.** The Planner publishes `plan`, and the Plan Reviewer asks for it by name:
-
-```jsonc
-// Planner · Reply & ports
-"outputPorts": { "plan": "{{output}}" }
-
-// wire Planner → Plan Reviewer: dragged from the plan socket
-{ "source": "step-1", "target": "node-0e97b4a1", "targetPort": "plan" }
-
-// Plan Reviewer · Prompt
-"Material under review:\n{{in.plan}}"
-```
-
-The reviewer receives the plan alone. Wire it from `out` instead and the wire carries no label, so `{{in.plan}}` has nothing to match and **Validate** reports `V49`. Write `{{input}}` instead and a second wire into the reviewer (a diff, say) would be merged into the same blob.
-
-Use a port when the step must pick one named input out of several, or must keep working when someone wires another. Use `{{input}}` when the step simply takes what came before it.
-
-After a run, the **Output** tab lists every value the node published by name and marks a declared port it never published; the **Input** tab lists the ports wired into it with their source nodes and the value that round read. The same values are in the run's `<node>.md` artifact.
 
 ## Design quality gate
 
