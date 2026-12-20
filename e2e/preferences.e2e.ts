@@ -8,7 +8,7 @@ export async function runPreferences(env: SmokeEnv) {
 
 
     await click('[aria-label="Preferences"]');
-    await wait(`document.querySelector('[data-testid="preferences-dialog"][data-state="open"]')`, 'preferences open');
+    await wait(`document.querySelector('[data-testid="preferences-dialog"][data-open]')`, 'preferences open');
     await check(`document.querySelector('#preferences-general-tab').getAttribute('aria-selected')==='true' && document.querySelector('#preferences-appearance').hidden && document.querySelector('#preferences-providers').hidden && document.querySelector('#preferences-support').hidden`, 'General is the default preferences section');
     await press('#preferences-general-tab');
     await focusWidget('#preferences-general-tab');
@@ -32,16 +32,16 @@ export async function runPreferences(env: SmokeEnv) {
     await click('[data-testid="light-theme-sage"]');
     await click('[data-testid="dark-theme-forest"]');
     await click('[data-testid="mode-light"]');
-    await check(`document.documentElement.dataset.theme==='sage' && !document.documentElement.classList.contains('dark') && document.querySelector('[data-testid="light-theme-sage"]').getAttribute('data-state')==='checked' && getComputedStyle(document.body).backgroundColor==='rgb(244, 248, 243)'`, 'light mode uses the selected light theme');
+    await check(`document.documentElement.dataset.theme==='sage' && !document.documentElement.classList.contains('dark') && document.querySelector('[data-testid="light-theme-sage"]').hasAttribute('data-checked') && getComputedStyle(document.body).backgroundColor==='rgb(244, 248, 243)'`, 'light mode uses the selected light theme');
     await snap('-preferences-light');
     await click('[data-testid="mode-dark"]');
-    await check(`document.documentElement.dataset.theme==='forest' && document.documentElement.classList.contains('dark') && document.querySelector('[data-testid="dark-theme-forest"]').getAttribute('data-state')==='checked' && getComputedStyle(document.body).backgroundColor==='rgb(7, 18, 12)'`, 'dark mode uses the selected dark theme');
+    await check(`document.documentElement.dataset.theme==='forest' && document.documentElement.classList.contains('dark') && document.querySelector('[data-testid="dark-theme-forest"]').hasAttribute('data-checked') && getComputedStyle(document.body).backgroundColor==='rgb(7, 18, 12)'`, 'dark mode uses the selected dark theme');
     await snap('-preferences-dark');
     await press('#preferences-general-tab');
     await check(`document.querySelector('[data-testid="update-actions"] button').textContent==='Check for updates'`, 'update controls render in General preferences');
-    await wait(`document.querySelector('[data-testid="auto-update"]')?.getAttribute('aria-checked')==='true'`, 'automatic updates default on');
+    await wait(`document.querySelector('[data-testid="auto-update"][role="checkbox"]')?.getAttribute('aria-checked')==='true'`, 'automatic updates default on');
     await click('[data-testid="auto-update"]');
-    await wait(`document.querySelector('[data-testid="auto-update"]').getAttribute('aria-checked')==='false'`, 'automatic updates can be disabled from General preferences');
+    await wait(`document.querySelector('[data-testid="auto-update"][role="checkbox"]').getAttribute('aria-checked')==='false'`, 'automatic updates can be disabled from General preferences');
     await click('[data-testid="update-actions"] button');
     await wait(`document.querySelector('[data-testid="update-status"]').textContent.includes('packaged builds')`, 'manual update check reports development/smoke mode without network access');
     await check(`[...document.querySelectorAll('[data-sonner-toast]')].some(el=>el.textContent.includes('packaged builds'))`, 'update state reaches the notification through the preload bridge');
@@ -61,6 +61,7 @@ export async function runPreferences(env: SmokeEnv) {
     await check(`[...document.querySelectorAll('[data-testid="provider-acp"] button')].some((button) => button.textContent.includes('Install ACP adapter'))`, 'ACP adapter install action is available');
     await snap('-provider-acp');
     await pressText('[data-testid="provider-tabs"] button', 'Execution');
+    await wait(`document.querySelector('[data-testid="provider-tabs"] [aria-selected="true"]')?.textContent.trim() === 'Execution'`, 'Execution tab is active');
     const providerTabScroll = await js<{ has: boolean; moved: boolean; top: number; after: number }>(`return (() => {
       const tabs = document.querySelector('[data-testid="provider-tabs"]');
       const list = tabs?.querySelector('[data-slot="tabs-list"]');
@@ -75,11 +76,13 @@ export async function runPreferences(env: SmokeEnv) {
     })()`);
     await check(`(() => { const r = ${JSON.stringify(providerTabScroll)}; return r.has && Math.abs(r.after - r.top) < 1; })()`, 'provider tab content has its own scroller and the tab strip stays fixed');
     await snap('-provider-execution');
-    await check(`document.querySelector('#use-cli-skills').getAttribute('aria-checked')!=='true'`, 'automatic CLI skill loading is off by default');
+    await wait(`[...document.querySelectorAll('label')].find(l => l.textContent.includes('discovered skills'))?.parentElement?.querySelector('[role="checkbox"]')`, 'CLI skill switch renders');
+    await check(`[...document.querySelectorAll('label')].find(l => l.textContent.includes('discovered skills'))?.parentElement?.querySelector('[role="checkbox"]')?.getAttribute('aria-checked')!=='true'`, 'automatic CLI skill loading is off by default');
     await click('#use-cli-skills');
     await press('#preferences-general-tab');
     await press('#preferences-providers-tab');
-    await check(`document.querySelector('#use-cli-skills').getAttribute('aria-checked')==='true'`, 'CLI skill opt-in survives preferences tab switching');
+    await wait(`[...document.querySelectorAll('label')].find(l => l.textContent.includes('discovered skills'))?.parentElement?.querySelector('[role="checkbox"]')`, 'CLI skill switch is back after tab switching');
+    await check(`[...document.querySelectorAll('label')].find(l => l.textContent.includes('discovered skills'))?.parentElement?.querySelector('[role="checkbox"]')?.getAttribute('aria-checked')==='true'`, 'CLI skill opt-in survives preferences tab switching');
     await click('#use-cli-skills');
     await pressText('[data-testid="provider-tabs"] button', 'General');
     const originalProviderName = await js<string>(`return document.querySelector('[data-testid="providers-body"] [data-testid="provider-pane"] [data-testid="field"] input').value`);
@@ -108,7 +111,7 @@ export async function runPreferences(env: SmokeEnv) {
     await check(`(() => { const tab = document.querySelector('[data-testid="workflow-tab"][aria-selected="true"]'); const list = tab && tab.closest('[data-slot="tabs-list"]'); if (!tab || !list) return false; const ctx = document.createElement('canvas').getContext('2d'); const rgba = (value) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = value; ctx.fillRect(0, 0, 1, 1); return [...ctx.getImageData(0, 0, 1, 1).data]; }; const over = (fg, bg) => [0, 1, 2].map((i) => Math.round(fg[i] * (fg[3] / 255) + bg[i] * (1 - fg[3] / 255))); const lum = ([r, g, b]) => { const lin = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b); }; const page = over(rgba(getComputedStyle(document.body).backgroundColor), [255, 255, 255]); const listBg = over(rgba(getComputedStyle(list).backgroundColor), page); const tabBg = over(rgba(getComputedStyle(tab).backgroundColor), listBg); const [hi, lo] = [lum(tabBg), lum(listBg)].sort((a, b) => b - a); return (hi + 0.05) / (lo + 0.05) >= 1.25; })()`, 'the selected workflow tab keeps its own surface against the dark tab strip');
     await click('[aria-label="Preferences"]');
     await press('#preferences-appearance-tab');
-    await check(`document.querySelector('[data-testid="mode-dark"]').getAttribute('aria-checked')==='true'`, 'appearance selection survives reopening preferences');
+    await check(`document.querySelector('[data-testid="mode-dark"]').hasAttribute('data-pressed')`, 'appearance selection survives reopening preferences');
     await click('[data-testid="mode-light"]');
     await click('[aria-label="Close preferences"]');
 }

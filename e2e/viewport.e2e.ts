@@ -78,15 +78,19 @@ async function panCanvas(env: SmokeEnv, dx: number, dy: number): Promise<void> {
   `);
   if (!start) throw new Error('No empty canvas area to pan from');
 
+  // sendInputEvent coordinates are window-relative (including the traffic-light
+  // area on macOS), while getBoundingClientRect is viewport-relative; subtract
+  // the title bar height so the drag lands on the intended pane point.
+  const titleBarHeight = await env.js<number>(`return Math.round((window.outerHeight - window.innerHeight) / (window.devicePixelRatio || 1));`);
   const wc = env.win.webContents;
-  wc.sendInputEvent({ type: 'mouseMove', x: start.x, y: start.y });
-  wc.sendInputEvent({ type: 'mouseDown', x: start.x, y: start.y, button: 'left', clickCount: 1 });
+  wc.sendInputEvent({ type: 'mouseMove', x: start.x, y: start.y - titleBarHeight });
+  wc.sendInputEvent({ type: 'mouseDown', x: start.x, y: start.y - titleBarHeight, button: 'left', clickCount: 1 });
   for (let step = 1; step <= 8; step++) {
     await new Promise((resolve) => setTimeout(resolve, 16));
-    wc.sendInputEvent({ type: 'mouseMove', x: start.x + (dx * step) / 8, y: start.y + (dy * step) / 8 });
+    wc.sendInputEvent({ type: 'mouseMove', x: start.x + (dx * step) / 8, y: start.y - titleBarHeight + (dy * step) / 8 });
   }
   await new Promise((resolve) => setTimeout(resolve, 16));
-  wc.sendInputEvent({ type: 'mouseUp', x: start.x + dx, y: start.y + dy, button: 'left', clickCount: 1 });
+  wc.sendInputEvent({ type: 'mouseUp', x: start.x + dx, y: start.y - titleBarHeight + dy, button: 'left', clickCount: 1 });
 }
 
 /** Click a workflow tab and wait until it is the selected one. */
@@ -114,7 +118,7 @@ async function openTab(env: SmokeEnv, index: number, name: string): Promise<void
           disabled: t.hasAttribute('disabled'),
         })),
         title: document.querySelector('[data-testid="workflow-title"]')?.textContent ?? null,
-        dialog: !!document.querySelector('[role="alertdialog"], [role="dialog"][data-state="open"]'),
+        dialog: !!document.querySelector('[role="alertdialog"], [role="dialog"][data-open]'),
       })
     `).catch(() => '(dump failed)');
     console.log(`smoke: openTab(${index}) diagnostics on failure: ${dump}`);
@@ -154,6 +158,9 @@ export async function runViewport(env: SmokeEnv) {
   // Workflow A: pan and zoom it, and record where it ended up.
   await openTab(env, 0, 'first');
   await wait(`document.querySelector('.react-flow__viewport')`, 'first canvas mounted');
+  // A popup left exiting by the previous section can still intercept pane drags
+  // while its exit animation runs; wait for it to fully unmount first.
+  await wait(`!document.querySelector('[data-slot="alert-dialog-overlay"], [data-slot="dialog-overlay"]')`, 'no popup overlay intercepts the canvas');
   const before = await stableViewport(env, 'first workflow settles');
   await panCanvas(env, 180, 120);
   const panned = await stableViewport(env, 'first workflow after pan');

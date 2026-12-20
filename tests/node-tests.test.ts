@@ -685,9 +685,10 @@ test('the shop repo has exactly the intended defect, and the fix patches used by
   const suite = (patch?: Record<string, { find: string; replace: string }[]>) => {
     const cwd = prepareCaseCwd(fixtureCase({ context: { repo: 'shop', ...(patch ? { git: { patch } } : {}) } }));
     // A nested `node --test` inherits NODE_TEST_CONTEXT from this runner and then reports differently; run it as a fresh top-level run.
-    // It also colorizes through a pipe whenever FORCE_COLOR is truthy (NO_COLOR/CLICOLOR_FORCE are ignored); pin color off so the summary regexes below match.
+    // Pin the spec reporter so the summary format is deterministic (Node's default depends on version and on whether stdout is a pipe),
+    // and pin color off since the spec reporter colorizes through a pipe whenever FORCE_COLOR is truthy (NO_COLOR/CLICOLOR_FORCE are ignored).
     const env = { ...process.env }; delete env.NODE_TEST_CONTEXT; env.FORCE_COLOR = '0';
-    try { execFileSync('node', ['--test'], { cwd, stdio: 'pipe', env }); return { ok: true, out: '' }; }
+    try { execFileSync('node', ['--test', '--test-reporter=spec'], { cwd, stdio: 'pipe', env }); return { ok: true, out: '' }; }
     catch (error) { return { ok: false, out: String((error as { stdout?: Buffer }).stdout) }; }
     finally { fs.rmSync(cwd, { recursive: true, force: true }); }
   };

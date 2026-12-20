@@ -30,7 +30,7 @@ export async function runProviders(env: SmokeEnv) {
     await click('[aria-label="Preferences"]');
     await press('#preferences-providers-tab');
     await textClick('[data-testid="providers-body"] nav button', 'Pi');
-    await check(`document.querySelector('#provider-enabled').getAttribute('aria-checked')!=='true' && document.querySelector('[data-testid="providers-body"] nav [aria-current="true"]').textContent.includes('Disabled')`, 'disabled provider can still be managed');
+    await check(`[...document.querySelectorAll('label')].find(l => l.textContent.trim() === 'Enable provider')?.parentElement?.querySelector('[role="checkbox"]')?.getAttribute('aria-checked')!=='true' && document.querySelector('[data-testid="providers-body"] nav [aria-current="true"]').textContent.includes('Disabled')`, 'disabled provider can still be managed');
     await check(`document.querySelector('[data-testid="provider-homepage"]')?.getAttribute('href') === 'https://pi.dev'`, 'home page link stays available while Pi is disabled');
     await snap('-provider-disabled');
     await click('#provider-enabled');
@@ -90,10 +90,10 @@ export async function runProviders(env: SmokeEnv) {
     await dragProvider('Claude Code', 'Codex', true);
     // Adding a built-in clones it (builtinCopy): rows read "X (copy)" and store ids gain a "-2" suffix.
     await wait(`document.querySelector('[data-testid="providers-body"] nav li [data-testid="pname"] > span')?.textContent.trim()==='Codex (copy)'`, 'dragging the first provider under the second reorders the list');
-    await check(`${rowOrder}==='Codex (copy),Claude Code (copy),Pi (copy),OMP (copy),Hermes (copy),OpenCode (copy)'`, 'the reordered provider list keeps every other row in place');
+    await check(`${rowOrder}==='Codex (copy),Claude Code (copy),Pi (copy),OMP (copy),Hermes (copy),OpenCode (copy),Freehand (copy)'`, 'the reordered provider list keeps every other row in place');
     await saveProvidersClick();
     await wait(`!document.querySelector('[data-testid="preferences-dialog"]')`, 'reordered providers saved');
-    await check(`(await window.orc.listProviders()).map((p) => p.id).join(',')==='codex-2,claude-2,pi-2,omp-2,hermes-2,opencode-2'`, 'the dragged provider order persists in the store');
+    await check(`(await window.orc.listProviders()).map((p) => p.id).join(',')==='codex-2,claude-2,pi-2,omp-2,hermes-2,opencode-2,freehand-2'`, 'the dragged provider order persists in the store');
     await click('[aria-label="Preferences"]');
     await press('#preferences-providers-tab');
     await check(`${rowOrder}.startsWith('Codex (copy),Claude Code (copy)')`, 'the persisted order is shown again after reopening');
@@ -101,10 +101,10 @@ export async function runProviders(env: SmokeEnv) {
     await wait(`!!document.querySelector('[data-testid="provider-homepage"]')`, 'Codex copy home page link renders');
     await check(`document.querySelector('[data-testid="provider-homepage"]')?.getAttribute('href') === 'https://developers.openai.com/codex/'`, 'a copied provider keeps its kind home page link');
     await click('#provider-enabled');
-    await wait(`${rowOrder}==='Claude Code (copy),Pi (copy),OMP (copy),Hermes (copy),OpenCode (copy),Codex (copy)'`, 'disabling the first provider demotes it under the last enabled one');
+    await wait(`${rowOrder}==='Claude Code (copy),Pi (copy),OMP (copy),Hermes (copy),OpenCode (copy),Freehand (copy),Codex (copy)'`, 'disabling the first provider demotes it under the last enabled one');
     await saveProvidersClick();
     await wait(`!document.querySelector('[data-testid="preferences-dialog"]')`, 'demoted provider order saved');
-    await check(`(await window.orc.listProviders()).map((p) => p.id).join(',')==='claude-2,pi-2,omp-2,hermes-2,opencode-2,codex-2' && (await window.orc.listProviders()).find((p) => p.id==='codex-2').enabled===false`, 'the demoted provider persists under the last enabled one');
+    await check(`(await window.orc.listProviders()).map((p) => p.id).join(',')==='claude-2,pi-2,omp-2,hermes-2,opencode-2,freehand-2,codex-2' && (await window.orc.listProviders()).find((p) => p.id==='codex-2').enabled===false`, 'the demoted provider persists under the last enabled one');
     await check(`!document.querySelector('dialog, [popover]') && !document.querySelector('[popover-open]')`, 'no native dialog or popover elements remain');
 }
 

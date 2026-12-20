@@ -9,14 +9,14 @@ export async function runWorkflows(env: SmokeEnv) {
 
 
     await click('[data-testid="workspace-empty"] [data-testid="empty-cta"]');
-    await wait(`document.querySelector('[data-testid="workflow-picker"][data-state="open"]')`, 'workflow picker');
+    await wait(`document.querySelector('[data-testid="workflow-picker"][data-open]')`, 'workflow picker');
     await snap('-workflows');
     // Inspect: the card's click target opens a read-only graph preview stacked over the picker.
     await js(`const card=[...document.querySelectorAll('[data-testid="workflow-picker"] [data-testid="workflow-card"]')].find(el=>el.textContent.includes('Smoke echo')); window.__smokeNodeBadge=card.textContent.match(/\\d+ nodes/)?.[0]; card.querySelector('[data-testid="workflow-inspect"]').click();`);
-    await wait(`document.querySelector('[data-testid="workflow-preview"][data-state="open"]')`, 'workflow preview opens over the picker');
+    await wait(`document.querySelector('[data-testid="workflow-preview"][data-open]')`, 'workflow preview opens over the picker');
     await check(`(() => { const p=document.querySelector('[data-testid="workflow-preview"]'); return !!p.querySelector('.react-flow') && p.querySelectorAll('.react-flow__node').length>0 && p.textContent.includes(window.__smokeNodeBadge) && p.textContent.includes('connections'); })()`, 'preview renders the template graph with a matching node count');
     await pressText('[data-testid="workflow-preview"] [data-testid="dialog-footer"] button', 'Close');
-    await wait(`!document.querySelector('[data-testid="workflow-preview"][data-state="open"]')`, 'workflow preview closes');
+    await wait(`!document.querySelector('[data-testid="workflow-preview"][data-open]')`, 'workflow preview closes');
     await js(`const card = [...document.querySelectorAll('[data-testid="workflow-picker"] [data-testid="workflow-card"]')].find(el=>el.textContent.includes('Smoke echo')); card.querySelector('[data-testid="add-workflow"]').click();`);
     await wait(`document.querySelector('[data-testid="dialog"] input[aria-label="Workflow name"]')`, 'new template opens workflow settings');
     await check(`document.querySelector('[data-workflow-tab="general"]')?.getAttribute('aria-selected')==='true' && !!document.querySelector('[aria-label="Default node timeout seconds"]')`, 'General has title, description and timeout');
@@ -38,29 +38,30 @@ export async function runWorkflows(env: SmokeEnv) {
     await press('[data-workflow-tab="schedule"]');
     await wait(`document.querySelector('[data-testid="schedule-empty"]')`, 'Schedule offers to add a schedule');
     await check(`document.querySelector('[data-workflow-tab="schedule"]')?.getAttribute('aria-selected')==='true' && document.querySelector('[data-testid="schedule-empty"]')?.textContent.includes('while the app is running')`, 'Schedule tab explains in-app scheduling');
-    await js(`document.querySelector('[aria-label="More workflow actions"]').focus()`);
-    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
+    // Base UI menu triggers open on a click (Enter/Space open through the browser's
+    // activation click, which press()'s el.click() reproduces); keydown alone is arrows-only.
+    await press('[aria-label="More workflow actions"]');
     await wait(`document.querySelector('[role="menu"]')`, 'workflow actions menu opens');
     await check(`['Duplicate in project','Save to workflow library','Export workflow'].every((name)=>[...document.querySelectorAll('[role="menuitem"]')].some((item)=>item.textContent?.trim()===name))`, 'workflow footer menu has the three exact action names');
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
     await pressText('button', 'Save changes');
     await wait(`document.querySelector('[data-testid="workflow-title"]')?.textContent.trim() === 'Smoke echo'`, 'first workflow instance');
     await click('[data-testid="new-workflow-tab"]');
-    await wait(`document.querySelector('[data-testid="workflow-picker"][data-state="open"]')`, 'reopen picker');
+    await wait(`document.querySelector('[data-testid="workflow-picker"][data-open]')`, 'reopen picker');
     await js(`const card = [...document.querySelectorAll('[data-testid="workflow-picker"] [data-testid="workflow-card"]')].find(el=>el.textContent.includes('Smoke echo')); card.querySelector('[data-testid="add-workflow"]').click();`);
     await wait(`document.querySelector('[data-testid="workflow-title"]')?.textContent.trim() === 'Smoke echo (2)'`, 'second instance');
     // Adding a template also opens its settings (onWorkflowAdded); the instance was already committed on add,
     // so Cancel is safe. Close it or its modal focus scope keeps stealing focus from the canvas below.
     await wait(`document.querySelector('[data-testid="dialog"] input[aria-label="Workflow name"]')`, 'second instance opens workflow settings');
     await pressText('[data-testid="dialog"] button', 'Cancel');
-    await wait(`!document.querySelector('[data-testid="dialog"][data-state="open"]')`, 'workflow settings closes after cancel');
+    await wait(`!document.querySelector('[data-testid="dialog"][data-open]')`, 'workflow settings closes after cancel');
     await check(`document.querySelectorAll('[data-testid="workflow-tab"]').length === 2`, 'same workflow added twice');
     await check(`(() => { const list = document.querySelector('[aria-label="Project workflows"]'); const strip = list.parentElement; const add = document.querySelector('[data-testid="new-workflow-tab"]'); const style = getComputedStyle(strip); return style.overflowX === 'auto' && style.overflowY === 'hidden' && Math.abs(strip.clientHeight - list.getBoundingClientRect().height) <= 1 && !strip.contains(add); })()`, 'workflow tabs scroll horizontally only, keep their content height, and Add workflow stays pinned');
     await check(`(() => { const tab = document.querySelector('[data-testid="workflow-tab"][aria-selected="true"]'); const panel = tab && document.getElementById(tab.getAttribute('aria-controls') ?? ''); return !!panel && panel.getAttribute('role') === 'tabpanel' && panel.getAttribute('aria-labelledby') === tab.id && !!panel.querySelector('[data-testid="canvas-drop"]'); })()`, 'the selected workflow tab controls the canvas tab panel');
     await check(`(await window.orc.getProject(document.querySelector('[data-testid="project-name"]').dataset.projectId)).workflows.map(w=>w.id).filter((id,i,a)=>a.indexOf(id)===i).length === 2`, 'workflow instance IDs are independent');
     // Drag-to-reorder the workflow tab strip: reordering must persist in the project, and a drop onto the
     // dragged tab's own slot must be a no-op.
-    const stripOrder = `[...document.querySelectorAll('[data-testid="workflow-tab"]')].map(tab => tab.id.split('-trigger-').pop()).join(',')`;
+    const stripOrder = `[...document.querySelectorAll('[data-testid="workflow-tab"]')].map(tab => tab.dataset.workflowId).join(',')`;
     const projectOrder = `(await window.orc.getProject(document.querySelector('[data-testid="project-name"]').dataset.projectId)).workflows.map(w => w.id).join(',')`;
     const [firstId, secondId] = await js<string[]>(`return (await window.orc.getProject(document.querySelector('[data-testid="project-name"]').dataset.projectId)).workflows.map(w => w.id);`);
     // Drop a tab on a point of the target, given as a fraction across the target tab (past midpoint = drop on the second half).
@@ -89,7 +90,7 @@ export async function runWorkflows(env: SmokeEnv) {
     await wait(`${stripOrder}==='${firstId},${secondId}'`, 'dragging the tab back restores the original order');
     await check(`${projectOrder}==='${firstId},${secondId}'`, 'the original order is restored in the project');
     await click('[data-testid="run-button"]');
-    await wait(`document.querySelector('[data-testid="run-dialog"][data-state="open"]')`, 'run dialog');
+    await wait(`document.querySelector('[data-testid="run-dialog"][data-open]')`, 'run dialog');
     await wait(`document.querySelectorAll('[data-testid="run-inputs"] textarea').length === 1 && document.querySelectorAll('[data-testid="run-dialog"] [data-testid="file-path"]').length === 2`, 'the ask textarea and both file path inputs render');
     // {{fileRead:Spec}} and {{filePath:Notes}} both collect a path in the dialog; the run reads the
     // {{fileRead}} file's contents. Stub the native open dialog to pick the fixture file.
@@ -140,7 +141,7 @@ export async function runWorkflows(env: SmokeEnv) {
     await wait(`[...document.querySelectorAll('[data-testid="run-dialog"] [role="radio"]')].some((el)=>el.getAttribute('aria-checked')==='true') && [...document.querySelectorAll('[data-testid="run-dialog"] [data-testid="choose-many"] [role="checkbox"]')].filter((el)=>el.getAttribute('aria-checked')==='true').length === 2`, 'the picked options stay checked');
     await snap('-run-inputs');
     await click('[data-testid="run-dialog"] [data-testid="dialog-footer"] [data-testid="primary-action"]');
-    await wait(`!document.querySelector('[data-testid="run-dialog"][data-state="open"]')`, 'launch completed');
+    await wait(`!document.querySelector('[data-testid="run-dialog"][data-open]')`, 'launch completed');
     await wait(`(await window.orc.listRuns()).filter(r=>r.status==='succeeded').length === 1`, 'run completes');
     await wait(`[...document.querySelectorAll('[data-sonner-toast][data-type="success"]')].filter(n=>n.textContent.includes('completed')).length === 1`, 'completion notification');
     await check(`(await window.orc.listRuns()).filter(r=>r.status==='succeeded').length === 1`, 'workflow instance ran successfully through IPC');
@@ -164,17 +165,17 @@ export async function runWorkflows(env: SmokeEnv) {
     // Collapsing the panel hides every tab highlight, expanding restores the selected tab, and a
     // tab click while collapsed both selects it and expands the panel.
     await click('[aria-label="Collapse activity panel"]');
-    await check(`document.querySelectorAll('[data-testid="activity-tabs"] button[data-state="active"]').length === 0`, 'a collapsed activity panel highlights no tab');
+    await check(`document.querySelectorAll('[data-testid="activity-tabs"] button[data-active]').length === 0`, 'a collapsed activity panel highlights no tab');
     await click('[aria-label="Expand activity panel"]');
-    await check(`document.querySelector('[data-testid="activity-tabs"] button[data-state="active"]')?.textContent.includes('Run history')`, 'expanding the panel restores the selected tab');
+    await check(`document.querySelector('[data-testid="activity-tabs"] button[data-active]')?.textContent.includes('Run history')`, 'expanding the panel restores the selected tab');
     await click('[aria-label="Collapse activity panel"]');
     await pressText('[data-testid="activity-tabs"] button', 'Files');
-    await check(`document.querySelector('[aria-label="Collapse activity panel"]') !== null && document.querySelector('[data-testid="activity-tabs"] button[data-state="active"]')?.textContent.includes('Files')`, 'clicking a tab while collapsed selects it and expands the panel');
+    await check(`document.querySelector('[aria-label="Collapse activity panel"]') !== null && document.querySelector('[data-testid="activity-tabs"] button[data-active]')?.textContent.includes('Files')`, 'clicking a tab while collapsed selects it and expands the panel');
     // A {{fileRead}} answer that names no readable file fails at run start: the dialog shows the cause,
     // stripped of the Electron RPC envelope, and no answer changes. The failure happens before a run record
     // exists, so the run history stays at one.
     await click('[data-testid="run-button"]');
-    await wait(`document.querySelector('[data-testid="run-dialog"][data-state="open"]')`, 'the run dialog reopens for the failure case');
+    await wait(`document.querySelector('[data-testid="run-dialog"][data-open]')`, 'the run dialog reopens for the failure case');
     await wait(`document.querySelectorAll('[data-testid="run-dialog"] [data-testid="file-path"]').length === 2`, 'the reopened dialog renders the file inputs');
     await setFilePath(0, './definitely-missing.md');
     await click('[data-testid="run-dialog"] [data-testid="dialog-footer"] [data-testid="primary-action"]');
@@ -182,13 +183,13 @@ export async function runWorkflows(env: SmokeEnv) {
     await check(`(() => { const alerts=[...document.querySelectorAll('[data-testid="run-dialog"] p[role="alert"]')]; return alerts.some(a=>{ const t=a.textContent ?? ''; return t.includes('cannot find') && t.includes('Spec') && !t.includes('Error invoking remote method'); }); })()`, 'the alert names the missing file and strips the RPC envelope');
     await check(`document.querySelectorAll('[data-testid="run-dialog"] [data-testid="file-path"]')[0].value === './definitely-missing.md'`, 'the failed run changes no answer');
     await pressText('[data-testid="run-dialog"] [data-testid="dialog-footer"] button', 'Cancel');
-    await wait(`!document.querySelector('[data-testid="run-dialog"][data-state="open"]')`, 'the run dialog closes after the failure');
+    await wait(`!document.querySelector('[data-testid="run-dialog"][data-open]')`, 'the run dialog closes after the failure');
     // Blank workflow: the picker's Blank workflow button builds the start→end template in code
     // (regression: it used to look up the retired template-blank catalog entry and fail with a toast).
     await click('[data-testid="new-workflow-tab"]');
-    await wait(`document.querySelector('[data-testid="workflow-picker"][data-state="open"]')`, 'picker for the blank workflow');
+    await wait(`document.querySelector('[data-testid="workflow-picker"][data-open]')`, 'picker for the blank workflow');
     await pressText('[data-testid="workflow-picker"] button', 'Blank workflow');
-    await wait(`!document.querySelector('[data-testid="workflow-picker"][data-state="open"]')`, 'blank workflow picker closes');
+    await wait(`!document.querySelector('[data-testid="workflow-picker"][data-open]')`, 'blank workflow picker closes');
     await wait(`document.querySelector('[data-testid="workflow-title"]')?.textContent.trim() === 'Blank workflow'`, 'blank workflow instance opens');
     await check(`document.querySelectorAll('[data-testid="workflow-tab"]').length === 3`, 'blank workflow adds a third tab');
     await wait(`document.querySelectorAll('[data-testid="canvas-drop"] .react-flow__node').length === 2`, 'blank workflow canvas shows the start and end nodes');

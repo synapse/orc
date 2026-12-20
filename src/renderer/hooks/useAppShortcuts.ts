@@ -14,7 +14,7 @@ interface AppShortcutsOptions {
   onSelectMode: (mode: WorkspaceMode) => void;
 }
 
-const DIALOG_SELECTOR = '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]';
+const DIALOG_SELECTOR = '[role="dialog"][data-open], [role="alertdialog"][data-open]';
 
 function isDialogOpen(): boolean {
   return window.document.querySelector(DIALOG_SELECTOR) !== null;

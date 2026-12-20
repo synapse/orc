@@ -12,14 +12,14 @@ export async function runSkills(env: SmokeEnv) {
     await click('[data-testid="nav-rail"] [aria-label="Skills library"]');
     await check(`document.querySelectorAll('[data-testid="library-skill"]').length === ${BUILTIN_SKILLS.length}`, `${BUILTIN_SKILLS.length} independent skills render in their own library`);
     await textClick('[data-testid="lib-item"]', 'Frontend UI engineering');
-    await wait(`document.querySelector('[data-testid="skill-editor"][data-state="open"]')`, 'skill editor');
+    await wait(`document.querySelector('[data-testid="skill-editor"][data-open]')`, 'skill editor');
     await snap('-skill-editor');
     await check(`document.querySelector('[data-testid="skill-editor"] [data-testid="prompt-textarea"]').value.includes('# Frontend UI Engineering') && !document.querySelector('[data-testid="skill-editor"] [aria-label="Model"]')`, 'skill editor contains instructions without execution settings');
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
-    await wait(`!document.querySelector('[data-testid="skill-editor"][data-state="open"]')`, 'escape closes skill editor');
+    await wait(`!document.querySelector('[data-testid="skill-editor"][data-open]')`, 'escape closes skill editor');
     await check(`document.activeElement?.classList.contains('lib-item')`, 'dialog restores focus to library item');
     await dropSkill('[data-testid="canvas-drop"]', 'skill-frontend-ui-engineering');
-    await check(`document.querySelectorAll('[data-testid="canvas-node"]').length === 5 && !document.querySelector('[data-testid="node-editor"][data-state="open"]')`, 'dropping a skill on empty canvas creates no node');
+    await check(`document.querySelectorAll('[data-testid="canvas-node"]').length === 5 && !document.querySelector('[data-testid="node-editor"][data-open]')`, 'dropping a skill on empty canvas creates no node');
     await dropSkill('[data-node-id="echo"]', 'skill-frontend-ui-engineering');
     await wait(`!!([...document.querySelectorAll('[data-sonner-toast][data-type="error"]')].find(el=>el.textContent.includes('skills cannot be attached')))`, 'script skill drop is rejected');
     await check(`document.querySelectorAll('[data-node-id="echo"] [data-testid="skill-chip"]').length === 0`, 'script node stays unchanged after rejected skill drop');
@@ -49,7 +49,7 @@ export async function runSkills(env: SmokeEnv) {
     await wait(`document.querySelectorAll('[aria-label^="agent node Planner"] [data-testid="skill-chip"]').length === 1`, 'combobox-attached skill detaches to restore the smoke sequence');
     await click('[data-testid="nav-rail"] [aria-label="Skills library"]');
     await textClick('[data-testid="library-footer"] button', 'Create skill');
-    await wait(`document.querySelector('[data-testid="skill-editor"][data-state="open"]')`, 'custom skill creation');
+    await wait(`document.querySelector('[data-testid="skill-editor"][data-open]')`, 'custom skill creation');
     await fill('[data-testid="skill-editor"] [data-testid="field"] input', 'Smoke custom skill');
     await fill('[data-testid="skill-editor"] [data-testid="prompt-textarea"]', 'Original smoke instructions');
     await click('[data-testid="skill-editor"] [data-testid="dialog-footer"] [data-testid="primary-action"]');

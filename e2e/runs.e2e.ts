@@ -9,11 +9,11 @@ export async function runRuns(env: SmokeEnv) {
 
     await textClick('[data-testid="canvas-toolbar"] button', 'Save');
     await click('[data-testid="new-workflow-tab"]');
-    await wait(`document.querySelector('[data-testid="workflow-picker"][data-state="open"]')`, 'failure workflow picker');
+    await wait(`document.querySelector('[data-testid="workflow-picker"][data-open]')`, 'failure workflow picker');
     await js(`[...document.querySelectorAll('[data-testid="workflow-picker"] [data-testid="workflow-card"]')].find(el=>el.textContent.includes('Failure example')).querySelector('[data-testid="add-workflow"]').click()`);
     await wait(`document.querySelector('[data-testid="workflow-title"]')?.textContent.trim() === 'Failure example'`, 'failure workflow selected');
     await click('[data-testid="run-button"]');
-    await wait(`document.querySelector('[data-testid="run-dialog"][data-state="open"]')`, 'failure run dialog');
+    await wait(`document.querySelector('[data-testid="run-dialog"][data-open]')`, 'failure run dialog');
     await click('[data-testid="run-dialog"] [data-testid="dialog-footer"] [data-testid="primary-action"]');
     // Error toasts stay until dismissed (duration Infinity), so assert about this workflow's toast
     // by its text rather than about whichever error toast happens to be first.
@@ -31,11 +31,11 @@ export async function runRuns(env: SmokeEnv) {
     await check(`document.querySelectorAll('[data-testid="canvas-node"]').length === 6`, 'workflow edits persist across tab changes');
     // Run a long workflow, switch projects, then run another workflow concurrently.
     await click('[data-testid="new-workflow-tab"]');
-    await wait(`document.querySelector('[data-testid="workflow-picker"][data-state="open"]')`, 'background workflow picker');
+    await wait(`document.querySelector('[data-testid="workflow-picker"][data-open]')`, 'background workflow picker');
     await js(`[...document.querySelectorAll('[data-testid="workflow-picker"] [data-testid="workflow-card"]')].find(el=>el.textContent.includes('Background wait')).querySelector('[data-testid="add-workflow"]').click()`);
     await wait(`document.querySelector('[data-testid="workflow-title"]')?.textContent.trim() === 'Background wait'`, 'background workflow added');
     await click('[data-testid="run-button"]');
-    await wait(`document.querySelector('[data-testid="run-dialog"][data-state="open"]')`, 'background run setup');
+    await wait(`document.querySelector('[data-testid="run-dialog"][data-open]')`, 'background run setup');
     await click('[data-testid="run-dialog"] [data-testid="dialog-footer"] [data-testid="primary-action"]');
     await wait(`(await window.orc.listRuns()).some(r=>r.status==='running')`, 'background agent running');
     // The single-node inspector shows how long the running node has been going.
@@ -56,16 +56,16 @@ export async function runRuns(env: SmokeEnv) {
     await snap('-running-workflows');
     await click('[data-testid="running-workflow-item"]');
     await wait(`document.querySelector('[data-testid="workflow-title"]')?.textContent.trim() === 'Background wait' && document.querySelector('[data-testid="status-label"][data-status="running"]')`, 'running item opens the background workflow and its live monitor');
-    await check(`!document.querySelector('[data-testid="running-workflows-popover"][data-state="open"]')`, 'running popover closes after navigation');
+    await check(`!document.querySelector('[data-testid="running-workflows-popover"][data-open]')`, 'running popover closes after navigation');
     await js(`[...document.querySelectorAll('[data-testid="project-card-open"]')].find(el=>el.textContent.includes('Orc demo')).click()`);
     await wait(`document.querySelector('[data-testid="workflow-title"]')?.textContent.trim() === 'Plan & build'`, 'return after running workflow navigation');
 
     await click('[data-testid="new-workflow-tab"]');
-    await wait(`document.querySelector('[data-testid="workflow-picker"][data-state="open"]')`, 'second project workflow picker');
+    await wait(`document.querySelector('[data-testid="workflow-picker"][data-open]')`, 'second project workflow picker');
     await js(`[...document.querySelectorAll('[data-testid="workflow-picker"] [data-testid="workflow-card"]')].find(el=>el.textContent.includes('Smoke echo')).querySelector('[data-testid="add-workflow"]').click()`);
     await wait(`document.querySelector('[data-testid="workflow-title"]')?.textContent.trim() === 'Smoke echo'`, 'second project workflow added');
     await click('[data-testid="run-button"]');
-    await wait(`document.querySelector('[data-testid="run-dialog"][data-state="open"]')`, 'second project run setup');
+    await wait(`document.querySelector('[data-testid="run-dialog"][data-open]')`, 'second project run setup');
     await fill('[data-testid="run-inputs"] textarea', 'other project input');
     await click('[data-testid="run-dialog"] [data-testid="dialog-footer"] [data-testid="primary-action"]');
         await wait(`(await window.orc.listRuns()).filter(r=>r.status==='succeeded').length === 2`, 'second project run completes');
@@ -77,7 +77,7 @@ export async function runRuns(env: SmokeEnv) {
     await pressText('[data-testid="workflow-tab"]', 'Background wait');
     await wait(`document.querySelector('[data-testid="workflow-title"]')?.textContent.trim() === 'Background wait'`, 'return to running workflow');
     await wait(`(await window.orc.listRuns()).filter(r=>r.status==='succeeded').length === 3`, 'background workflow completes after project switching', 400);
-    await check(`document.querySelector('[data-testid="status-label"][data-status="succeeded"]')`, 'run monitor reattaches after switching back');
+    await wait(`document.querySelector('[data-testid="status-label"][data-status="succeeded"]')`, 'run monitor reattaches after switching back');
     await wait(`document.querySelector('[data-testid="running-workflows-trigger"]').textContent.includes('0 running workflows')`, 'global running count clears on completion');
     await js(`const button=[...document.querySelectorAll('[data-testid="project-card-open"]')].find(el=>el.textContent.includes('Orc demo')); button.focus(); button.click();`);
     await wait(`document.querySelector('[data-testid="workflow-title"]')?.textContent.trim() === 'Plan & build'`, 'return to demonstration workflow');
@@ -180,7 +180,7 @@ export async function runSerialChecks(env: SmokeEnv) {
   // The Serial node runs its direct children one after another (never overlapping) and Merge
   // joins them afterwards — exercised end to end through the picker, Run dialog and run record.
   await click('[data-testid="new-workflow-tab"]');
-  await wait(`document.querySelector('[data-testid="workflow-picker"][data-state="open"]')`, 'serial workflow picker');
+  await wait(`document.querySelector('[data-testid="workflow-picker"][data-open]')`, 'serial workflow picker');
   await js(`[...document.querySelectorAll('[data-testid="workflow-picker"] [data-testid="workflow-card"]')].find(el=>el.textContent.includes('Serial check')).querySelector('[data-testid="add-workflow"]').click()`);
   await wait(`document.querySelector('[data-testid="workflow-title"]')?.textContent.trim() === 'Serial check'`, 'serial workflow selected');
   await check(`document.querySelector('[data-node-id="fan"]')?.textContent.includes('Serial')`, 'serial node renders on the canvas with its Serial label');
@@ -188,7 +188,7 @@ export async function runSerialChecks(env: SmokeEnv) {
   // the succeeded run that was not there before the run started.
   await js(`window.__serialRunIds = (await window.orc.listRuns()).map(r=>r.id)`);
   await click('[data-testid="run-button"]');
-  await wait(`document.querySelector('[data-testid="run-dialog"][data-state="open"]')`, 'serial run dialog');
+  await wait(`document.querySelector('[data-testid="run-dialog"][data-open]')`, 'serial run dialog');
   await click('[data-testid="run-dialog"] [data-testid="dialog-footer"] [data-testid="primary-action"]');
   await wait(`(await window.orc.listRuns()).some(r=>r.status==='succeeded' && !window.__serialRunIds.includes(r.id))`, 'serial workflow run succeeds');
   await check(`(async () => { const id=(await window.orc.listRuns()).find(r=>r.status==='succeeded' && !window.__serialRunIds.includes(r.id)).id; const { run } = await window.orc.getRun(id); const { a, b, join } = run.nodes; return Date.parse(b.startedAt) >= Date.parse(a.finishedAt) && join.outputs.text.includes('## From Alpha wait') && join.outputs.text.includes('## From Beta wait') && join.outputs.text.includes('serial smoke'); })()`, 'serial children did not overlap and merge joined both branches');

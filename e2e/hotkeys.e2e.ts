@@ -20,7 +20,7 @@ export async function runHotkeys(env: SmokeEnv) {
     await wait(`document.querySelector('[data-testid="canvas-toolbar"] button[title^="Save project"]')?.textContent.trim() === 'Save'`, 'editing a node marks the project unsaved');
     // Keyboard shortcuts save and launch; an open dialog suppresses them.
     await click('[aria-label="Preferences"]');
-    await wait(`document.querySelector('[data-testid="preferences-dialog"][data-state="open"]')`, 'preferences open for the shortcut guard');
+    await wait(`document.querySelector('[data-testid="preferences-dialog"][data-open]')`, 'preferences open for the shortcut guard');
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'S', modifiers: ['meta'] });
     await new Promise((resolve) => setTimeout(resolve, 400));
     await check(`document.querySelector('[data-testid="canvas-toolbar"] button[title^="Save project"]')?.textContent.trim() === 'Save'`, 'Cmd+S is suppressed while a dialog is open');
@@ -29,13 +29,13 @@ export async function runHotkeys(env: SmokeEnv) {
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'S', modifiers: ['meta'] });
     await wait(`document.querySelector('[data-testid="canvas-toolbar"] button[title^="Save project"]')?.textContent.trim() === 'Saved'`, 'Cmd+S saves the project');
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter', modifiers: ['meta'] });
-    await wait(`document.querySelector('[data-testid="run-dialog"][data-state="open"]')`, 'Cmd+Enter opens the run dialog');
+    await wait(`document.querySelector('[data-testid="run-dialog"][data-open]')`, 'Cmd+Enter opens the run dialog');
     await textClick('[data-testid="run-dialog"] [data-testid="dialog-footer"] button', 'Cancel');
-    await wait(`!document.querySelector('[data-testid="run-dialog"][data-state="open"]')`, 'run dialog closes without launching');
+    await wait(`!document.querySelector('[data-testid="run-dialog"][data-open]')`, 'run dialog closes without launching');
     // Global hotkeys: comma opens preferences, b toggles the sidebar, digits pick sidebar modes.
     await check(`!!document.querySelector('[data-testid="library-resize"]')`, 'sidebar starts open before the hotkey checks');
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: ',', modifiers: ['meta'] });
-    await wait(`document.querySelector('[data-testid="preferences-dialog"][data-state="open"]')`, 'Meta+, opens preferences');
+    await wait(`document.querySelector('[data-testid="preferences-dialog"][data-open]')`, 'Meta+, opens preferences');
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'b', modifiers: ['meta'] });
     await new Promise((resolve) => setTimeout(resolve, 300));
     await check(`!!document.querySelector('[data-testid="library-resize"]')`, 'Meta+b is suppressed while a dialog is open');

@@ -17,7 +17,7 @@ export async function runInspector(env: SmokeEnv) {
     await click('[data-node-id="step-1"]');
     await wait(`document.querySelector('[data-testid="node-inspector"]')`, 'single click opens the right inspector');
     await js(`await new Promise((resolve) => setTimeout(resolve, 1500));`);
-    await check(`!document.querySelector('[role="dialog"][data-state="open"]')`, 'workflow editing uses a sidebar');
+    await check(`!document.querySelector('[role="dialog"][data-open]')`, 'workflow editing uses a sidebar');
     await check(`(() => { const body=document.querySelector('[data-testid="workspace-body"]').getBoundingClientRect(); const inspector=document.querySelector('[data-testid="node-inspector"]').getBoundingClientRect(); const content=document.querySelector('[data-testid="workspace-content"]').getBoundingClientRect(); return Math.abs(inspector.top-body.top)<=1 && Math.abs(inspector.bottom-body.bottom)<=1 && content.right<=inspector.left+1 && inspector.width>=320; })()`, 'inspector spans the workspace height and the content pane stops at its edge');
     const inspectorWidth = () => js<number>(`return Math.round(document.querySelector('[data-testid="node-inspector"]').getBoundingClientRect().width)`);
     const pressInspector = async (keyCode: 'Left' | 'Right' | 'Home' | 'End') => {
@@ -78,8 +78,7 @@ export async function runInspector(env: SmokeEnv) {
     await check(`!!document.querySelector('[data-testid="node-inspector"]') && !!document.querySelector('[data-testid="node-inspector"] [data-testid="prompt-textarea"]')`, 'Escape closes the help without closing the node inspector');
     // The node settings header copies a node straight onto the canvas.
     const canvasNodes = await js<number>(`return document.querySelectorAll('[data-testid="canvas-node"]').length`);
-    await focusWidget('[data-testid="node-inspector"] button[aria-label="More node actions"]');
-    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
+    await press('[data-testid="node-inspector"] button[aria-label="More node actions"]');
     await wait(`document.querySelector('[data-slot="dropdown-menu-content"]')`, 'node settings header menu opens in the inspector');
     await check(`(() => { const content = document.querySelector('[data-slot="dropdown-menu-content"]'); return !!content && ['Export', 'Duplicate'].every(item => content.textContent.includes(item)) && !content.textContent.includes('Reset defaults'); })()`, 'inspector header menu holds export and duplicate');
     await textClick('[data-slot="dropdown-menu-content"] [role="menuitem"]', 'Duplicate');
@@ -105,26 +104,34 @@ export async function runInspector(env: SmokeEnv) {
     await fill('[data-testid="node-inspector"] [data-testid="field"] input', 'Workflow-only planner');
     await fill('[data-testid="node-inspector"] input[placeholder="What does this node do?"]', 'Only for this workflow');
     await check(`!!document.querySelector('[data-node-id="step-1"] [data-testid="node-info"]') && !document.querySelector('.node-description') && ![...document.querySelectorAll('[data-testid="node-footer"]')].some(el=>/Click to configure|Task & inputs/.test(el.textContent))`, 'the header info button carries the description instead of a body block');
-    await js(`document.querySelector('[data-node-id="step-1"] [data-testid="node-info"]').dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }))`);
+    // Base UI tooltips are mouse-only: seed pointerType with pointerenter, then dispatch
+    // mouseenter/mousemove — Base UI opens on the rest timer started by mousemove.
+    await js(`const info = document.querySelector('[data-node-id="step-1"] [data-testid="node-info"]'); info.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true, pointerType: 'mouse' })); info.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true })); info.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }))`);
     await wait(`document.querySelector('[data-slot="tooltip-content"]')?.textContent.includes('Only for this workflow')`, 'node info shows the description on hover');
     await fill('[data-testid="node-inspector"] input[placeholder="What does this node do?"]', '');
     await wait(`!document.querySelector('[data-node-id="step-1"] [data-testid="node-info"]')`, 'node info hides without a description');
     await fill('[data-testid="node-inspector"] input[placeholder="What does this node do?"]', 'Only for this workflow');
     await wait(`!!document.querySelector('[data-node-id="step-1"] [data-testid="node-info"]')`, 'node info returns with a description');
-    await check(`getComputedStyle(document.querySelector('[data-node-id="step-1"]')).paddingBottom === '8px' && !document.querySelector('[data-node-id="step-1"] [data-testid="node-footer"]') && getComputedStyle(document.querySelector('[data-node-id="review-1"]')).paddingBottom === '0px'`, 'a node without a footer keeps the footer bottom padding');
+    await check(`getComputedStyle(document.querySelector('[data-node-id="step-1"]')).paddingBottom === '8px' && !document.querySelector('[data-node-id="step-1"] [data-testid="node-footer"]') && getComputedStyle(document.querySelector('[data-node-id="review-1"]')).paddingBottom === '8px' && !document.querySelector('[data-node-id="review-1"] [data-testid="node-footer"]')`, 'a node without a footer keeps the footer bottom padding');
     const socketRow = (text: string) => `[...document.querySelectorAll('[data-node-id="step-1"] [data-testid="node-socket"]')].find(el=>el.textContent.trim()===${JSON.stringify(text)})`;
-    const hoverSocket = (text: string, type: string) => js(`const row=${socketRow(text)}; if (!row) throw new Error('Missing socket '+${JSON.stringify(text)}); const handle=row.querySelector('[data-testid="node-handle"]'); if (!handle) throw new Error('Missing handle for '+${JSON.stringify(text)}); handle.dispatchEvent(new PointerEvent('${type}', { bubbles: true, pointerType: 'mouse', relatedTarget: document.body }));`);
+    // Base UI tooltips open on mouseenter/mousemove (Radix used pointermove), so hover
+    // dispatches use MouseEvents; pointerover/pointermove map to mouseenter/mousemove.
+    const hoverSocket = (text: string, type: string) => {
+      const mouseType = type === 'pointerover' ? 'mouseenter' : type === 'pointermove' ? 'mousemove' : type === 'pointerout' ? 'mouseleave' : type;
+      const followUp = mouseType === 'mouseenter' ? ` handle.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, relatedTarget: document.body }));` : '';
+      return js(`const row=${socketRow(text)}; if (!row) throw new Error('Missing socket '+${JSON.stringify(text)}); const handle=row.querySelector('[data-testid="node-handle"]'); if (!handle) throw new Error('Missing handle for '+${JSON.stringify(text)}); handle.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true, pointerType: 'mouse' })); handle.dispatchEvent(new MouseEvent('${mouseType}', { bubbles: true, relatedTarget: document.body }));${followUp}`);
+    };
     await hoverSocket('in', 'pointerover');
     await hoverSocket('in', 'pointermove');
     await wait(`document.querySelector('[data-slot="tooltip-content"]')?.textContent.includes('{{input}}')`, 'hovering the input dot explains what it hands over');
     await hoverSocket('in', 'pointerout');
-    await wait(`!(document.querySelector('[data-slot="tooltip-content"]')?.dataset.state === 'open')`, 'the socket tooltip closes on leave');
+    await wait(`!document.querySelector('[data-slot="tooltip-content"][data-open]')`, 'the socket tooltip closes on leave');
     await hoverSocket('plan', 'pointerover');
-    // Radix tooltips open on pointermove, not pointerover; port hints have rendered as tooltips (not popovers) since 4fbbfa7.
+    // Base UI tooltips open on mouseenter/mousemove, not pointerover; port hints have rendered as tooltips (not popovers) since 4fbbfa7.
     await hoverSocket('plan', 'pointermove');
     await wait(`[...document.querySelectorAll('[data-slot="tooltip-content"]')].some(el=>el.textContent.includes('{{in.plan}}'))`, 'hovering an output port explains the reference that reads it');
     await hoverSocket('plan', 'pointerout');
-    await wait(`!(document.querySelector('[data-slot="tooltip-content"]')?.dataset.state === 'open')`, 'the port tooltip closes on leave');
+    await wait(`!document.querySelector('[data-slot="tooltip-content"][data-open]')`, 'the port tooltip closes on leave');
     // The three prompt-shaping settings read as layers and rows, not as JSON or key=value text.
     await press('[data-testid="node-inspector"] [data-node-tab="prompting"]');
     await check(`[...document.querySelectorAll('[data-testid="node-inspector"] [data-testid="field"]')].find(el=>el.querySelector('label')?.textContent==='Prompt hints')?.textContent.includes('Added after the prompt')`, 'prompt hints sits with the prompt and names its layer');
@@ -136,16 +143,16 @@ export async function runInspector(env: SmokeEnv) {
     await pressText('[data-testid="node-inspector"] [aria-label="Prompt sections"] button', 'Prompt');
     await wait(`document.querySelector('[data-testid="node-inspector"] [data-testid="prompt-textarea"]')`, 'prompt section returns after the output rows');
     await wait(`document.querySelector('[data-testid="mode-toggle"]')?.textContent?.replace(/\\s/g,'').startsWith('Modedirectives1')`, 'mode directive count settles beside its label');
-    await check(`parseFloat(getComputedStyle(document.querySelector('[data-testid="mode-toggle"]')?.nextElementSibling).paddingBottom)>=12`, 'mode directive content has bottom padding');
     await textClick('[data-testid="node-inspector"] button', 'Mode directives');
     await wait(`document.querySelector('[data-testid="node-inspector"] [aria-label="Mode directives name 1"]')`, 'mode directives render as editable rows');
+    await check(`parseFloat(getComputedStyle(document.querySelector('[data-testid="mode-toggle"]')?.nextElementSibling).paddingBottom)>=12`, 'mode directive content has bottom padding');
     await check(`document.querySelector('[data-testid="node-inspector"] [aria-label="Mode directives name 1"]').value==='revise' && document.querySelector('[data-testid="node-inspector"]').textContent.includes('Only a loop round uses this')`, 'a mode directive shows its name and when it applies');
     await js(`document.querySelector('[data-testid="node-inspector"] [aria-label="Mode directives name 1"]')?.scrollIntoView({block:'center'})`);
     await snap('-node-mode-directives');
     await textClick('[data-testid="node-inspector"] button', 'Mode directives');
     await wait(`!document.querySelector('[data-testid="node-inspector"] [aria-label="Mode directives name 1"]')`, 'mode directives collapse again');
     await click('[data-testid="node-inspector"] [aria-label="Help with node settings"]');
-    await wait(`document.querySelector('[data-testid="help-dialog"][data-state="open"]')`, 'node settings help opens');
+    await wait(`document.querySelector('[data-testid="help-dialog"][data-open]')`, 'node settings help opens');
     await check(`document.querySelector('[data-testid="help-dialog"] section h2')?.textContent === 'Node settings'`, 'node settings help opens the matching guide section');
     await click('[data-testid="help-dialog"] [aria-label="Close dialog"]');
     await wait(`!document.querySelector('[data-testid="help-dialog"]')`, 'node settings help closes');

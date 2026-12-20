@@ -18,7 +18,7 @@ function FoldedSection({ title, className, children }: { title: string; classNam
     <Collapsible className={className}>
       <CollapsibleTrigger render={<Button variant="outline" size="xs" className="group flex h-auto w-full items-center justify-between gap-2 whitespace-nowrap py-1 text-left" />}>
           <span className="min-w-0 truncate">{title}</span>
-          <Icon name="chevron-down" size={13} className="shrink-0 text-muted-foreground transition-transform group-data-open:rotate-180" />
+          <Icon name="chevron-down" size={13} className="shrink-0 text-muted-foreground transition-transform group-data-panel-open:rotate-180" />
       </CollapsibleTrigger>
       <CollapsibleContent>{children}</CollapsibleContent>
     </Collapsible>

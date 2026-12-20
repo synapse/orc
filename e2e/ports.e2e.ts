@@ -46,9 +46,9 @@ export async function runPorts(env: SmokeEnv) {
     }
     const succeededBefore = await js<number>(`return (await window.orc.listRuns()).filter((run) => run.status === 'succeeded').length`);
     await click('[data-testid="run-button"]');
-    await wait(`document.querySelector('[data-testid="run-dialog"][data-state="open"]')`, 'run dialog for the imported port workflow');
+    await wait(`document.querySelector('[data-testid="run-dialog"][data-open]')`, 'run dialog for the imported port workflow');
     await click('[data-testid="run-dialog"] [data-testid="dialog-footer"] [data-testid="primary-action"]');
-    await wait(`!document.querySelector('[data-testid="run-dialog"][data-state="open"]')`, 'port workflow launched');
+    await wait(`!document.querySelector('[data-testid="run-dialog"][data-open]')`, 'port workflow launched');
     await wait(`(await window.orc.listRuns()).filter((run) => run.status === 'succeeded').length === ${succeededBefore + 1}`, 'imported port workflow completes');
     await click('[data-node-id="reader"]');
     await press('[data-testid="node-inspector"] [data-node-tab="input"]');

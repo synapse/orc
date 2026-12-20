@@ -360,6 +360,9 @@ export function AppSelect({ value, onValueChange, options, placeholder = 'Select
   return (
     <Select
       value={selection}
+      // Base UI resolves the trigger label from `items`; without it the closed
+      // trigger falls back to the placeholder instead of the selected label.
+      items={options.map((option) => ({ value: option.value || EMPTY_VALUE, label: option.label }))}
       onValueChange={(next) => onValueChange(next == null || next === EMPTY_VALUE ? '' : String(next))}
       disabled={disabled}
     >

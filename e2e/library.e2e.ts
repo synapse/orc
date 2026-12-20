@@ -30,11 +30,11 @@ export async function runLibrary(env: SmokeEnv) {
     await switchTab('All');
 
     await textClick('[data-testid="lib-item"]', 'Reviewer');
-    await wait(`document.querySelector('[data-testid="node-editor"][data-state="open"]')`, 'library node modal');
+    await wait(`document.querySelector('[data-testid="node-editor"][data-open]')`, 'library node modal');
     await check(`[...document.querySelectorAll('[data-testid="node-editor"] [data-node-tab]')].every((tab)=>tab.textContent?.trim()==='' && !!tab.querySelector('svg') && !!tab.getAttribute('aria-label'))`, 'main node tabs use icons with accessible names and tooltips');
     await fill('[data-testid="node-editor"] [data-testid="field"] input', 'Cancelled reviewer');
     await press('[data-testid="node-editor"] [data-node-tab="prompting"]');
-    await check(`document.querySelector('[data-testid="node-editor"] [aria-label="Prompt sections"] [data-state="active"]')?.textContent==='Prompt' && document.querySelector('[data-testid="node-editor"] [data-testid="prompt-textarea"]')`, 'prompt group sits in Prompting and defaults to the prompt section');
+    await check(`document.querySelector('[data-testid="node-editor"] [aria-label="Prompt sections"] [data-active]')?.textContent==='Prompt' && document.querySelector('[data-testid="node-editor"] [data-testid="prompt-textarea"]')`, 'prompt group sits in Prompting and defaults to the prompt section');
     await check(`[...document.querySelectorAll('[data-testid="node-editor"] [aria-label="Prompt sections"] button')].map(el=>el.textContent).join(',')==='Prompt,Reply & ports'`, 'prompt sections are the prompt and the reply with its ports');
     await press('[data-testid="node-editor"] [data-node-tab="execution"]');
     await check(`document.querySelector('[data-testid="node-editor"] [aria-label="Provider"]')?.textContent?.includes('Workflow default')`, 'provider choices use Workflow defaults');
@@ -42,8 +42,7 @@ export async function runLibrary(env: SmokeEnv) {
     await check(`document.querySelector('[data-testid="node-editor"] [aria-label="Timeout seconds"]')?.getAttribute('placeholder')==='1800'`, 'timeout has the actual workflow default');
     await check(`document.querySelector('[data-testid="node-editor"] [aria-label="Retries"]')?.closest('[data-testid="field"]')?.textContent?.includes('Automatic retries')`, 'retries are documented');
     await check(`!document.querySelector('[data-testid="node-editor"] [aria-label="Execution sections"]') && document.querySelector('[data-testid="node-editor"] label[for="reuse-session"]')`, 'execution and session reuse share one tab without subtabs');
-    await focusWidget('[data-testid="node-editor"] [data-testid="dialog-footer"] button[aria-label="More node actions"]');
-    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
+    await press('[data-testid="node-editor"] [data-testid="dialog-footer"] button[aria-label="More node actions"]');
     await wait(`document.querySelector('[data-slot="dropdown-menu-content"]')`, 'node modal footer menu opens');
     await check(`(() => { const content = document.querySelector('[data-slot="dropdown-menu-content"]'); return !!content && ['Export', 'Duplicate', 'Reset defaults'].every(item => content.textContent.includes(item)); })()`, 'node modal footer menu groups export, duplicate and reset defaults');
     await focusWidget('[data-slot="dropdown-menu-content"] [role="menuitem"]');
@@ -61,7 +60,7 @@ export async function runLibrary(env: SmokeEnv) {
     await textClick('[data-testid="node-editor"] [data-testid="dialog-footer"] button', 'Cancel');
     await acceptConfirm();
     await check(`!(await window.orc.getLibrary()).some(n=>n.name==='Cancelled reviewer')`, 'cancelled node draft is discarded');
-    await wait(`!document.querySelector('[data-testid="node-editor"][data-state="open"]')`, 'node modal closes after cancel');
+    await wait(`!document.querySelector('[data-testid="node-editor"][data-open]')`, 'node modal closes after cancel');
 }
 
 

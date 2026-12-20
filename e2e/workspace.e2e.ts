@@ -15,7 +15,7 @@ export async function runWorkspace(env: SmokeEnv) {
     await check(`document.querySelector('[data-testid="running-workflows-trigger"]').textContent.includes('0 running workflows') && !document.querySelector('.local-indicator') && !document.querySelector('[data-testid="titlebar"] [aria-label="Manage providers"]')`, 'header shows the global running-workflows button');
     await check(`(() => { const label = document.querySelector('[data-testid="running-workflows-label"]'); const style = getComputedStyle(label); return label.textContent.includes('0 running workflows') && style.opacity === '0' && label.getBoundingClientRect().width === 0; })()`, 'running count label stays collapsed in the idle state');
     await click('[data-testid="running-workflows-trigger"]');
-    await wait(`document.querySelector('[data-testid="running-workflows-popover"][data-state="open"]')`, 'running workflow popover');
+    await wait(`document.querySelector('[data-testid="running-workflows-popover"][data-open]')`, 'running workflow popover');
     await wait(`(() => { const label = document.querySelector('[data-testid="running-workflows-label"]'); return label.getBoundingClientRect().width > 0 && getComputedStyle(label).opacity === '1'; })()`, 'running count label reveals with the open popover');
     await check(`document.querySelector('[data-testid="running-workflows-empty"]').textContent.includes('No workflows running')`, 'empty running-workflows state');
     win.webContents.sendInputEvent({type:'keyDown',keyCode:'Escape'});
@@ -71,7 +71,7 @@ export async function runResponsiveSweep(env: SmokeEnv) {
       await click('[data-testid="running-workflows-trigger"]');
       await check(`document.querySelector('[data-testid="running-workflows-popover"]').getBoundingClientRect().right <= innerWidth + 1 && document.querySelector('[data-testid="running-workflows-popover"]').getBoundingClientRect().left >= -1`, `running popover fits at ${width}px`);
       win.webContents.sendInputEvent({type:'keyDown',keyCode:'Escape'});
-      await wait(`!document.querySelector('[data-testid="running-workflows-popover"][data-state="open"]')`, 'responsive popover closed');
+      await wait(`!document.querySelector('[data-testid="running-workflows-popover"][data-open]')`, 'responsive popover closed');
     }
     if (errors.length) throw new Error(`Renderer errors: ${errors.join('\n')}`);
     win.setContentSize(1440, 850);

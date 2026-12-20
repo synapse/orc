@@ -11,7 +11,7 @@ export async function runCanvas(env: SmokeEnv) {
     // Dragging inserts the node immediately: selected, dirty, and with no editor modal.
     await dropLibraryNode('project-tests');
     await wait(`document.querySelectorAll('[data-testid="canvas-node"]').length === 4`, 'drag inserts a node immediately');
-    await check(`!document.querySelector('[data-testid="node-editor"][data-state="open"]')`, 'drag does not open the node editor');
+    await check(`!document.querySelector('[data-testid="node-editor"][data-open]')`, 'drag does not open the node editor');
     await check(`document.querySelector('[data-testid="node-inspector"]') && [...document.querySelectorAll('[data-testid="canvas-node"]')].some(node=>node.getAttribute('data-selected')==='true')`, 'dropped node is selected and opens the inspector');
     await check(`(() => { const shadowFree = (v) => v === 'none' || v.split(/,(?![^(]*\\))/).every(seg => /rgba\\(0, 0, 0, 0\\)/.test(seg) || seg.includes('#0000')); const cards = [...document.querySelectorAll('[data-testid="canvas-node"]:not([data-selected="true"])')]; return cards.length > 0 && cards.every(n => shadowFree(getComputedStyle(n).boxShadow)); })()`, 'canvas nodes render without a box shadow');
     await check(`(() => { const sel=document.querySelector('[data-testid="canvas-node"][data-selected="true"]'); if(!sel) return false; const cs=getComputedStyle(sel); const dark=document.documentElement.classList.contains('dark'); return cs.getPropertyValue('--node-selection').trim()===(dark ? '#a1a1a1' : '#737373') && cs.borderColor !== 'rgb(0, 0, 0)' && cs.borderColor !== 'rgb(10, 10, 10)'; })()`, 'selected node border uses the theme-appropriate gray selection token, not black');

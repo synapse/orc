@@ -104,6 +104,7 @@ export function WorkflowTabs({ workflows, currentId, currentName, dirty, busy, r
                   }}
                   onDragEnd={clearDrag}
                   data-testid="workflow-tab"
+                  data-workflow-id={workflow.id}
                   className={cn(
                     'workflow-tab flex-none max-[960px]:px-2.5',
                     canDrag && 'cursor-grab',

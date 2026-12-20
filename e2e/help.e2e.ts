@@ -9,7 +9,7 @@ export async function runHelp(env: SmokeEnv) {
 
     // Help is a searchable guide rendered from Markdown, not a separate documentation window.
     await click('[data-testid="nav-rail"] [aria-label="Help and docs"]');
-    await wait(`document.querySelector('[data-testid="help-dialog"][data-state="open"]')`, 'help dialog opens');
+    await wait(`document.querySelector('[data-testid="help-dialog"][data-open]')`, 'help dialog opens');
     await check(`document.querySelectorAll('[data-testid="help-dialog"] nav[aria-label="Documentation sections"] button').length >= 12`, 'help lists the guide sections in a table of contents');
     await textClick('[data-testid="help-dialog"] nav[aria-label="Documentation sections"] button', 'Node settings');
     await check(`document.querySelector('[data-testid="markdown-body"]')?.innerHTML.includes('<code>')`, 'help renders Markdown as HTML');

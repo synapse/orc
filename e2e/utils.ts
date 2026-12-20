@@ -81,7 +81,12 @@ export function createSmokeEnv(win: BrowserWindow, screenshot: string, errors: s
     await js(`const trigger=${combobox(scope, label)}; if(!trigger) throw new Error('Missing select field '+${JSON.stringify(label)}); trigger.focus(); trigger.click();`);
     await wait(`document.querySelector('[role="listbox"]')`, `options for ${label}`);
     await js(`const option=[...document.querySelectorAll('[role="option"]')].find(el=>el.textContent.trim()===${JSON.stringify(option)}); if(!option) throw new Error('Missing option '+${JSON.stringify(option)}); option.click();`);
-    await wait(`!document.querySelector('[role="listbox"]')`, `select closes for ${label}`);
+    // Option clicks close the popup asynchronously; poll briefly before the hard wait.
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if (!await js<boolean>(`return !!document.querySelector('[role="listbox"]')`)) break;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    await wait(`!document.querySelector('[role="listbox"][data-open]')`, `select closes for ${label}`);
   };
 
   /** Option values of a shadcn Select, read from an open listbox. */
@@ -89,21 +94,27 @@ export function createSmokeEnv(win: BrowserWindow, screenshot: string, errors: s
     await js(`const trigger=${combobox(scope, label)}; if(!trigger) throw new Error('Missing select field '+${JSON.stringify(label)}); trigger.focus(); trigger.click();`);
     await wait(`document.querySelector('[role="listbox"]')`, `options for ${label}`);
     const values = await js<string[]>(`return [...document.querySelectorAll('[role="option"]')].map(el=>el.getAttribute('data-value'))`);
-    await js(`document.querySelector('[role="listbox"]').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))`);
-    await wait(`!document.querySelector('[role="listbox"]')`, `select closes for ${label}`);
+    // The dismiss listener attaches after the popup mounts, so re-send Escape until the
+    // listbox unmounts instead of assuming the first dispatch lands.
+    for (let attempt = 0; attempt < 6; attempt++) {
+      if (!await js<boolean>(`return !!document.querySelector('[role="listbox"]')`)) break;
+      await js(`document.querySelector('[role="listbox"]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))`);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+    await wait(`!document.querySelector('[role="listbox"][data-open]')`, `select closes for ${label}`);
     return values;
   };
 
   const acceptConfirm = async () => {
-    await wait(`document.querySelector('[role="alertdialog"][data-state="open"]')`, 'confirmation dialog');
+    await wait(`document.querySelector('[role="alertdialog"][data-open]')`, 'confirmation dialog');
     await click('[data-testid="confirm-accept"]');
-    await wait(`!document.querySelector('[role="alertdialog"][data-state="open"]')`, 'confirmation accepted');
+    await wait(`!document.querySelector('[role="alertdialog"][data-open]')`, 'confirmation accepted');
   };
 
   const cancelConfirm = async () => {
-    await wait(`document.querySelector('[role="alertdialog"][data-state="open"]')`, 'confirmation dialog');
-    await textClick('[role="alertdialog"][data-state="open"] button', 'Cancel');
-    await wait(`!document.querySelector('[role="alertdialog"][data-state="open"]')`, 'confirmation cancelled');
+    await wait(`document.querySelector('[role="alertdialog"][data-open]')`, 'confirmation dialog');
+    await textClick('[role="alertdialog"][data-open] button', 'Cancel');
+    await wait(`!document.querySelector('[role="alertdialog"][data-open]')`, 'confirmation cancelled');
   };
 
   /** Focus a control and wait until the renderer agrees, so key events land where intended. */
@@ -127,10 +138,10 @@ export function createSmokeEnv(win: BrowserWindow, screenshot: string, errors: s
   // Workflow renaming happens in the Workflow settings dialog; it marks the project dirty.
   const renameViaSettings = async (name: string) => {
     await click('[aria-label="Workflow settings"]');
-    await wait(`document.querySelector('[role="dialog"][data-state="open"]')`, 'workflow settings dialog');
+    await wait(`document.querySelector('[role="dialog"][data-open]')`, 'workflow settings dialog');
     await fill('input[aria-label="Workflow name"]', name);
-    await textClick('[role="dialog"][data-state="open"] [data-testid="dialog-footer"] button', 'Save changes');
-    await wait(`!document.querySelector('[role="dialog"][data-state="open"]')`, 'workflow settings saved');
+    await textClick('[role="dialog"][data-open] [data-testid="dialog-footer"] button', 'Save changes');
+    await wait(`!document.querySelector('[role="dialog"][data-open]')`, 'workflow settings saved');
   };
 
   const dropWithMime = (mime: string, entryId: string) => js(`const transfer = new DataTransfer(); transfer.setData(${JSON.stringify(mime)},${JSON.stringify(entryId)}); const canvas=document.querySelector('[data-testid="canvas-drop"]'), r=canvas.getBoundingClientRect(); canvas.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer,clientX:r.x+200,clientY:r.y+200}));`);

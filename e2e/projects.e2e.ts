@@ -10,7 +10,7 @@ export async function runProjectCreate(env: SmokeEnv) {
     // A folder selection returns a temporary directory only in smoke mode.
     await click('[data-testid="nav-rail"] [aria-label="Projects"]');
     await textClick('[data-testid="library-footer"] button', 'New project');
-    await wait(`document.querySelector('[data-testid="project-dialog"][data-state="open"]')`, 'named project creation dialog');
+    await wait(`document.querySelector('[data-testid="project-dialog"][data-open]')`, 'named project creation dialog');
     await snap('-project-dialog');
     await fill('[data-testid="project-dialog"] input', 'Named smoke project');
     await click('[data-testid="project-dialog"] [data-testid="folder-picker"]');
@@ -35,7 +35,7 @@ export async function runProjectRemove(env: SmokeEnv) {
     // Remove through the UI and real IPC without touching the linked folder.
     await click('[data-testid="nav-rail"] [aria-label="Projects"]');
     await textClick('[data-testid="library-footer"] button', 'New project');
-    await wait(`document.querySelector('[data-testid="project-dialog"][data-state="open"]')`, 'removable project dialog');
+    await wait(`document.querySelector('[data-testid="project-dialog"][data-open]')`, 'removable project dialog');
     await fill('[data-testid="project-dialog"] input', 'Removable project');
     await click('[data-testid="project-dialog"] [data-testid="folder-picker"]');
     await wait(`document.querySelector('[data-testid="project-dialog"] [data-testid="primary-action"]:not(:disabled)')`, 'removal folder picked');
@@ -43,12 +43,12 @@ export async function runProjectRemove(env: SmokeEnv) {
     await wait(`document.querySelector('[data-testid="project-name"]').textContent === 'Removable project'`, 'removable project selected');
     await click('[data-testid="nav-rail"] [aria-label="Projects"]');
     await click('[aria-label="Remove Removable project"]');
-    await wait(`document.querySelector('[role="dialog"][data-state="open"] [data-variant="destructive"]')`, 'project removal confirmation');
-    await check(`document.querySelector('[role="dialog"][data-state="open"]').textContent.includes('files will be kept')`, 'project removal explains folder preservation');
-    await textClick('[role="dialog"][data-state="open"] [data-testid="dialog-footer"] button', 'Cancel');
+    await wait(`document.querySelector('[role="dialog"][data-open] [data-variant="destructive"]')`, 'project removal confirmation');
+    await check(`document.querySelector('[role="dialog"][data-open]').textContent.includes('files will be kept')`, 'project removal explains folder preservation');
+    await textClick('[role="dialog"][data-open] [data-testid="dialog-footer"] button', 'Cancel');
     await check(`(await window.orc.listProjects()).some(p=>p.name==='Removable project')`, 'cancel preserves the project');
     await click('[aria-label="Remove Removable project"]');
-    await click('[role="dialog"][data-state="open"] [data-variant="destructive"]');
+    await click('[role="dialog"][data-open] [data-variant="destructive"]');
     await wait(`!(await window.orc.listProjects()).some(p=>p.name==='Removable project')`, 'project removal reaches persistent store');
     await wait(`document.querySelector('[data-testid="project-name"]') && document.querySelector('[data-testid="project-name"]').textContent !== 'Removable project'`, 'removing current project selects a remaining project');
     await js(`[...document.querySelectorAll('[data-testid="project-card-open"]')].find(el=>el.textContent.includes('Orc demo')).click()`);

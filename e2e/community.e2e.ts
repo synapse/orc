@@ -33,18 +33,18 @@ export async function runCommunity(env: SmokeEnv) {
   // Opening a community node is review, not commit: the editor opens, no untrusted toast fires.
   await clearToasts();
   await js(`[...document.querySelectorAll('[data-testid="library-node"]')].find(el=>el.textContent.includes('Demo agent')).querySelector('[data-testid="lib-item"]').click();`);
-  await wait(`document.querySelector('[data-testid="node-editor"][data-state="open"]')`, 'community node editor opens from the row');
+  await wait(`document.querySelector('[data-testid="node-editor"][data-open]')`, 'community node editor opens from the row');
   await check(`![...document.querySelectorAll('[data-sonner-toast]')].some(el=>el.textContent.includes('Untrusted community content'))`, 'opening a community node shows no untrusted toast');
   await textClick('[data-testid="node-editor"] [data-testid="dialog-footer"] button', 'Cancel');
-  await wait(`!document.querySelector('[data-testid="node-editor"][data-state="open"]')`, 'opened community node cancels cleanly');
+  await wait(`!document.querySelector('[data-testid="node-editor"][data-open]')`, 'opened community node cancels cleanly');
 
   // ── B. "+" add path: warning at adopt time, cancel-safe editor ──
   await clearToasts();
   await js(`const row=[...document.querySelectorAll('[data-testid="library-node"]')].find(el=>el.textContent.includes('Demo agent')); const btn=row.querySelector('[data-testid="icon-button"]'); btn.focus(); btn.click();`);
   await wait(`[...document.querySelectorAll('[data-sonner-toast][data-type="warning"]')].some(el=>el.textContent.includes('Untrusted community content'))`, 'untrusted warning fires at add time');
-  await wait(`document.querySelector('[data-testid="node-editor"][data-state="open"]')`, 'community node editor opens');
+  await wait(`document.querySelector('[data-testid="node-editor"][data-open]')`, 'community node editor opens');
   await textClick('[data-testid="node-editor"] [data-testid="dialog-footer"] button', 'Cancel');
-  await wait(`!document.querySelector('[data-testid="node-editor"][data-state="open"]')`, 'unmodified community draft cancels cleanly');
+  await wait(`!document.querySelector('[data-testid="node-editor"][data-open]')`, 'unmodified community draft cancels cleanly');
   await wait(`(await window.orc.getSkills()).some(s=>s.id==='skill-demo' && s.name==='Demo skill' && !('source' in s) && s.instructions.includes('Demo community skill instructions'))`, 'adopted community skill is copied to the store');
   await check(`document.querySelectorAll('[data-testid="canvas-node"]').length === 5`, 'cancel leaves the canvas untouched');
 
@@ -81,10 +81,10 @@ export async function runCommunity(env: SmokeEnv) {
   await check(`(() => { const card=[...document.querySelectorAll('[data-testid="workflow-card"]')].find(el=>el.textContent.includes('Demo community workflow')); const badge=card.querySelector('[data-testid="community-badge"]'); return !!badge && badge.textContent.includes('Community'); })()`, 'community workflow card carries the labelled pill badge');
   // Inspect: the card's click target opens the read-only graph preview behind the community border.
   await js(`[...document.querySelectorAll('[data-testid="workflow-card"]')].find(el=>el.querySelector('h3')?.textContent.includes('Demo community workflow')).querySelector('[data-testid="workflow-inspect"]').click();`);
-  await wait(`document.querySelector('[data-testid="workflow-preview"][data-state="open"]')`, 'community workflow preview opens');
+  await wait(`document.querySelector('[data-testid="workflow-preview"][data-open]')`, 'community workflow preview opens');
   await check(`(() => { const p=document.querySelector('[data-testid="workflow-preview"]'); return p.className.includes('border-amber-500/50') && !!p.querySelector('.react-flow') && p.querySelectorAll('.react-flow__node').length===3; })()`, 'community preview shows the 3-node graph behind an amber border');
   await pressText('[data-testid="workflow-preview"] [data-testid="dialog-footer"] button', 'Close');
-  await wait(`!document.querySelector('[data-testid="workflow-preview"][data-state="open"]')`, 'community workflow preview closes');
+  await wait(`!document.querySelector('[data-testid="workflow-preview"][data-open]')`, 'community workflow preview closes');
   await js(`const card=[...document.querySelectorAll('[data-testid="workflow-card"]')].find(el=>el.querySelector('h3')?.textContent.includes('Demo community workflow')); const btn=card.querySelector('[data-testid="add-workflow"]'); btn.focus(); btn.click();`);
   await wait(`[...document.querySelectorAll('[data-sonner-toast][data-type="warning"]')].some(el=>el.textContent.includes('Untrusted community content'))`, 'workflow add warns before adopting');
   await wait(`document.querySelector('[data-testid="dialog"] input[aria-label="Workflow name"]')`, 'community workflow opens its settings');
@@ -93,9 +93,9 @@ export async function runCommunity(env: SmokeEnv) {
   for (let attempt = 0; attempt < 20; attempt++) {
     await js(`const el=[...document.querySelectorAll('[data-testid="dialog"] button')].find(el=>el.isConnected && el.textContent.includes('Cancel')); if (el) { el.focus(); el.click(); }`);
     await new Promise((resolve) => setTimeout(resolve, 100));
-    if (await js(`!document.querySelector('[data-testid="dialog"][data-state="open"]')`)) break;
+    if (await js(`!document.querySelector('[data-testid="dialog"][data-open]')`)) break;
   }
-  await wait(`!document.querySelector('[data-testid="dialog"][data-state="open"]')`, 'community workflow settings close without saving');
+  await wait(`!document.querySelector('[data-testid="dialog"][data-open]')`, 'community workflow settings close without saving');
   await check(`(await window.orc.getProject(document.querySelector('[data-testid="project-name"]').dataset.projectId)).workflows.some(w=>w.name==='Demo community workflow' && w.nodes.some(n=>n.id==='demo' && n.type==='agent' && (n.skillIds ?? []).join(',')==='skill-demo'))`, 'community workflow embeds its resolved node and store skill');
   await check(`(await window.orc.getSkills()).filter(s=>s.name==='Demo skill').length === 1`, 'workflow adoption reuses the existing store copy');
 
