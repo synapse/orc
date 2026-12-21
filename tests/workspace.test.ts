@@ -73,6 +73,32 @@ test('Git checkpoint detects unstaged, untracked and staged changes and ignores 
   fs.writeFileSync(path.join(cwd,'added'),'new');
   assert.notEqual(workspaceDigest(cwd),staged);
 });
+test('a retry that fails preflight keeps a reusable checkpoint', async t=>{
+  const cwd=repo(t);
+  const broken=flow(cwd,[{id:'check',type:'script',config:{command:'orc-missing-command-xyz'}}],{checkTools:true});
+  const first=await runWorkflow(broken,{runId:'preflight-first'});
+  assert.match(first.error!,/Preflight failed.*Missing executable/);
+  assert.ok(first.checkpointDigest,'a failed fresh run fingerprints the unchanged workspace');
+  const failed=Object.entries(first.nodes).find(([,node])=>node.status==='failed')![0];
+  const fixed=flow(cwd,[script('check','console.log("ok")')],{checkTools:true});
+  const retry=await runWorkflow(fixed,{runId:'preflight-retry',retry:{run:first,nodeId:failed}});
+  assert.equal(retry.status,'succeeded',retry.error??'');
+});
+test('a retry blocked by a changed workspace keeps the checkpoint it compared', async t=>{
+  const cwd=repo(t);
+  const doc=flow(cwd,[script('fail','process.exit(1)')]);
+  const first=await runWorkflow(doc,{runId:'blocked-first'});
+  assert.equal(first.status,'failed');
+  assert.ok(first.checkpointDigest);
+  fs.writeFileSync(path.join(cwd,'source'),'modified');
+  const blocked=await runWorkflow(doc,{runId:'blocked-second',retry:{run:first,nodeId:'fail'}});
+  assert.match(blocked.error!,/Workspace changed or the checkpoint was interrupted/);
+  assert.equal(blocked.checkpointDigest,first.checkpointDigest,'the blocked retry keeps the digest it checked');
+  fs.writeFileSync(path.join(cwd,'source'),'original');
+  const third=await runWorkflow(doc,{runId:'blocked-third',retry:{run:blocked,nodeId:'fail'}});
+  assert.match(third.error!,/exited with code 1/);
+  assert.doesNotMatch(third.error??'',/Preflight failed/);
+});
 test('final verification fails after edits and succeeds with the check last',async t=>{
   const check=script('check','console.log("ok")'), edit=script('edit',write);
   const policy={verifyNodes:['check']};

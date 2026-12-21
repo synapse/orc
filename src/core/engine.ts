@@ -143,7 +143,9 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
     id: o.runId,
     workflowId: snapshot.id,
     ...(originalCwd ? {originalCwd} : {}),
-    ...(snapshot.cwd || o.claimCheckout ? {checkpointDigest:null} : {}),
+    // A retry inherits the checkpoint it is checked against, so a preflight that never passes
+    // (blocked digest, missing tool) leaves that checkpoint reusable instead of erasing it.
+    ...(snapshot.cwd || o.claimCheckout ? {checkpointDigest: o.retry?.run.checkpointDigest ?? null} : {}),
     status: 'running',
     startedAt: new Date().toISOString(),
     snapshot,
@@ -337,6 +339,8 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
       throw Error('Workspace changed since check ' + id + '. Run verification again before accepting the result.');
   };
   let checked = false;
+  // A fresh run has no earlier checkpoint to compare; a retry sets this only after its digest matches.
+  let checkpointVerified = !o.retry;
   const checkPrerequisites = () => {
     if (checked) return;
     if (o.retry) {
@@ -350,6 +354,7 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
       emit({type:'stdout',nodeId:snapshot.nodes.find(n=>n.type==='start')!.id,text:'Isolated worktree: '+snapshot.cwd});
       save();
     }
+    checkpointVerified = true;
     checked=true;
     if (!policy) return;
     const commands: string[] = [];
@@ -690,7 +695,7 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
     try { budget.check(); verifyFresh(); run.status = 'succeeded'; }
     catch (error) { run.status = 'failed'; run.error = (error as Error).message; }
   }
-  if (run.status !== 'succeeded' && run.checkpointDigest === null && checked) {
+  if (run.status !== 'succeeded' && checkpointVerified && run.checkpointDigest !== undefined) {
     try { run.checkpointDigest=workspaceDigest(snapshot.cwd || process.cwd()); }
     catch { run.checkpointDigest=null; }
   }
