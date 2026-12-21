@@ -151,6 +151,45 @@ export async function runTranscripts(env: SmokeEnv) {
   await env.textClick('button', 'Back to output');
   await wait(`!document.querySelector('[data-testid="raw-event-log"]')`, 'back returns to the digest');
 
+  // ---- Live: a paused mid-list reader survives tools-group expansion while streaming ----
+  await openAndRun(env, 'Live tools stream');
+  await selectTab(env, 'Live');
+  await wait(`document.querySelector('[data-testid="transcript-viewport"]')?.textContent.includes('TOOLS-CTX-20')`, 'enough live groups for a long list');
+  await wheelUp(env);
+  await wait(`document.querySelector('[data-testid="jump-to-latest"]')`, 'mid-list wheel pauses and shows Jump to latest');
+  await settleScroll(env);
+  const toolsBefore = await firstVisibleAnchor(env);
+  const firstDomKey = await js<string | null>(`return document.querySelector('[data-testid="transcript-viewport"] [data-anchor]')?.dataset.anchor ?? null;`);
+  if (!toolsBefore || toolsBefore.key === firstDomKey) {
+    throw new Error(`Paused anchor is not mid-list (first visible === first rendered): either the window is too short to scroll, or a restore already reset the reader to the top. before=${JSON.stringify(toolsBefore)} firstDom=${JSON.stringify(firstDomKey)}`);
+  }
+  await wait(`document.querySelector('.live-tools-group [data-slot="collapsible-trigger"]')`, 'a collapsed tools group is available');
+  await js(`document.querySelector('.live-tools-group [data-slot="collapsible-trigger"]').click(); return true;`);
+  await wait(`document.querySelector('.live-tools-group [data-slot="collapsible-content"]')`, 'tools group expands');
+  // The paused window is anchor-centred, so groups beyond it never render; commits land
+  // every 250 ms regardless — let real time pass (the established idiom for paused drift).
+  await js(`await new Promise((resolve) => setTimeout(resolve, 1500)); return true;`);
+  await settleScroll(env);
+  const toolsMid = await firstVisibleAnchor(env);
+  if (!toolsMid || toolsMid.key !== toolsBefore.key || toolsMid.text !== toolsBefore.text || Math.abs(toolsMid.offset - toolsBefore.offset) > 2) {
+    throw new Error(`Paused anchor moved across expansion and streaming: before=${JSON.stringify(toolsBefore)} mid=${JSON.stringify(toolsMid)}`);
+  }
+  await wheelUp(env);
+  await settleScroll(env);
+  const toolsWheeled = await firstVisibleAnchor(env);
+  if (!toolsWheeled || toolsWheeled.key === toolsBefore.key) {
+    throw new Error(`Wheel while paused did not move the reader: before=${JSON.stringify(toolsBefore)} wheeled=${JSON.stringify(toolsWheeled)}`);
+  }
+  await js(`await new Promise((resolve) => setTimeout(resolve, 1500)); return true;`);
+  await settleScroll(env);
+  const toolsCommitted = await firstVisibleAnchor(env);
+  if (!toolsCommitted || toolsCommitted.key !== toolsWheeled.key || toolsCommitted.text !== toolsWheeled.text || Math.abs(toolsCommitted.offset - toolsWheeled.offset) > 2) {
+    throw new Error(`Post-wheel anchor moved across streaming commits: wheeled=${JSON.stringify(toolsWheeled)} committed=${JSON.stringify(toolsCommitted)}`);
+  }
+  await wait(`document.querySelector('[data-testid="status-label"][data-status="succeeded"]')`, 'live tools stream completes');
+  // The Output section below reads the digest tab, as the Raw section left it.
+  await selectTab(env, 'Output');
+
   // ---- Output: pause while cards keep arriving, anchor stability ----
   await openAndRun(env, 'Output stream');
   await wait(`document.querySelector('[data-testid="transcript-viewport"]')?.textContent.includes('NODE-2-LINE-1')`, 'second output card arrives');

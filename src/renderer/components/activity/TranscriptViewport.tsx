@@ -111,10 +111,19 @@ export function TranscriptViewport({ state, onStateChange, ariaLabel, children, 
     };
   };
 
-  const restoreAnchor = (element: HTMLElement, anchor: ReadingAnchor) => {
+  /** The row's offset from the viewport top, via rects: `offsetTop` measures from the
+   * nearest positioned ancestor, and Live anchor rows sit inside a positioned trace
+   * item, so only rects match `captureAnchor`'s viewport-relative offset. */
+  const rowViewportOffset = (element: HTMLElement, row: HTMLElement) =>
+    row.getBoundingClientRect().top - element.getBoundingClientRect().top;
+
+  /** Place the anchor row at its stored viewport offset. `measured` is that offset when the
+   * caller has already measured the row, so a ResizeObserver pass does not measure it twice;
+   * `null` means measure now. A row that is not rendered falls back to the stored scrollTop. */
+  const restoreAnchor = (element: HTMLElement, anchor: ReadingAnchor, measured: number | null = null) => {
     const row = findAnchorRow(element, anchor.key);
     if (row) {
-      writeScrollTop(element, row.offsetTop - anchor.offset);
+      writeScrollTop(element, (measured ?? rowViewportOffset(element, row)) + element.scrollTop - anchor.offset);
     } else {
       writeScrollTop(element, anchor.scrollTop);
     }
@@ -148,8 +157,9 @@ export function TranscriptViewport({ state, onStateChange, ariaLabel, children, 
         // snap to the tail — unless the row is already where the anchor says it should be.
         const anchor = stateRef.current.anchor;
         const row = findAnchorRow(element, anchor.key);
-        const alreadyThere = row ? Math.abs(row.offsetTop - anchor.offset - element.scrollTop) <= 2 : Math.abs(element.scrollTop - anchor.scrollTop) <= 2;
-        if (!alreadyThere) restoreAnchor(element, anchor);
+        const offset = row ? rowViewportOffset(element, row) : null;
+        const alreadyThere = offset !== null ? Math.abs(offset - anchor.offset) <= 2 : Math.abs(element.scrollTop - anchor.scrollTop) <= 2;
+        if (!alreadyThere) restoreAnchor(element, anchor, offset);
       }
       setJumpVisible(showJumpButton(stateRef.current, element.scrollTop, element.scrollHeight, element.clientHeight, hasContentAfterRef.current));
     });

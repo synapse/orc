@@ -92,6 +92,11 @@ export function seedSmoke(store: Store) {
     { id: 'raw', name: 'Raw writer', type: 'script', position: { x: 300, y: 160 }, config: nodeScript(`setTimeout(() => { for (let i = 1; i <= 420; i++) console.log('RAW-LINE-' + i + ' ' + 'x'.repeat(60)); }, 500);`) },
     { id: 'end', type: 'end', position: { x: 600, y: 160 } },
   ], edges: [{ id: 'a', source: 'start', target: 'raw' }, { id: 'b', source: 'raw', target: 'end' }] }));
+  store.saveWorkflow(Workflow.parse({ schemaVersion: 1, id: 'smoke-live-tools-stream', name: 'Live tools stream', nodes: [
+    { id: 'start', type: 'start', position: { x: 0, y: 160 }, config: { text: 'go' } },
+    { id: 'tools', name: 'Tools stream', type: 'script', position: { x: 300, y: 160 }, config: nodeScript(`let i=0; const t=setInterval(()=>{ i++; console.log(JSON.stringify({type:'message_start', message:{id:'t'+i, role:'assistant', content:[{type:'text', text:'TOOLS-CTX-'+i}, {type:'tool_use', name:'read', input:{path:'f'+i}}, {type:'tool_use', name:'edit', input:{path:'g'+i}}]}})); if(i>=40) clearInterval(t); },250);`) },
+    { id: 'end', type: 'end', position: { x: 600, y: 160 } },
+  ], edges: [{ id: 'a', source: 'start', target: 'tools' }, { id: 'b', source: 'tools', target: 'end' }] }));
   store.saveWorkflow(Workflow.parse({ schemaVersion: 1, id: 'smoke-live-deltas', name: 'Live deltas', nodes: [
     { id: 'start', type: 'start', position: { x: 0, y: 160 }, config: { text: 'go' } },
     { id: 'delta', name: 'Delta stream', type: 'script', position: { x: 300, y: 160 }, config: nodeScript(`const send = (type, text) => console.log(JSON.stringify({ type, message: { id: 'delta-live', role: 'assistant', content: [{ type: 'text', text }] } })); send('message_start', 'DELTA-ONE'); setTimeout(() => send('message_update', 'DELTA-ONE DELTA-TWO'), 500); setTimeout(() => send('message_update', 'DELTA-ONE DELTA-TWO DELTA-THREE'), 1000); setTimeout(() => {}, 2500);`) },
