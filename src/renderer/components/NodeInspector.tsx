@@ -24,7 +24,7 @@ export function NodeInspector({ entry, providers, defaultProvider, defaultModel 
     if (e.key === 'Escape' && !e.defaultPrevented) { e.stopPropagation(); onClose(); }
   }}>
     <header className="flex shrink-0 items-center justify-between gap-3 border-b px-4 py-3">
-      <div><h2 className="text-sm font-semibold">Node settings</h2><p className="mt-0.5 text-[11px] text-muted-foreground">This workflow only</p></div>
+      <h2 className="text-sm font-semibold">Node settings</h2>
       <div className="flex items-center gap-1">
         {onOpenHelp && <Button variant="ghost" size="icon-sm" aria-label="Help with node settings" title="Help with node settings" onClick={onOpenHelp}><Icon name="circle-help" size={17} /></Button>}
         {(onExport || onDuplicate) && <DropdownMenu>
