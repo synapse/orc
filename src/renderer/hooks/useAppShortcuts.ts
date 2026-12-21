@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import type { WorkspaceMode } from '../components/NavRail.tsx';
 import { matchAppShortcut } from '../utils/app-shortcuts.ts';
+import { isTypingTarget } from '../utils/typing-target.ts';
 
 interface AppShortcutsOptions {
   canRun: boolean;
@@ -8,6 +9,10 @@ interface AppShortcutsOptions {
   onRun: () => void;
   canStop: boolean;
   onStop: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
+  onUndo: () => void;
+  onRedo: () => void;
   onOpenPreferences: () => void;
   onToggleSidebar: () => void;
   onFocusSearch: () => void;
@@ -20,9 +25,9 @@ function isDialogOpen(): boolean {
   return window.document.querySelector(DIALOG_SELECTOR) !== null;
 }
 
-/** Save, run, navigation and preferences shortcuts. The effect re-registers each render so it always sees current state. */
+/** Save, undo, run, navigation and preferences shortcuts. The effect re-registers each render so it always sees current state. */
 export function useAppShortcuts({
-  canRun, onSave, onRun, canStop, onStop,
+  canRun, onSave, onRun, canStop, onStop, canUndo, canRedo, onUndo, onRedo,
   onOpenPreferences, onToggleSidebar, onFocusSearch, onSelectMode,
 }: AppShortcutsOptions) {
   useEffect(() => {
@@ -31,14 +36,22 @@ export function useAppShortcuts({
         return;
       }
 
-      const shortcut = matchAppShortcut(event, { canRun, canStop });
+      const shortcut = matchAppShortcut(event, { canRun, canStop, canUndo, canRedo });
       if (!shortcut) {
+        return;
+      }
+      // Undo and redo yield to text fields: their own native undo must keep working.
+      if ((shortcut === 'undo' || shortcut === 'redo') && isTypingTarget(window.document.activeElement)) {
         return;
       }
       event.preventDefault();
 
       if (shortcut === 'save') {
         onSave();
+      } else if (shortcut === 'undo') {
+        onUndo();
+      } else if (shortcut === 'redo') {
+        onRedo();
       } else if (shortcut === 'stop') {
         onStop();
       } else if (shortcut === 'run') {

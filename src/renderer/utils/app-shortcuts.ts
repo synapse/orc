@@ -12,6 +12,8 @@ export type AppShortcut =
   | 'save'
   | 'run'
   | 'stop'
+  | 'undo'
+  | 'redo'
   | 'preferences'
   | 'toggleSidebar'
   | 'focusSearch'
@@ -20,7 +22,7 @@ export type AppShortcut =
 /** Maps a keydown to the app shortcut it triggers, or null when unhandled. The caller prevents default on a match. */
 export function matchAppShortcut(
   event: { key: string; metaKey: boolean; ctrlKey: boolean },
-  state: { canRun: boolean; canStop: boolean },
+  state: { canRun: boolean; canStop: boolean; canUndo: boolean; canRedo: boolean },
 ): AppShortcut | null {
   if (!(event.metaKey || event.ctrlKey)) {
     return null;
@@ -28,6 +30,14 @@ export function matchAppShortcut(
 
   if (event.key === 's') {
     return 'save';
+  }
+
+  if (event.key.toLowerCase() === 'z') {
+    return state.canUndo ? 'undo' : null;
+  }
+
+  if (event.key.toLowerCase() === 'y') {
+    return state.canRedo ? 'redo' : null;
   }
 
   if (event.key === 'Enter') {

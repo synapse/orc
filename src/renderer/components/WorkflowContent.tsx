@@ -17,6 +17,8 @@ interface WorkflowContentProps {
   currentRunning?: RunSummary;
   issues: Issue[];
   children: ReactNode;
+  canUndo: boolean;
+  canRedo: boolean;
   onSwitchWorkflow: (id: string) => void;
   onReorderWorkflow: (id: string, toIndex: number) => void;
   onAddWorkflow: () => void;
@@ -25,6 +27,8 @@ interface WorkflowContentProps {
   onValidate: () => void;
   onCancelRun: (runId: string) => void;
   onRun: () => void;
+  onUndo: () => void;
+  onRedo: () => void;
   onDismissIssues: () => void;
 }
 
@@ -38,6 +42,8 @@ export function WorkflowContent({
   currentRunning,
   issues,
   children,
+  canUndo,
+  canRedo,
   onSwitchWorkflow,
   onReorderWorkflow,
   onAddWorkflow,
@@ -46,6 +52,8 @@ export function WorkflowContent({
   onValidate,
   onCancelRun,
   onRun,
+  onUndo,
+  onRedo,
   onDismissIssues,
 }: WorkflowContentProps) {
   return (
@@ -78,11 +86,15 @@ export function WorkflowContent({
               dirty={dirty}
               busy={busy}
               currentRunning={currentRunning}
+              canUndo={canUndo}
+              canRedo={canRedo}
               onOpenSettings={onOpenSettings}
               onSave={onSave}
               onValidate={onValidate}
               onCancel={() => currentRunning && onCancelRun(currentRunning.id)}
               onRun={onRun}
+              onUndo={onUndo}
+              onRedo={onRedo}
             />
           )}
           <IssuesBanner issues={issues} onDismiss={onDismissIssues} />

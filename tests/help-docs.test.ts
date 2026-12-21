@@ -189,6 +189,8 @@ test('the guide documents the global hotkeys', () => {
   assert.match(part, /### Keyboard shortcuts/, 'the shortcuts subsection exists');
   const labels = [
     'Open Preferences',
+    'Undo a canvas edit',
+    'Redo an undone edit',
     'Toggle the left sidebar',
     'Activate Workflows',
     'Activate Automations',

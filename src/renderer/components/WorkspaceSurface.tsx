@@ -147,6 +147,8 @@ export function WorkspaceSurface({
       runs={monitor.runs}
       currentRunning={currentRunning}
       issues={doc.issues}
+      canUndo={doc.canUndo}
+      canRedo={doc.canRedo}
       onSwitchWorkflow={(id) => perform(() => documentCommands.switchWorkflow(id))}
       onAddWorkflow={onAddWorkflow}
       onReorderWorkflow={onReorderWorkflow}
@@ -155,6 +157,8 @@ export function WorkspaceSurface({
       onValidate={onValidate}
       onCancelRun={(runId) => perform(() => orc.cancelRun(runId))}
       onRun={() => perform(runCommands.prepareRun)}
+      onUndo={doc.undo}
+      onRedo={doc.redo}
       onDismissIssues={() => doc.setIssues([])}
     >
       {workflowView}

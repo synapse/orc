@@ -16,4 +16,5 @@ export { runApproval } from './approval.e2e.ts';
 export { runPorts } from './ports.e2e.ts';
 export { runProviders } from './providers.e2e.ts';
 export { runHotkeys } from './hotkeys.e2e.ts';
+export { runUndo } from './undo.e2e.ts';
 export { runTranscripts } from './transcripts.e2e.ts';

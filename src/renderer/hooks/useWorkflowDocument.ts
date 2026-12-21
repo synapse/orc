@@ -12,6 +12,7 @@ import type { Notify } from '../components/Notifications.tsx';
 import { PORT_HANDLE, flowEdge, newId, toDoc, toFlow, type FNode, type Loop, type Meta } from '../components/workflow-model.ts';
 import { communitySourceOf } from '../utils/community.ts';
 import { createCanvasViewportMemory } from '../utils/canvas-viewports.ts';
+import { createHistory, withoutFlags } from '../utils/workflow-history.ts';
 import { getInterfacePreferences } from '../interface-preferences.ts';
 import { resolveCollision, resolveDragCollisions } from '../utils/interface-preferences.ts';
 import type { CommunitySource } from '../../core/community.ts';
@@ -19,6 +20,9 @@ import type { CommunitySource } from '../../core/community.ts';
 const LOOP_COST_WARNING_AT = 20;
 const NEW_NODE_SIZE = { width: 224, height: 80 };
 const flowSize = (node: FNode) => ({ width: node.measured?.width ?? NEW_NODE_SIZE.width, height: node.measured?.height ?? NEW_NODE_SIZE.height });
+
+/** One undo step: the whole canvas as it stood before an edit. Meta is excluded — workflow settings edits persist immediately and are outside undo scope. */
+type CanvasSnapshot = { nodes: FNode[]; edges: Edge[] };
 
 /** Canvas node data for a library entry; the in-memory provenance marker rides along when present. */
 const nodeData = (entry: LibraryEntry, source?: CommunitySource) => ({
@@ -58,6 +62,18 @@ export function useWorkflowDocument({ project, saveProject, notify, providers, o
   edgesRef.current = edges;
   const nodesRef = useRef(nodes);
   nodesRef.current = nodes;
+  // Undo history lives for one visit: open() resets it; every recorded edit pushes the state it replaced.
+  const historyRef = useRef(createHistory<CanvasSnapshot>());
+  // A drag records the canvas from before it began: mid-drag renders update the refs, so the first
+  // dragged position change captures the pre-drag state and drag end consumes it.
+  const pendingDrag = useRef<CanvasSnapshot | null>(null);
+  /** The committed canvas right now; refs lag behind queued updates, so handlers see the pre-edit state.
+   *  Transient selection/drag flags are stripped so every snapshot has the same shape: a post-restore
+   *  capture (restored nodes carry the flags React Flow adds) compares equal to the pre-restore snapshot. */
+  const snapshot = (): CanvasSnapshot => ({
+    nodes: nodesRef.current.map((node) => withoutFlags(node, ['selected', 'dragging'])),
+    edges: edgesRef.current.map((edge) => withoutFlags(edge, ['selected'])),
+  });
   const currentId = useRef<string | undefined>(undefined);
   currentId.current = meta?.id;
   // The workflow the committed canvas actually shows. open() sets currentId ahead of the render,
@@ -72,8 +88,18 @@ export function useWorkflowDocument({ project, saveProject, notify, providers, o
   // Keep the initial viewport stable during a visit, including the first automatic fit.
   const initialViewport = useMemo(() => meta ? viewports.current.get(meta.id) : undefined, [meta?.id]);
 
-  const markDirty = useCallback((value = true) => {
-    if (value) revision.current++;
+  /** Mark the canvas unsaved. A recorded edit first pushes the state it replaces onto the undo stack.
+   *  Only a drag's own 'position' push consumes the pre-drag capture; any other recorded edit discards
+   *  it, so a drag end that never fires cannot fold two unrelated edits into one step. */
+  const markDirty = useCallback((value = true, record = true, key?: string) => {
+    if (value) {
+      revision.current++;
+      if (record) {
+        const capture = key === 'position' ? pendingDrag.current ?? snapshot() : snapshot();
+        pendingDrag.current = null;
+        historyRef.current.push(capture, key);
+      }
+    }
     dirtyRef.current = value;
     setDirtyState(value);
     orc.setDirty(value);
@@ -141,6 +167,9 @@ export function useWorkflowDocument({ project, saveProject, notify, providers, o
     setIssues([]);
     onOpened();
     markDirty(false);
+    // Undo history belongs to one visit: switching workflows starts fresh.
+    historyRef.current.reset();
+    pendingDrag.current = null;
     if (workflow && attachLatest) {
       void orc.listRuns(workflow.id)
         .then((items) => { if (currentId.current === workflow.id && items[0]) return onLatestRun(items[0].id); })
@@ -243,22 +272,51 @@ export function useWorkflowDocument({ project, saveProject, notify, providers, o
   const removeNode = useCallback((nodeId: string) => void rfRef.current.deleteElements({ nodes: [{ id: nodeId }] }), []);
   const removeEdge = useCallback((edgeId: string) => void rfRef.current.deleteElements({ edges: [{ id: edgeId }] }), []);
 
+  /** Put a snapshot back on the canvas. Restoring is not an edit: it marks dirty without recording.
+   *  Meta is never restored (settings edits persist immediately and are outside undo scope). Snapshots
+   *  carry no transient flags, so restored nodes/edges are unselected and not dragging by absence. */
+  const restoreCanvas = (canvas: CanvasSnapshot) => {
+    setNodes(canvas.nodes);
+    setEdges(canvas.edges);
+    setSelected(null);
+    setIssues([]);
+    markDirty(true, false);
+  };
+
+  /** Step back to the state before the last edit; the traversed state becomes redoable. */
+  const undo = () => {
+    const canvas = historyRef.current.undo(snapshot());
+    if (canvas) restoreCanvas(canvas);
+  };
+
+  /** Step forward again over an undone edit. */
+  const redo = () => {
+    const canvas = historyRef.current.redo(snapshot());
+    if (canvas) restoreCanvas(canvas);
+  };
+
   const onNodesChange = useCallback((changes: NodeChangeset<FNode>) => {
     if (changes.toArray().every((change) => change.type === 'dimensions')) {
       // Measurement callbacks run during layout; defer state writes to avoid another resize delivery in the same frame.
       const workflowId = currentId.current;
       requestAnimationFrame(() => { if (currentId.current === workflowId) changeNodes(changes); });
     } else changeNodes(changes);
-    for (const change of changes.toArray()) {
+    // The first dragged position change arrives before the drag has rendered: the refs still hold
+    // the pre-drag canvas, which is the state undo must return to. Later drag renders would overwrite it.
+    if (!pendingDrag.current && changes.toArray().some((change) => change.type === 'position' && change.dragging === true)) pendingDrag.current = snapshot();
+    const applied = changes.toArray();
+    for (const change of applied) {
       if (change.type === 'select') setSelected((id) => change.selected ? change.id : id === change.id ? null : id);
       if (change.type === 'remove') setSelected((id) => id === change.id ? null : id);
-      if (change.type === 'remove' || change.type === 'add' || change.type === 'position' && change.dragging === false) markDirty();
     }
+    // Node/edge structure changes coalesce as one step; a drag end is its own 'position' step.
+    if (applied.some((change) => change.type === 'remove' || change.type === 'add')) markDirty(true, true, 'structure');
+    else if (applied.some((change) => change.type === 'position' && change.dragging === false)) markDirty(true, true, 'position');
   }, [changeNodes, markDirty]);
 
   const onEdgesChange = useCallback((changes: EdgeChangeset<Edge>) => {
     changeEdges(changes);
-    if (changes.toArray().some((change) => change.type === 'add' || change.type === 'remove')) markDirty();
+    if (changes.toArray().some((change) => change.type === 'add' || change.type === 'remove')) markDirty(true, true, 'structure');
   }, [changeEdges, markDirty]);
 
   /** Drag end with collision avoidance on: each dragged node is moved to its nearest clear spot.
@@ -270,7 +328,7 @@ export function useWorkflowDocument({ project, saveProject, notify, providers, o
     const moved = resolveDragCollisions(dragged.map((node) => ({ id: node.id, position: node.position, size: flowSize(node) })), all);
     if (Object.keys(moved).length === 0) return;
     setNodes((items) => items.map((node) => (moved[node.id] ? { ...node, position: moved[node.id] } : node)));
-    markDirty();
+    markDirty(true, true, 'position');
   }, [setNodes, markDirty]);
 
   /** Connect two nodes, detecting a loop when the target already reaches the source. */
@@ -298,6 +356,7 @@ export function useWorkflowDocument({ project, saveProject, notify, providers, o
   // Stable: the canvas reads this through RunCtx, so a new identity re-renders the whole canvas.
   const setLoopMax = useCallback((id: string, maxCycles: number) => {
     const previous = (edgesRef.current.find((edge) => edge.id === id)?.data as { loop?: Loop } | undefined)?.loop?.maxCycles;
+    if (previous === maxCycles) return; // no-op edit: nothing changed, so do not record a step or dirty the document
     if (previous !== undefined && previous <= LOOP_COST_WARNING_AT && maxCycles > LOOP_COST_WARNING_AT)
       notify('High loop limit', 'warning', `Loops above ${LOOP_COST_WARNING_AT} rounds may be costly and take a long time.`);
     setEdges((items) => items.map((edge) => edge.id === id ? { ...edge, data: { ...edge.data, loop: { ...(edge.data?.loop as Loop), maxCycles } } } : edge));
@@ -311,6 +370,7 @@ export function useWorkflowDocument({ project, saveProject, notify, providers, o
 
   return {
     meta, setMeta, nodes, edges, persistWithMeta, selected, setSelected, dirty, markDirty, issues, setIssues,
+    canUndo: historyRef.current.canUndo(), canRedo: historyRef.current.canRedo(), undo, redo,
     initialViewport, document, currentProject, persist, open, validate, isCurrent, rememberViewport, canvasPosition,
     updateNode, renameSelected, addSkill, isDuplicateSingleton, insertNode, replaceNode, removeNode, removeEdge,
     onNodesChange, onEdgesChange, onConnect, onNodeDragStop, setLoopMax, setLoopExhausted,

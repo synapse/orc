@@ -12,7 +12,7 @@ import {
   runProjectCreate, runProjectRemove,
   runHelp, runWorkflows, runLibrary, runSidebar, runCanvas, runViewport,
   runSkills, runSkillIpc, runCommunity, runRuns, runSerialChecks, runRetryChecks, runInspector,
-  runPreferences, runApproval, runPorts, runProviders, runHotkeys, runTranscripts,
+  runPreferences, runApproval, runPorts, runProviders, runHotkeys, runUndo, runTranscripts,
 } from '../../e2e/index.ts';
 
 const APPROVAL_TEXT = Array.from({ length: 40 }, (_, index) => `Line ${index + 1}: release note detail`).join('\n');
@@ -177,6 +177,7 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await runPorts(env);
     await runProviders(env);
     await runHotkeys(env);
+    await runUndo(env);
     await runTranscripts(env);
     console.log('smoke: all project, modal, run, notification, keyboard and desktop layout checks passed');
   } catch (error) {

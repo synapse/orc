@@ -16,6 +16,8 @@ Hold **Command** on macOS or **Ctrl** elsewhere, and use:
 | Shortcut | Action |
 | --- | --- |
 | `,` (comma) | Open Preferences |
+| `Z` | Undo a canvas edit |
+| `Y` | Redo an undone edit |
 | `B` | Toggle the left sidebar |
 | `1` | Activate Workflows |
 | `2` | Activate Automations |
@@ -23,7 +25,7 @@ Hold **Command** on macOS or **Ctrl** elsewhere, and use:
 | `4` | Activate Skills |
 | `5` | Activate Projects |
 
-The same modifier works with **S** to save and **Enter** to run or stop a workflow. Shortcuts do not fire while a dialog is open.
+The same modifier works with **S** to save and **Enter** to run or stop a workflow. Shortcuts do not fire while a dialog is open. Undo and redo cover canvas edits — moving, adding, and removing nodes and connections — and the history is lost when you switch workflows; text fields keep their own undo.
 
 ## Workflows
 

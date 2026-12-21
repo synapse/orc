@@ -7,16 +7,20 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useConfirm } from './ConfirmProvider.tsx';
 import { confirmWorkflowStop } from '../utils/workflow-stop.ts';
 
-export function WorkflowToolbar({ meta, dirty, busy, currentRunning, onOpenSettings, onSave, onValidate, onCancel, onRun }: {
+export function WorkflowToolbar({ meta, dirty, busy, currentRunning, canUndo, canRedo, onOpenSettings, onSave, onValidate, onCancel, onRun, onUndo, onRedo }: {
   meta: Meta;
   dirty: boolean;
   busy: boolean;
   currentRunning?: RunSummary;
+  canUndo: boolean;
+  canRedo: boolean;
   onOpenSettings: () => void;
   onSave: () => void;
   onValidate: () => void;
   onCancel: () => void;
   onRun: () => void;
+  onUndo: () => void;
+  onRedo: () => void;
 }) {
   const confirm = useConfirm();
   const currentRunningRef = useRef(currentRunning);
@@ -40,6 +44,14 @@ export function WorkflowToolbar({ meta, dirty, busy, currentRunning, onOpenSetti
     <div className="canvas-toolbar flex min-h-12.5 items-center gap-2 border-b bg-background px-5" data-testid="canvas-toolbar">
       <h1 className="wf-title min-w-0 truncate text-[17px] font-semibold tracking-tight" data-testid="workflow-title">{meta.name || 'Untitled workflow'}</h1>
       <span className="flex-1 max-[600px]:hidden" />
+      <Tooltip>
+        <TooltipTrigger render={<Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Undo" disabled={!canUndo} data-testid="undo-button" onClick={onUndo} />}><Icon name="undo-2" size={16} /></TooltipTrigger>
+        <TooltipContent>Undo · ⌘Z</TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger render={<Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Redo" disabled={!canRedo} data-testid="redo-button" onClick={onRedo} />}><Icon name="redo-2" size={16} /></TooltipTrigger>
+        <TooltipContent>Redo · ⌘Y</TooltipContent>
+      </Tooltip>
       <Tooltip>
         <TooltipTrigger render={<Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Workflow settings" onClick={onOpenSettings} />}><Icon name="settings" size={16} /></TooltipTrigger>
         <TooltipContent>Workflow settings</TooltipContent>

@@ -5,7 +5,7 @@ import { matchAppShortcut, MODE_HOTKEY_KEYS } from '../src/renderer/utils/app-sh
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
-const idle = { canRun: false, canStop: false };
+const idle = { canRun: false, canStop: false, canUndo: false, canRedo: false };
 const key = (key: string, mods: Partial<{ metaKey: boolean; ctrlKey: boolean }> = {}) => ({
   key, metaKey: false, ctrlKey: false, ...mods,
 });
@@ -40,9 +40,20 @@ test('Meta/Ctrl + f focuses the sidebar search field', () => {
 
 test('save and run/stop shortcuts keep working', () => {
   assert.equal(matchAppShortcut(key('s', { metaKey: true }), idle), 'save');
-  assert.equal(matchAppShortcut(key('Enter', { metaKey: true }), { canRun: true, canStop: false }), 'run');
-  assert.equal(matchAppShortcut(key('Enter', { metaKey: true }), { canRun: true, canStop: true }), 'stop');
+  assert.equal(matchAppShortcut(key('Enter', { metaKey: true }), { canRun: true, canStop: false, canUndo: false, canRedo: false }), 'run');
+  assert.equal(matchAppShortcut(key('Enter', { metaKey: true }), { canRun: true, canStop: true, canUndo: false, canRedo: false }), 'stop');
   assert.equal(matchAppShortcut(key('Enter', { ctrlKey: true }), idle), null, 'Enter is inert when nothing can run or stop');
+});
+
+test('Meta/Ctrl + z undoes and + y redoes, only while history is available', () => {
+  assert.equal(matchAppShortcut(key('z', { metaKey: true }), { ...idle, canUndo: true }), 'undo');
+  assert.equal(matchAppShortcut(key('z', { ctrlKey: true }), { ...idle, canUndo: true }), 'undo');
+  assert.equal(matchAppShortcut(key('Z', { metaKey: true }), { ...idle, canUndo: true }), 'undo', 'case-insensitive like the b shortcut');
+  assert.equal(matchAppShortcut(key('z', { metaKey: true }), idle), null, 'undo is inert with an empty history');
+  assert.equal(matchAppShortcut(key('y', { metaKey: true }), { ...idle, canRedo: true }), 'redo');
+  assert.equal(matchAppShortcut(key('Y', { ctrlKey: true }), { ...idle, canRedo: true }), 'redo');
+  assert.equal(matchAppShortcut(key('y', { metaKey: true }), idle), null, 'redo is inert with an empty future');
+  assert.equal(matchAppShortcut(key('z'), idle), null, 'plain z is plain typing');
 });
 
 test('unmodified keys and unknown combos are ignored', () => {
@@ -56,12 +67,13 @@ test('unmodified keys and unknown combos are ignored', () => {
 
 test('the hook dispatches every matched shortcut and prevents default', () => {
   const hook = read('../src/renderer/hooks/useAppShortcuts.ts');
-  assert.match(hook, /matchAppShortcut\(event, \{ canRun, canStop \}\)/);
+  assert.match(hook, /matchAppShortcut\(event, \{ canRun, canStop, canUndo, canRedo \}\)/);
   assert.match(hook, /event\.preventDefault\(\)/, 'handled shortcuts are prevented');
-  for (const call of ['onSave()', 'onRun()', 'onStop()', 'onOpenPreferences()', 'onToggleSidebar()', 'onFocusSearch()', 'onSelectMode(shortcut.mode)']) {
+  for (const call of ['onSave()', 'onRun()', 'onStop()', 'onUndo()', 'onRedo()', 'onOpenPreferences()', 'onToggleSidebar()', 'onFocusSearch()', 'onSelectMode(shortcut.mode)']) {
     assert.ok(hook.includes(call), `${call} is dispatched`);
   }
   assert.match(hook, /isDialogOpen\(\)/, 'the dialog-open guard remains');
+  assert.match(hook, /isTypingTarget\(window\.document\.activeElement\)/, 'undo/redo yield to text fields');
 });
 
 test('App wires the new handlers', () => {
@@ -70,6 +82,9 @@ test('App wires the new handlers', () => {
   assert.match(app, /onToggleSidebar: \(\) => panels\.setLibraryCollapsed\(!panels\.libraryHidden\)/);
   assert.match(app, /onFocusSearch: \(\) => \{[\s\S]*?panels\.libraryHidden[\s\S]*?focusSidebarSearch\(\)/, 'the search shortcut is wired through the shared focus helper');
   assert.match(app, /onSelectMode: \(mode\) => \{\s*setMode\(mode\);\s*panels\.setLibraryCollapsed\(false\);\s*\}/);
+  assert.match(app, /canUndo: doc\.canUndo/, 'undo availability reaches the shortcut hook');
+  assert.match(app, /onUndo: doc\.undo/, 'the undo action reaches the shortcut hook');
+  assert.match(app, /onRedo: doc\.redo/, 'the redo action reaches the shortcut hook');
 });
 
 test('the search helper focuses the active sidebar search field', () => {

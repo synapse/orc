@@ -177,6 +177,10 @@ export function App() {
     onSave: () => perform(documentCommands.save),
     onRun: () => perform(runCommands.prepareRun),
     canStop: !!currentRunning,
+    canUndo: doc.canUndo,
+    canRedo: doc.canRedo,
+    onUndo: doc.undo,
+    onRedo: doc.redo,
     onStop: () => {
       if (!currentRunningRef.current) return;
       // Re-read the run at confirm time: it may have ended while the dialog was open.

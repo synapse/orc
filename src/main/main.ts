@@ -94,7 +94,16 @@ function updateMenu() {
       ...(process.platform === 'darwin' ? [{ role: 'hide' as const }, { role: 'hideOthers' as const }, { role: 'unhide' as const }, { type: 'separator' as const }] : []),
       { role: 'quit', label: 'Quit Orc' },
     ] },
-    { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' },
+    // The app owns undo/redo through the canvas hotkeys (⌘Z/⌘Y), so the Edit menu
+    // keeps the clipboard commands but drops the undo/redo roles — as native menu
+    // key equivalents they would consume those keystrokes before the renderer sees them.
+    { label: 'Edit', submenu: [
+      { role: 'cut' }, { role: 'copy' }, { role: 'paste' },
+      ...(process.platform === 'darwin' ? [{ role: 'pasteAndMatchStyle' as const }, { type: 'separator' as const }] : []),
+      { role: 'delete' }, { type: 'separator' as const }, { role: 'selectAll' },
+      ...(process.platform === 'darwin' ? [{ type: 'separator' as const }, { label: 'Speech', submenu: [{ role: 'startSpeaking' as const }, { role: 'stopSpeaking' as const }] }] : []),
+    ] },
+    { role: 'viewMenu' }, { role: 'windowMenu' },
   ]));
 }
 let dirty = false;
