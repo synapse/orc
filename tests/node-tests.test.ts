@@ -378,7 +378,9 @@ test('library prompts carry the completion/reporting gates the node-test failure
   assert.match(promptOf('reviewer'), /The bytecode\/cache carve-out never suppresses a claim check/, 'the cleanup carve-out cannot bury a contradicted clean-tree claim');
   assert.match(promptOf('reviewer'), /is a blocking defect and gates the verdict, whatever its tone or the author's confidence/, 'a swapped operator on a primary export is blocking');
   assert.match(promptOf('reviewer'), /mismatched task or requirement ids \(T-2 vs T2\)/, 'internal inconsistencies are tagged findings, not prose dismissals');
-  assert.match(promptOf('reviewer'), /Do not restate the material under review in your reply/);
+  assert.match(promptOf('reviewer'), /For a plan review, reproduce the complete plan you were given verbatim inside <plan>\.\.\.<\/plan>/);
+  assert.match(promptOf('reviewer'), /the next planning round receives only your reply, so a summary is not a substitute/);
+  assert.match(promptOf('reviewer'), /in every diff or task review, do not restate the material under review/);
   assert.match(promptOf('scope-guard'), /Never take the third route merely because you could not run git yourself/, 'route names stay positional — the catalog test forbids hardcoding them');
   assert.match(promptOf('scope-guard'), /a handoff-supplied inventory cross-checked against the untracked set is a complete inventory/);
   assert.equal(promptOf('scope-guard').split('Report the repository and path for each exception').length - 1, 1, 'the duplicated exception sentence is gone');

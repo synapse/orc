@@ -237,3 +237,63 @@ test('template-each tasks must leave the suite green, with tests in the same sli
   assert.match(promptOf('plan-review'), /Reject a task whose acceptance expects the suite to fail/);
   assert.match(promptOf('build'), /every task should leave the suite green/);
 });
+
+// A Feature development specification-review loop kept finding a new blocker every round: the
+// reviewer put only a summary in <plan>, so the planner (which receives the review as its loop
+// feedback) cold-replanned from scratch instead of revising the plan it had just written.
+test('a plan review carries the complete reviewed plan into the planner loop', () => {
+  const reviewer = String(library.reviewer.config.prompt);
+  assert.match(reviewer, /For a plan review, reproduce the complete plan you were given verbatim inside <plan>\.\.\.<\/plan>/);
+  assert.match(reviewer, /the next planning round receives only your reply, so a summary is not a substitute/);
+  assert.match(reviewer, /Outside that block, and in every diff or task review, do not restate the material under review/);
+  const revise = String((library.planner.config.modeDirectives as { revise?: string }).revise);
+  assert.match(revise, /The reviewed plan is in <plan>\.\.\.<\/plan>, its blockers in <blocking-problems>\.\.\.<\/blocking-problems>/);
+  assert.match(revise, /cold re-plan/);
+  const feature = WORKFLOW_TEMPLATES.find(w => w.id === 'template-feature')!;
+  for (const id of ['review-1', 'review-2']) {
+    const node = feature.nodes.find(n => n.id === id)!;
+    assert.match(String((node.config as { prompt: string }).prompt), /reproduce the complete plan you were given verbatim/, `Feature development ${id}`);
+  }
+});
+
+test('every built-in plan-review loop asks its reviewer for the complete plan back', () => {
+  const config = (n: (typeof WORKFLOW_TEMPLATES)[number]['nodes'][number]) =>
+    n.config as { prompt?: string; promptHints?: string; modeDirectives?: { revise?: string } };
+  for (const w of WORKFLOW_TEMPLATES) {
+    const byId = new Map(w.nodes.map(n => [n.id, n]));
+    for (const edge of w.edges.filter(e => e.loop)) {
+      const source = byId.get(edge.source);
+      const target = byId.get(edge.target);
+      if (source?.type !== 'review' || !target) continue;
+      // A revision directive that consumes <plan> needs the reviewer to carry it; requirements
+      // revisions use their own <requirements> contract instead.
+      if (!String(config(target).modeDirectives?.revise).includes('<plan>')) continue;
+      assert.match(
+        String(config(source).prompt),
+        /reproduce the complete plan you were given verbatim inside <plan>\.\.\.<\/plan>/,
+        `${w.id}/${source.id} must carry the plan into ${target.id}`,
+      );
+    }
+  }
+  const example = JSON.parse(fs.readFileSync(new URL('../examples/Plan-build.json', import.meta.url), 'utf8'));
+  assert.match(
+    String(example.nodes.find((n: { name?: string }) => n.name === 'Plan Reviewer').config.prompt),
+    /reproduce the complete plan you were given verbatim inside <plan>\.\.\.<\/plan>/,
+    'examples/Plan-build.json carries its own prompt copy',
+  );
+});
+
+test('approval retries keep the previous draft for the revise round', () => {
+  const build = WORKFLOW_TEMPLATES.find(w => w.id === 'template-build')!;
+  const planner = build.nodes.find(n => n.id === 'step-1')!.config as { promptHints?: string; modeDirectives: { revise: string } };
+  assert.match(String(planner.promptHints), /\{\{nodes\.review-1\.output\}\}/, 'Plan & build rejection can read the last reviewed plan');
+  assert.doesNotMatch(String(planner.modeDirectives.revise), /\{\{/, 'mode directives are not template-rendered, so they must not contain references');
+  for (const [workflowId, nodeId, ref] of [
+    ['template-each', 'plan', 'nodes.plan.output'],
+    ['template-requirements', 'clarifier', 'nodes.clarifier.output'],
+  ] as const) {
+    const doc = WORKFLOW_TEMPLATES.find(w => w.id === workflowId)!;
+    const node = doc.nodes.find(n => n.id === nodeId)!.config as { promptHints?: string };
+    assert.match(String(node.promptHints), new RegExp(`\\{\\{${ref.replaceAll('.', '\\.')}\\}\\}`), `${workflowId}/${nodeId} rejection can read its previous draft`);
+  }
+});
