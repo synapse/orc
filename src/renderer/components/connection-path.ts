@@ -1,16 +1,28 @@
-import { getSmoothStepPath, Position } from '@xyflow/react';
+import { getBezierPath, getSmoothStepPath, getStraightPath, Position } from '@xyflow/react';
+import type { InterfaceEdgeType } from '../../core/preferences.ts';
 
 type Connection = {
   sourceX: number; sourceY: number; targetX: number; targetY: number;
   sourcePosition?: Position; targetPosition?: Position; loop?: boolean; top?: number;
 };
 
-/** Rounded orthogonal legs, with a clear top lane for loops and backward connections. */
-export function getConnectionPath({ loop, top, ...connection }: Connection): [string, number, number] {
+/** Every edge follows the chosen edge type; only loops take a clear top lane. */
+export function getConnectionPath({ loop, top, ...connection }: Connection, edgeType: InterfaceEdgeType = 'smoothstep'): [string, number, number] {
   const { sourceX, sourceY, targetX, targetY } = connection;
-  if (!loop && (targetX > sourceX || Math.abs(targetY - sourceY) >= 120)) {
-    const [path, x, y] = getSmoothStepPath({ sourcePosition: Position.Right, targetPosition: Position.Left, ...connection, borderRadius: 12, offset: 28 });
-    return [path, x, y];
+  if (!loop) {
+    const base = { sourcePosition: Position.Right, targetPosition: Position.Left, ...connection };
+    // The path helpers return [path, labelX, labelY, offsetX, offsetY]; edges only need the first three.
+    if (edgeType === 'default') {
+      const [path, labelX, labelY] = getBezierPath(base);
+      return [path, labelX, labelY];
+    }
+    if (edgeType === 'straight') {
+      const [path, labelX, labelY] = getStraightPath(connection);
+      return [path, labelX, labelY];
+    }
+    const borderRadius = edgeType === 'step' ? 0 : 12;
+    const [path, labelX, labelY] = getSmoothStepPath({ ...base, borderRadius, offset: 28 });
+    return [path, labelX, labelY];
   }
   const laneY = Math.min(top ?? Infinity, sourceY, targetY) - 72 - Math.min(160, Math.abs(sourceX - targetX) * .12);
   const points = [[sourceX, sourceY], [sourceX + 48, sourceY], [sourceX + 48, laneY], [targetX - 48, laneY], [targetX - 48, targetY], [targetX, targetY]]

@@ -12,9 +12,13 @@ import type { Notify } from '../components/Notifications.tsx';
 import { PORT_HANDLE, flowEdge, newId, toDoc, toFlow, type FNode, type Loop, type Meta } from '../components/workflow-model.ts';
 import { communitySourceOf } from '../utils/community.ts';
 import { createCanvasViewportMemory } from '../utils/canvas-viewports.ts';
+import { getInterfacePreferences } from '../interface-preferences.ts';
+import { resolveCollision, resolveDragCollisions } from '../utils/interface-preferences.ts';
 import type { CommunitySource } from '../../core/community.ts';
 
 const LOOP_COST_WARNING_AT = 20;
+const NEW_NODE_SIZE = { width: 224, height: 80 };
+const flowSize = (node: FNode) => ({ width: node.measured?.width ?? NEW_NODE_SIZE.width, height: node.measured?.height ?? NEW_NODE_SIZE.height });
 
 /** Canvas node data for a library entry; the in-memory provenance marker rides along when present. */
 const nodeData = (entry: LibraryEntry, source?: CommunitySource) => ({
@@ -52,6 +56,8 @@ export function useWorkflowDocument({ project, saveProject, notify, providers, o
   const viewports = useRef(createCanvasViewportMemory());
   const edgesRef = useRef(edges);
   edgesRef.current = edges;
+  const nodesRef = useRef(nodes);
+  nodesRef.current = nodes;
   const currentId = useRef<string | undefined>(undefined);
   currentId.current = meta?.id;
   // The workflow the committed canvas actually shows. open() sets currentId ahead of the render,
@@ -196,7 +202,11 @@ export function useWorkflowDocument({ project, saveProject, notify, providers, o
     if (!meta) return notify('Add a workflow first', 'info');
     if (isDuplicateSingleton(entry.type)) return notify(`This workflow already has a ${entry.type} node`, 'info');
     const source = communitySourceOf(entry);
-    setNodes((items) => [...items.map((node) => ({ ...node, selected: false })), { id: entry.id, type: entry.type, data: nodeData(entry, source), position, selected: true }]);
+    const obstacles = nodesRef.current.map((node) => ({ position: node.position, size: flowSize(node) }));
+    const resolvedPosition = getInterfacePreferences().preventNodeCollision
+      ? resolveCollision(position, NEW_NODE_SIZE, obstacles, 8)
+      : position;
+    setNodes((items) => [...items.map((node) => ({ ...node, selected: false })), { id: entry.id, type: entry.type, data: nodeData(entry, source), position: resolvedPosition, selected: true }]);
     setSelected(entry.id);
     markDirty();
   }, [meta, isDuplicateSingleton, notify, setNodes, markDirty]);
@@ -251,6 +261,18 @@ export function useWorkflowDocument({ project, saveProject, notify, providers, o
     if (changes.toArray().some((change) => change.type === 'add' || change.type === 'remove')) markDirty();
   }, [changeEdges, markDirty]);
 
+  /** Drag end with collision avoidance on: each dragged node is moved to its nearest clear spot.
+   *  The callback's nodes carry the final dragged positions; the ref still lags one render. */
+  const onNodeDragStop = useCallback((_event: MouseEvent | TouchEvent, _node: FNode, dragged: FNode[]) => {
+    if (!getInterfacePreferences().preventNodeCollision || dragged.length === 0) return;
+    const finalPositions = new Map(dragged.map((node) => [node.id, node.position]));
+    const all = nodesRef.current.map((node) => ({ id: node.id, position: finalPositions.get(node.id) ?? node.position, size: flowSize(node) }));
+    const moved = resolveDragCollisions(dragged.map((node) => ({ id: node.id, position: node.position, size: flowSize(node) })), all);
+    if (Object.keys(moved).length === 0) return;
+    setNodes((items) => items.map((node) => (moved[node.id] ? { ...node, position: moved[node.id] } : node)));
+    markDirty();
+  }, [setNodes, markDirty]);
+
   /** Connect two nodes, detecting a loop when the target already reaches the source. */
   const onConnect = useCallback((connection: Connection) => {
     const seen = new Set([connection.target]);
@@ -291,7 +313,7 @@ export function useWorkflowDocument({ project, saveProject, notify, providers, o
     meta, setMeta, nodes, edges, persistWithMeta, selected, setSelected, dirty, markDirty, issues, setIssues,
     initialViewport, document, currentProject, persist, open, validate, isCurrent, rememberViewport, canvasPosition,
     updateNode, renameSelected, addSkill, isDuplicateSingleton, insertNode, replaceNode, removeNode, removeEdge,
-    onNodesChange, onEdgesChange, onConnect, setLoopMax, setLoopExhausted,
+    onNodesChange, onEdgesChange, onConnect, onNodeDragStop, setLoopMax, setLoopExhausted,
     selectedNode: nodes.find((node) => node.id === selected),
     selectedEdge: edges.find((edge) => edge.selected),
     defaultProvider: meta?.settings.provider || firstEnabledProvider(providers) || '',

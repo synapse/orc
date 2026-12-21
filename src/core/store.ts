@@ -9,7 +9,7 @@ import { mergeSkills } from './skills.ts';
 import { SkillDefinition } from './schema.ts';
 import { skillFilename } from './sharing.ts';
 import { BUILTIN_PROVIDERS, ProviderDef, Workflow, type RunEvent, type RunRecord } from './schema.ts';
-import { DEFAULT_PREFERENCES, type AppPreferences } from './preferences.ts';
+import { DEFAULT_INTERFACE_PREFERENCES, DEFAULT_PREFERENCES, normalizeInterfacePreferences, type AppPreferences, type InterfacePreferences } from './preferences.ts';
 import { runUsage } from './usage.ts';
 import { Automation } from './schedule.ts';
 import { WebhookTrigger } from './webhook.ts';
@@ -101,9 +101,20 @@ export function createStore(dir: string) {
     width: z.number().positive(), height: z.number().positive(),
     maximized: z.boolean(),
   });
-  const Preferences = z.object({ autoUpdate: z.boolean(), windowBounds: WindowBounds.optional() });
+  const Interface = z.object({
+    edgeType: z.enum(['default', 'straight', 'step', 'smoothstep']),
+    animateRunEdges: z.boolean(),
+    showBackground: z.boolean(),
+    showMinimap: z.boolean(),
+    showControls: z.boolean(),
+    preventNodeCollision: z.boolean(),
+  });
+  const Preferences = z.object({ autoUpdate: z.boolean(), windowBounds: WindowBounds.optional(), interface: z.unknown().optional() });
   const readPreferences = (): AppPreferences => {
-    try { return Preferences.parse(readJson(preferenceFile)); } catch { return { ...DEFAULT_PREFERENCES }; }
+    try {
+      const parsed = Preferences.parse(readJson(preferenceFile));
+      return { ...parsed, interface: normalizeInterfacePreferences(parsed.interface) };
+    } catch { return { ...DEFAULT_PREFERENCES, interface: { ...DEFAULT_INTERFACE_PREFERENCES } }; }
   };
   const jsonFiles = (d: string) => fs.readdirSync(d).filter((f) => f.endsWith('.json'));
 
@@ -392,8 +403,16 @@ export function createStore(dir: string) {
       return mergeLibrary(entries);
     },
     getPreferences: readPreferences,
-    savePreferences: (patch: Partial<AppPreferences>): AppPreferences => {
-      const next = { ...readPreferences(), ...z.object({ autoUpdate: z.boolean().optional(), windowBounds: WindowBounds.optional() }).parse(patch) };
+    savePreferences: (patch: Omit<Partial<AppPreferences>, 'interface'> & { interface?: Partial<InterfacePreferences> }): AppPreferences => {
+      const patchSchema = z.object({
+        autoUpdate: z.boolean().optional(),
+        windowBounds: WindowBounds.optional(),
+        interface: Interface.partial().optional(),
+      });
+      const { interface: interfacePatch, ...rest } = patchSchema.parse(patch);
+      const current = readPreferences();
+      const mergedInterface = interfacePatch ? { ...current.interface, ...interfacePatch } : current.interface;
+      const next = { ...current, ...rest, interface: mergedInterface };
       writeJson(preferenceFile, next);
       return next;
     },

@@ -46,10 +46,38 @@ test('straight and visually backward forward-connections have finite paths', () 
   }
 });
 
-test('a downward branch uses the gap between rows rather than overlapping its return loop', () => {
-  const branch = getConnectionPath({ sourceX: 900, sourceY: 150, targetX: 700, targetY: 450, top: 0 });
-  const loop = getConnectionPath({ sourceX: 900, sourceY: 450, targetX: 700, targetY: 150, loop: true, top: 0 });
-  checkOrthogonal(branch[0], [900, 150], [700, 450]);
-  assert.ok(branch[2] > 150 && branch[2] < 450);
-  assert.ok(loop[2] < 0);
+test('backward connections follow the chosen edge type', () => {
+  const input = { sourceX: 900, sourceY: 150, targetX: 700, targetY: 450 };
+  const [bezier] = getConnectionPath(input, 'default');
+  assert.match(bezier, /C/, 'default backward edge is a bezier curve');
+  const [straight] = getConnectionPath(input, 'straight');
+  assert.doesNotMatch(straight, /[CQ]/, 'straight backward edge is a single line');
+  const [step] = getConnectionPath(input, 'step');
+  const [smooth] = getConnectionPath(input, 'smoothstep');
+  checkOrthogonal(step, [900, 150], [700, 450]);
+  checkOrthogonal(smooth, [900, 150], [700, 450]);
+});
+
+test('getConnectionPath dispatches forward edges by edge type', () => {
+  const input = { sourceX: 200, sourceY: 100, targetX: 500, targetY: 250 };
+  const [bezier] = getConnectionPath(input, 'default');
+  assert.match(bezier, /C/, 'default uses a bezier curve');
+  const [straight] = getConnectionPath(input, 'straight');
+  assert.doesNotMatch(straight, /[CQ]/, 'straight uses a single line');
+  assert.match(straight, /^M 200,100L 500,250$/);
+  const [step] = getConnectionPath(input, 'step');
+  const [smooth] = getConnectionPath(input, 'smoothstep');
+  checkOrthogonal(step, [200, 100], [500, 250]);
+  checkOrthogonal(smooth, [200, 100], [500, 250]);
+  assert.notEqual(step, smooth, 'zero-radius step differs from rounded smoothstep');
+});
+
+test('getConnectionPath keeps loops on the top-lane orthogonal path under every edge type', () => {
+  for (const edgeType of ['default', 'straight', 'step', 'smoothstep'] as const) {
+    const loop = getConnectionPath({ sourceX: 900, sourceY: 350, targetX: 200, targetY: 150, loop: true, top: 0 }, edgeType);
+    checkOrthogonal(loop[0], [900, 350], [200, 150]);
+    assert.ok(loop[2] < 0, `${edgeType} loop stays on the top lane`);
+    const selfLoop = getConnectionPath({ sourceX: 500, sourceY: 350, targetX: 500, targetY: 350, loop: true, top: 0 }, edgeType);
+    checkOrthogonal(selfLoop[0], [500, 350], [500, 350]);
+  }
 });

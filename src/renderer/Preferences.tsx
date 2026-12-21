@@ -3,6 +3,7 @@ import { BUILTIN_PROVIDERS, type ProviderDef } from '../core/schema.ts';
 import { demoteDisabledProvider, moveProvider } from '../core/adapters.ts';
 import { orc, type ProviderInfo } from './api.ts';
 import { AppearancePreferences } from './components/AppearancePreferences.tsx';
+import { InterfacePreferences } from './components/InterfacePreferences.tsx';
 import { GeneralPreferences } from './components/GeneralPreferences.tsx';
 import { SupportPreferences } from './components/SupportPreferences.tsx';
 import { Icon } from './components/Icon.tsx';
@@ -16,11 +17,12 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
-type SectionId = 'general' | 'appearance' | 'providers' | 'support';
+type SectionId = 'general' | 'appearance' | 'interface' | 'providers' | 'support';
 
 const SECTIONS: { id: SectionId; label: string; icon: string }[] = [
   { id: 'general', label: 'General', icon: 'panels-top-left' },
   { id: 'appearance', label: 'Appearance', icon: 'palette' },
+  { id: 'interface', label: 'Interface', icon: 'layout-grid' },
   { id: 'providers', label: 'Providers', icon: 'terminal' },
   { id: 'support', label: 'Support', icon: 'star' },
 ];
@@ -201,6 +203,9 @@ export function PreferencesDialog({ providers, status, onClose, onSaved }: Props
           </section>
           <section className="flex min-h-0 flex-1 flex-col" id="preferences-appearance" role="tabpanel" aria-labelledby="preferences-appearance-tab" hidden={tab !== 'appearance'} tabIndex={0}>
             <AppearancePreferences />
+          </section>
+          <section className="flex min-h-0 flex-1 flex-col" id="preferences-interface" role="tabpanel" aria-labelledby="preferences-interface-tab" hidden={tab !== 'interface'} tabIndex={0}>
+            <InterfacePreferences />
           </section>
           <section className="flex min-h-0 flex-1 flex-col" id="preferences-providers" role="tabpanel" aria-labelledby="preferences-providers-tab" hidden={tab !== 'providers'} tabIndex={0}>
             <header className="shrink-0 border-b px-5 py-4">

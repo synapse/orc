@@ -2,6 +2,7 @@ import { memo, useContext, useCallback } from 'react';
 import { BaseEdge, EdgeLabelRenderer, useNodesStore, useReactFlow, type EdgeProps, type NodesStore } from '@xyflow/react';
 import { getConnectionPath } from './connection-path.ts';
 import { RunCtx } from './RunContext.tsx';
+import { useInterfacePreferences } from '../interface-preferences.ts';
 import './OrcEdge.css';
 import { exitTone, type Loop } from './workflow-model.ts';
 import { Badge } from '@/components/ui/badge';
@@ -11,6 +12,7 @@ import { cn } from '@/lib/utils';
 
 /** Edge with its verdict label; the × to remove it appears while the edge is selected. */
 const MemoizedOrcEdge = memo(function OrcEdge({ id, sourceX, sourceY, targetX, targetY, target, sourcePosition, targetPosition, label, selected, markerEnd, style, data }: EdgeProps) {
+  const { edgeType } = useInterfacePreferences();
   const { deleteElements } = useReactFlow();
   const loop = (data as { loop?: Loop } | undefined)?.loop;
   const topSelector = useCallback((state: NodesStore) => {
@@ -22,7 +24,7 @@ const MemoizedOrcEdge = memo(function OrcEdge({ id, sourceX, sourceY, targetX, t
     return y;
   }, [sourceX, targetX, sourceY, targetY]);
   const top = useNodesStore(topSelector);
-  const [path, x, y] = getConnectionPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, loop: !!loop, top });
+  const [path, x, y] = getConnectionPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, loop: !!loop, top }, edgeType);
   // A For each and a Loop node hold their own round budget, so the connection's max would be a second, ignored number.
   const selfBoundedSelector = useCallback((state: NodesStore) => state.nodeLookup.get(target)?.type === 'foreach' || state.nodeLookup.get(target)?.type === 'loop', [target]);
   const selfBounded = useNodesStore(selfBoundedSelector);

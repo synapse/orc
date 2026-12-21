@@ -3,7 +3,7 @@ import type { Issue } from '../core/graph.ts';
 import type { ArtifactFile, WorkflowSummary } from '../core/store.ts';
 import type { LibraryEntry } from '../core/library.ts';
 import type { DesktopUpdateAction, DesktopUpdateState } from '../core/updates.ts';
-import type { AppPreferences } from '../core/preferences.ts';
+import type { AppPreferences, InterfacePreferences } from '../core/preferences.ts';
 import type { Automation } from '../core/schedule.ts';
 import type { WebhookTrigger } from '../core/webhook.ts';
 export type { ArtifactFile, WorkflowSummary };
@@ -31,6 +31,8 @@ export interface OrcApi {
   updateAction(action: DesktopUpdateAction): Promise<void>;
   getUpdatePreferences(): Promise<AppPreferences>;
   setAutoUpdate(enabled: boolean): Promise<AppPreferences>;
+  getInterfacePreferences(): Promise<InterfacePreferences>;
+  setInterfacePreferences(patch: Partial<InterfacePreferences>): Promise<InterfacePreferences>;
   onUpdateState(cb: (state: DesktopUpdateState) => void): () => void;
   getBuiltinCatalog(): Promise<{ nodes: LibraryEntry[]; skills: SkillDefinition[]; workflows: Workflow[] }>;
   getCommunity(): Promise<CommunityResult>;

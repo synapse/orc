@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld('orc', {
   updateAction: invoke('updates:action'),
   getUpdatePreferences: invoke('updates:preferences'),
   setAutoUpdate: invoke('updates:set-auto'),
+  getInterfacePreferences: invoke('interface:preferences'),
+  setInterfacePreferences: invoke('interface:set'),
   onUpdateState: listen('updates:changed'),
   getBuiltinCatalog: invoke('catalog:get'),
   getCommunity: invoke('community:list'),

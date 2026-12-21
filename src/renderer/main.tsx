@@ -5,10 +5,12 @@ import '@xyflow/react/dist/style.css';
 import './styles.css';
 import { App } from './App.tsx';
 import { initializeTheme } from './theme.ts';
+import { initializeInterfacePreferences } from './interface-preferences.ts';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ConfirmProvider } from '@/components/ConfirmProvider.tsx';
 
 initializeTheme();
+initializeInterfacePreferences();
 
 createRoot(document.getElementById('root')!).render(
   <TooltipProvider delayDuration={400}>

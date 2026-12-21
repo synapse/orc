@@ -1,6 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useContext, useEffect, useMemo, useRef } from 'react';
 import {
-  useReactFlow, Background, ConnectionLineType, Controls, MiniMap, ReactFlow,
+  useReactFlow, Background, Controls, MiniMap, ReactFlow,
   type Connection, type Edge, type EdgeChangeset, type NodeChangeset, type Viewport,
 } from '@xyflow/react';
 import { Icon } from './Icon.tsx';
@@ -8,12 +8,15 @@ import { type FNode, type Loop, type Meta } from './workflow-model.ts';
 import './CanvasFlow.css';
 import './node-colors.css';
 import { edgeTypes } from './OrcEdge.tsx';
+import { RunCtx } from './RunContext.tsx';
+import { useInterfacePreferences } from '../interface-preferences.ts';
+import { connectionLineTypeFor, shouldAnimateEdge } from '../utils/interface-preferences.ts';
 import { nodeTypes } from './OrcNode.tsx';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 
-export function CanvasFlow({ meta, nodes, edges, selectedNode, selectedEdge, initialViewport, onNodesChange, onEdgesChange, onConnect, onSelectNode, onViewportChange, onDuplicateNode, onDeleteNode, onDeleteEdge, onLoopExhaustedChange }: {
+export function CanvasFlow({ meta, nodes, edges, selectedNode, selectedEdge, initialViewport, onNodesChange, onEdgesChange, onConnect, onNodeDragStop, onSelectNode, onViewportChange, onDuplicateNode, onDeleteNode, onDeleteEdge, onLoopExhaustedChange }: {
   meta: Meta;
   nodes: FNode[];
   edges: Edge[];
@@ -23,6 +26,7 @@ export function CanvasFlow({ meta, nodes, edges, selectedNode, selectedEdge, ini
   onNodesChange: (changes: NodeChangeset<FNode>) => void;
   onEdgesChange: (changes: EdgeChangeset<Edge>) => void;
   onConnect: (connection: Connection) => void;
+  onNodeDragStop: (event: MouseEvent | TouchEvent, node: FNode, nodes: FNode[]) => void;
   onSelectNode: (id: string | null) => void;
   onViewportChange: (viewport: Viewport) => void;
   onDuplicateNode: (node: FNode) => void;
@@ -31,6 +35,11 @@ export function CanvasFlow({ meta, nodes, edges, selectedNode, selectedEdge, ini
   onLoopExhaustedChange: (edgeId: string, value: Loop['onExhausted']) => void;
 }) {
   const rf = useReactFlow();
+  // Run state drives which edges animate; interface preferences drive the canvas chrome.
+  const { nodes: runNodes } = useContext(RunCtx);
+  const { edgeType, animateRunEdges, showBackground, showControls, showMinimap } = useInterfacePreferences();
+  const animatedEdges = useMemo(() => edges.map((edge) => ({ ...edge, animated: shouldAnimateEdge(edge, runNodes, animateRunEdges) })), [edges, runNodes, animateRunEdges]);
+  const connectionLineType = connectionLineTypeFor(edgeType);
   // The ReactFlow instance identity changes per render, but its methods read the store at call time.
   const rfRef = useRef(rf);
   rfRef.current = rf;
@@ -50,13 +59,14 @@ export function CanvasFlow({ meta, nodes, edges, selectedNode, selectedEdge, ini
       <ReactFlow
         key={meta.id}
         nodes={nodes}
-        edges={edges}
+        edges={animatedEdges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
-        connectionLineType={ConnectionLineType.SmoothStep}
+        onNodeDragStop={onNodeDragStop}
+        connectionLineType={connectionLineType}
         onNodeClick={(_event, node) => onSelectNode(node.id)}
         onNodeDoubleClick={(_event, node) => onSelectNode(node.id)}
         onPaneClick={() => onSelectNode(null)}
@@ -67,9 +77,9 @@ export function CanvasFlow({ meta, nodes, edges, selectedNode, selectedEdge, ini
         maxZoom={2}
         deleteKeyCode={['Backspace', 'Delete']}
       >
-        <Background gap={24} size={1} />
-        <Controls showInteractive={false} />
-        <MiniMap pannable zoomable nodeColor={(node) => node.selected ? 'var(--foreground)' : 'var(--minimap-node)'} />
+        {showBackground && <Background gap={24} size={1} />}
+        {showControls && <Controls showInteractive={false} />}
+        {showMinimap && <MiniMap pannable zoomable nodeColor={(node) => node.selected ? 'var(--foreground)' : 'var(--minimap-node)'} />}
       </ReactFlow>
       <div className="pointer-events-none absolute top-4 left-5 flex items-center gap-1.5 text-[10px] text-muted-foreground max-[960px]:text-[9px]"><Icon name="git-branch" size={13} /> Drag to arrange <span>·</span> Connect handles <span>·</span> Click a node to customize</div>
       {selectedNode && (

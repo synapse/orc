@@ -87,12 +87,12 @@ const updates = new UpdateManager({
 function updateMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'Orc', submenu: [
-      { role: 'about' },
+      { role: 'about', label: 'About Orc' },
       { label: updates.state.status === 'ready' ? `Update ${updates.state.version} ready…` : 'Check for updates…',
         enabled: !['checking', 'downloading'].includes(updates.state.status), click: () => void updates.check(true) },
       { type: 'separator' },
       ...(process.platform === 'darwin' ? [{ role: 'hide' as const }, { role: 'hideOthers' as const }, { role: 'unhide' as const }, { type: 'separator' as const }] : []),
-      { role: 'quit' },
+      { role: 'quit', label: 'Quit Orc' },
     ] },
     { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' },
   ]));
@@ -162,6 +162,14 @@ function handle<S extends z.ZodType>(channel: string, schema: S, fn: (arg: z.inf
 }
 const Id = z.string().regex(/^[\w-]+$/);
 const None = z.undefined();
+const InterfacePatchSchema = z.object({
+  edgeType: z.enum(['default', 'straight', 'step', 'smoothstep']).optional(),
+  animateRunEdges: z.boolean().optional(),
+  showBackground: z.boolean().optional(),
+  showMinimap: z.boolean().optional(),
+  showControls: z.boolean().optional(),
+  preventNodeCollision: z.boolean().optional(),
+});
 
 function assertUpdateSender(event: IpcMainInvokeEvent) {
   const application = process.env.ORC_DEV_URL ?? pathToFileURL(path.join(root, 'dist/index.html')).href;
@@ -198,6 +206,9 @@ handle('updates:preferences', None, (_arg, event) => {
   assertUpdateSender(event);
   return store.getPreferences();
 });
+handle('interface:preferences', None, () => store.getPreferences().interface);
+handle('interface:set', InterfacePatchSchema, (patch) => store.savePreferences({ interface: patch }).interface);
+
 handle('updates:set-auto', z.boolean(), (enabled, event) => {
   assertUpdateSender(event);
   const preferences = store.savePreferences({ autoUpdate: enabled });

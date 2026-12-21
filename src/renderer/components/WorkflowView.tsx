@@ -79,6 +79,7 @@ export function WorkflowView({
           onNodesChange={doc.onNodesChange}
           onEdgesChange={doc.onEdgesChange}
           onConnect={doc.onConnect}
+          onNodeDragStop={doc.onNodeDragStop}
           onSelectNode={doc.setSelected}
           onViewportChange={doc.rememberViewport}
           onDuplicateNode={onDuplicateNode}

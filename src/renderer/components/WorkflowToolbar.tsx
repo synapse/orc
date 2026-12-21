@@ -47,9 +47,9 @@ export function WorkflowToolbar({ meta, dirty, busy, currentRunning, onOpenSetti
       <Button variant="outline" size="sm" onClick={onSave} disabled={busy} title="Save project · ⌘S"><Icon name={dirty ? 'save' : 'check'} size={14} />{dirty ? 'Save' : 'Saved'}</Button>
       <Button variant="outline" size="sm" className="validate-button max-[1180px]:hidden" data-testid="validate-button" onClick={onValidate}><Icon name="shield-check" size={14} />Validate</Button>
       {currentRunning ? (
-        <Button size="sm" variant="destructive" className="stop-button px-3.5" aria-label="Stop workflow run" onClick={handleStop} title="Stop workflow · ⌘Enter"><Icon name="square" size={13} />Stop workflow</Button>
+        <Button size="sm" variant="destructive" className="stop-button" aria-label="Stop workflow run" onClick={handleStop} title="Stop workflow · ⌘Enter"><Icon name="square" size={13} />Stop workflow</Button>
       ) : (
-        <Button size="sm" className="run-button px-3.5" data-testid="run-button" disabled={busy} onClick={onRun} title="Run workflows · ⌘Enter"><Icon name="play" size={14} />Run workflow</Button>
+        <Button size="sm" className="run-button" data-testid="run-button" disabled={busy} onClick={onRun} title="Run workflows · ⌘Enter"><Icon name="play" size={14} />Run workflow</Button>
       )}
     </div>
   );

@@ -3,7 +3,7 @@ import type { SmokeEnv } from './utils.ts';
 
 export async function runPreferences(env: SmokeEnv) {
   const {
-    js, wait, check, click, fill, selectOptions, focusWidget, press, pressText, snap, nativeTheme,
+    js, wait, check, click, textClick, fill, selectField, selectOptions, focusWidget, press, pressText, snap, nativeTheme,
   } = env;
 
 
@@ -105,8 +105,114 @@ export async function runPreferences(env: SmokeEnv) {
       await click('[data-testid="mode-dark"]');
       await check(`document.documentElement.dataset.theme==='neutral' && document.documentElement.classList.contains('dark')`, 'explicit dark mode restores the neutral workspace theme');
     } finally { nativeTheme.themeSource = previousSystemTheme; }
+    // Interface section: visibility toggles apply to the live canvas, and edge type re-paths forward edges.
+    await press('#preferences-interface-tab');
+    await wait(`document.querySelector('#preferences-interface-tab').getAttribute('aria-selected')==='true'`, 'Interface section opens');
+    for (const [testId, rfId] of [['interface-show-background', 'rf__background'], ['interface-show-minimap', 'rf__minimap'], ['interface-show-controls', 'rf__controls']]) {
+      await click(`[data-testid="${testId}"]`);
+      await wait(`!document.querySelector('[data-testid="${rfId}"]')`, `${rfId} disappears after unchecking ${testId}`);
+      await click(`[data-testid="${testId}"]`);
+      await wait(`!!document.querySelector('[data-testid="${rfId}"]')`, `${rfId} returns after re-checking ${testId}`);
+    }
+    // Base UI nests the select portal inside the dialog's portal container, so the
+    // popup must stack above the dialog content or every option is invisible and
+    // unclickable — synthetic clicks bypass hit-testing and never catch it.
+    await js(`(() => { const t=document.querySelector('[data-testid="interface-edge-type"]'); t.focus(); t.click(); })()`);
+    await wait(`document.querySelector('[role="listbox"]')`, 'edge type listbox opens');
+    await check(`(() => { const opts=[...document.querySelectorAll('[role="option"]')]; return opts.length===4 && opts.every((o)=>{ const r=o.getBoundingClientRect(); const hit=document.elementFromPoint(r.x+r.width/2, r.y+r.height/2); return !!hit && (hit===o || o.contains(hit)); }); })()`, 'every edge type option hit-tests above the dialog');
+    await js(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+    await wait(`!document.querySelector('[role="listbox"]')`, 'edge type listbox closes');
+    // The picker offers the global template catalog and every addition is an independent copy, so
+    // the host workflows are available regardless of which project happens to be current.
+    const addWorkflow = async (name: string) => {
+      await click('[data-testid="new-workflow-tab"]');
+      await wait(`document.querySelector('[data-testid="workflow-picker"][data-open]')`, `${name} workflow picker`);
+      await js(`[...document.querySelectorAll('[data-testid="workflow-picker"] [data-testid="workflow-card"]')].find(el => el.textContent.includes(${JSON.stringify(name)})).querySelector('[data-testid="add-workflow"]').click()`);
+      await wait(`document.querySelector('[data-testid="workflow-title"]')?.textContent.trim().startsWith(${JSON.stringify(name)})`, `${name} workflow open`);
+    };
+    // Edge types need a host with diagonal forward edges: on a horizontal-only graph, straight,
+    // step and smoothstep collapse to the same M/L path and cannot be told apart. Serial check
+    // carries four diagonal forward edges, so every type produces a distinct, checkable geometry.
     await click('[aria-label="Close preferences"]');
     await wait(`!document.querySelector('[data-testid="preferences-dialog"]')`, 'preferences close');
+    await addWorkflow('Serial check');
+    await click('[aria-label="Preferences"]');
+    await press('#preferences-interface-tab');
+    await wait(`document.querySelector('#preferences-interface-tab').getAttribute('aria-selected')==='true'`, 'Interface section reopens over the serial graph');
+    const paths = `[...document.querySelectorAll('[data-testid="edge-path"]')].map((el) => el.getAttribute('d') ?? '')`;
+    await selectField('#preferences-interface', 'Edge type', 'Default');
+    await wait(`(() => { const ds = ${paths}; return ds.length >= 6 && ds.every((d) => d.includes('C')); })()`, 'default edges render as bezier curves');
+    await selectField('#preferences-interface', 'Edge type', 'Straight');
+    await wait(`(() => { const ds = ${paths}; return ds.length >= 6 && ds.every((d) => !/[CQ]/.test(d)); })()`, 'straight edges lose every curve command');
+    await selectField('#preferences-interface', 'Edge type', 'Step');
+    await wait(`(() => { const ds = ${paths}; if (ds.length < 6 || ds.some((d) => d.includes('C'))) return false; const qs = ds.join(' ').match(/Q\\s*([-\\d.]+),([-\\d.]+)\\s+([-\\d.]+),([-\\d.]+)/g) ?? []; return qs.length > 0 && qs.every((q) => { const m = q.match(/([-\\d.]+),([-\\d.]+)\\s+([-\\d.]+),([-\\d.]+)/); return m[1] === m[3] && m[2] === m[4]; }); })()`, 'step edges keep sharp corners (degenerate quadratic curves)');
+    await selectField('#preferences-interface', 'Edge type', 'Smoothstep');
+    await wait(`(() => { const ds = ${paths}; if (ds.length < 6 || ds.some((d) => d.includes('C'))) return false; const qs = ds.join(' ').match(/Q\\s*([-\\d.]+),([-\\d.]+)\\s+([-\\d.]+),([-\\d.]+)/g) ?? []; return qs.some((q) => { const m = q.match(/([-\\d.]+),([-\\d.]+)\\s+([-\\d.]+),([-\\d.]+)/); return m[1] !== m[3] || m[2] !== m[4]; }); })()`, 'smoothstep edges round their corners with a real radius');
+    // The choice persists and the reopened graph re-paths with it.
+    await click('[aria-label="Close preferences"]');
+    await wait(`!document.querySelector('[data-testid="preferences-dialog"]')`, 'preferences close');
+    await click('[aria-label="Preferences"]');
+    await press('#preferences-interface-tab');
+    await wait(`(await window.orc.getInterfacePreferences()).edgeType==='smoothstep'`, 'edge type persists after reopening preferences');
+    await wait(`(() => { const ds = ${paths}; return ds.some((d) => /[Q]/.test(d)); })()`, 'reopened graph re-paths with the persisted smoothstep type');
+    await click('[aria-label="Close preferences"]');
+    await wait(`!document.querySelector('[data-testid="preferences-dialog"]')`, 'preferences close');
+
+    // animateRunEdges defaults to off, so turn it on first; a running workflow then animates the
+    // edges out of executed nodes, and unchecking it mid-run stops the live animation.
+    await click('[aria-label="Preferences"]');
+    await press('#preferences-interface-tab');
+    await wait(`document.querySelector('#preferences-interface-tab').getAttribute('aria-selected')==='true'`, 'Interface section opens');
+    await click('[data-testid="interface-animate-run-edges"]');
+    await click('[aria-label="Close preferences"]');
+    await wait(`!document.querySelector('[data-testid="preferences-dialog"]')`, 'preferences close');
+    await addWorkflow('Background wait');
+    await click('[data-testid="run-button"]');
+    await wait(`document.querySelector('[data-testid="run-dialog"][data-open]')`, 'background run setup');
+    await click('[data-testid="run-dialog"] [data-testid="dialog-footer"] [data-testid="primary-action"]');
+    await wait(`(await window.orc.listRuns()).some((r) => r.status === 'running')`, 'background wait run starts');
+    await wait(`document.querySelectorAll('.react-flow__edge.animated').length > 0`, 'edges out of executed nodes animate while a node runs');
+    await click('[aria-label="Preferences"]');
+    await press('#preferences-interface-tab');
+    await wait(`document.querySelector('#preferences-interface-tab').getAttribute('aria-selected')==='true'`, 'Interface section opens over the running workflow');
+    await click('[data-testid="interface-animate-run-edges"]');
+    await click('[aria-label="Close preferences"]');
+    await wait(`!document.querySelector('[data-testid="preferences-dialog"]')`, 'preferences close');
+    await wait(`document.querySelectorAll('.react-flow__edge.animated').length === 0`, 'unchecking animate edges stops the live animation');
+
+    // preventNodeCollision defaults to off, so turn it on first: a drop onto an occupied spot
+    // resolves to a clear position; with it off the next drop stays overlapping. Both drops are
+    // removed afterwards, leaving the toggle at its default.
+    const dropOnStart = (entry: string) => `(() => { const el = document.querySelector('[data-node-id="start"]'); const r = el.getBoundingClientRect(); const canvas = document.querySelector('[data-testid="canvas-drop"]'); const transfer = new DataTransfer(); transfer.setData('application/orc-lib', ${JSON.stringify(entry)}); canvas.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 })); })()`;
+    const overlapCheck = `(() => { const rs = [...document.querySelectorAll('[data-testid="canvas-node"]')].map((el) => { const r = el.getBoundingClientRect(); return { id: el.getAttribute('data-node-id'), x: r.x, y: r.y, w: r.width, h: r.height }; }); const added = rs.filter((n) => !['start', 'wait', 'end'].includes(n.id)); if (added.length === 0) return false; return added.some((n) => rs.some((o) => o.id !== n.id && Math.max(0, Math.min(n.x + n.w, o.x + o.w) - Math.max(n.x, o.x)) * Math.max(0, Math.min(n.y + n.h, o.y + o.h) - Math.max(n.y, o.y)) > 1)); })()`;
+    await click('[aria-label="Preferences"]');
+    await press('#preferences-interface-tab');
+    await wait(`document.querySelector('#preferences-interface-tab').getAttribute('aria-selected')==='true'`, 'Interface section opens for the collision toggle');
+    await click('[data-testid="interface-prevent-node-collision"]');
+    await click('[aria-label="Close preferences"]');
+    await wait(`!document.querySelector('[data-testid="preferences-dialog"]')`, 'preferences close');
+    // Dragging a node onto another is covered by the resolveDragCollisions unit tests and the
+    // onNodeDragStop wiring test; the harness cannot reliably drive React Flow's d3-drag gesture.
+    await js(dropOnStart('planner'));
+    await wait(`document.querySelectorAll('[data-testid="canvas-node"]').length === 4`, 'planner node dropped onto the occupied spot');
+    await check(`!(${overlapCheck})`, 'collision avoidance moves the dropped node clear of the others');
+    await click('[aria-label="Preferences"]');
+    await press('#preferences-interface-tab');
+    await wait(`document.querySelector('#preferences-interface-tab').getAttribute('aria-selected')==='true'`, 'Interface section opens for the collision toggle');
+    await click('[data-testid="interface-prevent-node-collision"]');
+    await click('[aria-label="Close preferences"]');
+    await wait(`!document.querySelector('[data-testid="preferences-dialog"]')`, 'preferences close');
+    await js(dropOnStart('implementer'));
+    await wait(`document.querySelectorAll('[data-testid="canvas-node"]').length === 5`, 'second node dropped with collision avoidance off');
+    await check(overlapCheck, 'with collision avoidance off the dropped node stays overlapping');
+    const addedIds = await js<string[]>(`return [...document.querySelectorAll('[data-testid="canvas-node"]')].map((el) => el.getAttribute('data-node-id')).filter((id) => !['start', 'wait', 'end'].includes(id))`);
+    for (const id of addedIds) {
+      await click(`[data-node-id="${id}"]`);
+      await click('[aria-label="Delete selected node"]');
+    }
+    await wait(`document.querySelectorAll('[data-testid="canvas-node"]').length === 3`, 'dropped nodes removed');
+    await textClick('[data-testid="canvas-toolbar"] button', 'Save');
+    await click('[data-testid="nav-rail"] [aria-label="Workflows"]');
     await snap('-workspace-dark');
     await check(`(() => { const tab = document.querySelector('[data-testid="workflow-tab"][aria-selected="true"]'); const list = tab && tab.closest('[data-slot="tabs-list"]'); if (!tab || !list) return false; const ctx = document.createElement('canvas').getContext('2d'); const rgba = (value) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = value; ctx.fillRect(0, 0, 1, 1); return [...ctx.getImageData(0, 0, 1, 1).data]; }; const over = (fg, bg) => [0, 1, 2].map((i) => Math.round(fg[i] * (fg[3] / 255) + bg[i] * (1 - fg[3] / 255))); const lum = ([r, g, b]) => { const lin = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b); }; const page = over(rgba(getComputedStyle(document.body).backgroundColor), [255, 255, 255]); const listBg = over(rgba(getComputedStyle(list).backgroundColor), page); const tabBg = over(rgba(getComputedStyle(tab).backgroundColor), listBg); const [hi, lo] = [lum(tabBg), lum(listBg)].sort((a, b) => b - a); return (hi + 0.05) / (lo + 0.05) >= 1.25; })()`, 'the selected workflow tab keeps its own surface against the dark tab strip');
     await click('[aria-label="Preferences"]');
