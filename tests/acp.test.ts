@@ -97,6 +97,20 @@ test('a pi-acp startup-info prelude is dropped from the turn output', async () =
   assert.ok(!updates.some((update) => update.kind === 'message' && /## Skills/.test(update.text ?? '')), 'startup prelude is not emitted as a message');
 });
 
+test('the node output is the final assistant message, not the turn progress notes', async () => {
+  for (const mode of ['progress', 'progress-id']) {
+    const updates: any[] = [];
+    const result = await acp(mode, { onUpdate: (update: any) => updates.push(update) });
+    assert.equal(result.error, undefined, mode);
+    assert.equal(result.text, '**Approve** — the review.', `${mode}: only the last message is the node output`);
+    assert.deepEqual(
+      updates.filter((update) => update.kind === 'message').map((update) => update.text),
+      ['I will inspect the repository. ', 'Tests pass. Writing the review. ', '**Approve** ', '— the review.'],
+      `${mode}: progress notes still stream to Live`,
+    );
+  }
+});
+
 test('permission requests reject by default and allow only when configured', async () => {
   for (const [policy, optionId] of [['reject', 'reject-once'], ['allow', 'allow-once']] as const) {
     const file = path.join(tmp(), 'permission.jsonl');
@@ -107,7 +121,8 @@ test('permission requests reject by default and allow only when configured', asy
       onUpdate: (update: any) => updates.push(update),
     });
     assert.equal(result.error, undefined, `${policy} turn completes`);
-    assert.equal(result.text, `permission outcome:selected:${optionId}`);
+    assert.equal(result.text, `outcome:selected:${optionId}`);
+    assert.deepEqual(updates.filter((update) => update.kind === 'message').map((update) => update.text), ['permission ', `outcome:selected:${optionId}`]);
     const notice = updates.find((update) => update.kind === 'notice');
     assert.match(notice.title, policy === 'allow' ? /granted/i : /rejected/i);
     const outcome = records(file).find((entry) => entry.permission).permission;

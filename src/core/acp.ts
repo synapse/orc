@@ -42,6 +42,7 @@ export interface AcpResult {
   timedOut: boolean;
   cancelled: boolean;
   error?: string;
+  /** The turn's last assistant message — its final reply, not the progress notes streamed before it. */
   text: string;
   stderr: string;
   stopReason?: string;
@@ -109,7 +110,13 @@ export function runAcpPrompt(o: AcpOptions): Promise<AcpResult> {
   // ACP requires absolute paths; the workflow cwd may be relative in headless documents.
   const cwd = path.resolve(o.cwd ?? process.cwd());
   return new Promise((resolve) => {
+    // One prompt turn can stream several assistant messages: progress notes between tool calls,
+    // then the final reply. The node output is the last message, matching the final result CLI
+    // adapters report; earlier messages still reach Live through onUpdate. ACP messageId groups
+    // chunks when the agent supplies it. Agents that omit it (Freehand) get the boundary from
+    // the next non-message update (a tool call or thought), so unidentified chunks stay one message.
     let text = '';
+    let openMessage: { id?: string; text: string } | undefined;
     let stderr = '';
     let partial = '';
     let settled = false;
@@ -241,6 +248,7 @@ export function runAcpPrompt(o: AcpOptions): Promise<AcpResult> {
     const update = (payload: unknown) => {
       if (!payload || typeof payload !== 'object') return;
       const u = payload as Record<string, any>;
+      if (u.sessionUpdate !== 'agent_message_chunk' && openMessage?.id === undefined) openMessage = undefined;
       switch (u.sessionUpdate) {
         case 'agent_message_chunk': {
           const chunk = contentText(u.content);
@@ -249,7 +257,14 @@ export function runAcpPrompt(o: AcpOptions): Promise<AcpResult> {
             suppressStartup = undefined;
             return;
           }
-          text += chunk;
+          const id = typeof u.messageId === 'string' && u.messageId ? u.messageId : undefined;
+          if (!openMessage || (id !== undefined && openMessage.id !== undefined && openMessage.id !== id)) {
+            openMessage = { ...(id ? { id } : {}), text: '' };
+          } else if (id !== undefined) {
+            openMessage.id = id;
+          }
+          openMessage.text += chunk;
+          text = openMessage.text;
           emit({ kind: 'message', role: 'assistant', text: chunk, ...(typeof u.messageId === 'string' ? { messageId: u.messageId } : {}) });
           return;
         }

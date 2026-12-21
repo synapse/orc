@@ -1,5 +1,5 @@
 // Deterministic ACP agent used by tests: speaks JSON-RPC over stdio, scripted by the mode argument.
-// Modes: normal | permission | slow | auth | version | crash | malformed | load | resume | startup | reuse-tool | tool-reemit | reuse-same-title
+// Modes: normal | permission | slow | auth | version | crash | malformed | load | resume | startup | reuse-tool | tool-reemit | reuse-same-title | progress | progress-id
 import fs from 'node:fs';
 
 const mode = process.argv[2] ?? process.env.FAKE_ACP_MODE ?? 'normal';
@@ -52,6 +52,26 @@ function streamNormal(sessionId, promptId) {
     update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 'call_1', title: 'Read a.ts', kind: 'read', status: 'pending' });
     update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: 'call_1', status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'second result' } }] });
     chunk(sessionId, 'done');
+    result(promptId, { stopReason: 'end_turn' });
+    return;
+  }
+  if (mode === 'progress' || mode === 'progress-id') {
+    // A review-style agent: progress notes between tool calls, then the final answer. Freehand omits
+    // messageId (progress); other ACP agents name each message (progress-id). Both must yield only
+    // the final message as the node output, while every message still streams to Live.
+    const say = (value, messageId) => messageId === undefined
+      ? update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: value } })
+      : chunk(sessionId, value, messageId);
+    const tool = (id) => {
+      update(sessionId, { sessionUpdate: 'tool_call', toolCallId: id, title: 'Read a.ts', kind: 'read', status: 'pending' });
+      update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: id, status: 'completed' });
+    };
+    say('I will inspect the repository. ', mode === 'progress-id' ? 'msg_a' : undefined);
+    tool('call_a');
+    say('Tests pass. Writing the review. ', mode === 'progress-id' ? 'msg_b' : undefined);
+    tool('call_b');
+    say('**Approve** ', mode === 'progress-id' ? 'msg_c' : undefined);
+    say('— the review.', mode === 'progress-id' ? 'msg_c' : undefined);
     result(promptId, { stopReason: 'end_turn' });
     return;
   }
