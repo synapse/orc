@@ -120,6 +120,36 @@ test('buildNodeTestDoc wraps the library node with its real prompt and charter s
   assert.deepEqual((withInput as unknown as { skills?: unknown[] }).skills, [], 'a node with no skills bundles none');
 });
 
+test('a feedback fixture loops once through an approval gate and delivers {{loop.feedback}}', async () => {
+  const template = nodeTemplates().planner;
+  const feedback = 'Review: <plan>old plan</plan>\n<blocking-problems>fix the empty case</blocking-problems>';
+  const doc = buildNodeTestDoc(
+    fixtureFile({ templateId: 'planner' }),
+    fixtureCase({ context: { start: 'task text', feedback } }),
+    template,
+    'test-cli',
+  ) as unknown as {
+    nodes: Array<{ id: string; type: string }>;
+    edges: Array<{ source: string; target: string; sourceHandle?: string; loop?: unknown }>;
+  };
+  assert.deepEqual(doc.nodes.map((n) => n.id), ['start', 'node', 'loop-gate', 'end']);
+  assert.ok(doc.edges.some((e) => e.source === 'loop-gate' && e.sourceHandle === 'reject' && e.target === 'node' && e.loop), 'the gate rejects into a bounded loop');
+  assert.deepEqual(validate(doc as never, [testProvider()]).issues.filter((i) => i.severity === 'error'), []);
+
+  let approvals = 0;
+  const run = await runWorkflow(doc as never, {
+    runId: 'feedback-fixture',
+    providers: [testProvider()],
+    onApproval: async () => ({ approved: ++approvals > 1, ...(approvals === 1 ? { note: feedback } : {}) }),
+  });
+  assert.equal(run.status, 'succeeded', run.error ?? '');
+  assert.equal(approvals, 2, 'the gate rejects the first pass and approves the second');
+  assert.equal(run.nodes.node.status, 'succeeded');
+  assert.equal(run.nodes.node.history?.length, 1, 'the node runs twice');
+  assert.match(String(run.nodes.node.inputs?.prompt), /<plan>old plan<\/plan>/);
+  assert.match(String(run.nodes.node.inputs?.prompt), /## Mode: revise/);
+});
+
 test('prepareCaseCwd materialises files and git state exactly as the fixture describes', () => {
   const plain = prepareCaseCwd(fixtureCase({ context: { files: { 'src/a.js': 'baseline' } } }));
   assert.equal(fs.readFileSync(path.join(plain, 'src/a.js'), 'utf8'), 'baseline');

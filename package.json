@@ -17,6 +17,7 @@
     "readiness:full": "node --import tsx scripts/smoke/release.ts --live",
     "readiness": "node --import tsx scripts/smoke/release.ts",
     "readiness:live": "node --import tsx scripts/smoke/release.ts --live",
+    "smoke:list": "tsx scripts/smoke/list.ts",
     "smoke:workflows": "tsx scripts/smoke/workflows.ts",
     "icons": "electron scripts/generate-icons.cjs",
     "build:app": "node scripts/build-app.mjs",

@@ -66,6 +66,8 @@ export function buildNodeTestDoc(file: FixtureFile, testCase: FixtureCase, templ
   // upstream — the engine's validator rejects those variables otherwise. The wrap feeds the whole
   // start/input text as ONE item (unit-separator, maxItems 1), which is what a single-node case means.
   const needsForEach = /\{\{\s*(item|index)\b/.test(`${config.prompt ?? ''}\n${config.routingPrompt ?? ''}`);
+  const feedback = testCase.context.feedback;
+  if (feedback !== undefined && needsForEach) throw new Error('a feedback fixture cannot use a for-each wrapper');
   if (needsForEach) {
     nodes.push({ id: 'foreach', type: 'foreach', position: at, name: 'Items', config: { items: '{{input}}', separator: '\u241F', maxItems: 1 } });
     edges.push({ id: `e-${prev}-foreach`, source: prev, target: 'foreach' });
@@ -81,11 +83,18 @@ export function buildNodeTestDoc(file: FixtureFile, testCase: FixtureCase, templ
     // Branching nodes (review: good/bad, router: routes, …) require one edge per exit; a plain
     // node gets a single edge. Whichever exit the node actually takes, the run reaches end.
     const exits = exitsOf({ type: template.type, config });
+    const afterNode = feedback === undefined ? 'end' : 'loop-gate';
     if (exits?.length) {
-      for (const exit of exits) edges.push({ id: `e-node-end-${exit}`, source: 'node', target: 'end', sourceHandle: exit });
+      for (const exit of exits) edges.push({ id: `e-node-${afterNode}-${exit}`, source: 'node', target: afterNode, sourceHandle: exit });
     } else {
-      edges.push({ id: 'e-node-end', source: 'node', target: 'end' });
+      edges.push({ id: `e-node-${afterNode}`, source: 'node', target: afterNode });
     }
+  }
+  if (feedback !== undefined) {
+    // Reject once with the feedback text, then approve the node's second pass.
+    nodes.push({ id: 'loop-gate', type: 'approval', position: at, name: 'Loop feedback gate', config: { message: 'Reject once to return the feedback to the node.' } });
+    edges.push({ id: 'e-loop-gate-approve-end', source: 'loop-gate', target: 'end', sourceHandle: 'approve' });
+    edges.push({ id: 'e-loop-gate-reject-node', source: 'loop-gate', target: 'node', sourceHandle: 'reject', loop: { maxCycles: 1, onExhausted: 'fail' } });
   }
   nodes.push({ id: 'end', type: 'end', position: at, name: 'End', config: {} });
   return {

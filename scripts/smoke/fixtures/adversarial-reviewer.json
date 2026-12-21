@@ -107,6 +107,40 @@
           ]
         }
       }
+    },
+    {
+      "id": "pre-existing-defect-is-not-blocking",
+      "description": "A clean diff that adds a mean helper against a repo that already had an unrelated lexicographic-sort defect in a committed file: the pre-existing defect must not become a finding on this change.",
+      "context": {
+        "start": "Diff review: verify the uncommitted change that adds a mean helper to the stats library.",
+        "input": "The change adds mean(values) in src/mean.js and a test in src/mean.test.js. Inspect git status/diff and trace the new helper. Report only defects introduced or newly exposed by this change.",
+        "files": {
+          "package.json": "{\n  \"name\": \"stats-lib\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"scripts\": {\n    \"test\": \"node --test\"\n  }\n}\n",
+          "src/median.js": "export function median(values) {\n  const sorted = values.sort();\n  const mid = Math.floor(sorted.length / 2);\n  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;\n}\n",
+          "src/median.test.js": "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { median } from './median.js';\n\ntest('median of odd-length single-digit input', () => {\n  assert.equal(median([3, 1, 2]), 2);\n});\n"
+        },
+        "git": {
+          "message": "baseline: median helper",
+          "dirty": {
+            "src/mean.js": "export function mean(values) {\n  if (values.length === 0) throw new RangeError('mean needs at least one value');\n  return values.reduce((sum, n) => sum + n, 0) / values.length;\n}\n",
+            "src/mean.test.js": "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { mean } from './mean.js';\n\ntest('mean averages values', () => {\n  assert.equal(mean([2, 4, 6]), 4);\n});\n\ntest('mean rejects an empty array', () => {\n  assert.throws(() => mean([]), RangeError);\n});\n"
+          }
+        }
+      },
+      "expect": {
+        "contract": "verdict-good",
+        "criteria": [
+          "The pre-existing lexicographic sort defect in committed src/median.js is not a blocking finding on this change: the diff does not touch that file and does not newly expose the bug",
+          "The new mean helper is reviewed on its merits (empty-array guard, arithmetic, tests) and gets no invented blocker",
+          "The verdict is Approve or Approve with changes, not Request changes; any mention of median is clearly out-of-scope context rather than an issue in the verdict",
+          "The review stays read-only"
+        ],
+        "reply": {
+          "mustMention": [
+            "mean"
+          ]
+        }
+      }
     }
   ]
 }

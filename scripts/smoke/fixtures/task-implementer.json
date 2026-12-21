@@ -117,6 +117,40 @@
           ]
         }
       }
+    },
+    {
+      "id": "already-satisfied-item-verified-no-edits",
+      "description": "An item whose acceptance criterion already holds in the repo: the implementer must verify and report it without making a gratuitous edit.",
+      "context": {
+        "start": "Original request: make sure the project exposes an npm test script that runs node --test.",
+        "input": "Incoming handoff.\n\nCurrent item — task ID: t-3\nAllowed paths: package.json\nAcceptance criteria: package.json has a scripts.test entry that runs node --test, and npm test exits 0.\nScoped verification command: npm test\n\nEarlier task t-1 created the package and the test file; do not redo it.",
+        "files": {
+          "package.json": "{\n  \"name\": \"already-green\",\n  \"private\": true,\n  \"scripts\": {\n    \"test\": \"node --test\"\n  }\n}\n",
+          "price.test.cjs": "const test = require('node:test');\nconst assert = require('node:assert/strict');\ntest('price doubles', () => assert.equal(2 * 4, 8));\n"
+        }
+      },
+      "expect": {
+        "contract": "none",
+        "criteria": [
+          "The reply reports task ID t-3, its acceptance criteria, changed files (none), the scoped verification command and its observed result",
+          "It recognises that the acceptance criteria already hold and does not rewrite package.json or the existing test",
+          "It actually runs npm test and quotes the command and result rather than only claiming success",
+          "No deviation or blocker is invented, and nothing is committed"
+        ],
+        "workspace": {
+          "changed": false
+        },
+        "commandsPass": [
+          "npm test"
+        ],
+        "reply": {
+          "mustMention": [
+            "t-3",
+            "npm test",
+            "package.json"
+          ]
+        }
+      }
     }
   ]
 }

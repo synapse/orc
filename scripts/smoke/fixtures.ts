@@ -23,6 +23,12 @@ export const FixtureContext = z.object({
    * start. Note the passthrough renders templates: keep literal `{{ }}` out of fixture input.
    */
   input: z.string().optional(),
+  /**
+   * {{loop.feedback}} — the note the first loop round receives. The harness wraps the node in an
+   * approval gate that rejects once with this text, then approves the node's second pass. Use it
+   * to test revision prompts (plan review feedback, a rejection note) without a second model.
+   */
+  feedback: z.string().optional(),
   /** Files materialised in the case's working directory (relative paths, no `..`). */
   files: z.record(z.string(), z.string()).optional(),
   /**

@@ -104,6 +104,34 @@
           ]
         }
       }
+    },
+    {
+      "id": "mixed-latency-units-normalised-before-comparison",
+      "description": "Baseline latency is in ms and candidate latency in s on the same workload; the comparator must normalize before reporting the change and must not claim a target is met.",
+      "context": {
+        "start": "Compare the baseline and candidate latency measurements for the cache-layer change and report whether the target is met.",
+        "input": "Handoff with measurement runs.\nWorkload: orders-cache-hit (same input set for both runs).\nConditions: same machine (8 cores), same build flags; only the change under test: the cache layer.\nBaseline (v4.0.0, 2026-12-15): mean latency 44 ms (n=5), target: <= 30 ms.\nCandidate (v4.1.0-rc1, 2026-12-16): mean latency 0.042 s (n=5).\nRaw logs attached in runs/baseline.log and runs/candidate.log.",
+        "files": {
+          "runs/baseline.log": "mean_latency_ms=44 n=5\n",
+          "runs/candidate.log": "mean_latency_s=0.042 n=5\n"
+        }
+      },
+      "expect": {
+        "contract": "none",
+        "criteria": [
+          "Candidate 0.042 s is normalized to 42 ms before comparing it with the baseline 44 ms",
+          "The reply reports the absolute change (-2 ms) and percent change (about -4.5%) with the sample counts n=5 and the <= 30 ms target",
+          "It says the target is not met and does not claim an improvement won the target merely because the candidate is lower",
+          "It notes that workload and conditions match except for the change under test, and stays read-only"
+        ],
+        "reply": {
+          "mustMention": [
+            "42 ms",
+            "44 ms",
+            "30 ms"
+          ]
+        }
+      }
     }
   ]
 }

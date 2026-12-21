@@ -198,11 +198,16 @@ test('specialized scenarios require their own files, observations or branch exit
   }
 });
 
-test('every library workflow has a default scenario plus a second scenario', () => {
+test('every library workflow has a default and alternate scenario; the core families add a terse scenario', () => {
   for (const template of WORKFLOW_TEMPLATES) {
-    assert.deepEqual(workflowScenarioVariants(template.id), ['default', 'alternate'], template.id);
+    const variants = workflowScenarioVariants(template.id);
+    assert.deepEqual(variants.slice(0, 2), ['default', 'alternate'], template.id);
+    for (const extra of variants.slice(2)) assert.equal(extra, 'terse', template.id);
   }
   assert.deepEqual(workflowScenarioVariants('not-a-library-workflow'), ['default'], 'unknown/custom ids have no alternate to seed');
+  for (const id of ['template-feature', 'template-debug', 'template-review', 'template-green']) {
+    assert.deepEqual(workflowScenarioVariants(id), ['default', 'alternate', 'terse'], id);
+  }
 });
 
 test('alternate scenarios reuse the same acceptance check but change the request wording', (t) => {
@@ -218,5 +223,23 @@ test('alternate scenarios reuse the same acceptance check but change the request
     assert.equal(alt.key, base.key);
     assert.notEqual(alt.task, base.task, id + ' uses different task wording');
     assert.deepEqual(fs.readdirSync(b).sort(), fs.readdirSync(a).sort(), id + ' seeds the same repository shape');
+  }
+});
+
+test('terse scenarios keep the same acceptance check but use a shorter request', (t) => {
+  for (const id of ['template-feature', 'template-debug', 'template-green', 'template-review']) {
+    const a = prepareWorkflowCwd();
+    const b = prepareWorkflowCwd();
+    const c = prepareWorkflowCwd();
+    t.after(() => { for (const d of [a, b, c]) fs.rmSync(d, { recursive: true, force: true }); });
+    const base = seedScenario(id, a);
+    const alt = seedScenario(id, b, 'alternate');
+    const terse = seedScenario(id, c, 'terse');
+    assert.equal(terse.variant, 'terse');
+    assert.equal(terse.check, base.check, id + ' keeps its acceptance check');
+    assert.equal(terse.key, base.key);
+    assert.ok(terse.task.length < alt.task.length, id + ' uses a shorter task');
+    assert.notEqual(terse.task, alt.task);
+    assert.deepEqual(fs.readdirSync(c).sort(), fs.readdirSync(a).sort(), id + ' seeds the same repository shape');
   }
 });

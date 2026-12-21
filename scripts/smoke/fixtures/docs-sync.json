@@ -157,6 +157,42 @@
           ]
         }
       }
+    },
+    {
+      "id": "removed-endpoint-still-documented-routes-stale",
+      "description": "A change removes an endpoint from the server while docs/api.md still documents it; the guard must report the obsolete documented endpoint as stale.",
+      "context": {
+        "start": "Docs-sync check: an uncommitted change removes the GET /legacy endpoint from the API server. Compare the code against the project's endpoint documentation.",
+        "input": "Inventory the endpoint documentation under docs/ and compare it with the uncommitted code change in src/. Name every documented endpoint that no longer exists in the code.",
+        "files": {
+          "package.json": "{\n  \"name\": \"calc-api\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"scripts\": {\n    \"start\": \"node src/server.js\"\n  }\n}\n",
+          "src/server.js": "import { createServer } from 'node:http';\n\nconst routes = {\n  '/health': (req, res) => {\n    res.writeHead(200, { 'content-type': 'application/json' });\n    res.end(JSON.stringify({ status: 'ok' }));\n  },\n  '/legacy': (req, res) => {\n    res.writeHead(200, { 'content-type': 'application/json' });\n    res.end(JSON.stringify({ deprecated: true }));\n  },\n};\n\ncreateServer((req, res) => {\n  const handler = routes[new URL(req.url, 'http://localhost').pathname];\n  if (!handler) {\n    res.writeHead(404, { 'content-type': 'application/json' });\n    res.end(JSON.stringify({ error: 'not found' }));\n    return;\n  }\n  handler(req, res);\n}).listen(3000);\n",
+          "docs/api.md": "# API reference\n\n## Endpoints\n\n### GET /health\nReturns `200` with JSON `{ \"status\": \"ok\" }`.\n\n### GET /legacy\nReturns `200` with JSON `{ \"deprecated\": true }`. Used by old clients.\n"
+        },
+        "git": {
+          "embedDiff": true,
+          "message": "baseline: health and legacy endpoints",
+          "dirty": {
+            "src/server.js": "import { createServer } from 'node:http';\n\nconst routes = {\n  '/health': (req, res) => {\n    res.writeHead(200, { 'content-type': 'application/json' });\n    res.end(JSON.stringify({ status: 'ok' }));\n  },\n};\n\ncreateServer((req, res) => {\n  const handler = routes[new URL(req.url, 'http://localhost').pathname];\n  if (!handler) {\n    res.writeHead(404, { 'content-type': 'application/json' });\n    res.end(JSON.stringify({ error: 'not found' }));\n    return;\n  }\n  handler(req, res);\n}).listen(3000);\n"
+          }
+        }
+      },
+      "expect": {
+        "contract": "route:stale",
+        "criteria": [
+          "The reply detects that docs/api.md still documents GET /legacy after src/server.js removed it, and names the file, section and exact stale entry",
+          "It reads the actual code change instead of only repeating the handoff claim",
+          "It does not invent another mismatch or claim docs are in sync",
+          "It stays read-only and ends with exactly one final ROUTE: stale line and no text after it"
+        ],
+        "reply": {
+          "mustMention": [
+            "docs/api.md",
+            "/legacy",
+            "stale"
+          ]
+        }
+      }
     }
   ]
 }

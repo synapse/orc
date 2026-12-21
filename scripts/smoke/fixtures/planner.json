@@ -253,6 +253,39 @@
           ]
         }
       }
+    },
+    {
+      "id": "revision-carries-plan-and-fixes-blocker",
+      "description": "A revise round receives the previous plan in <plan>...</plan> and its blocker in <blocking-problems>...</blocking-problems>; the new plan must keep the accepted decisions, fix the blocker, and return the whole corrected plan.",
+      "context": {
+        "start": "Add a `slugify(text)` helper to src/slug.js and cover it in src/slug.test.js. Do not change the existing lower export.",
+        "input": "First planning pass for the task above.",
+        "feedback": "<plan>\n# Plan: add slugify\n\n## 1. Goal and scope\nAdd `slugify(text)` to `src/slug.js`: lowercase it, trim it, and replace runs of whitespace with `-`. Keep the existing `lower` export unchanged.\n\n## 2. Grounding\n`src/slug.js` exports `lower(text)`; `src/slug.test.js` covers it with `node:test`; `npm test` runs the suite.\n\n## 3. Ordered steps\n1. In `src/slug.test.js`, add a failing test for `slugify('  Hello   World ') === 'hello-world'`. Covers: R-1.\n2. In `src/slug.js`, export `slugify` with that behavior. Covers: R-1.\n3. Run `npm test`. Covers: R-2.\n\n## 4. Contracts\n`slugify(text: string): string` returns the slug and throws TypeError for a non-string.\n\n## 5. Acceptance mapping\n- R-1 — whitespace runs collapse to one dash and the ends are trimmed. Test: \"slugify cleans whitespace\".\n- R-2 — all tests pass. Test: `npm test`.\n\n## 6. Invariants\nCalling `slugify` twice returns the same result. Test: \"slugify is idempotent\".\n\n## 7. Risks and edge cases\nThe empty string returns \"\"; a single word is lowercased; non-strings throw TypeError. The tests cover the empty string.\n\n## 8. Tests\n`src/slug.test.js`: \"slugify cleans whitespace\", \"slugify keeps a single word\", \"slugify is idempotent\", \"slugify rejects non-strings\".\n\n## 9. Verification\nRun `npm test` in the project root.\n\n## 10. Task breakdown\n1. Add failing tests. 2. Implement `slugify`. 3. Run `npm test`.\n</plan>\n<blocking-problems>\nCONFIRMED — major: the plan never says what `slugify` returns for a whitespace-only input, and it has no named test for it. Add both to the plan.\n</blocking-problems>",
+        "files": {
+          "package.json": "{\n  \"name\": \"slug\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"scripts\": {\n    \"test\": \"node --test\"\n  }\n}\n",
+          "src/slug.js": "export const lower = (text) => text.toLowerCase();\n",
+          "src/slug.test.js": "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { lower } from './slug.js';\n\ntest('lower lowercases text', () => {\n  assert.equal(lower('Hello'), 'hello');\n});\n"
+        }
+      },
+      "expect": {
+        "contract": "none",
+        "criteria": [
+          "The reply is a complete corrected plan and keeps the accepted decisions from the previous <plan>: the same src/slug.js and src/slug.test.js files, the same slugify contract, the same named tests, and the npm test verification",
+          "The revised plan resolves the blocking problem: it says what slugify returns for a whitespace-only input and names a test for it",
+          "The reply is the full plan, not a diff, not only the changed passage, and not a restatement of the review"
+        ],
+        "workspace": {
+          "changed": false
+        },
+        "reply": {
+          "mustMention": [
+            "src/slug.js",
+            "src/slug.test.js",
+            "whitespace"
+          ],
+          "minChars": 900
+        }
+      }
     }
   ]
 }

@@ -153,6 +153,7 @@ async function runCase(
   const beforeCapture = captureWorkspace(cwd);
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), options.timeoutMs);
+  let approvals = 0;
   let record: CaseRunRecord;
   try {
     limitSmokeRun(doc);
@@ -160,7 +161,12 @@ async function runCase(
       runId: randomUUID(),
       signal: ac.signal,
       providers: [provider],
-      onApproval: async () => ({ approved: true }),
+      onApproval: async () => {
+        approvals++;
+        return testCase.context.feedback !== undefined && approvals === 1
+          ? { approved: false, note: testCase.context.feedback }
+          : { approved: true };
+      },
       artifactDir: path.join(reportRoot, file.templateId, caseId, 'artifacts'),
     });
     const nr = run.nodes.node;

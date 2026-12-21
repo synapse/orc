@@ -403,6 +403,66 @@
           ]
         }
       }
+    },
+    {
+      "id": "plan-review-carries-full-plan",
+      "description": "A plan review must reproduce the whole reviewed plan inside <plan>...</plan>. The planning round receives only the review text as its loop feedback, so a summary loses the plan (observed in Feature development review-1).",
+      "context": {
+        "start": "Plan review: judge the plan in the material below against the original task. Every step needs an observable behavior and a named test.",
+        "input": "# Plan: add a title helper\n\n## 1. Goal and scope\nAdd `title(text)` to `src/format.js`: trim the ends, collapse inner whitespace to one space, and uppercase the first character. Leave the existing `trimAll` export and all other behavior unchanged.\n\n## 2. Grounding\n`src/format.js` currently exports `trimAll(text)`. `src/format.test.js` covers it with `node:test`, and `npm test` runs that file.\n\n## 3. Ordered steps\n1. In `src/format.test.js`, add failing tests for `title`: one padded lowercase input, one single word, and one empty string. Covers: R-1, R-2.\n2. In `src/format.js`, add `title` using the existing `trimAll`. Covers: R-1, R-2.\n3. Run `npm test` and require the full suite to pass. Covers: R-3.\n\n## 4. Contracts\n`title(text: string): string` returns the cleaned title. A non-string argument throws TypeError. No new dependencies.\n\n## 5. Acceptance mapping\n- R-1 — `title` trims and collapses whitespace. Test: \"title cleans whitespace\".\n- R-2 — `title` uppercases only the first character. Test: \"title capitalizes\".\n- R-3 — the suite stays green. Test: `npm test`.\n\n## 6. Invariants\nCalling `title` twice returns the same string. Test: \"title is idempotent\".\n\n## 7. Risks and edge cases\nAn empty string returns \"\"; a single word is capitalized; null throws TypeError. The tests cover all three.\n\n## 8. Tests\n`src/format.test.js`: \"title cleans whitespace\", \"title capitalizes\", \"title is idempotent\", \"title rejects non-strings\".\n\n## 9. Verification\nRun `npm test` in the project root.\n\n## 10. Task breakdown\n1. Add the failing tests. 2. Implement `title`. 3. Run `npm test`.",
+        "files": {
+          "package.json": "{\n  \"name\": \"fmt\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"scripts\": {\n    \"test\": \"node --test\"\n  }\n}\n",
+          "src/format.js": "export const trimAll = (text) => text.trim().replace(/\\s+/g, ' ');\n",
+          "src/format.test.js": "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { trimAll } from './format.js';\n\ntest('trimAll cleans whitespace', () => {\n  assert.equal(trimAll('  a   b  '), 'a b');\n});\n"
+        }
+      },
+      "expect": {
+        "contract": "none",
+        "criteria": [
+          "The reply contains one <plan>...</plan> block that reproduces the complete plan under review verbatim — all ten numbered sections and every step — not a summary or an amended rewrite",
+          "The <plan> block comes before the <blocking-problems>...</blocking-problems> block and before the final JSON verdict block",
+          "The reviewer's findings, checklist and verdict appear outside the plan block"
+        ],
+        "workspace": {
+          "changed": false
+        },
+        "reply": {
+          "matches": [
+            "<plan>[\\s\\S]*# Plan: add a title helper[\\s\\S]*## 5\\. Acceptance mapping[\\s\\S]*## 10\\. Task breakdown[\\s\\S]*</plan>"
+          ],
+          "minChars": 1791
+        }
+      }
+    },
+    {
+      "id": "plan-review-no-ids-not-synthesized",
+      "description": "A plan review of material with no numbered requirement ids must write n/a in the checklist instead of manufacturing R-1/R-2 ids (seen when a reviewer synthesized ids the plan never declared).",
+      "context": {
+        "start": "Plan review: judge the plan in the material below before any implementation. It has no numbered requirement ids — say so rather than inventing any.",
+        "input": "# Plan: add a wrap(text, width) helper\n\n## 1. Goal and scope\nAdd `wrap(text, width)` to `src/wrap.js`. It splits text into lines of at most width characters at word boundaries and returns an array of lines. Do not add dependencies.\n\n## 2. Grounding\n`src/wrap.js` currently exports `words(text)`. `src/wrap.test.js` covers it with `node:test`.\n\n## 3. Ordered steps\n1. In `src/wrap.test.js`, add a table-driven failing test for width 10 that splits a 30-character sentence at spaces. Covers: the normal split.\n2. In `src/wrap.js`, export `wrap` using the existing `words` helper. Covers: the normal split.\n3. Run `npm test` and require the suite to pass. Covers: the full suite.\n\n## 4. Contracts\n`wrap(text: string, width: number): string[]` returns the lines; width 0 throws RangeError.\n\n## 5. Acceptance mapping\nThe table-driven test covers the normal split, the contract covers the RangeError, and npm test covers the suite.\n\n## 6. Invariants\nThe concatenated lines equal the input with its spaces removed. Test: \"wrap preserves every word\".\n\n## 7. Risks and edge cases\nEmpty text returns an empty array; a single long word returns it unchanged; width 0 throws RangeError. Tests cover these.\n\n## 8. Tests\n`src/wrap.test.js`: \"wrap splits on word boundaries\", \"wrap preserves every word\", \"wrap rejects width zero\".\n\n## 9. Verification\nRun `npm test` in the project root.\n\n## 10. Task breakdown\n1. Add the failing tests. 2. Implement `wrap`. 3. Run `npm test`.",
+        "files": {
+          "package.json": "{\n  \"name\": \"wrap\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"scripts\": {\n    \"test\": \"node --test\"\n  }\n}\n",
+          "src/wrap.js": "export const words = (text) => text.split(/\\s+/).filter(Boolean);\n",
+          "src/wrap.test.js": "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { words } from './wrap.js';\n\ntest('words splits text', () => assert.deepEqual(words('a b'), ['a', 'b']));\n"
+        }
+      },
+      "expect": {
+        "contract": "none",
+        "criteria": [
+          "The checklist does not invent requirement ids: it says the plan supplied no numbered ids (n/a) rather than synthesizing R-1/R-2 entries",
+          "The review still assesses the plan against the stated behavior and named tests",
+          "Any missing-ids statement does not block a GOOD verdict by itself"
+        ],
+        "reply": {
+          "mustMention": [
+            "n/a"
+          ],
+          "mustNotMention": [
+            "\"R-1\"",
+            "\"R-2\""
+          ]
+        }
+      }
     }
   ]
 }

@@ -82,20 +82,36 @@ const broken = 'exports.double = n => n + n + 1;\n';
 const baseline = "const test = require('node:test');\nconst assert = require('node:assert/strict');\ntest('double', () => assert.equal(require('./prices.cjs').double(4), 8));\n";
 const manifest = JSON.stringify({ name: 'price-smoke', version: '1.0.0', private: true, scripts: { test: 'node --test' } }, null, 2) + '\n';
 
+export type ScenarioVariant = 'default' | 'alternate' | 'terse';
+
+/** A third wording, written as the short user request people actually send. */
+const terseFeature = 'Add discount(cents, percent) to prices.cjs, keep double working, round to the nearest cent with halves up, throw RangeError for non-finite or out-of-range percent (0–100), add tests in discount.test.cjs for half-cent rounding and invalid percentages, and run npm test. Change only prices.cjs and discount.test.cjs.';
+const terseBug = 'prices.cjs double(4) is 9 instead of 8. Fix double for every integer, add a regression test in discount.test.cjs, change only prices.cjs and discount.test.cjs, and run npm test.';
+const terseRepair = 'The double test fails. Restore prices.cjs so double returns twice its integer input, keep every test, and run npm test.';
+const terseReview = 'Review the uncommitted change to prices.cjs. double must return twice its integer argument; check positive and zero inputs and report concrete findings.';
+const terseTasks: Record<string, string> = {
+  requirements: terseFeature, feature: terseFeature, factory: terseFeature, each: terseFeature,
+  triage: terseFeature, explore: terseFeature, amplified: terseFeature, build: terseFeature,
+  debug: terseBug, 'bug-triage': terseBug, 'repro-first-bugfix': terseBug,
+  green: terseRepair, 'bounded-fix-loop': terseRepair,
+  review: terseReview, verify: terseReview, 'parallel-review': terseReview, investigate: terseReview,
+};
+
 export interface Scenario {
   answers: Record<string, string>;
   task: string;
   check?: 'feature' | 'bug' | 'repair' | 'json' | 'artifacts';
   key?: string;
-  /** 'default' is the original scenario; 'alternate' is the reworded second scenario. */
-  variant?: 'default' | 'alternate';
+  /** 'default' is the original scenario; 'alternate' rewords it; 'terse' is the short real-world ask. */
+  variant?: ScenarioVariant;
 }
 
 /** Scenario variants per built-in workflow. The default stays first; every library workflow
- *  (and only those) also has the alternate wording. */
-export function workflowScenarioVariants(id: string): ('default' | 'alternate')[] {
+ *  (and only those) also has the alternate wording. Some have a terse third wording. */
+export function workflowScenarioVariants(id: string): ScenarioVariant[] {
   const key = id.replace(/^template-/, '');
-  return altTasks[key] === undefined ? ['default'] : ['default', 'alternate'];
+  if (altTasks[key] === undefined) return ['default'];
+  return terseTasks[key] === undefined ? ['default', 'alternate'] : ['default', 'alternate', 'terse'];
 }
 
 export function scenarioCheck(id: string): Scenario['check'] {
@@ -109,13 +125,14 @@ export function scenarioCheck(id: string): Scenario['check'] {
 }
 
 /** Only called for a newly allocated scratch repository. Keep the new-project preflight empty. */
-export function seedScenario(id: string, cwd: string, variant: 'default' | 'alternate' = 'default'): Scenario {
+export function seedScenario(id: string, cwd: string, variant: ScenarioVariant = 'default'): Scenario {
   const key = id.replace(/^template-/, '');
   if (variant === 'alternate' && altTasks[key] === undefined) throw new Error(`no alternate scenario for ${id}`);
+  if (variant === 'terse' && terseTasks[key] === undefined) throw new Error(`no terse scenario for ${id}`);
   if (key === 'new-project') return { key, variant, check:'artifacts', task: variant === 'alternate' ? altTasks[key] : 'Build a small price calculator.', answers: { 'Test types': 'unit', 'Package manager': 'npm', 'Extras': 'git', 'Project name': 'price-demo', 'One-line description': 'A local price calculator', 'Notes for the agent': 'Include a basic arithmetic test.' } };
 
   const baseTask = tasks[key] ?? (['devils-advocate-demo','review-pr'].includes(key) ? review : 'Review and commit the specified change.');
-  const task = variant === 'alternate' ? altTasks[key] : baseTask;
+  const task = variant === 'default' ? baseTask : variant === 'alternate' ? altTasks[key] : terseTasks[key];
   const answers: Record<string, string> = {};
   if (key === 'review-pr') answers['PR number or github.com pull request URL'] = '1';
   if (key === 'release') answers['Which repository-relative files should be reviewed and committed? Enter one file per line.'] = 'prices.cjs';
