@@ -88,7 +88,7 @@ export function Library({ library, templates, mode, onEdit, onAddNode, onNewNode
   );
 
   const sectionTitle = (
-    <div className="library-section-title mb-2 mt-2 flex items-center justify-between px-1 text-[10px] font-semibold tracking-[0.09em] text-muted-foreground">
+    <div className="library-section-title mb-2 mt-2 flex items-center justify-between px-4 text-[10px] font-semibold tracking-[0.09em] text-muted-foreground">
       <span>{filter === 'All' ? 'ALL NODES' : filter.toUpperCase()}</span>
       <span className="tabular-nums">{entries.length}</span>
     </div>
@@ -126,26 +126,32 @@ export function Library({ library, templates, mode, onEdit, onAddNode, onNewNode
         </div>
       )}
       {mode === 'nodes' && (
-        <div className="flex min-h-0 flex-1 flex-col px-3 pb-3.5">
+        <div className="flex min-h-0 flex-1 flex-col">
           {sectionTitle}
           {entries.length === 0 ? (
-            <Empty className="flex-1 py-6">
-              <EmptyHeader><EmptyMedia><Icon name="search" /></EmptyMedia><EmptyTitle>{emptyTitle}</EmptyTitle><EmptyDescription>{emptyDescription}</EmptyDescription></EmptyHeader>
-            </Empty>
+            <div className="flex min-h-0 flex-1 flex-col px-3 pb-3.5">
+              <Empty className="flex-1 py-6">
+                <EmptyHeader><EmptyMedia><Icon name="search" /></EmptyMedia><EmptyTitle>{emptyTitle}</EmptyTitle><EmptyDescription>{emptyDescription}</EmptyDescription></EmptyHeader>
+              </Empty>
+            </div>
           ) : (
             <ScrollFade edges={['top', 'bottom']} fadeFrom="var(--sidebar)" className="flex min-h-0 flex-1 flex-col">
               <ScrollArea className="library-scroll min-h-0 flex-1" data-testid="library-scroll">
-                <ul className="library-nodes space-y-1" aria-label="Node library">
-                  {entries.map((entry) => renderRow(entry))}
-                </ul>
+                {/* The pane's horizontal and bottom padding lives inside the ScrollArea so the
+                    scrollbar reaches the pane's right edge; rows keep their 12px inset. */}
+                <div className="px-3 pb-3.5">
+                  <ul className="library-nodes space-y-1" aria-label="Node library">
+                    {entries.map((entry) => renderRow(entry))}
+                  </ul>
+                </div>
               </ScrollArea>
             </ScrollFade>
           )}
         </div>
       )}
       {mode === 'workflows' && (
-        <div className="flex min-h-0 flex-1 flex-col px-3 pb-3.5">
-          <WorkflowLibrary scrollList templates={templates} onAdd={onAddWorkflow} onNew={onNewWorkflow} onImport={onImportWorkflow} disabled={disabled} community={community} />
+        <div className="flex min-h-0 flex-1 flex-col">
+          <WorkflowLibrary scrollList scrollPadding templates={templates} onAdd={onAddWorkflow} onNew={onNewWorkflow} onImport={onImportWorkflow} disabled={disabled} community={community} />
         </div>
       )}
       {mode === 'nodes' && (

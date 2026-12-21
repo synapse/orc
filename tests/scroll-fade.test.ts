@@ -69,6 +69,21 @@ test('nodes and skills libraries pin the section title outside the scroll area',
   }
 });
 
+test('nodes and skills panes pad their rows inside the ScrollArea', () => {
+  // The ScrollArea must span the pane so its scrollbar reaches the sidebar edge; the pane's
+  // horizontal and bottom padding therefore lives inside the scroller, not on the region wrapper.
+  for (const file of ['../src/renderer/components/Library.tsx', '../src/renderer/components/skills/SkillsLibrary.tsx']) {
+    const source = readFileSync(new URL(file, import.meta.url), 'utf8');
+    const region = source.match(/<div className="(flex min-h-0 flex-1 flex-col[^"]*)">\s*(?:\{sectionTitle\}|<div className="library-section-title)/);
+    assert.ok(region, `${file}: pinned-title region not found`);
+    assert.equal(region[1], 'flex min-h-0 flex-1 flex-col', `${file}: region wrapper must not carry padding`);
+    const area = source.match(/<ScrollArea className="library-scroll[\s\S]*?<\/ScrollArea>/);
+    assert.ok(area, `${file}: ScrollArea not found`);
+    assert.match(area[0], /<div className="px-3 pb-3\.5">/, `${file}: rows must be padded inside the ScrollArea`);
+    assert.match(source, /library-section-title[^"]*\bpx-4\b/, `${file}: section title keeps its 16px inset`);
+  }
+});
+
 test('workflow picker dialog fades its list toward the dialog background, not the sidebar token', () => {
   const dialog = readFileSync(new URL('../src/renderer/components/WorkflowPickerDialog.tsx', import.meta.url), 'utf8');
   assert.match(dialog, /fadeFrom="var\(--background\)"/, 'the modal host owns a --background surface; the fade must match it');

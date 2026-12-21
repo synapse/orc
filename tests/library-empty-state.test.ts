@@ -8,10 +8,11 @@ const banner = read('../src/renderer/components/CommunityBadge.tsx');
 
 test('empty branch lives in a full-height flex region so the slate centers in the pane body', () => {
   // The full-height column now sits outside the ternary (it also pins the section title),
-  // so assert the wiring that keeps the empty branch inside it.
-  const region = library.match(/<div className="flex min-h-0 flex-1 flex-col px-3 pb-3\.5">\s*\{sectionTitle\}\s*\{entries\.length === 0 \? \([\s\S]*?\) : \(/);
-  assert.ok(region, 'empty branch not found inside a full-height flex column');
-  assert.match(region[0], /<Empty className="[^"]*flex-1/, 'empty block grows to fill the region (Empty base classes center its content)');
+  // so assert the wiring that keeps the empty branch inside it — and the padded wrapper
+  // that replaces the region's old horizontal padding, since the empty branch has no
+  // ScrollArea of its own to carry it.
+  const region = library.match(/<div className="flex min-h-0 flex-1 flex-col">\s*\{sectionTitle\}\s*\{entries\.length === 0 \? \(\s*<div className="flex min-h-0 flex-1 flex-col px-3 pb-3\.5">\s*<Empty className="[^"]*flex-1/);
+  assert.ok(region, 'empty branch not found inside a full-height flex column with a padded wrapper');
 });
 
 test('non-empty rows keep the top-aligned list inside the ScrollArea', () => {

@@ -56,6 +56,24 @@ export async function runSidebar(env: SmokeEnv) {
     await check(`document.querySelector('[data-testid="nav-rail"] button[aria-pressed="true"]')?.getAttribute('aria-label') === ${JSON.stringify(activeBefore)}`, `${activeBefore} stays active while the sidebar is closed`);
     await click('[data-testid="library-toggle"]');
     await wait(`Math.abs(document.querySelector('[data-panel-id="orc-library"]').getBoundingClientRect().width - 320) <= 2`, 'sidebar restored after the active-item pin');
+    // Every sidebar section must let its ScrollArea span the full pane width so the scrollbar
+    // touches the sidebar edge; the list padding lives inside the scroller instead. The sweep
+    // runs only after the final restore above: a collapsed panel makes both right edges
+    // coincide and the flush check would pass vacuously.
+    // Automations renders no ScrollArea in its empty state, and useAutomations re-lists only on
+    // mount, so seed the automation before entering the pane and delete it before returning.
+    const demo = await js<{ id: string; workflowId: string } | null>(`const project = (await window.orc.listProjects()).find((p) => p.name === 'Orc demo'); return project && project.workflows.length ? { id: project.id, workflowId: project.workflows[0].id } : null;`);
+    if (!demo) throw new Error('expected the seeded demo project with a workflow');
+    const automationId = await js<string>(`const automation = await window.orc.saveAutomation({ title: 'Smoke geometry sweep', workflowId: ${JSON.stringify(demo.workflowId)}, projectId: ${JSON.stringify(demo.id)}, timing: { kind: 'every', everySeconds: 3600 }, active: false }); return automation.id;`);
+    try {
+      for (const label of ['Workflows', 'Automations', 'Nodes library', 'Skills library', 'Projects']) {
+        await click(`[data-testid="nav-rail"] [aria-label="${label}"]`);
+        await wait(`document.querySelector('.library-pane [data-slot="scroll-area"]')`, `${label} renders a scroll area`);
+        await check(`Math.abs(document.querySelector('.library-pane [data-slot="scroll-area"]').getBoundingClientRect().right - document.querySelector('.library-pane').getBoundingClientRect().right) <= 1`, `${label} scroll area reaches the pane's right edge`);
+      }
+    } finally {
+      await js(`await window.orc.deleteAutomation(${JSON.stringify(automationId)})`);
+    }
 }
 
 

@@ -102,12 +102,14 @@ function WorkflowCard({ template, source, disabled, onPreview, onAdd }: {
   );
 }
 
-export function WorkflowLibrary({ templates, onAdd, onNew, onImport, disabled = false, scrollList = false, twoColumn = false, community, fadeFrom = 'var(--sidebar)' }: {
+export function WorkflowLibrary({ templates, onAdd, onNew, onImport, disabled = false, scrollList = false, twoColumn = false, scrollPadding = false, community, fadeFrom = 'var(--sidebar)' }: {
   templates: Workflow[]; onAdd: (template: Workflow) => void; onNew: () => void; onImport: () => void; disabled?: boolean;
   /** Bound the template list to the available height so the modal's search and actions stay put. */
   scrollList?: boolean;
   /** Pair template cards two per row; wide hosts only (the sidebar pane stays single-column). */
   twoColumn?: boolean;
+  /** Sidebar host only: own the pane's px-3/pb-3.5 so the ScrollArea spans the full pane width. */
+  scrollPadding?: boolean;
   /** The validated community catalog; when present, a Library | Community toggle switches views. */
   community?: CommunityState;
   /** Background token the list fades run from; pass the host pane's background (sidebar vs. modal). */
@@ -158,7 +160,7 @@ export function WorkflowLibrary({ templates, onAdd, onNew, onImport, disabled = 
   );
 
   return (
-    <div className={scrollList ? 'flex h-full min-h-0 flex-col' : undefined}>
+    <div className={cn(scrollList && 'flex h-full min-h-0 flex-col', scrollPadding && 'px-3 pb-3.5') || undefined}>
       {community ? (
         <div className="mb-2 flex gap-1 rounded-lg border border-border/70 bg-muted/40 p-0.5" role="tablist" aria-label="Workflow source">
           {(['library', 'community'] as const).map((value) => (
@@ -185,8 +187,10 @@ export function WorkflowLibrary({ templates, onAdd, onNew, onImport, disabled = 
         </div>
       )}
       {scrollList ? (
-        <ScrollFade edges={['top', 'bottom']} fadeFrom={fadeFrom} className="flex min-h-0 flex-1 flex-col">
-          <ScrollArea className="min-h-0 flex-1">{cards}</ScrollArea>
+        <ScrollFade edges={['top', 'bottom']} fadeFrom={fadeFrom} className={cn('flex min-h-0 flex-1 flex-col', scrollPadding && '-mx-3')}>
+          {/* The cards re-take the root's horizontal inset inside the ScrollArea; the root's
+              pb-3.5 already spaces them above the pinned buttons, so no bottom padding here. */}
+          <ScrollArea className="min-h-0 flex-1">{scrollPadding ? <div className="px-3">{cards}</div> : cards}</ScrollArea>
         </ScrollFade>
       ) : cards}
       {!isCommunity && (
