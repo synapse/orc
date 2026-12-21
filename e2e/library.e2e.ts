@@ -47,7 +47,14 @@ export async function runLibrary(env: SmokeEnv) {
     await check(`(() => { const content = document.querySelector('[data-slot="dropdown-menu-content"]'); return !!content && ['Export', 'Duplicate', 'Reset defaults'].every(item => content.textContent.includes(item)); })()`, 'node modal footer menu groups export, duplicate and reset defaults');
     await focusWidget('[data-slot="dropdown-menu-content"] [role="menuitem"]');
     await wait(`(() => { const item = document.activeElement; const content = document.querySelector('[data-slot="dropdown-menu-content"]'); return item?.getAttribute('role')==='menuitem' && !!item.closest('[data-slot="dropdown-menu-content"]') && getComputedStyle(item).backgroundColor !== getComputedStyle(content).backgroundColor; })()`, 'menu items highlight on hover and focus');
-    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+    // The menu's dismiss listener attaches after the popup mounts. Re-send Escape until it
+    // closes, as the select helper does, instead of assuming the first key event lands.
+    for (let attempt = 0; attempt < 5; attempt++) {
+      if (!await js<boolean>('return !!document.querySelector(\'[data-slot="dropdown-menu-content"]\')')) break;
+      win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+      win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
     await wait(`!document.querySelector('[data-slot="dropdown-menu-content"]')`, 'Escape closes the node modal footer menu');
     // Shrink the window so the prompt tab overflows the modal body; the footer must stay pinned.
     // setContentSize (not setSize) keeps the innerHeight checks frame-independent on Windows, where
@@ -62,5 +69,4 @@ export async function runLibrary(env: SmokeEnv) {
     await check(`!(await window.orc.getLibrary()).some(n=>n.name==='Cancelled reviewer')`, 'cancelled node draft is discarded');
     await wait(`!document.querySelector('[data-testid="node-editor"][data-open]')`, 'node modal closes after cancel');
 }
-
 

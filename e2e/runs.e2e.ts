@@ -125,8 +125,8 @@ export async function runRetryChecks(env: SmokeEnv) {
         if (options.filters?.[0].extensions.join() !== 'log,txt') throw new Error('Run output export must offer a log file');
         return { canceled: false, filePath: logsFile };
       }) as typeof dialog.showSaveDialog;
-      await wait(`document.querySelector('[aria-label="Save output to file"]')`, 'save output action available');
-      await click('[aria-label="Save output to file"]');
+      await wait(`document.querySelector('[aria-label="Save output summary"]')`, 'save output action available');
+      await click('[aria-label="Save output summary"]');
       await wait(`[...document.querySelectorAll('[data-sonner-toast]')].some(el=>el.textContent.includes('Logs saved'))`, 'run output saved to a file');
       if (!fs.readFileSync(logsFile, 'utf8').trim()) throw new Error('Exported run output was empty');
     } finally {

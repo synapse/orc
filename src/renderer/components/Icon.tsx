@@ -1,5 +1,5 @@
 import {
-  Sun, Moon, Monitor, Activity, ArrowDownToLine, ArrowLeft, ArrowRight, Blocks, BookOpen, Bot, Braces, Brain, Bug, Check,
+  Sun, Moon, Monitor, Activity, ArrowDown, ArrowDownToLine, ArrowLeft, ArrowRight, Blocks, BookOpen, Bot, Braces, Brain, Bug, Check,
   ChevronDown, ChevronUp, ChevronRight, CircleAlert, CircleCheck, CircleDashed, Clock3, Compass, Copy, FileSearch,
   FileText, Flag, FlaskConical, Folder, FolderOpen, Gauge, GitBranch, GripVertical, Hammer, Info,
   Layers, LayoutGrid, Lightbulb, ListChecks, ListFilter, LockKeyhole, Maximize2, MessagesSquare,
@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 
 const icons: Record<string, LucideIcon> = {
-  sun: Sun, moon: Moon, monitor: Monitor, activity: Activity, 'arrow-down-to-line': ArrowDownToLine, 'arrow-left': ArrowLeft, 'arrow-right': ArrowRight,
+  sun: Sun, moon: Moon, monitor: Monitor, activity: Activity, 'arrow-down': ArrowDown, 'arrow-down-to-line': ArrowDownToLine, 'arrow-left': ArrowLeft, 'arrow-right': ArrowRight,
   blocks: Blocks, 'book-open': BookOpen, bot: Bot, braces: Braces, brain: Brain, bug: Bug, check: Check,
   'chevron-down': ChevronDown, 'chevron-up': ChevronUp, 'chevron-right': ChevronRight, 'circle-alert': CircleAlert, 'circle-check': CircleCheck,
   'circle-dashed': CircleDashed, 'clock-3': Clock3, compass: Compass, copy: Copy, 'file-search': FileSearch,

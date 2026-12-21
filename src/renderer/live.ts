@@ -1,4 +1,5 @@
 import type { RunEvent } from '../core/schema.ts';
+import { normalizeToolStatus } from './utils/live-view-policy.ts';
 
 export type LiveKind = 'text' | 'thinking' | 'code' | 'log' | 'error';
 
@@ -10,6 +11,10 @@ export interface LiveEntry {
   text: string;
   language?: string;
   ts: string;
+  /** Provenance for flat/plan entries: `stderr` is a stream, not a severity; `plan` is an ACP checklist. */
+  source?: 'stderr' | 'plan';
+  /** Provider-supplied tool status (ACP), e.g. running / completed / failed. Absent when unknown. */
+  status?: string;
 }
 
 type Mode = 'replace' | 'append';
@@ -25,6 +30,8 @@ interface Block {
   /** True only for a provider signal that a new call/occurrence is starting (e.g. tool_execution_start):
    * reusing a known key then starts a new entry instead of replacing the previous occurrence. */
   fresh?: boolean;
+  source?: LiveEntry['source'];
+  status?: string;
 }
 
 /**
@@ -108,7 +115,12 @@ function toolText(name: unknown, args: unknown): string {
 const keyFor = (nodeId: string, messageId: string, index: number, kind: LiveKind) => `${nodeId}\u0000${messageId}\u0000${index}\u0000${kind}`;
 
 /**
- * Build the Live tab's group history from persisted events in a single pass.
+ * Incremental builder for the Live tab's group history.
+ *
+ * Feed each event batch as it arrives — before the raw event log caps its input — so evicting
+ * old raw records can never rewrite groups already built (a dropped tool start or earlier text
+ * would otherwise rename or resurrect later groups). Sealed groups are frozen and reused by
+ * identity across snapshots; only the open group per node mutates.
  *
  * Rules (shared by every provider):
  * - chat/thinking blocks always start a new group and seal whatever was open before them
@@ -120,35 +132,46 @@ const keyFor = (nodeId: string, messageId: string, index: number, kind: LiveKind
  *   reusing an id that is already in the group
  * - every group is retained, in stream order, as an immutable history entry
  */
-export function liveGroups(events: RunEvent[]): LiveGroup[] {
-  const groups: LiveGroup[] = [];
-  const cursors = new Map<string, Cursor>();
+export class LiveBuilder {
+  private groups: LiveGroup[] = [];
+  private cursors = new Map<string, Cursor>();
 
-  const cursorFor = (nodeId: string): Cursor => {
-    let cursor = cursors.get(nodeId);
+  private cursorFor(nodeId: string): Cursor {
+    let cursor = this.cursors.get(nodeId);
     if (!cursor) {
       cursor = { state: emptyNodeState(), openGroupIndex: -1, blockIndex: new Map(), rebirths: 0 };
-      cursors.set(nodeId, cursor);
+      this.cursors.set(nodeId, cursor);
     }
     return cursor;
-  };
+  }
 
-  const groupKindFor = (kind: LiveKind): LiveGroup['kind'] =>
-    kind === 'code' ? 'tools' : kind === 'text' ? 'chat' : kind === 'thinking' ? 'thinking' : 'flat';
+  private groupKindFor(kind: LiveKind): LiveGroup['kind'] {
+    return kind === 'code' ? 'tools' : kind === 'text' ? 'chat' : kind === 'thinking' ? 'thinking' : 'flat';
+  }
 
-  // Fold the block into an existing entry of the tail group, or create a new group for it.
-  const applyBlock = (cursor: Cursor, block: Block, event: RunEvent) => {
+  private seal(index: number) {
+    const group = this.groups[index];
+    group.sealed = true;
+    for (const entry of group.entries) Object.freeze(entry);
+    Object.freeze(group.entries);
+    Object.freeze(group);
+  }
+
+  /** Fold the block into an existing entry of the tail group, or create a new group for it. */
+  private applyBlock(cursor: Cursor, block: Block, event: RunEvent) {
     if (block.mode === 'replace' && !block.text) return;
 
     let key = block.key;
     const located = cursor.blockIndex.get(block.key);
     if (located !== undefined) {
-      const group = groups[located.groupIndex];
+      const group = this.groups[located.groupIndex];
       const existing = group.entries[located.entryIndex];
       if (!group.sealed && !block.fresh) {
         existing.ts = event.ts;
         existing.text = block.mode === 'append' ? existing.text + (block.newline && existing.text ? '\n' : '') + block.text : block.text;
         existing.language = block.language ?? existing.language;
+        existing.source = block.source ?? existing.source;
+        existing.status = block.status ?? existing.status;
         return;
       }
       // The identity is being reused: either it belongs to a sealed group, or the provider
@@ -164,9 +187,9 @@ export function liveGroups(events: RunEvent[]): LiveGroup[] {
 
     // A tool-call block with the same node as the open tools group extends it.
     if (block.kind === 'code' && cursor.openGroupIndex >= 0) {
-      const tail = groups[cursor.openGroupIndex];
+      const tail = this.groups[cursor.openGroupIndex];
       if (tail.kind === 'tools') {
-        const entry: LiveEntry = { key, nodeId: block.nodeId, kind: 'code', text: block.text, language: block.language, ts: event.ts };
+        const entry: LiveEntry = { key, nodeId: block.nodeId, kind: 'code', text: block.text, language: block.language, ts: event.ts, ...(block.source ? { source: block.source } : {}), ...(block.status ? { status: block.status } : {}) };
         tail.entries.push(entry);
         cursor.blockIndex.set(block.key, { groupIndex: cursor.openGroupIndex, entryIndex: tail.entries.length - 1 });
         return;
@@ -175,67 +198,105 @@ export function liveGroups(events: RunEvent[]): LiveGroup[] {
 
     // Otherwise close the open group of this node (it is final from here on) and start a new one.
     if (cursor.openGroupIndex >= 0) {
-      groups[cursor.openGroupIndex].sealed = true;
+      this.seal(cursor.openGroupIndex);
       cursor.openGroupIndex = -1;
     }
-    const entry: LiveEntry = { key, nodeId: block.nodeId, kind: block.kind, text: block.text, language: block.language, ts: event.ts };
-    const groupIndex = groups.push({
-      key, kind: groupKindFor(block.kind), nodeId: block.nodeId, ts: event.ts, entries: [entry], sealed: false,
+    const entry: LiveEntry = { key, nodeId: block.nodeId, kind: block.kind, text: block.text, language: block.language, ts: event.ts, ...(block.source ? { source: block.source } : {}), ...(block.status ? { status: block.status } : {}) };
+    const groupIndex = this.groups.push({
+      key, kind: this.groupKindFor(block.kind), nodeId: block.nodeId, ts: event.ts, entries: [entry], sealed: false,
     }) - 1;
     cursor.openGroupIndex = groupIndex;
     cursor.blockIndex.set(block.key, { groupIndex, entryIndex: 0 });
-  };
+  }
 
-  for (const event of events) {
-    if (event.type === 'stderr') {
-      const cursor = cursorFor(event.nodeId);
+  /** Feed a batch of events, folding into the open groups. Safe to call before raw retention caps input. */
+  feed(events: RunEvent[]) {
+    for (const event of events) {
+      if (event.type === 'stderr') {
+      const cursor = this.cursorFor(event.nodeId);
       const state = cursor.state;
       state.plainOpen = false;
       if (!state.stderrOpen) { state.stderrRun++; state.stderrOpen = true; }
-      applyBlock(cursor, { key: `${event.nodeId}\u0000stderr\u0000${state.stderrRun}`, nodeId: event.nodeId, kind: 'error', text: event.text, mode: 'append', newline: true }, event);
+      this.applyBlock(cursor, { key: `${event.nodeId}\u0000stderr\u0000${state.stderrRun}`, nodeId: event.nodeId, kind: 'log', source: 'stderr', text: event.text, mode: 'append', newline: true }, event);
       continue;
     }
     if (event.type === 'acp') {
       // ACP progress is already normalized by the backend; render it without re-parsing protocol payloads.
-      const cursor = cursorFor(event.nodeId);
+      const cursor = this.cursorFor(event.nodeId);
       cursor.state.plainOpen = false;
       cursor.state.stderrOpen = false;
-      for (const block of acpBlocks(event, event.nodeId)) applyBlock(cursor, block, event);
+      for (const block of acpBlocks(event, event.nodeId)) this.applyBlock(cursor, block, event);
       continue;
     }
     if (event.type !== 'stdout') continue;
-    const cursor = cursorFor(event.nodeId);
+    const cursor = this.cursorFor(event.nodeId);
     const state = cursor.state;
     state.stderrOpen = false;
     const blocks = parseStdout(event.text, event as StdoutEvent, state);
     if (blocks && blocks.length) {
       state.plainOpen = false;
-      for (const block of blocks) applyBlock(cursor, block, event);
+      for (const block of blocks) this.applyBlock(cursor, block, event);
       continue;
     }
     if (blocks) continue; // recognized provider metadata with nothing to show
     if (!event.text) continue;
     if (!state.plainOpen) { state.plainRun++; state.plainOpen = true; }
-    applyBlock(cursor, { key: `${event.nodeId}\u0000plain\u0000${state.plainRun}`, nodeId: event.nodeId, kind: 'log', text: event.text, mode: 'append', newline: true }, event);
+    this.applyBlock(cursor, { key: `${event.nodeId}\u0000plain\u0000${state.plainRun}`, nodeId: event.nodeId, kind: 'log', text: event.text, mode: 'append', newline: true }, event);
+    }
   }
 
-  // History is frozen: every group is final and immutable.
-  for (const group of groups) {
-    group.sealed = true;
-    for (const entry of group.entries) Object.freeze(entry);
-    Object.freeze(group.entries);
-    Object.freeze(group);
+  /** Seal every open group and forget the open cursors, so snapshot() reports no active keys.
+   * The explicit end-of-stream signal: callers invoke it when the run settles or when seeding
+   * a historical run — never inferred from run status at render time. Feeding more events
+   * after finalisation re-opens groups as usual. */
+  finalize() {
+    for (const cursor of this.cursors.values()) {
+      if (cursor.openGroupIndex >= 0) {
+        this.seal(cursor.openGroupIndex);
+        cursor.openGroupIndex = -1;
+      }
+    }
   }
-  return Object.freeze(groups) as LiveGroup[];
+
+  /** Current groups plus the keys still receiving updates: one open group per node that has
+   * streamed a block and not yet been sealed by a newer one. Sealed groups are reused by
+   * identity; open groups and their entries are copied so a React snapshot never mutates
+   * underneath a memoised view. */
+  snapshot(): { groups: LiveGroup[]; activeKeys: ReadonlySet<string> } {
+    const activeKeys = new Set<string>();
+    for (const cursor of this.cursors.values()) {
+      if (cursor.openGroupIndex < 0) continue;
+      const group = this.groups[cursor.openGroupIndex];
+      activeKeys.add(group.key);
+      for (const entry of group.entries) activeKeys.add(entry.key);
+    }
+    const groups = this.groups.map((group) => group.sealed
+      ? group
+      : { ...group, entries: group.entries.map((entry) => ({ ...entry })) });
+    return { groups, activeKeys };
+  }
 }
 
-/** Just the kind label for a group header: "Thinking", "Agent", "Tools", "Log", "Error". */
+/**
+ * Build the Live tab's group history from a complete event list in one pass, frozen.
+ * Equivalent to feeding the same events to a LiveBuilder and finalising it; the incremental
+ * projection in eventLog.ts is the live path, this stays the batch oracle for tests and seeding.
+ */
+export function liveGroups(events: RunEvent[]): LiveGroup[] {
+  const builder = new LiveBuilder();
+  builder.feed(events);
+  builder.finalize();
+  return Object.freeze(builder.snapshot().groups) as LiveGroup[];
+}
+
+/** Just the kind label for a group header: "Thinking", "Agent", "Tools", "Log", "Error", "stderr". */
 export function liveGroupHeader(group: LiveGroup): string {
   if (group.kind === 'flat') {
     const entry = group.entries[0];
+    if (entry.source === 'stderr') return 'stderr';
     return entry.kind === 'error' ? 'Error' : 'Log';
   }
-  if (group.kind === 'chat') return 'Agent';
+  if (group.kind === 'chat') return group.entries[0]?.source === 'plan' ? 'Plan' : 'Agent';
   if (group.kind === 'thinking') return 'Thinking';
   return 'Tools';
 }
@@ -364,7 +425,8 @@ function codexBlocks(event: StdoutEvent, data: Obj, state: NodeState): Block[] {
     const output = textFrom(item.aggregated_output ?? item.output).replace(/\s+$/, '');
     const exit = typeof item.exit_code === 'number' && item.exit_code !== 0 ? `\n[exit ${item.exit_code}]` : '';
     const body = [command ? `$ ${command}` : '', output].filter(Boolean).join('\n') + exit;
-    return body ? [{ key: key('command', 'code'), nodeId: event.nodeId, kind: 'code', text: body, language: 'bash', mode: 'replace' }] : [];
+    const status = normalizeToolStatus(item.status, typeof item.exit_code === 'number' ? item.exit_code : undefined);
+    return body ? [{ key: key('command', 'code'), nodeId: event.nodeId, kind: 'code', text: body, language: 'bash', mode: 'replace', ...(status ? { status } : {}) }] : [];
   }
   if (kind === 'file_change') {
     const changes = Array.isArray(item.changes) ? item.changes : [];
@@ -372,11 +434,13 @@ function codexBlocks(event: StdoutEvent, data: Obj, state: NodeState): Block[] {
       const entry = object(change) ?? {};
       return [text(entry.kind) ?? 'change', text(entry.path) ?? ''].filter(Boolean).join(' ');
     }).filter(Boolean).join('\n') || textFrom(item.text);
-    return body ? [{ key: key('files', 'code'), nodeId: event.nodeId, kind: 'code', text: body, language: 'text', mode: 'replace' }] : [];
+    const status = normalizeToolStatus(item.status);
+    return body ? [{ key: key('files', 'code'), nodeId: event.nodeId, kind: 'code', text: body, language: 'text', mode: 'replace', ...(status ? { status } : {}) }] : [];
   }
   if (kind === 'mcp_tool_call' || kind === 'web_search' || kind === 'todo_list') {
     const body = textFrom(item.text ?? item.query ?? item.result ?? item.items) || pretty(item);
-    return [{ key: key(kind, 'code'), nodeId: event.nodeId, kind: 'code', text: body, language: kind === 'mcp_tool_call' ? 'json' : 'text', mode: 'replace' }];
+    const status = normalizeToolStatus(item.status, typeof item.exit_code === 'number' ? item.exit_code : undefined);
+    return [{ key: key(kind, 'code'), nodeId: event.nodeId, kind: 'code', text: body, language: kind === 'mcp_tool_call' ? 'json' : 'text', mode: 'replace', ...(status ? { status } : {}) }];
   }
   return [];
 }
@@ -423,7 +487,8 @@ function opencodeBlocks(event: StdoutEvent, data: Obj, state: NodeState): Block[
   if (data.type === 'tool_use') {
     const statePart = object(part.state) ?? {};
     const body = [toolText(part.tool, statePart.input), textFrom(statePart.output)].filter(Boolean).join('\n\n');
-    return body ? [{ key: keyFor(event.nodeId, `opencode:${id}`, 0, 'code'), nodeId: event.nodeId, kind: 'code', text: body, language: 'json', mode: 'replace' }] : [];
+    const status = normalizeToolStatus(statePart.status);
+    return body ? [{ key: keyFor(event.nodeId, `opencode:${id}`, 0, 'code'), nodeId: event.nodeId, kind: 'code', text: body, language: 'json', mode: 'replace', ...(status ? { status } : {}) }] : [];
   }
   return [];
 }
@@ -525,11 +590,11 @@ function acpBlocks(event: AcpEvent, nodeId: string): Block[] {
   if (update.kind === 'tool') {
     const status = update.status && update.status !== 'completed' ? `[${update.status}]` : '';
     const body = [update.title, status, update.content].filter(Boolean).join('\n');
-    return body ? [{ key: keyFor(nodeId, `acp:tool:${update.toolCallId}`, 0, 'code'), nodeId, kind: 'code', text: body, language: 'text', mode: 'replace' }] : [];
+    return body ? [{ key: keyFor(nodeId, `acp:tool:${update.toolCallId}`, 0, 'code'), nodeId, kind: 'code', text: body, language: 'text', mode: 'replace', ...(update.status ? { status: update.status } : {}) }] : [];
   }
   if (update.kind === 'plan') {
     const body = update.entries.map((entry) => `- [${entry.status}] ${entry.content}`).join('\n');
-    return body ? [{ key: keyFor(nodeId, 'acp:plan', 0, 'text'), nodeId, kind: 'text', text: body, mode: 'replace' }] : [];
+    return body ? [{ key: keyFor(nodeId, 'acp:plan', 0, 'text'), nodeId, kind: 'text', source: 'plan', text: body, mode: 'replace' }] : [];
   }
   if (update.kind === 'notice') {
     const text = update.description ? `${update.title} — ${update.description}` : update.title;

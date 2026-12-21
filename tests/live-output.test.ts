@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { liveEntries, messageParts } from '../src/renderer/live.ts';
+import { LiveBuilder, liveEntries, messageParts } from '../src/renderer/live.ts';
 import type { RunEvent } from '../src/core/schema.ts';
 
 let seq = 0;
@@ -92,10 +92,11 @@ test('Pi message updates replace cumulative text and plain lines keep their orde
     stderr('warning two'),
   ];
   const entries = liveEntries(events);
-  assert.deepEqual(entries.map((entry) => entry.kind), ['log', 'text', 'error']);
+  assert.deepEqual(entries.map((entry) => entry.kind), ['log', 'text', 'log']);
   assert.equal(entries[0].text, 'starting work\nstill working');
   assert.equal(entries[1].text, 'Hello there');
   assert.equal(entries[2].text, 'warning one\nwarning two');
+  assert.equal(entries[2].source, 'stderr');
 });
 
 test('OpenCode text parts replace in place and tool parts show their output', () => {
@@ -244,7 +245,9 @@ test('a tools group breaks when the node changes', () => {
 test('error and log entries stay flat and break the open tools group', () => {
   const groups = liveGroups([codeEvent('ls'), errorEvent('boom'), logEvent('note'), codeEvent('cat_a')]);
   assert.deepEqual(groups.map((g) => g.kind), ['tools', 'flat', 'flat', 'tools']);
-  assert.equal(groups[1].entries[0].kind, 'error');
+  // errorEvent is a stderr record: a stream, not a severity — log kind with stderr source.
+  assert.equal(groups[1].entries[0].kind, 'log');
+  assert.equal(groups[1].entries[0].source, 'stderr');
   assert.equal(groups[2].entries[0].kind, 'log');
 });
 
@@ -256,13 +259,17 @@ test('render-group-header-format pins the kind-only label', () => {
   const toolsJson = liveGroupHeader(rawGroup('tools', [entry('code', 'Read\n{"file_path":"a.ts"}')]));
   const err = liveGroupHeader(rawGroup('flat', [entry('error', 'boom')]));
   const log = liveGroupHeader(rawGroup('flat', [entry('log', 'info')]));
+  const stderrEntry = liveGroupHeader(rawGroup('flat', [entry('log', 'warn', { source: 'stderr' })]));
+  const plan = liveGroupHeader(rawGroup('chat', [entry('text', '1. do it', { source: 'plan' })]));
   assert.equal(chat, 'Agent');
   assert.equal(thinking, 'Thinking');
   assert.equal(tools, 'Tools');
   assert.equal(toolsJson, 'Tools');
   assert.equal(err, 'Error');
   assert.equal(log, 'Log');
-  for (const h of [chat, thinking, tools, toolsJson, err, log]) assert.ok(!h.includes('/'));
+  assert.equal(stderrEntry, 'stderr');
+  assert.equal(plan, 'Plan');
+  for (const h of [chat, thinking, tools, toolsJson, err, log, stderrEntry, plan]) assert.ok(!h.includes('/'));
 });
 
 test('live-output-contained-and-padded pins the wrapper class', () => {
@@ -281,8 +288,8 @@ test('live-output-empty-state-is-gated-on-run-state', () => {
   // starting or running the tab shows a neutral pending block instead of flashing the empty copy.
   const source = readFileSync(new URL('../src/renderer/components/LiveOutput.tsx', import.meta.url), 'utf8');
   assert.match(source, /livePlaceholder\(groups\.length, pending\)/);
-  assert.match(source, /if \(state === 'messages'\) \{/);
-  assert.match(source, /else if \(state === 'pending'\) \{\s*content = <PendingState \/>;/);
+  assert.match(source, /if \(placeholder === 'messages'\) \{/);
+  assert.match(source, /else if \(placeholder === 'pending'\) \{\s*content = <PendingState \/>;/);
   assert.match(source, /else \{\s*content = <EmptyState \/>;/);
   // The empty copy belongs to the settled branch only.
   const emptyState = source.slice(source.indexOf('function EmptyState'));
@@ -334,8 +341,9 @@ test('entries-keep-chronological-order', () => {
     stderr('last'),
   ];
   const entries = liveEntries(events);
-  assert.deepEqual(entries.map((e) => e.kind), ['thinking', 'code', 'text', 'code', 'error']);
+  assert.deepEqual(entries.map((e) => e.kind), ['thinking', 'code', 'text', 'code', 'log']);
   assert.deepEqual(entries.map((e) => e.text.split('\n')[0]), ['first', 'read_file', 'middle', 'edit_file', 'last']);
+  assert.equal(entries[4].source, 'stderr');
 });
 
 // ---- Step 3: streaming updates never duplicate entries ----
@@ -402,14 +410,19 @@ test('live-output-tool-views-collapsed-by-default', () => {
   assert.ok(!toolsGroup.includes('defaultOpen'), 'ToolsGroupView must not be default-open');
 });
 
-test('live-output-flat-views-collapsed-by-default', () => {
+test('live-output-flat-views-open-only-for-errors', () => {
   const source = readFileSync(new URL('../src/renderer/components/LiveOutput.tsx', import.meta.url), 'utf8');
   const flatView = source.match(/function FlatView[\s\S]*?\n}\n/)?.[0] ?? '';
   assert.ok(flatView, 'FlatView body not found');
   assert.ok(flatView.includes('Collapsible'), 'FlatView must use a Collapsible');
   assert.ok(flatView.includes('CollapsibleTrigger'), 'FlatView must use a CollapsibleTrigger');
   assert.ok(flatView.includes('CollapsibleContent'), 'FlatView must use a CollapsibleContent');
-  assert.ok(!flatView.includes('defaultOpen'), 'FlatView must not be default-open');
+  // Errors (and stderr from a failed node) open — via controlled state, so a stderr block
+  // mounted while its node is still running opens on the running→failed transition.
+  assert.ok(flatView.includes('open={open}'), 'FlatView must use controlled open state');
+  assert.ok(flatView.includes('shouldAutoOpenError'), 'FlatView opens failed stderr on the transition');
+  assert.ok(!flatView.includes('defaultOpen={'), 'FlatView must not freeze open state at mount');
+  assert.ok(flatView.includes("entry.kind === 'error'"), 'FlatView opens genuine errors');
 });
 
 // ---- Spec: history preservation + per-message groups ----
@@ -568,4 +581,102 @@ test('live-output-uses-trace-component-for-messages', () => {
   assert.match(source, /import \{ Trace, TraceItem \} from '@\/components\/ui\/trace'/);
   assert.match(source, /<Trace>\{content\}<\/Trace>/);
   assert.match(source, /<TraceItem key=\{group\.key\} icon=\{traceIcon\(group\)\}>/);
+});
+
+// ---- Incremental builder: fed before the raw cap, sealed history is immutable ----
+
+test('LiveBuilder fed in batches matches the batch oracle', () => {
+  const events = [
+    stdout(piMessage('m1', [{ type: 'thinking', thinking: 'first' }])),
+    stdout(piTool('t1', 'read_file', { path: 'a.ts' })),
+    stdout(piMessage('m2', [{ type: 'text', text: 'middle' }])),
+    stdout(piTool('t2', 'edit_file', { path: 'a.ts' })),
+    stderr('last'),
+  ];
+  const builder = new LiveBuilder();
+  builder.feed(events.slice(0, 2));
+  builder.feed(events.slice(2));
+  assert.deepEqual(
+    builder.snapshot().groups.map((g) => g.entries.map((e) => [e.kind, e.text])),
+    liveGroups(events).map((g) => g.entries.map((e) => [e.kind, e.text])),
+  );
+});
+
+test('LiveBuilder reuses sealed groups by identity and reports active keys per node', () => {
+  const builder = new LiveBuilder();
+  builder.feed([stdout(piMessage('m1', [{ type: 'thinking', thinking: 'hmm' }]), 'a'), stdout(piTool('t1', 'read_file', { path: 'a.ts' }), 'b')]);
+  const first = builder.snapshot();
+  assert.ok(first.activeKeys.has(first.groups[0].key));
+  assert.ok(first.activeKeys.has(first.groups[1].key));
+  // A chat block seals node a's thinking group; node b's tools group stays open.
+  builder.feed([stdout(piMessage('m2', [{ type: 'text', text: 'reply' }]), 'a')]);
+  const second = builder.snapshot();
+  assert.equal(second.groups[0].sealed, true);
+  assert.equal(second.groups[1].sealed, false);
+  assert.equal(first.groups[0].sealed, false, 'the earlier snapshot is not mutated by sealing');
+  assert.ok(!second.activeKeys.has(second.groups[0].key));
+  assert.ok(second.activeKeys.has(second.groups[1].key));
+  // A sealed group keeps its identity for future snapshots, including after more activity.
+  builder.feed([stdout('another node', 'c')]);
+  assert.equal(builder.snapshot().groups[0], second.groups[0]);
+});
+
+test('LiveBuilder snapshots copy an open group so an in-place stream update changes the snapshot', () => {
+  const builder = new LiveBuilder();
+  const update = (text: string) => stdout(json({ type: 'message_update', message: { id: 'm1', role: 'assistant', content: [{ type: 'text', text }] } }));
+  builder.feed([stdout(piMessage('m1', [{ type: 'text', text: 'Hel' }]))]);
+  const first = builder.snapshot();
+  const firstGroup = first.groups[0];
+  const firstEntry = firstGroup.entries[0];
+  builder.feed([update('Hello')]);
+  const second = builder.snapshot();
+  assert.notEqual(second.groups[0], firstGroup, 'the memo prop changes for an updated open group');
+  assert.notEqual(second.groups[0].entries[0], firstEntry, 'the entry prop changes too');
+  assert.equal(first.groups[0].entries[0].text, 'Hel', 'an earlier snapshot is immutable');
+  assert.equal(second.groups[0].entries[0].text, 'Hello');
+  assert.ok(second.activeKeys.has(second.groups[0].key));
+});
+
+test('LiveBuilder retains history a capped raw log would evict', () => {
+  const builder = new LiveBuilder();
+  builder.feed([stdout(piTool('t1', 'read_file', { path: 'a.ts' }))]);
+  // The raw window would drop the tool start; the projection already folded it, so the
+  // later update still lands in the same open tools group.
+  builder.feed([stdout(json({ type: 'tool_execution_end', toolCallId: 't1', result: 'done' }))]);
+  const groups = builder.snapshot().groups;
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].kind, 'tools');
+  assert.match(groups[0].entries[0].text, /done/);
+});
+
+test('LiveBuilder reports active keys while streaming and none after finalisation', () => {
+  const builder = new LiveBuilder();
+  builder.feed([stdout(piMessage('m1', [{ type: 'thinking', thinking: 'hmm' }]))]);
+  assert.ok(builder.snapshot().activeKeys.size > 0, 'midway activity is active');
+  builder.finalize();
+  const after = builder.snapshot();
+  assert.equal(after.activeKeys.size, 0, 'a finished run has no active keys');
+  assert.ok(after.groups.every((group) => group.sealed));
+  // Feeding after finalisation re-opens (a retry re-streaming into the same builder).
+  builder.feed([stdout(piMessage('m2', [{ type: 'text', text: 'again' }]))]);
+  assert.ok(builder.snapshot().activeKeys.size > 0);
+});
+
+test('liveGroups is a finalised projection: every group sealed, no active keys implied', () => {
+  const groups = liveGroups([stdout(piMessage('m1', [{ type: 'thinking', thinking: 'hmm' }]))]);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].sealed, true);
+});
+
+test('Codex item status propagates through the builder and folds with updates', () => {
+  const item = (type: string, extra: Record<string, unknown>) => json({ type, item: { id: 'i1', ...extra } });
+  const builder = new LiveBuilder();
+  builder.feed([stdout(item('item.started', { type: 'command_execution', command: 'ls', aggregated_output: '', status: 'in_progress' }))]);
+  assert.equal(builder.snapshot().groups[0].entries[0].status, 'running');
+  builder.feed([stdout(item('item.completed', { type: 'command_execution', command: 'ls', aggregated_output: 'a', exit_code: 3, status: 'failed' }))]);
+  assert.equal(builder.snapshot().groups[0].entries[0].status, 'failed');
+  // Exit code alone decides when the provider omits status.
+  const builder2 = new LiveBuilder();
+  builder2.feed([stdout(json({ type: 'item.completed', item: { id: 'i2', type: 'command_execution', command: 'ls', aggregated_output: 'a', exit_code: 1 } }))]);
+  assert.equal(builder2.snapshot().groups[0].entries[0].status, 'failed');
 });

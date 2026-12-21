@@ -42,41 +42,52 @@ test('aria-label expression remains', () => {
   assert.match(activityPanel, /aria-label=\{collapsed \? 'Expand activity panel' : 'Collapse activity panel'\}/);
 });
 
-test('auto-follow scrolls the Radix viewport deterministically', () => {
-  // Nearest-ancestor scrollIntoView can resolve to the overflow-hidden .live-output wrapper;
-  // the viewport that actually scrolls is the Radix scroll-area viewport.
+test('tail-follow lives in TranscriptViewport, not the panel', () => {
+  const viewport = read('../src/renderer/components/activity/TranscriptViewport.tsx');
+  // The scrollable element is resolved by data-slot, never by nearest-ancestor scrollIntoView.
   assert.doesNotMatch(activityPanel, /\.scrollIntoView\(/);
-  assert.match(activityPanel, /closest<HTMLElement>\('\[data-slot="scroll-area-viewport"\]'\)/);
-  assert.match(activityPanel, /viewport\.scrollTop = viewport\.scrollHeight/);
+  assert.doesNotMatch(activityPanel, /followTimer|stickRef|isAtBottom|followDelay/);
+  assert.match(viewport, /\[data-slot="scroll-area-viewport"\]/);
+  assert.match(viewport, /element\.scrollTop = clamped/);
+  assert.match(viewport, /scrollHeight - element\.clientHeight/);
+  assert.match(viewport, /requestAnimationFrame/);
+  assert.match(viewport, /ResizeObserver/);
+  assert.match(viewport, /aria-label="Jump to latest, resumes auto-scroll"/);
+  // Icon-only, bottom-right; the label lives in the hover tooltip, not the button body.
+  assert.match(viewport, /size="icon-sm"/);
+  assert.match(viewport, /variant="outline"/);
+  assert.match(viewport, /absolute bottom-3 right-3 z-10 rounded-full shadow-md/);
+  assert.match(viewport, /<Icon name="arrow-down" size=\{16\} \/>/);
+  assert.match(viewport, /<TooltipContent side="top" align="end" sideOffset=\{6\}>Jump to latest<\/TooltipContent>/);
+  assert.doesNotMatch(viewport, /> Jump to latest</);
+  assert.doesNotMatch(viewport, /left-1\/2/);
+  assert.match(activityPanel, /useTailFollowState\(run\?\.id \?\? null\)/);
+  assert.match(activityPanel, /follow\.getState\('output'\)/);
+  assert.match(activityPanel, /follow\.getState\('live'\)/);
+  assert.match(activityPanel, /follow\.getState\('raw'\)/);
 });
 
-test('auto-follow keeps one trailing timer instead of restarting it per batch', () => {
-  // A fast stream re-runs the effect every ~100ms; clearing the pending timer there starves the
-  // follow until the stream pauses. The timer lives in a ref and is only cleared when following stops.
-  assert.match(activityPanel, /const followTimer = useRef/);
-  assert.match(activityPanel, /if \(followTimer\.current !== null\) return;/);
-  assert.match(activityPanel, /followDelay\(Date\.now\(\) - lastScroll\.current\)/);
+test('anchor lookup matches dataset.anchor directly, never a selector built from the key', () => {
+  // Live group keys contain NUL separators, which CSS.escape cannot round-trip.
+  const viewport = read('../src/renderer/components/activity/TranscriptViewport.tsx');
+  assert.doesNotMatch(viewport, /CSS\.escape/);
+  assert.match(viewport, /row\.dataset\.anchor === key/);
+  assert.match(viewport, /rect\.bottom > viewTop && rect\.top < viewBottom/);
 });
 
-test('auto-follow ignores scrolls from nested scroll containers', () => {
-  // Scrolling a code block inside a live message must not pause the follow.
-  assert.match(activityPanel, /target\.matches\('\[data-slot="scroll-area-viewport"\]'\)/);
+test('scrollbar gestures are detected on the root, which contains both viewport and scrollbar', () => {
+  const viewport = read('../src/renderer/components/activity/TranscriptViewport.tsx');
+  assert.match(viewport, /root\.addEventListener\('pointerdown', handlePointerDown\)/);
+  assert.match(viewport, /root\.addEventListener\('wheel', handleWheel/);
+  assert.match(viewport, /SCROLLBAR_SELECTOR/);
 });
 
-test('a trailing follow never re-pins a view the user scrolled away from', () => {
-  // The timer can fire before React commits the scroll handler's state update, so it must consult
-  // the pin ref and bail instead of yanking the viewport back to the bottom.
-  assert.match(activityPanel, /const stickRef = useRef\(true\)/);
-  assert.match(activityPanel, /stickRef\.current = true/);
-  const timerCallback = section(activityPanel, 'followTimer.current = setTimeout', 'followDelay(');
-  assert.match(timerCallback, /if \(!stickRef\.current\) return;/);
-});
-
-test('scrolling away clears the pending follow synchronously', () => {
-  // Clearing only in the follow effect is too late: this native event must stop the timer now.
-  const handler = section(activityPanel, 'const handleScrollCapture', '\n  return (');
-  assert.match(handler, /stickRef\.current = pinned;/);
-  assert.match(handler, /if \(!pinned\) stopFollow\(\);/);
+test('a paused viewport restores its reading anchor instead of snapping', () => {
+  const viewport = read('../src/renderer/components/activity/TranscriptViewport.tsx');
+  assert.match(viewport, /state\.anchor/);
+  assert.match(viewport, /data-anchor/);
+  assert.match(viewport, /captureAnchor/);
+  assert.match(viewport, /programmaticRef/);
 });
 
 test('the armed-run update clears the pending flag', () => {
@@ -111,8 +122,10 @@ test('collapsed activity panel reports no active tab value', () => {
 });
 
 test('selected tab state is not reset when the panel collapses', () => {
+  // setTab fires from the tab strip and from selecting a digest card (→ Node details); never
+  // from collapsing, and never back to 'output'.
   const setTabUses = activityPanel.match(/setTab\(/g) ?? [];
-  assert.equal(setTabUses.length, 1, 'the tab selection is set only from the tab strip, never by collapsing');
+  assert.equal(setTabUses.length, 2);
   assert.doesNotMatch(activityPanel, /setTab\('output'\)/);
 });
 

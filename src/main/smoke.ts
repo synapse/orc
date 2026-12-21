@@ -12,7 +12,7 @@ import {
   runProjectCreate, runProjectRemove,
   runHelp, runWorkflows, runLibrary, runSidebar, runCanvas, runViewport,
   runSkills, runSkillIpc, runCommunity, runRuns, runSerialChecks, runRetryChecks, runInspector,
-  runPreferences, runApproval, runPorts, runProviders, runHotkeys,
+  runPreferences, runApproval, runPorts, runProviders, runHotkeys, runTranscripts,
 } from '../../e2e/index.ts';
 
 const APPROVAL_TEXT = Array.from({ length: 40 }, (_, index) => `Line ${index + 1}: release note detail`).join('\n');
@@ -39,7 +39,7 @@ export function seedSmoke(store: Store) {
     { id: 'end', name: 'Complete', type: 'end', position: { x: 600, y: 160 }, ui: { icon: 'flag', color: 'slate' } },
   ], edges: [{ id: 'a', source: 'start', target: 'echo' }, { id: 'b', source: 'echo', target: 'end' }] }));
   store.saveWorkflow(Workflow.parse({ schemaVersion: 1, id: 'smoke-background', name: 'Background wait', nodes: [
-    { id: 'start', type: 'start', position: { x: 0, y: 160 } },
+    { id: 'start', type: 'start', position: { x: 0, y: 160 }, config: { text: 'go' } },
     // ~5s wait with a command that exists on every platform: /bin/sleep is POSIX-only and ping ships with Windows.
     { id: 'wait', name: 'Wait in background', type: 'script', position: { x: 300, y: 160 }, config: process.platform === 'win32' ? { command: 'ping', args: ['-n', '6', '127.0.0.1'] } : { command: '/bin/sleep', args: ['5'] } },
     { id: 'end', type: 'end', position: { x: 600, y: 160 } },
@@ -65,6 +65,43 @@ export function seedSmoke(store: Store) {
     { id: 'comments', name: 'PR comments', type: 'agent', position: { x: 900, y: 160 }, config: { provider: 'custom', command: 'orc-stale-comments-command', prompt: '{{input}}' } },
     { id: 'end', type: 'end', position: { x: 1200, y: 160 } },
   ], edges: [{ id: 'a', source: 'start', target: 'collect' }, { id: 'b', source: 'collect', target: 'fail' }, { id: 'c', source: 'fail', target: 'comments' }, { id: 'd', source: 'comments', target: 'end' }] }));
+  // Deterministic long-running fixtures for the Output/Live/Raw follow contract: a single
+  // node streaming 40 lines over ~8s, six delayed nodes producing six output cards, and a
+  // node that writes stderr while still running and then fails.
+  const nodeScript = (body: string) => ({ command: 'node', args: ['-e', body] });
+  store.saveWorkflow(Workflow.parse({ schemaVersion: 1, id: 'smoke-transcript', name: 'Transcript stream', nodes: [
+    { id: 'start', type: 'start', position: { x: 0, y: 160 }, config: { text: 'go' } },
+    { id: 'stream', name: 'Streaming command', type: 'script', position: { x: 300, y: 160 }, config: nodeScript(`let i=0; const t=setInterval(()=>{ i++; console.log(JSON.stringify({type:'message_start', message:{id:'m'+i, role:'assistant', content:[{type:'text', text:'STREAM-LINE-'+i+' '+'x'.repeat(60)}]}})); if(i>=60) clearInterval(t); },200);`) },
+    { id: 'end', type: 'end', position: { x: 600, y: 160 } },
+  ], edges: [{ id: 'a', source: 'start', target: 'stream' }, { id: 'b', source: 'stream', target: 'end' }] }));
+  const outputNodes = [1, 2, 3, 4, 5, 6].map((n) => ({
+    id: `step${n}`, name: `Step ${n}`, type: 'script', position: { x: 300 + n * 220, y: 160 },
+    config: nodeScript(`setTimeout(()=>{ for(let i=1;i<=20;i++) console.log('NODE-${n}-LINE-'+i+' '+'x'.repeat(60)); },700);`),
+  }));
+  store.saveWorkflow(Workflow.parse({ schemaVersion: 1, id: 'smoke-output-stream', name: 'Output stream', nodes: [
+    { id: 'start', type: 'start', position: { x: 0, y: 160 }, config: { text: 'go' } },
+    ...outputNodes,
+    { id: 'end', type: 'end', position: { x: 300 + 7 * 220, y: 160 } },
+  ], edges: [
+    { id: 'a', source: 'start', target: 'step1' },
+    ...[1, 2, 3, 4, 5].map((n) => ({ id: `e${n}`, source: `step${n}`, target: `step${n + 1}` })),
+    { id: 'last', source: 'step6', target: 'end' },
+  ] }));
+  store.saveWorkflow(Workflow.parse({ schemaVersion: 1, id: 'smoke-raw-window', name: 'Raw window', nodes: [
+    { id: 'start', type: 'start', position: { x: 0, y: 160 }, config: { text: 'go' } },
+    { id: 'raw', name: 'Raw writer', type: 'script', position: { x: 300, y: 160 }, config: nodeScript(`setTimeout(() => { for (let i = 1; i <= 420; i++) console.log('RAW-LINE-' + i + ' ' + 'x'.repeat(60)); }, 500);`) },
+    { id: 'end', type: 'end', position: { x: 600, y: 160 } },
+  ], edges: [{ id: 'a', source: 'start', target: 'raw' }, { id: 'b', source: 'raw', target: 'end' }] }));
+  store.saveWorkflow(Workflow.parse({ schemaVersion: 1, id: 'smoke-live-deltas', name: 'Live deltas', nodes: [
+    { id: 'start', type: 'start', position: { x: 0, y: 160 }, config: { text: 'go' } },
+    { id: 'delta', name: 'Delta stream', type: 'script', position: { x: 300, y: 160 }, config: nodeScript(`const send = (type, text) => console.log(JSON.stringify({ type, message: { id: 'delta-live', role: 'assistant', content: [{ type: 'text', text }] } })); send('message_start', 'DELTA-ONE'); setTimeout(() => send('message_update', 'DELTA-ONE DELTA-TWO'), 500); setTimeout(() => send('message_update', 'DELTA-ONE DELTA-TWO DELTA-THREE'), 1000); setTimeout(() => {}, 2500);`) },
+    { id: 'end', type: 'end', position: { x: 600, y: 160 } },
+  ], edges: [{ id: 'a', source: 'start', target: 'delta' }, { id: 'b', source: 'delta', target: 'end' }] }));
+  store.saveWorkflow(Workflow.parse({ schemaVersion: 1, id: 'smoke-failing-stream', name: 'Failing stream', nodes: [
+    { id: 'start', type: 'start', position: { x: 0, y: 160 }, config: { text: 'go' } },
+    { id: 'failstream', name: 'Failing stream', type: 'script', position: { x: 300, y: 160 }, config: nodeScript(`console.error('ERR-LINE-1 first error detail'); console.error('ERR-LINE-2 second error detail'); console.error('ERR-LINE-3 third error detail'); setTimeout(()=>process.exit(1),1200);`) },
+    { id: 'end', type: 'end', position: { x: 600, y: 160 } },
+  ], edges: [{ id: 'a', source: 'start', target: 'failstream' }, { id: 'b', source: 'failstream', target: 'end' }] }));
   store.saveWorkflow(Workflow.parse({ schemaVersion: 1, id: 'smoke-serial', name: 'Serial check', description: 'Runs its two waits one after another, then joins them.', nodes: [
     { id: 'start', type: 'start', position: { x: 0, y: 160 }, config: { text: 'serial smoke' } },
     { id: 'fan', name: 'Serial fan-out', type: 'serial', position: { x: 300, y: 160 } },
@@ -135,6 +172,7 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await runPorts(env);
     await runProviders(env);
     await runHotkeys(env);
+    await runTranscripts(env);
     console.log('smoke: all project, modal, run, notification, keyboard and desktop layout checks passed');
   } catch (error) {
     await env.snap('-failed');

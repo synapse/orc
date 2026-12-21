@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { UIEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { RunRecord, Workflow } from '../../core/schema.ts';
 import type { RunSummary } from '../api.ts';
-import { followDelay, isAtBottom, statusIcon } from '../utils/activity.ts';
+import { statusIcon } from '../utils/activity.ts';
 import { retryTargetNodeId } from '../../core/retry-visibility.ts';
 import './run-states.css';
 import { Icon } from './Icon.tsx';
@@ -15,7 +14,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
-import { useEventLogEvents } from '../eventLog.ts';
+import { useTailFollowState } from '../hooks/useTailFollowState.ts';
 
 type ActivityTab = 'output' | 'live' | 'runs' | 'node' | 'files';
 
@@ -44,6 +43,7 @@ interface ActivityPanelProps {
   retryDisabled: boolean;
   onStopNode: (nodeId: string) => void;
   onRestartNode: (nodeId: string) => void;
+  onSelectNode: (nodeId: string) => void;
 }
 
 export function ActivityPanel({
@@ -62,64 +62,21 @@ export function ActivityPanel({
   retryDisabled,
   onStopNode,
   onRestartNode,
+  onSelectNode,
 }: ActivityPanelProps) {
   const [tab, setTab] = useState<ActivityTab>('output');
+  // Raw-vs-digest is a per-run Output choice, kept here so unmounting the tab preserves it.
   const [raw, setRaw] = useState(false);
-  // The live tabs follow new output only while the user stays pinned to the bottom; scrolling up pauses the follow.
-  const [stick, setStick] = useState(true);
-  // Mirror of `stick` for the trailing timer, which can fire before React commits a scroll-up.
-  const stickRef = useRef(true);
-  const end = useRef<HTMLDivElement>(null);
-  // The latest capped events for the focused run; re-renders only this panel, at most once per flush.
-  const events = useEventLogEvents();
-  const lastScroll = useRef(0);
-  const followTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const follow = useTailFollowState(run?.id ?? null);
 
-  // A fresh tab or a new run starts pinned to the bottom, as before.
-  useEffect(() => {
-    setStick(true);
-    stickRef.current = true;
-    lastScroll.current = 0;
-  }, [tab, run?.id]);
+  // A new run always starts on the digest, following the tail.
+  useEffect(() => { setRaw(false); }, [run?.id]);
 
-  const stopFollow = useCallback(() => {
-    if (followTimer.current === null) return;
-    clearTimeout(followTimer.current);
-    followTimer.current = null;
-  }, []);
-
-  /** Scroll the Radix viewport to its bottom edge. */
-  const scrollToEnd = useCallback(() => {
-    lastScroll.current = Date.now();
-    // The viewport is the element that actually scrolls; nearest-ancestor scrollIntoView can
-    // resolve to the overflow-hidden .live-output wrapper instead.
-    const viewport = end.current?.closest<HTMLElement>('[data-slot="scroll-area-viewport"]');
-    if (viewport) viewport.scrollTop = viewport.scrollHeight;
-  }, []);
-
-  // Follow the tail, throttled to 250ms so a fast stream never forces a layout per incoming event.
-  // The timer survives new batches — clearing it per event would starve the follow until the stream
-  // paused — and fires once on the newest content.
-  useEffect(() => {
-    const isLiveTab = tab === 'output' || tab === 'live';
-    if (collapsed || !stick || !isLiveTab) {
-      stopFollow();
-      return;
-    }
-
-    // One timer at a time: it lands the tail on the newest content when it fires.
-    if (followTimer.current !== null) return;
-
-    followTimer.current = setTimeout(() => {
-      followTimer.current = null;
-      // The user may have scrolled up after this batch landed; never override that.
-      if (!stickRef.current) return;
-      scrollToEnd();
-    }, followDelay(Date.now() - lastScroll.current));
-  }, [events, collapsed, tab, stick, run?.id, stopFollow, scrollToEnd]);
-
-  // Cancel a pending follow timer when the panel unmounts.
-  useEffect(() => () => stopFollow(), [stopFollow]);
+  // A digest card opens Node details for that node (the canvas selection follows).
+  const handleSelectNode = useCallback((nodeId: string) => {
+    onSelectNode(nodeId);
+    setTab('node');
+  }, [onSelectNode]);
 
   const node = selectedNode && run?.nodes[selectedNode];
   const failedNode = retryTargetNodeId(run);
@@ -129,20 +86,6 @@ export function ActivityPanel({
     : undefined;
   // A running run with no live message yet is still about to stream, not empty.
   const livePending = runPending || run?.status === 'running';
-
-  const handleScrollCapture = (event: UIEvent<HTMLDivElement>) => {
-    // Scroll does not bubble; the capture phase still sees the scrolled element. Only the Radix
-    // viewport itself counts — scrolling a code block inside a message must not pause the follow.
-    const target = event.target;
-    if (!(target instanceof HTMLElement)) return;
-    if (!target.matches('[data-slot="scroll-area-viewport"]')) return;
-
-    const pinned = isAtBottom(target.scrollTop, target.scrollHeight, target.clientHeight);
-    // Update the ref synchronously so a due follow timer cannot re-pin the view before React commits.
-    stickRef.current = pinned;
-    setStick(pinned);
-    if (!pinned) stopFollow();
-  };
 
   return (
     <section className="activity-panel flex h-full min-h-0 flex-col bg-card" aria-label="Workflow activity" data-testid="activity-panel">
@@ -177,20 +120,28 @@ export function ActivityPanel({
         <Button variant="ghost" size="icon-xs" aria-label={collapsed ? 'Expand activity panel' : 'Collapse activity panel'} onClick={onToggle}><Icon name={collapsed ? 'chevron-up' : 'chevron-down'} size={15} /></Button>
       </header>
       {!collapsed && (
-        <div className="flex min-h-0 flex-1 flex-col" onScrollCapture={handleScrollCapture}>
+        <div className="flex min-h-0 flex-1 flex-col">
           {tab === 'output' && (
             <OutputTab
               run={run}
-              events={events}
               raw={raw}
               onRawChange={setRaw}
+              outputState={follow.getState('output')}
+              onOutputStateChange={(next) => follow.updateState('output', next)}
+              rawState={follow.getState('raw')}
+              onRawStateChange={(next) => follow.updateState('raw', next)}
               onCopy={onCopy}
               onDownload={onDownload}
-              end={end}
+              onSelectNode={handleSelectNode}
             />
           )}
           {tab === 'live' && (
-            <LiveOutput events={events} end={end} pending={livePending} />
+            <LiveOutput
+              run={run}
+              pending={livePending}
+              state={follow.getState('live')}
+              onStateChange={(next) => follow.updateState('live', next)}
+            />
           )}
           {tab === 'runs' && (
             <RunsTab

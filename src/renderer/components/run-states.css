@@ -1,8 +1,10 @@
-/* Run states: the one place a status turns into a color.
-   Used by the activity header, the run history, node details, and node output. */
-.st-running { color: var(--info); }.st-succeeded { color: var(--success); }.st-failed { color: var(--destructive); }.st-cancelled, .st-skipped, .st-pending { color: var(--muted-foreground); }
-/* A node the human stopped is not a failure: it pauses for "Start again", so it gets its own state color. */
+.st-running { color: var(--info); }
+.st-succeeded { color: var(--success); }
+.st-failed { color: var(--destructive); }
+.st-cancelled, .st-skipped, .st-pending { color: var(--muted-foreground); }
 .st-stopped { color: var(--warning); }
 
-/* The activity panel scrolls without showing a scrollbar: content stays reachable, the bar does not. */
-.activity-panel [data-slot="scroll-area-scrollbar"] { display: none; }
+/* Transcript scrollbars are visible so the tail is discoverable; they fade until hover/focus. */
+.activity-panel [data-slot="scroll-area-scrollbar"] { opacity: 0.45; transition: opacity 150ms ease; }
+.activity-panel:hover [data-slot="scroll-area-scrollbar"],
+.activity-panel:focus-within [data-slot="scroll-area-scrollbar"] { opacity: 1; }

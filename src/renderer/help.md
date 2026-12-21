@@ -252,6 +252,8 @@ A run records every node's resolved input, final output, stdout/stderr, errors, 
 
 Each new run started from the app also writes a readable artifact folder beside its saved record: `manifest.json`, one Markdown file per producing node (a plan, a review, a script's output), and the source of Code nodes. The activity panel's **Files** tab opens a file or reveals the folder. Artifacts are a copy for reading; the run record stays authoritative, and sub-workflows nest their files under `sub-<node>/`.
 
+The **Output** tab is a digest of each node's final result; **Live** shows the agent's activity as it streams, with errors kept visible. **View raw event log** switches the Output tab to the exact stored records (JSONL) — the newest 5,000 kept, which may not be the complete history. While you follow the tail of Output, Live, or the raw log, new content scrolls into view by itself. Scroll up with the wheel, keyboard, touch, or scrollbar and following pauses, leaving what you are reading in place; **Jump to latest** resumes it. Each tab keeps its own position per run.
+
 If a node fails, **Retry** re-runs it with the saved upstream context instead of starting the workflow again. Successful nodes whose output was reused are labelled. A retry uses the node's current settings, so a provider or command repair applies immediately. Saved answers live with the run record — including the full contents read for a `{{fileRead}}` — and retry reuses them; schedules save the picked path and read the file fresh on every fire.
 
 ### Run history

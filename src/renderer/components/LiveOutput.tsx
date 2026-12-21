@@ -1,13 +1,16 @@
-import { useMemo } from 'react';
-import type { ReactNode, RefObject } from 'react';
-import type { RunEvent } from '../../core/schema.ts';
-import { liveGroups, liveGroupHeader, messageParts, type LiveEntry, type LiveGroup } from '../live.ts';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import type { RunRecord } from '../../core/schema.ts';
+import { liveGroupHeader, messageParts, type LiveEntry, type LiveGroup } from '../live.ts';
+import { eventLog, useLiveProjection } from '../eventLog.ts';
 import { livePlaceholder } from '../utils/activity.ts';
+import { liveWindow, shouldAutoOpenError } from '../utils/live-view-policy.ts';
+import type { FollowState } from '../utils/tail-follow.ts';
 import { Icon } from './Icon.tsx';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
 import { Trace, TraceItem } from '@/components/ui/trace';
+import { TranscriptViewport } from './activity/TranscriptViewport.tsx';
 
 const TOKENS = /("(?:\\.|[^"\\])*"|(?<![\w])'(?:\\.|[^'\\\n])*'(?![\w])|`(?:\\.|[^`\\])*`)|(\/\*[\s\S]*?\*\/|\/\/[^\n]*|#[^\n]*)|\b(true|false|null|undefined|const|let|var|function|return|if|else|for|while|class|new|import|from|export|async|await|throw|try|catch|finally|type|interface|extends|implements|public|private|static|def|elif|then|fi|do|done|case|esac|in|not|and|or|True|False|None)\b|\b(\d+(?:\.\d+)?)\b/g;
 
@@ -46,24 +49,51 @@ function inline(text: string): ReactNode[] {
 }
 
 function MessageContent({ text }: { text: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const truncated = !expanded && text.length > 2000;
+  const shown = truncated ? text.slice(0, 2000) : text;
   return (
     <div className="space-y-2">
-      {messageParts(text).map((part, index) => part.code
+      {messageParts(shown).map((part, index) => part.code
         ? (
           <pre key={index} className="live-code-block mt-0 min-w-0 overflow-auto rounded-sm bg-secondary p-2 text-[10px] leading-relaxed">
             <code className="bg-transparent p-0 text-inherit">{highlightCode(part.text)}</code>
           </pre>
         )
         : part.text.trim() && <div key={index} className="whitespace-pre-wrap wrap-break-word leading-relaxed">{inline(part.text)}</div>)}
+      {truncated && (
+        <button type="button" aria-expanded={expanded} className="text-[10px] text-muted-foreground hover:text-foreground" onClick={() => setExpanded(true)}>
+          Show more
+        </button>
+      )}
     </div>
   );
 }
 
 function CodeBlock({ text }: { text: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const truncated = !expanded && text.length > 2000;
   return (
-    <pre className="live-code-block min-w-0 overflow-auto rounded-sm bg-secondary p-2 text-[10px] leading-relaxed">
-      <code className="bg-transparent p-0 text-inherit">{highlightCode(text)}</code>
-    </pre>
+    <>
+      <pre className="live-code-block min-w-0 overflow-auto rounded-sm bg-secondary p-2 text-[10px] leading-relaxed">
+        <code className="bg-transparent p-0 text-inherit">{highlightCode(truncated ? text.slice(0, 2000) : text)}</code>
+      </pre>
+      {truncated && (
+        <button type="button" aria-expanded={expanded} className="mt-1 text-[10px] text-muted-foreground hover:text-foreground" onClick={() => setExpanded(true)}>
+          Show more
+        </button>
+      )}
+    </>
+  );
+}
+
+/** The pulsing "still receiving updates" marker, with a text alternative for assistive tech. */
+function ActiveDot() {
+  return (
+    <span className="flex shrink-0 items-center gap-1">
+      <span className="size-1.5 animate-pulse rounded-full bg-info motion-reduce:animate-none" aria-hidden="true" />
+      <span className="sr-only">Streaming</span>
+    </span>
   );
 }
 
@@ -77,32 +107,34 @@ function previewLine(text: string): string {
   return text.split('\n').find((line) => line.trim())?.trim() ?? '';
 }
 
-function HeaderRow({ icon, header, time, badge }: { icon: string; header: string; time: string | null; badge?: string }) {
+function HeaderRow({ icon, header, nodeName, active, time, badge }: { icon: string; header: string; nodeName?: string; active?: boolean; time: string | null; badge?: string }) {
   return <div className="flex min-w-0 items-center gap-1.5 text-[10px] text-muted-foreground">
+    {active && <ActiveDot />}
     <Icon name={icon} size={12} className="shrink-0" />
-    <span className="min-w-0 flex-1 truncate font-medium text-foreground/80">{header}</span>
+    <span className="min-w-0 flex-1 truncate font-medium text-foreground/80">{header}{nodeName && nodeName !== header ? ` · ${nodeName}` : ''}</span>
     {badge && <span className="shrink-0 rounded-sm border border-border px-1 text-[9px]">{badge}</span>}
     {time && <time className="ml-auto shrink-0 text-[9px]">{time}</time>}
-  </div>;
+  </div>
 }
 
 /** Chat: the agent's own reply, always visible. */
-function ChatView({ group }: { group: LiveGroup }) {
+function ChatView({ group, nodeName, active }: { group: LiveGroup; nodeName?: string; active?: boolean }) {
   const entry = group.entries[0];
   return <article className="live-message min-w-0 overflow-hidden rounded-md border bg-background/40 px-2.5 py-1.5">
-    <HeaderRow icon="bot" header={liveGroupHeader(group)} time={timeLabel(entry.ts)} />
+    <HeaderRow icon="bot" header={liveGroupHeader(group)} nodeName={nodeName} active={active} time={timeLabel(entry.ts)} />
     <div className="mt-1.5 text-[11px]"><MessageContent text={entry.text} /></div>
   </article>;
 }
 
-/** Thinking: standalone block, expanded by default so the process stays visible. */
-function ThinkingView({ group }: { group: LiveGroup }) {
+/** Thinking: collapsed by default so long reasoning does not fill the viewport. */
+function ThinkingView({ group, nodeName, active }: { group: LiveGroup; nodeName?: string; active?: boolean }) {
   const entry = group.entries[0];
   const time = timeLabel(entry.ts);
-  return <Collapsible defaultOpen className="live-thinking min-w-0 rounded-md border border-dashed bg-background/40">
+  return <Collapsible className="live-thinking min-w-0 rounded-md border border-dashed bg-background/40">
     <CollapsibleTrigger className="group flex w-full min-w-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-left hover:bg-muted/50">
+      {active && <ActiveDot />}
       <Icon name="brain" size={12} className="shrink-0 text-muted-foreground" />
-      <span className="min-w-0 shrink truncate text-[10px] font-medium text-foreground/80">{liveGroupHeader(group)}</span>
+      <span className="min-w-0 shrink truncate text-[10px] font-medium text-foreground/80">{liveGroupHeader(group)}{nodeName ? ` · ${nodeName}` : ''}</span>
       <span className="min-w-0 flex-1 truncate text-[9px] text-muted-foreground/80">{previewLine(entry.text)}</span>
       {time && <time className="ml-auto shrink-0 text-[9px] text-muted-foreground">{time}</time>}
       <Icon name="chevron-down" size={12} className="shrink-0 text-muted-foreground transition-transform group-data-panel-open:rotate-180" />
@@ -114,13 +146,14 @@ function ThinkingView({ group }: { group: LiveGroup }) {
 }
 
 /** One tool call inside a tools group: a collapsed-by-default toggle. */
-function ToolItemView({ entry }: { entry: LiveEntry }) {
+function ToolItemView({ entry, nodeName }: { entry: LiveEntry; nodeName?: string }) {
   const preview = previewLine(entry.text);
   const time = timeLabel(entry.ts);
   return <Collapsible className="min-w-0 rounded-md border border-dashed bg-background/60">
     <CollapsibleTrigger className="group flex w-full min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-left hover:bg-muted/50">
       <Icon name="wrench" size={11} className="shrink-0" />
-      <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-foreground/80">{preview || 'tool call'}</span>
+      <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-foreground/80">{nodeName ? `${nodeName} · ` : ''}{preview || 'tool call'}</span>
+      {entry.status && <span className="shrink-0 rounded-sm border border-border px-1 capitalize text-[9px]">{entry.status}</span>}
       {entry.language && <span className="shrink-0 rounded-sm border border-border px-1 font-mono text-[9px] text-muted-foreground">{entry.language}</span>}
       {time && <time className="shrink-0 text-[9px] text-muted-foreground">{time}</time>}
       <Icon name="chevron-down" size={11} className="shrink-0 text-muted-foreground transition-transform group-data-panel-open:rotate-180" />
@@ -132,39 +165,66 @@ function ToolItemView({ entry }: { entry: LiveEntry }) {
 }
 
 /** A run of consecutive tool calls gathered under one dropdown; each call toggles itself. */
-function ToolsGroupView({ group }: { group: LiveGroup }) {
+function ToolsGroupView({ group, nodeName, active }: { group: LiveGroup; nodeName?: string; active?: boolean }) {
+  const [visibleCount, setVisibleCount] = useState(40);
+  const visible = liveWindow(group.entries, visibleCount);
   const time = timeLabel(group.entries[group.entries.length - 1].ts);
   return <Collapsible className="live-tools-group min-w-0 rounded-md border border-dashed bg-background/40">
     <CollapsibleTrigger className="group flex w-full min-w-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-left hover:bg-muted/50">
+      {active && <ActiveDot />}
       <Icon name="wrench" size={12} className="shrink-0 text-muted-foreground" />
-      <span className="min-w-0 flex-1 truncate text-[10px] font-medium text-foreground/80">{liveGroupHeader(group)}</span>
+      <span className="min-w-0 flex-1 truncate text-[10px] font-medium text-foreground/80">{liveGroupHeader(group)}{nodeName ? ` · ${nodeName}` : ''}</span>
       <span className="shrink-0 rounded-sm border border-border px-1 text-[9px] text-muted-foreground">{group.entries.length} {group.entries.length === 1 ? 'call' : 'calls'}</span>
       {time && <time className="ml-auto shrink-0 text-[9px] text-muted-foreground">{time}</time>}
       <Icon name="chevron-down" size={12} className="shrink-0 text-muted-foreground transition-transform group-data-panel-open:rotate-180" />
     </CollapsibleTrigger>
     <CollapsibleContent>
       <div className="min-w-0 space-y-1.5 border-t px-2.5 py-2">
-        {group.entries.map((entry) => <ToolItemView key={entry.key} entry={entry} />)}
+        {visible.hasEarlier && (
+          <button
+            type="button"
+            data-testid="show-earlier-tool-calls"
+            className="text-[10px] text-muted-foreground hover:text-foreground"
+            onClick={() => setVisibleCount((count) => count + 40)}
+          >
+            Show earlier calls ({visible.hiddenCount} hidden)
+          </button>
+        )}
+        {visible.groups.map((entry) => <ToolItemView key={entry.key} entry={entry} nodeName={nodeName} />)}
       </div>
     </CollapsibleContent>
-  </Collapsible>;
+  </Collapsible>
 }
 
-/** A flat block for error/log lines: collapsed by default, expanded by user click. */
-function FlatView({ group }: { group: LiveGroup }) {
+/** A flat block for error/log/stderr lines: collapsed by default, except genuine errors and
+ * stderr from a failed node, which open so failures are not hidden behind a toggle. */
+function FlatView({ group, nodeName, active, failedNodeIds }: { group: LiveGroup; nodeName?: string; active?: boolean; failedNodeIds: ReadonlySet<string> }) {
   const entry = group.entries[0];
   const isError = entry.kind === 'error';
+  const isStderr = entry.source === 'stderr';
+  const failed = failedNodeIds.has(group.nodeId);
+  const [open, setOpen] = useState(isError || (isStderr && failed));
+  const userTouchedRef = useRef(false);
+  // A node's stderr usually mounts while the node is still running, so defaultOpen would
+  // freeze it closed; open it on the running→failed transition unless the user toggled it.
+  useEffect(() => {
+    if (shouldAutoOpenError(failed, userTouchedRef.current)) setOpen(true);
+  }, [failed]);
   const time = timeLabel(entry.ts);
+  const isFailure = isError || (isStderr && failed);
   return (
     <Collapsible
+      open={open}
+      onOpenChange={(next) => { userTouchedRef.current = true; setOpen(next); }}
       className={cn(
         'live-message min-w-0 rounded-md border border-dashed bg-background/60 font-mono text-[10px] leading-relaxed',
-        isError ? 'text-destructive' : 'text-muted-foreground',
+        isFailure ? 'text-destructive' : 'text-muted-foreground',
       )}
     >
       <CollapsibleTrigger className="group flex w-full min-w-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-left hover:bg-muted/50">
-        <Icon name={isError ? 'circle-alert' : 'terminal'} size={11} className="shrink-0" />
-        <span className="min-w-0 flex-1 truncate font-medium text-foreground/80">{liveGroupHeader(group)}</span>
+        {active && <ActiveDot />}
+        <Icon name={isFailure ? 'circle-alert' : isStderr ? 'terminal' : 'info'} size={11} className="shrink-0" />
+        <span className="min-w-0 flex-1 truncate font-medium text-foreground/80">{liveGroupHeader(group)}{nodeName ? ` · ${nodeName}` : ''}</span>
         {time && <time className="ml-auto shrink-0 text-[9px] text-muted-foreground">{time}</time>}
         <Icon name="chevron-down" size={12} className="shrink-0 text-muted-foreground transition-transform group-data-panel-open:rotate-180" />
       </CollapsibleTrigger>
@@ -175,19 +235,20 @@ function FlatView({ group }: { group: LiveGroup }) {
   );
 }
 
-/** Dispatch a group to the view for its kind; flat groups carry logs and errors. */
-function LiveGroupView({ group }: { group: LiveGroup }) {
+/** Dispatch a group to the view for its kind; flat groups carry logs and errors. Memoised:
+ * sealed groups keep their identity across batches, so unchanged groups skip re-rendering. */
+const LiveGroupView = memo(function LiveGroupView({ group, nodeName, active, failedNodeIds }: { group: LiveGroup; nodeName?: string; active?: boolean; failedNodeIds: ReadonlySet<string> }) {
   switch (group.kind) {
     case 'tools':
-      return <ToolsGroupView group={group} />;
+      return <ToolsGroupView group={group} nodeName={nodeName} active={active} />;
     case 'chat':
-      return <ChatView group={group} />;
+      return <ChatView group={group} nodeName={nodeName} active={active} />;
     case 'thinking':
-      return <ThinkingView group={group} />;
+      return <ThinkingView group={group} nodeName={nodeName} active={active} />;
     default:
-      return <FlatView group={group} />;
+      return <FlatView group={group} nodeName={nodeName} active={active} failedNodeIds={failedNodeIds} />;
   }
-}
+});
 
 /** The trace marker for a group kind; flat groups fall back to error/log icons. */
 const TRACE_ICON_BY_KIND: Partial<Record<LiveGroup['kind'], string>> = { chat: 'bot', thinking: 'brain', tools: 'wrench' };
@@ -222,36 +283,65 @@ function EmptyState() {
 }
 
 interface LiveOutputProps {
-  events: RunEvent[];
-  end: RefObject<HTMLDivElement | null>;
+  run: RunRecord | null;
   /** A run is starting or running, so its first live message is still expected. */
   pending: boolean;
+  state: FollowState;
+  onStateChange: (next: FollowState) => void;
 }
 
-export function LiveOutput({ events, end, pending }: LiveOutputProps) {
-  // The whole ordered history is rendered — every thinking/agent-chat message and tool group is retained.
-  const groups = useMemo(() => liveGroups(events), [events]);
-  const state = livePlaceholder(groups.length, pending);
+export function LiveOutput({ run, pending, state, onStateChange }: LiveOutputProps) {
+  // Groups come from the incremental projection fed before the raw event cap.
+  const { groups, activeKeys } = useLiveProjection();
+  const nodeNames = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const def of run?.snapshot.nodes ?? []) map.set(def.id, def.name?.trim() || def.id);
+    return map;
+  }, [run]);
+  const failedNodeIds = useMemo(() => new Set(
+    Object.entries(run?.nodes ?? {}).filter(([, node]) => node.status === 'failed').map(([id]) => id),
+  ), [run]);
+  const placeholder = livePlaceholder(groups.length, pending);
+  // Finality is explicit: only when the run record settles does the projection seal, so
+  // a finished run never keeps a pulsing indicator. Seeded historical runs are finalised
+  // by eventLog.seed instead.
+  useEffect(() => {
+    if (run && run.status !== 'running') eventLog.finalizeLive();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [run?.status]);
+  const anchorIndex = state.mode === 'paused' && state.anchor
+    ? groups.findIndex((group) => group.key === state.anchor?.key)
+    : -1;
+  const window = useMemo(
+    () => liveWindow(groups, 40, anchorIndex >= 0 ? anchorIndex : null),
+    [groups, anchorIndex],
+  );
 
   let content: ReactNode;
-  if (state === 'messages') {
-    content = groups.map((group) => (
+  if (placeholder === 'messages') {
+    content = window.groups.map((group) => (
       <TraceItem key={group.key} icon={traceIcon(group)}>
-        <LiveGroupView group={group} />
+        <div data-anchor={group.key}>
+          <LiveGroupView group={group} nodeName={nodeNames.get(group.nodeId)} active={activeKeys.has(group.key)} failedNodeIds={failedNodeIds} />
+        </div>
       </TraceItem>
     ));
-  } else if (state === 'pending') {
+  } else if (placeholder === 'pending') {
     content = <PendingState />;
   } else {
     content = <EmptyState />;
   }
 
   return (
-    <ScrollArea className="min-h-0 min-w-0 flex-1" role="log" aria-label="Live agent output">
-      <div className="live-output max-w-full min-w-0 overflow-hidden px-3 pb-3 pt-2">
-        {state === 'messages' ? <Trace>{content}</Trace> : content}
-        <div ref={end} />
+    <TranscriptViewport
+      state={state}
+      onStateChange={onStateChange}
+      ariaLabel="Live agent output"
+      hasContentAfter={state.mode === 'paused' && window.hasAfter}
+    >
+      <div className="live-output max-w-full min-w-0 overflow-hidden px-3 pt-2">
+        {placeholder === 'messages' ? <Trace>{content}</Trace> : content}
       </div>
-    </ScrollArea>
+    </TranscriptViewport>
   );
 }

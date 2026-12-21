@@ -98,6 +98,7 @@ export function WorkflowView({
       run={monitor.run}
       runPending={monitor.runPending}
       selectedNode={doc.selected}
+      onSelectNode={doc.setSelected}
       collapsed={panels.collapsed}
       onToggle={() => panels.setActivityCollapsed(!panels.collapsed)}
       onOpenRun={onOpenRun}
