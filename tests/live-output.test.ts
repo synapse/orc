@@ -400,6 +400,41 @@ test('live-output-no-horizontal-overflow pins wrapper, article, and header-span 
   assert.equal(groupSpan.length, 2, 'ToolsGroupView and FlatView spans must carry flex-1');
 });
 
+test('transcript-scroll caps ScrollArea content so preview min-content cannot widen the transcript', () => {
+  const viewportSource = readFileSync(new URL('../src/renderer/components/activity/TranscriptViewport.tsx', import.meta.url), 'utf8');
+  assert.match(viewportSource, /<ScrollArea className="transcript-scroll/, 'transcript ScrollArea must carry the transcript-scroll marker');
+  const css = readFileSync(new URL('../src/renderer/styles.css', import.meta.url), 'utf8');
+  assert.match(css, /\.transcript-scroll \.base-ui-scroll-area-content \{[^}]*min-width: 100% !important[^}]*max-width: 100% !important/, 'transcript content must be capped to the viewport width');
+});
+
+test('live-output-long-text-breaks-anywhere pins anywhere wrapping and contained code blocks', () => {
+  const source = readFileSync(new URL('../src/renderer/components/LiveOutput.tsx', import.meta.url), 'utf8');
+  const messageContent = source.match(/function MessageContent[\s\S]*?\n}\n/)?.[0] ?? '';
+  const flatView = source.match(/function FlatView[\s\S]*?\n}\n/)?.[0] ?? '';
+  const codeBlock = source.match(/function CodeBlock[\s\S]*?\n}\n/)?.[0] ?? '';
+  assert.ok(messageContent, 'MessageContent body not found');
+  assert.ok(flatView, 'FlatView body not found');
+  assert.ok(codeBlock, 'CodeBlock body not found');
+  const anywhere = /wrap-break-anywhere|\[overflow-wrap:anywhere\]/;
+  const prose = messageContent.match(/<div key=\{index\} className="([^"]*)">\{inline\(part\.text\)\}<\/div>/)?.[1] ?? '';
+  assert.ok(prose, 'MessageContent prose div not found');
+  assert.match(prose, /whitespace-pre-wrap/);
+  assert.match(prose, anywhere, 'MessageContent prose must break long tokens anywhere');
+  assert.doesNotMatch(prose, /wrap-break-word/);
+  const flatContent = flatView.match(/<div className="([^"]*whitespace-pre-wrap[^"]*)">\{entry\.text\}<\/div>/)?.[1] ?? '';
+  assert.ok(flatContent, 'FlatView content div not found');
+  assert.match(flatContent, anywhere, 'FlatView content must break long tokens anywhere');
+  assert.doesNotMatch(flatContent, /wrap-break-word/);
+  for (const [name, body] of [['MessageContent', messageContent], ['CodeBlock', codeBlock]] as const) {
+    const pre = body.match(/<pre[^>]*className="([^"]*)"/)?.[1] ?? '';
+    assert.ok(pre, `${name} code-block pre not found`);
+    assert.match(pre, /live-code-block/);
+    assert.match(pre, /max-w-full/, `${name} pre must not widen past its container`);
+    assert.match(pre, /min-w-0/, `${name} pre must shrink inside flex/grid parents`);
+    assert.match(pre, /overflow-auto/, `${name} pre keeps its internal scrolling`);
+  }
+});
+
 test('live-output-tool-views-collapsed-by-default', () => {
   const source = readFileSync(new URL('../src/renderer/components/LiveOutput.tsx', import.meta.url), 'utf8');
   const toolItem = source.match(/function ToolItemView[\s\S]*?\n}\n/)?.[0] ?? '';

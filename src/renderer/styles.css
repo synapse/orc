@@ -825,6 +825,12 @@ pre { font-family: var(--font-mono); font-size: 11px; line-height: 1.6; backgrou
 /* Page-level surfaces: the shell and app divs carry their own tokens. */
 body { background: var(--background); color: var(--foreground); }
 
+/* Base UI ScrollArea lays its content out at min-width: fit-content, which lets a
+   descendant's min-content (e.g. an unbroken token in a truncated trigger preview)
+   widen the whole transcript instead of wrapping or ellipsizing. Transcript content
+   is vertical-only, so cap the content to the viewport width. */
+.transcript-scroll .base-ui-scroll-area-content { min-width: 100% !important; max-width: 100% !important; }
+
 /* Thin scrollbars for the few panes that scroll without a ScrollArea. */
 .scrollbar-thin { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
 

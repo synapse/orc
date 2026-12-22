@@ -240,5 +240,35 @@ export async function runTranscripts(env: SmokeEnv) {
   await check(`!document.body.innerText.includes('ERR-LINE-1')`, 'stderr stays collapsed while the node runs');
   await wait(`document.querySelector('[data-testid="status-label"][data-status="failed"]')`, 'streaming node fails');
   await wait(`document.body.innerText.includes('ERR-LINE-1')`, 'stderr opens when the node fails');
+
+  // ---- Live long text: unbroken tokens wrap inside bubbles instead of widening them ----
+  const LONG_TOKEN = 'LONG-' + 'x'.repeat(795);
+  const LONG2_TOKEN = 'LONG2-' + 'x'.repeat(794);
+  const TOOL_TOKEN = 'TOOL-' + 'x'.repeat(795);
+  await openAndRun(env, 'Live long text');
+  await selectTab(env, 'Live');
+  await wait(`document.querySelector('[data-testid="transcript-viewport"]')?.textContent.includes('LONG-')`, 'long-text bubble appears');
+  await wait(`document.querySelector('[data-testid="status-label"][data-status="failed"]')`, 'long-text node fails');
+  await wait(`[...document.querySelectorAll('.live-message')].some((el) => el.querySelector('[data-slot="collapsible-content"]') && el.textContent.includes(${JSON.stringify(LONG_TOKEN)}))`, 'long-text stderr flat group opens with the full token');
+  await wait(`document.querySelector('.live-tools-group [data-slot="collapsible-trigger"]')`, 'a collapsed tools group is available for long text');
+  await js(`document.querySelector('.live-tools-group [data-slot="collapsible-trigger"]').click(); return true;`);
+  await wait(`document.querySelector('.live-tools-group [data-slot="collapsible-content"]')`, 'long-text tools group expands');
+  await js(`document.querySelector('.live-tools-group [data-slot="collapsible-content"] [data-slot="collapsible-trigger"]').click(); return true;`);
+  await wait(`document.querySelector('.live-tools-group [data-slot="collapsible-content"] .live-code-block')`, 'long-text tool item expands to its code block');
+  await check(`(() => { const vp = ${viewport}; if (!vp) return false; const r = vp.getBoundingClientRect(); if (vp.scrollWidth > vp.clientWidth) return false; return [...vp.querySelectorAll('.live-message, .live-tools-group')].every((el) => el.getBoundingClientRect().right <= r.right + 2); })()`, 'long-text live bubbles stay inside the viewport without horizontal scroll');
+  // Thinking previews are truncated while collapsed; expanding must wrap, not widen.
+  const THINK_TOKEN = 'THINK-' + 'x'.repeat(795);
+  await js(`document.querySelector('.live-thinking [data-slot="collapsible-trigger"]').click(); return true;`);
+  await wait(`[...document.querySelectorAll('.live-thinking [data-slot="collapsible-content"] div')].some((el) => el.textContent.includes(${JSON.stringify(THINK_TOKEN)}))`, 'long-text thinking expands with the full token');
+  await check(`(() => { const vp = ${viewport}; if (!vp) return false; const el = [...vp.querySelectorAll('.live-thinking [data-slot="collapsible-content"] div')].find((d) => d.textContent.includes(${JSON.stringify(THINK_TOKEN)}) && ![...d.querySelectorAll('div')].some((x) => x.textContent.includes(${JSON.stringify(THINK_TOKEN)}))); return !!el && getComputedStyle(el).overflowWrap === 'anywhere' && vp.scrollWidth <= vp.clientWidth; })()`, 'long-text thinking wraps anywhere without horizontal scroll');
+  await check(`document.querySelector('[data-testid="transcript-viewport"] .live-message')?.textContent.includes(${JSON.stringify(LONG_TOKEN)})`, 'long-text bubble keeps the full unbroken token');
+  await check(`[...document.querySelectorAll('[data-testid="transcript-viewport"] .live-message')].some((el) => el.textContent.includes(${JSON.stringify(LONG2_TOKEN)}))`, 'long-text backticked bubble keeps the full unbroken token');
+  // Computed-style checks, not class checks: break-word also wraps in a constrained block, so
+  // geometry alone passes on unfixed code. The wrapping contract is overflow-wrap: anywhere.
+  await check(`(() => { const smallest = (token) => [...document.querySelectorAll('[data-testid="transcript-viewport"] .live-message div')].find((el) => el.textContent.includes(token) && ![...el.querySelectorAll('div')].some((d) => d.textContent.includes(token))); return [${JSON.stringify(LONG_TOKEN)}, ${JSON.stringify(LONG2_TOKEN)}].every((token) => { const el = smallest(token); return el && getComputedStyle(el).overflowWrap === 'anywhere'; }); })()`, 'long-text prose and backticked bubbles compute overflow-wrap: anywhere');
+  await check(`(() => { const el = [...document.querySelectorAll('[data-testid="transcript-viewport"] .live-message [data-slot="collapsible-content"] div')].find((d) => d.textContent.includes(${JSON.stringify(LONG_TOKEN)}) && ![...d.querySelectorAll('div')].some((x) => x.textContent.includes(${JSON.stringify(LONG_TOKEN)}))); return !!el && getComputedStyle(el).overflowWrap === 'anywhere'; })()`, 'long-text stderr flat group computes overflow-wrap: anywhere');
+  await check(`[...document.querySelectorAll('[data-testid="transcript-viewport"] .live-message')].filter((el) => el.textContent.includes(${JSON.stringify(LONG_TOKEN)})).length >= 2`, 'long-text stderr flat group keeps the full unbroken token');
+  await check(`(() => { const fenced = [...document.querySelectorAll('.live-code-block')].filter((el) => el.closest('.live-message')); if (!fenced.length) return false; return fenced.every((el) => { const m = el.closest('.live-message').getBoundingClientRect(); const b = el.getBoundingClientRect(); return b.left >= m.left - 2 && b.right <= m.right + 2 && b.top >= m.top - 2 && b.bottom <= m.bottom + 2; }); })()`, 'long-text fenced code block stays inside its bubble');
+  await check(`(() => { const pre = document.querySelector('.live-tools-group [data-slot="collapsible-content"] .live-code-block'); if (!pre || !pre.textContent.includes(${JSON.stringify(TOOL_TOKEN)})) return false; const g = pre.closest('.live-tools-group').getBoundingClientRect(); const b = pre.getBoundingClientRect(); return b.left >= g.left - 2 && b.right <= g.right + 2 && b.top >= g.top - 2 && b.bottom <= g.bottom + 2; })()`, 'long-text tool code block stays inside its tools group');
   await snap('-transcripts');
 }

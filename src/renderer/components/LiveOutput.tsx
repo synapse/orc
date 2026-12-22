@@ -56,11 +56,11 @@ function MessageContent({ text }: { text: string }) {
     <div className="space-y-2">
       {messageParts(shown).map((part, index) => part.code
         ? (
-          <pre key={index} className="live-code-block mt-0 min-w-0 overflow-auto rounded-sm bg-secondary p-2 text-[10px] leading-relaxed">
+          <pre key={index} className="live-code-block mt-0 max-w-full min-w-0 overflow-auto rounded-sm bg-secondary p-2 text-[10px] leading-relaxed">
             <code className="bg-transparent p-0 text-inherit">{highlightCode(part.text)}</code>
           </pre>
         )
-        : part.text.trim() && <div key={index} className="whitespace-pre-wrap wrap-break-word leading-relaxed">{inline(part.text)}</div>)}
+        : part.text.trim() && <div key={index} className="whitespace-pre-wrap [overflow-wrap:anywhere] leading-relaxed">{inline(part.text)}</div>)}
       {truncated && (
         <button type="button" aria-expanded={expanded} className="text-[10px] text-muted-foreground hover:text-foreground" onClick={() => setExpanded(true)}>
           Show more
@@ -75,7 +75,7 @@ function CodeBlock({ text }: { text: string }) {
   const truncated = !expanded && text.length > 2000;
   return (
     <>
-      <pre className="live-code-block min-w-0 overflow-auto rounded-sm bg-secondary p-2 text-[10px] leading-relaxed">
+      <pre className="live-code-block max-w-full min-w-0 overflow-auto rounded-sm bg-secondary p-2 text-[10px] leading-relaxed">
         <code className="bg-transparent p-0 text-inherit">{highlightCode(truncated ? text.slice(0, 2000) : text)}</code>
       </pre>
       {truncated && (
@@ -229,7 +229,7 @@ function FlatView({ group, nodeName, active, failedNodeIds }: { group: LiveGroup
         <Icon name="chevron-down" size={12} className="shrink-0 text-muted-foreground transition-transform group-data-panel-open:rotate-180" />
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <div className="min-w-0 border-t px-2.5 py-2 whitespace-pre-wrap wrap-break-word">{entry.text}</div>
+        <div className="min-w-0 border-t px-2.5 py-2 whitespace-pre-wrap [overflow-wrap:anywhere]">{entry.text}</div>
       </CollapsibleContent>
     </Collapsible>
   );

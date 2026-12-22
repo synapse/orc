@@ -303,7 +303,7 @@ export function TranscriptViewport({ state, onStateChange, ariaLabel, children, 
 
   return (
     <div ref={rootRef} className={cn('relative min-h-0 min-w-0 flex-1', className)}>
-      <ScrollArea className="h-full" role="log" aria-label={ariaLabel}>
+      <ScrollArea className="transcript-scroll h-full" role="log" aria-label={ariaLabel}>
         <div className="pb-12" tabIndex={0} aria-label={ariaLabel} data-testid="transcript-viewport">
           {children}
         </div>
