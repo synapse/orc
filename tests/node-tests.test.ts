@@ -943,6 +943,45 @@ test('node prompts carry the evidence and scope fixes from the node smoke run', 
   assert.match(p('adversarial-reviewer'), /report it as a gap rather than asserting it/);
 });
 
+// Node smoke run 2026-12-22_11-47-12 (41 below-5/5 cases) and the prompt-fix reruns:
+// the clauses that closed the judged gaps stay in the shipped prompts.
+test('node prompts carry the 2026-12-22 node smoke fixes', () => {
+  const p = (id: string) => String(nodeTemplates()[id]?.config.prompt ?? '');
+  assert.match(p('adversarial-reviewer'), /Never quote, paraphrase or attribute anything to a git log, reflog entry or commit message/);
+  assert.match(p('clarifier'), /The first two characters of your reply must be `##`/);
+  assert.match(p('clarifier'), /For any credential or token flow/);
+  assert.match(p('docs-sync'), /Search root: <absolute path of the case working directory>/);
+  assert.match(p('findings-reconciler'), /never a new coined label such as `TIMING-COMPARE`/);
+  assert.match(p('implementer'), /never insert `\(empty\)`/);
+  assert.match(p('manual-tests'), /Automated checks are not manual cases anywhere in the output/);
+  assert.match(p('task-amplifier'), /A requirement label is a bare whitelist word/);
+  assert.match(p('task-amplifier'), /When the request contains contradictory urgency/);
+  assert.match(p('task-implementer'), /`BLOCKER: <task id> — conflicting requirement:/);
+  assert.match(p('agent'), /do not add any third fact/);
+  assert.match(p('baseline-comparator'), /do not narrate your own process/);
+  assert.match(p('compatibility-matrix'), /Expected-behaviour wording/);
+  assert.match(p('devils-advocate'), /Never mention a REFUTED or UNVERIFIABLE claim/);
+  assert.match(p('evidence-gate'), /Citation and counting rules/);
+  assert.match(p('final-report'), /Do not mention the workspace, files you inspected/);
+  assert.match(p('planner'), /Truncated upstream input:/);
+  assert.match(p('reviewer'), /<blocking-problems>NONE<\/blocking-problems>/);
+  assert.match(p('role-review'), /Plan-review material gate \(hard\)/);
+  assert.match(p('role-review'), /Tracing ownership: only the Correctness role/);
+  assert.match(p('scope-guard'), /Counting rule: if you state how many paths\/files/);
+});
+
+// The 2026-12-22 node smoke fixes also had to supply the material the plan-mode
+// nodes cannot execute for: the captured diff, the code under a missing-docs case,
+// and the transcript's own word for the duplicate axis.
+test('node smoke fixtures supply the material the prompt fix relies on', () => {
+  const fixtures = loadFixtureDir(path.join(import.meta.dirname, '../scripts/smoke/fixtures'));
+  const byKey = new Map(fixtures.flatMap((f) => f.cases.map((c) => [`${f.templateId}/${c.id}`, c] as const)));
+  assert.equal(byKey.get('adversarial-reviewer/real-defect-request-changes')!.context.git?.embedDiff, true);
+  assert.equal(byKey.get('devils-advocate/true-claim-confirmed-false-claim-refuted')!.context.git?.embedDiff, true);
+  assert.ok(byKey.get('docs-sync/missing-docs-route-blocked')!.context.files?.['src/server.js']);
+  assert.ok(byKey.get('clarifier/messy-chat-thread-decisions-buried-in-dialogue')!.expect.reply!.mustMention!.join('|').includes('dupes|'));
+});
+
 test('captureWorkspace ignores Python cache noise when comparing read-only runs', (t) => {
   const cwd = tmp();
   t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));

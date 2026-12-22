@@ -14,6 +14,7 @@
           "src/discount.test.js": "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { applyDiscount } from './discount.js';\n\ntest('applyDiscount computes the discounted price', () => {\n  assert.equal(applyDiscount(100, 10), 90);\n});\n\ntest('applyDiscount rejects out-of-range percentages', () => {\n  assert.throws(() => applyDiscount(100, 150), RangeError);\n});\n"
         },
         "git": {
+          "embedDiff": true,
           "message": "baseline: correct applyDiscount with guard and tests",
           "dirty": {
             "src/discount.js": "export function applyDiscount(price, percent) {\n  if (percent < 0 || percent > 100) throw new RangeError('percent out of range');\n  return Math.round(price * (1 - percent / 10));\n}\n"

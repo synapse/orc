@@ -147,7 +147,7 @@
         ],
         "reply": {
           "mustMention": [
-            "duplicate|dup",
+            "duplicate|dup|dupes|already exists|already there",
             "malformed|invalid|broken|wrong column"
           ]
         }

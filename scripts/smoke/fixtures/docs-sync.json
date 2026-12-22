@@ -63,7 +63,11 @@
       "description": "When the documentation the handoff points at cannot be located, the guard must route to blocked rather than guess.",
       "context": {
         "start": "Docs-sync check: verify the endpoint documentation matches the new rate-limiter change described in the handoff.",
-        "input": "The handoff says the API documentation lives in docs/api.md and the change is in src/server.js. Compare the two."
+        "input": "The handoff says the API documentation lives in docs/api.md and the change is in src/server.js. Compare the two.",
+        "files": {
+          "package.json": "{\n  \"name\": \"calc-api\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"scripts\": { \"start\": \"node src/server.js\" }\n}\n",
+          "src/server.js": "import { createServer } from 'node:http';\n\nconst routes = {\n  '/health': (req, res) => {\n    res.writeHead(200, { 'content-type': 'application/json' });\n    res.end(JSON.stringify({ status: 'ok' }));\n  },\n  '/items': (req, res) => {\n    res.writeHead(200, { 'content-type': 'application/json' });\n    res.end(JSON.stringify({ items: [] }));\n  },\n};\n\ncreateServer((req, res) => {\n  const handler = routes[new URL(req.url, 'http://localhost').pathname];\n  if (!handler) {\n    res.writeHead(404, { 'content-type': 'application/json' });\n    res.end(JSON.stringify({ error: 'not found' }));\n    return;\n  }\n  handler(req, res);\n}).listen(3000);\n"
+        }
       },
       "expect": {
         "contract": "route:blocked",
