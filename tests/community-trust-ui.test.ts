@@ -79,6 +79,15 @@ test('built-in and community library rows render through one shared component', 
   assert.match(libraryRow, /<CommunityBadge/);
 });
 
+test('node and skill rows carry the workflow-card surface so they read as distinct items', () => {
+  // Both lists render through LibraryRow; the surface lives there, not per list.
+  assert.match(libraryRow, /border bg-card pr-2 text-card-foreground transition-colors/, 'rows get a card background and border');
+  assert.doesNotMatch(libraryRow, /shadow-(sm|xs|md|lg|xl|2xl)/, 'rows carry no drop shadow');
+  assert.match(libraryRow, /hover:border-ring\/60 hover:bg-accent/, 'hover matches the workflow-card border affordance');
+  // Community rows keep the amber border and strengthen it on hover, like community workflow cards.
+  assert.match(libraryRow, /border border-amber-500\/40 hover:border-amber-500\/70/, 'community rows keep the amber border on the card surface');
+});
+
 test('no library surface renders the old untrusted strip or its copy', () => {
   const surfaces: [string, string][] = [
     ['WorkflowLibrary', workflowLibrary], ['Library', library], ['SkillsLibrary', skillsLibrary], ['NodeEditor', nodeEditor],

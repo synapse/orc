@@ -27,8 +27,10 @@ interface LibraryRowProps {
 
 /**
  * One row of the nodes or skills library. Built-in, custom and community entries all render through
- * this component — community entries differ only by props: an amber border around the row and a
- * provenance globe that reveals on hover between the secondary buttons and the primary action.
+ * this component — the row carries a rounded card surface like a workflow card (`bg-card` and
+ * border, no drop shadow) so it reads as a distinct item against the sidebar. Community entries
+ * differ only by props: an amber border around the row and a provenance globe that reveals on
+ * hover between the secondary buttons and the primary action.
  * Rows that cannot be edited (community skills) pass no `onActivate`, so the title renders as a plain
  * element instead of a button.
  */
@@ -65,9 +67,9 @@ export function LibraryRow({
   return (
     <li
       className={cn(
-        'library-node group relative flex items-center rounded-lg pr-2 transition-colors hover:bg-accent',
+        'library-node group relative flex items-center rounded-lg border bg-card pr-2 text-card-foreground transition-colors hover:border-ring/60 hover:bg-accent',
         kind === 'skill' && 'library-skill',
-        source && 'border border-amber-500/40',
+        source && 'border border-amber-500/40 hover:border-amber-500/70',
       )}
       data-testid={`library-${kind}`}
       draggable={draggable}

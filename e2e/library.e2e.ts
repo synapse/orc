@@ -23,6 +23,7 @@ export async function runLibrary(env: SmokeEnv) {
     await check(`[...document.querySelectorAll('aside[aria-label="Nodes library"] [role="tab"]')].map(el=>el.textContent.trim()).join(',')==='All,Built-in,Custom,Community'`, 'nodes library tabs are All / Built-in / Custom / Community');
     await switchTab('Built-in');
     await wait(`document.querySelectorAll('[data-testid="library-node"]').length===${BUILTIN_LIBRARY.length}`, 'Built-in tab lists every built-in node');
+    await check(`(() => { const row=document.querySelector('[data-testid="library-node"]'); return !!row && ['border','bg-card','text-card-foreground','rounded-lg','hover:bg-accent'].every((c)=>row.className.includes(c)) && !row.className.includes('shadow'); })()`, 'node rows carry the rounded card background');
     await check(`[...document.querySelectorAll('[data-testid="library-node"] small')].length===document.querySelectorAll('[data-testid="library-node"]').length && [...document.querySelectorAll('[data-testid="library-node"] small')].every(el=>el.textContent.trim().length>0)`, 'each node still shows its type under the name');
     await switchTab('Custom');
     await wait(`document.querySelectorAll('[data-testid="library-node"]').length===0`, 'Custom tab starts empty');

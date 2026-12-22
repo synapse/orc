@@ -11,6 +11,7 @@ export async function runSkills(env: SmokeEnv) {
 
     await click('[data-testid="nav-rail"] [aria-label="Skills library"]');
     await check(`document.querySelectorAll('[data-testid="library-skill"]').length === ${BUILTIN_SKILLS.length}`, `${BUILTIN_SKILLS.length} independent skills render in their own library`);
+    await check(`(() => { const row=document.querySelector('[data-testid="library-skill"]'); return !!row && ['border','bg-card','text-card-foreground','rounded-lg','hover:bg-accent'].every((c)=>row.className.includes(c)) && !row.className.includes('shadow'); })()`, 'skill rows carry the rounded card background');
     await textClick('[data-testid="lib-item"]', 'Frontend UI engineering');
     await wait(`document.querySelector('[data-testid="skill-editor"][data-open]')`, 'skill editor');
     await snap('-skill-editor');
