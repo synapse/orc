@@ -106,6 +106,16 @@
       "id": "skill-test-driven-development",
       "source": "skills/test-driven-development/SKILL.md",
       "sha256": "80ac977fc38250354431681a2e4939cea90f8356a7b4e1facd48cda379cfd97c"
+    },
+    {
+      "id": "karpathy-guidelines",
+      "source": "skills/karpathy-guidelines/SKILL.md",
+      "sha256": "cc6cae1b4830d19864181bdf325f54452a52b50d5ee2b289049b652028c613cf"
+    },
+    {
+      "id": "programming-as-theory-building",
+      "source": "skills/programming-as-theory-building/SKILL.md",
+      "sha256": "f9d4c46219c3caaea3b8ea4544b94d594b6417fe24084395989d8aecb6365f15"
     }
   ]
 }

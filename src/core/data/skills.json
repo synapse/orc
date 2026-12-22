@@ -295,5 +295,23 @@
   "color": "teal",
   "builtin": true,
   "instructionsFile": "characterization-testing.md"
+ },
+ {
+  "id": "karpathy-guidelines",
+  "name": "Karpathy's guidelines",
+  "description": "Behavioral guidelines to reduce common LLM coding mistakes. Use when writing, reviewing, or refactoring code to avoid overcomplication, make surgical changes, surface assumptions, and define verifiable success criteria.",
+  "icon": "lighthouse",
+  "color": "red",
+  "builtin": true,
+  "instructionsFile": "karpathy-guidelines.md"
+ },
+ {
+  "id": "programming-as-theory-building",
+  "name": "Programming as Theory Building",
+  "description": "Use when writing, generating, modifying, debugging, reviewing, or refactoring code. Treat code work as rebuilding and preserving the program theory: how real-world affairs map into program behavior, why the current shape exists, which existing facility the new demand resembles, and what observable behavior proves the change belongs.",
+  "icon": "feather",
+  "color": "pink",
+  "builtin": true,
+  "instructionsFile": "programming-as-theory-building.md"
  }
 ]
