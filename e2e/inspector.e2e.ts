@@ -5,7 +5,7 @@ import { NODE_COLORS } from '../src/core/schema.ts';
 
 export async function runInspector(env: SmokeEnv) {
   const {
-    js, wait, check, click, textClick, fill, selectField, selectOptions, focusWidget, press, pressText, snap, win,
+    js, wait, check, checkTooltipArrow, click, textClick, fill, selectField, selectOptions, focusWidget, press, pressText, snap, win,
   } = env;
 
 
@@ -108,6 +108,24 @@ export async function runInspector(env: SmokeEnv) {
     // mouseenter/mousemove — Base UI opens on the rest timer started by mousemove.
     await js(`const info = document.querySelector('[data-node-id="step-1"] [data-testid="node-info"]'); info.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true, pointerType: 'mouse' })); info.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true })); info.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }))`);
     await wait(`document.querySelector('[data-slot="tooltip-content"]')?.textContent.includes('Only for this workflow')`, 'node info shows the description on hover');
+    // Base UI's arrow middleware positions only the alignment axis inline; the per-side
+    // classes in ui/tooltip.tsx place the diamond on the anchor-facing edge. Regression
+    // guard: the arrow must sit on the anchor-facing popup edge (not inside it) and stay
+    // tip-only over the text, on every side the consumers use.
+    await checkTooltipArrow('Only for this workflow', 'tooltip arrow sits on the top popup edge without covering the text');
+    const hoverTrigger = async (selector: string) => {
+      await js(`const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw new Error('Missing ${selector}'); el.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true, pointerType: 'mouse' })); el.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true })); el.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }))`);
+    };
+    const unhoverTrigger = async (selector: string) => {
+      await js(`const el = document.querySelector(${JSON.stringify(selector)}); el?.dispatchEvent(new PointerEvent('pointerleave', { bubbles: true, pointerType: 'mouse' })); el?.dispatchEvent(new MouseEvent('mouseleave', { bubbles: true, relatedTarget: document.body }))`);
+      await wait(`!document.querySelector('[data-slot="tooltip-content"][data-open]')`, 'tooltip closes after unhover');
+    };
+    await hoverTrigger('[data-testid="nav-help"]');
+    await checkTooltipArrow('Help & docs', 'tooltip arrow sits on the right popup edge without covering the text');
+    await unhoverTrigger('[data-testid="nav-help"]');
+    await hoverTrigger('[data-testid="node-inspector"] [data-node-tab="configure"]');
+    await checkTooltipArrow('Config', 'tooltip arrow sits on the bottom popup edge without covering the text');
+    await unhoverTrigger('[data-testid="node-inspector"] [data-node-tab="configure"]');
     await fill('[data-testid="node-inspector"] input[placeholder="What does this node do?"]', '');
     await wait(`!document.querySelector('[data-node-id="step-1"] [data-testid="node-info"]')`, 'node info hides without a description');
     await fill('[data-testid="node-inspector"] input[placeholder="What does this node do?"]', 'Only for this workflow');
@@ -130,6 +148,7 @@ export async function runInspector(env: SmokeEnv) {
     // Base UI tooltips open on mouseenter/mousemove, not pointerover; port hints have rendered as tooltips (not popovers) since 4fbbfa7.
     await hoverSocket('plan', 'pointermove');
     await wait(`[...document.querySelectorAll('[data-slot="tooltip-content"]')].some(el=>el.textContent.includes('{{in.plan}}'))`, 'hovering an output port explains the reference that reads it');
+    await checkTooltipArrow('{{in.plan}}', 'multi-line socket hint tooltip arrow sits on the top popup edge without covering the text');
     await hoverSocket('plan', 'pointerout');
     await wait(`!document.querySelector('[data-slot="tooltip-content"][data-open]')`, 'the port tooltip closes on leave');
     // The three prompt-shaping settings read as layers and rows, not as JSON or key=value text.

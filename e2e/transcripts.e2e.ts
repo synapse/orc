@@ -76,7 +76,7 @@ async function selectTab(env: SmokeEnv, label: string) {
 }
 
 export async function runTranscripts(env: SmokeEnv) {
-  const { js, wait, check, click, focusWidget, snap } = env;
+  const { js, wait, check, checkTooltipArrow, click, focusWidget, snap } = env;
 
   // ---- Live: following, wheel pause, anchor stability, keyboard jump, resume ----
   await openAndRun(env, 'Transcript stream');
@@ -86,6 +86,12 @@ export async function runTranscripts(env: SmokeEnv) {
   await check(`${atTail} && !document.querySelector('[data-testid="jump-to-latest"]')`, 'following view stays at the tail');
   await wheelUp(env);
   await wait(`document.querySelector('[data-testid="jump-to-latest"]')`, 'wheel pauses and shows Jump to latest');
+  // The jump tooltip is the only align="end", sideOffset={6} consumer: its arrow
+  // follows the trigger (not the popup centre) and must still land on the top edge.
+  await js(`const el = document.querySelector('[data-testid="jump-to-latest"]'); el.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true, pointerType: 'mouse' })); el.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true })); el.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }))`);
+  await checkTooltipArrow('Jump to latest', 'align=end tooltip arrow sits on the top popup edge without covering the text');
+  await js(`const el = document.querySelector('[data-testid="jump-to-latest"]'); el?.dispatchEvent(new PointerEvent('pointerleave', { bubbles: true, pointerType: 'mouse' })); el?.dispatchEvent(new MouseEvent('mouseleave', { bubbles: true, relatedTarget: document.body }))`);
+  await wait(`!document.querySelector('[data-slot="tooltip-content"][data-open]')`, 'jump tooltip closes after unhover');
   await check(`(() => { const el = document.querySelector('[data-testid="jump-to-latest"]'); const b = el?.getBoundingClientRect(); const r = ${transcriptRoot}?.getBoundingClientRect(); return !!el && !!b && !!r && el.textContent.trim() === '' && r.right - b.right >= 10 && r.right - b.right <= 16 && r.bottom - b.bottom >= 10 && r.bottom - b.bottom <= 16; })()`, 'jump control is icon-only at the bottom-right');
   await settleScroll(env);
   const before = await firstVisibleAnchor(env);

@@ -1,4 +1,5 @@
 import { app, dialog, nativeTheme, type BrowserWindow } from 'electron';
+import { tooltipArrowIsOnEdge } from '../src/core/tooltip-arrow.ts';
 import fs from 'node:fs';
 import os from 'node:os';
 
@@ -21,6 +22,9 @@ export interface SmokeEnv {
   js<T = unknown>(body: string): Promise<T>;
   wait(condition: string, label: string, attempts?: number): Promise<void>;
   check(condition: string, label: string): Promise<void>;
+  /** Polls (not single-shot) until the open tooltip showing `expectedText` has its arrow
+   *  on the anchor-facing edge, using the pure predicate in src/core/tooltip-arrow.ts. */
+  checkTooltipArrow(expectedText: string, label: string): Promise<void>;
   click(selector: string): Promise<void>;
   textClick(selector: string, text: string): Promise<void>;
   fill(selector: string, value: string): Promise<void>;
@@ -65,6 +69,41 @@ export function createSmokeEnv(win: BrowserWindow, screenshot: string, errors: s
     if (!await js<boolean>(`return !!(${condition})`)) throw new Error(label);
     setStep(label);
     console.log(`smoke: ${label}`);
+  };
+
+  const checkTooltipArrow = async (expectedText: string, label: string) => {
+    // Poll via wait(): the opening transition animates rects, and a single-shot
+    // check could measure a mid-transition popup. The predicate is injected from
+    // src/core/tooltip-arrow.ts (self-contained, no imports) so the browser and
+    // the unit tests exercise the same geometry rules.
+    const geometry = `(() => {
+      const content = [...document.querySelectorAll('[data-slot="tooltip-content"][data-open]')].find((e) => e.textContent.includes(${JSON.stringify(expectedText)}));
+      if (!content) return false;
+      const arrow = content.querySelector('div[aria-hidden="true"][data-side]');
+      if (!arrow) return false;
+      const side = arrow.getAttribute('data-side');
+      const rtl = document.documentElement.dir === 'rtl';
+      const physical = side === 'inline-start' ? (rtl ? 'right' : 'left') : side === 'inline-end' ? (rtl ? 'left' : 'right') : side;
+      if (physical !== 'top' && physical !== 'bottom' && physical !== 'left' && physical !== 'right') return false;
+      const p = content.getBoundingClientRect();
+      const a = arrow.getBoundingClientRect();
+      const texts = [];
+      const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        const range = document.createRange();
+        range.selectNode(node);
+        const t = range.getBoundingClientRect();
+        texts.push({ left: t.left, top: t.top, right: t.right, bottom: t.bottom });
+      }
+      return (${tooltipArrowIsOnEdge.toString()})(
+        { left: p.left, top: p.top, right: p.right, bottom: p.bottom },
+        { left: a.left, top: a.top, right: a.right, bottom: a.bottom },
+        physical,
+        texts,
+      );
+    })()`;
+    await wait(geometry, label);
   };
 
   const click = async (selector: string) => { await js(`const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw new Error('Missing '+${JSON.stringify(selector)}); el.focus(); el.click();`); }
@@ -154,7 +193,7 @@ export function createSmokeEnv(win: BrowserWindow, screenshot: string, errors: s
 
   return {
     win, screenshot, errors, dialog, nativeTheme, app, fs, os,
-    getStep, js, wait, check, click, textClick, fill, combobox,
+    getStep, js, wait, check, checkTooltipArrow, click, textClick, fill, combobox,
     selectField, selectOptions, acceptConfirm, cancelConfirm,
     focusWidget, press, pressText, snap, renameViaSettings,
     dropLibraryNode, dropCommunityNode, dropSkill,
