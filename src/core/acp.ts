@@ -30,6 +30,9 @@ export interface AcpOptions {
   /** An earlier ACP session to continue, when the agent advertises load/resume. */
   sessionId?: string;
   resume?: boolean;
+  /** The model the caller resolved for this node (node → workflow default → provider's first model).
+   * Sent as `session/set_model` once the session exists; absent leaves the agent's default. */
+  model?: string;
   permission: AcpSettings['permission'];
   onSpawn?: (pid: number) => void;
   onUpdate?: (update: AcpUpdate) => void;
@@ -393,12 +396,19 @@ export function runAcpPrompt(o: AcpOptions): Promise<AcpResult> {
         throw new Error(`ACP protocol version ${initialized?.protocolVersion ?? 'unknown'} is not supported (Orc requires version ${ACP_PROTOCOL_VERSION}).`);
       }
       const capabilities = initialized?.agentCapabilities ?? {};
+      // Model ids the agent advertised for this session (session/new or session/load/resume result).
+      // Undefined when the agent reports none, in which case set_model is probed and a missing method is tolerated.
+      let advertisedModels: string[] | undefined;
+      const captureModels = (result: any) => {
+        const list = result?.models?.availableModels;
+        if (Array.isArray(list)) advertisedModels = list.flatMap((entry: any) => typeof entry?.modelId === 'string' && entry.modelId ? [entry.modelId] : []);
+      };
       let id = o.resume ? o.sessionId : undefined;
       if (id) {
         replaying = true;
         try {
-          if (capabilities.loadSession) await request('session/load', { sessionId: id, cwd, mcpServers: [] });
-          else if (capabilities.sessionCapabilities?.resume) await request('session/resume', { sessionId: id, cwd, mcpServers: [] });
+          if (capabilities.loadSession) captureModels(await request('session/load', { sessionId: id, cwd, mcpServers: [] }));
+          else if (capabilities.sessionCapabilities?.resume) captureModels(await request('session/resume', { sessionId: id, cwd, mcpServers: [] }));
           else id = undefined;
         } catch {
           id = undefined; // a stale or unsupported conversation: this round starts a fresh one
@@ -409,12 +419,26 @@ export function runAcpPrompt(o: AcpOptions): Promise<AcpResult> {
       if (!id) {
         const created = await request('session/new', { cwd, mcpServers: [] });
         if (typeof created?.sessionId !== 'string' || !created.sessionId) throw new Error('ACP agent did not return a session id');
+        captureModels(created);
         const prelude = created?._meta?.piAcp?.startupInfo;
         if (typeof prelude === 'string' && prelude) suppressStartup = prelude;
         id = created.sessionId;
       }
       sessionId = id;
       sessionReady = true;
+      if (o.model) {
+        // Without this, every node on an ACP provider silently runs the agent's default model,
+        // whatever model the node (or the provider's model list) selected.
+        if (advertisedModels && !advertisedModels.includes(o.model))
+          throw new Error(`ACP agent does not offer model "${o.model}" (available: ${advertisedModels.join(', ') || 'none'}). Pick one of the agent's models, or switch this provider to CLI.`);
+        try {
+          await request('session/set_model', { sessionId: id, modelId: o.model });
+        } catch (error) {
+          // An agent that advertises models but rejects the switch is an error; one that never
+          // advertised a model list and does not implement set_model keeps its default.
+          if (advertisedModels || !/-32601|Method not found/i.test(messageOf(error))) throw error;
+        }
+      }
       const turn = await request('session/prompt', { sessionId: id, prompt: [{ type: 'text', text: o.prompt }] });
       stopReason = typeof turn?.stopReason === 'string' ? turn.stopReason : undefined;
       // A cancelled stop reason is also how an agent acknowledges a timeout kill; the run's own stop wins.

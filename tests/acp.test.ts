@@ -130,6 +130,56 @@ test('permission requests reject by default and allow only when configured', asy
   }
 });
 
+test('the resolved model is sent as session/set_model before the prompt', async () => {
+  const file = path.join(tmp(), 'models.jsonl');
+  const result = await acp('normal', {
+    model: 'vendor/cheap',
+    env: { ...process.env, FAKE_ACP_RECORD: file },
+  });
+  assert.equal(result.error, undefined);
+  const entries = records(file);
+  const setModel = entries.find((entry) => entry.method === 'session/set_model');
+  assert.deepEqual(setModel?.params, { sessionId: 'ses_mock', modelId: 'vendor/cheap' }, 'the node model reaches the agent over ACP');
+  assert.ok(entries.indexOf(setModel!) < entries.findIndex((entry) => entry.method === 'session/prompt'), 'the model is set before the turn starts');
+});
+
+test('a model the agent does not advertise fails instead of silently using its default', async () => {
+  const result = await acp('normal', { model: 'vendor/unknown' });
+  assert.match(result.error ?? '', /does not offer model "vendor\/unknown"/);
+});
+
+test('no model leaves the agent default untouched', async () => {
+  const file = path.join(tmp(), 'no-model.jsonl');
+  const result = await acp('normal', { env: { ...process.env, FAKE_ACP_RECORD: file } });
+  assert.equal(result.error, undefined);
+  assert.ok(!records(file).some((entry) => entry.method === 'session/set_model'));
+});
+
+test('ACP nodes with different models each get their own session/set_model', async () => {
+  const file = path.join(tmp(), 'per-node-models.jsonl');
+  const previous = process.env.FAKE_ACP_RECORD;
+  process.env.FAKE_ACP_RECORD = file;
+  try {
+    const run = await runWorkflow(
+      chain([
+        agentNode({ model: 'vendor/cheap' }),
+        { id: 'second', type: 'agent', position: at, config: { provider: 'acp-test', prompt: 'second work', model: 'vendor/strong' } },
+      ]),
+      { runId: 'acp-models-run', providers: [provider('normal', { models: ['vendor/default', 'vendor/cheap', 'vendor/strong'] }), ...BUILTIN_PROVIDERS] },
+    );
+    assert.equal(run.status, 'succeeded', run.error ?? run.nodes.work?.error ?? run.nodes.second?.error ?? '');
+    assert.deepEqual(
+      records(file).filter((entry) => entry.method === 'session/set_model').map((entry) => entry.params.modelId),
+      ['vendor/cheap', 'vendor/strong'],
+      'each node runs on the model selected for it, not the provider default',
+    );
+    assert.equal(run.nodes.work.inputs!.model, 'vendor/cheap');
+    assert.equal(run.nodes.second.inputs!.model, 'vendor/strong');
+  } finally {
+    if (previous === undefined) delete process.env.FAKE_ACP_RECORD; else process.env.FAKE_ACP_RECORD = previous;
+  }
+});
+
 test('a cancelled turn returns the cancelled stop reason and reaps the agent', async () => {
   const ac = new AbortController();
   let pid: number | undefined;

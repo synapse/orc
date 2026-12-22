@@ -22,8 +22,8 @@ export interface SmokeProviderConfig {
   args: string[];
   /** Executable for the `custom` kind (or an override for any provider); the app requires one for custom. */
   command?: string;
-  /** Force the execution backend; ACP agents pick their own default model (the engine cannot pass
-   *  one over ACP), so `cli` is the only way a smoke run can honour ORC_SMOKE_MODEL on such agents. */
+  /** Force the execution backend. ACP agents that advertise a model list get ORC_SMOKE_MODEL via
+   *  session/set_model; agents that do not keep their own default, so `cli` honours it there. */
   execution?: 'cli' | 'acp';
   /** Optional separate judge: a different model (and/or provider), so the model under test does not grade itself. */
   judgeModel?: string;
@@ -45,8 +45,8 @@ const pick = (env: Record<string, string | undefined>, ...keys: string[]) => key
  *                       (default: the model under test grades itself). A different judge provider uses its
  *                       own invocation; ORC_SMOKE_ARGS/COMMAND/EXECUTION then apply to the tested provider only.
  *   ORC_SMOKE_EXECUTION optional `cli` or `acp`; defaults to the provider's own execution setting.
- *                       ACP runs ignore ORC_SMOKE_MODEL (agents use their own default model), so set
- *                       `cli` when the model you configured is what the run must exercise.
+ *                       ACP agents that advertise a model list receive ORC_SMOKE_MODEL via
+ *                       session/set_model; agents that do not keep their own default.
  */
 export type SmokeColor = 'red' | 'green' | 'yellow' | 'dim';
 const SMOKE_COLOR_CODES: Record<SmokeColor, string> = { red: '31', green: '32', yellow: '33', dim: '90' };

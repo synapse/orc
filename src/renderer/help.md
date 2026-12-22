@@ -332,7 +332,7 @@ Replace `provider-id` with the name your CLI uses (for example `openrouter`, `an
 
 - **Pi and OMP** — `--provider` only selects where the model is looked up, so also choose a model on the node or list one under **Models** (the first entry is the default). Orc then adds the matching `--model` argument.
 - **Hermes** — `--provider` accepts a built-in provider name or one defined under `providers:` in your Hermes `config.yaml`.
-- **OpenCode** — there is no `--provider` flag; the provider is part of the model id. Put the full id (such as `provider/model`) under **Models** instead, and Orc passes it as `--model`.
+- **OpenCode** — there is no `--provider` flag; the provider is part of the model id. Put the full id (such as `provider/model`) under **Models** instead, and Orc passes it as `--model` (or, over ACP, as `session/set_model` once the session starts).
 
 ### Agent Client Protocol (ACP)
 

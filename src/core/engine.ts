@@ -1913,6 +1913,7 @@ async function runAgent(n: AgentNode | ReviewNode | RouterNode | VoteNode, ctx: 
         signal: ctx.signal,
         killGraceMs: ctx.killGraceMs,
         permission: acp.permission,
+        model: resolved.model,
         ...(session ? { sessionId: session.id, resume: session.resume } : {}),
         onSpawn: ctx.setPid,
         onUpdate: (update) => ctx.emit({ type: 'acp', nodeId: n.id, update }),

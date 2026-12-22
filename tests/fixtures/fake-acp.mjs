@@ -154,13 +154,22 @@ function handle(message) {
       if (mode === 'auth') return failure(message.id, -32000, 'Authentication required');
       result(message.id, {
         sessionId: mode === 'load' || mode === 'resume' ? 'ses_new' : 'ses_mock',
+        models: {
+          currentModelId: 'vendor/default',
+          availableModels: [
+            { modelId: 'vendor/default', name: 'Default' },
+            { modelId: 'vendor/cheap', name: 'Cheap' },
+            { modelId: 'vendor/strong', name: 'Strong' },
+          ],
+        },
         ...(mode === 'startup' ? { _meta: { piAcp: { startupInfo: STARTUP_INFO } } } : {}),
       });
       return;
     case 'session/load':
-      result(message.id, {});
-      return;
     case 'session/resume':
+      result(message.id, { models: { currentModelId: 'vendor/default', availableModels: [{ modelId: 'vendor/default' }, { modelId: 'vendor/cheap' }, { modelId: 'vendor/strong' }] } });
+      return;
+    case 'session/set_model':
       result(message.id, {});
       return;
     case 'session/prompt':
