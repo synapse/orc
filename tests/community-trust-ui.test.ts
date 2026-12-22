@@ -88,6 +88,16 @@ test('node and skill rows carry the workflow-card surface so they read as distin
   assert.match(libraryRow, /border border-amber-500\/40 hover:border-amber-500\/70/, 'community rows keep the amber border on the card surface');
 });
 
+test('dragging a library row shows a compact icon-and-name ghost, not the default row snapshot', () => {
+  // Both lists render through LibraryRow, so the custom drag image lives there.
+  assert.match(libraryRow, /function createDragGhost/, 'a drag ghost is built for the row');
+  assert.match(libraryRow, /querySelector\('\.node-icon'\)\?\.cloneNode/, 'the ghost reuses the row icon chip');
+  assert.match(libraryRow, /setDragImage\(ghost, 18, hotspotY\)/, 'the ghost replaces the default drag image, hotspotted on the icon');
+  assert.match(libraryRow, /onDragStart\?\.\(event\)/, 'the callers data payload is set before the ghost is installed');
+  assert.match(libraryRow, /addEventListener\('dragend', \(\) => ghost\.remove\(\)/, 'the ghost is removed when the drag ends');
+  assert.match(libraryRow, /onDragStart=\{handleDragStart\}/, 'the row wires the ghost handler, not the raw caller handler');
+});
+
 test('no library surface renders the old untrusted strip or its copy', () => {
   const surfaces: [string, string][] = [
     ['WorkflowLibrary', workflowLibrary], ['Library', library], ['SkillsLibrary', skillsLibrary], ['NodeEditor', nodeEditor],

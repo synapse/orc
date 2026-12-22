@@ -12,6 +12,7 @@ export async function runSkills(env: SmokeEnv) {
     await click('[data-testid="nav-rail"] [aria-label="Skills library"]');
     await check(`document.querySelectorAll('[data-testid="library-skill"]').length === ${BUILTIN_SKILLS.length}`, `${BUILTIN_SKILLS.length} independent skills render in their own library`);
     await check(`(() => { const row=document.querySelector('[data-testid="library-skill"]'); return !!row && ['border','bg-card','text-card-foreground','rounded-lg','hover:bg-accent'].every((c)=>row.className.includes(c)) && !row.className.includes('shadow'); })()`, 'skill rows carry the rounded card background');
+    await check(`(() => { const row=document.querySelector('[data-testid="library-skill"]'); const name=row.querySelector('strong').textContent; row.dispatchEvent(new DragEvent('dragstart',{bubbles:true,cancelable:true,dataTransfer:new DataTransfer()})); const ghost=[...document.querySelectorAll('body > div')].find(d=>d.style.left==='-9999px' && d.textContent===name && d.querySelector('.node-icon')); row.dispatchEvent(new DragEvent('dragend',{bubbles:true})); return !!ghost; })()`, 'dragging a skill shows the compact icon-and-name ghost');
     await textClick('[data-testid="lib-item"]', 'Frontend UI engineering');
     await wait(`document.querySelector('[data-testid="skill-editor"][data-open]')`, 'skill editor');
     await snap('-skill-editor');

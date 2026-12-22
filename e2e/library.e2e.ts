@@ -24,6 +24,7 @@ export async function runLibrary(env: SmokeEnv) {
     await switchTab('Built-in');
     await wait(`document.querySelectorAll('[data-testid="library-node"]').length===${BUILTIN_LIBRARY.length}`, 'Built-in tab lists every built-in node');
     await check(`(() => { const row=document.querySelector('[data-testid="library-node"]'); return !!row && ['border','bg-card','text-card-foreground','rounded-lg','hover:bg-accent'].every((c)=>row.className.includes(c)) && !row.className.includes('shadow'); })()`, 'node rows carry the rounded card background');
+    await check(`(() => { const row=document.querySelector('[data-testid="library-node"]'); const name=row.querySelector('strong').textContent; row.dispatchEvent(new DragEvent('dragstart',{bubbles:true,cancelable:true,dataTransfer:new DataTransfer()})); const ghost=[...document.querySelectorAll('body > div')].find(d=>d.style.left==='-9999px' && d.textContent===name && d.querySelector('.node-icon')); row.dispatchEvent(new DragEvent('dragend',{bubbles:true})); return !!ghost; })()`, 'dragging a node shows the compact icon-and-name ghost');
     await check(`[...document.querySelectorAll('[data-testid="library-node"] small')].length===document.querySelectorAll('[data-testid="library-node"]').length && [...document.querySelectorAll('[data-testid="library-node"] small')].every(el=>el.textContent.trim().length>0)`, 'each node still shows its type under the name');
     await switchTab('Custom');
     await wait(`document.querySelectorAll('[data-testid="library-node"]').length===0`, 'Custom tab starts empty');

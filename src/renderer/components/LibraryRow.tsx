@@ -26,6 +26,35 @@ interface LibraryRowProps {
 }
 
 /**
+ * Builds the compact drag ghost for a library row: the row's coloured icon chip plus its name,
+ * as a small rounded pill. The browser's default drag image is a snapshot of the whole row —
+ * a wide opaque white rectangle — so a real drag replaces it with this instead. The ghost is
+ * parked off-screen; the caller hands it to `setDragImage` and removes it on `dragend`.
+ */
+function createDragGhost(row: HTMLElement, name: string): HTMLElement {
+  const ghost = document.createElement('div');
+  ghost.style.cssText = 'position:fixed;left:-9999px;top:-9999px;display:flex;align-items:center;gap:8px;'
+    + 'padding:6px 10px 6px 6px;border:1px solid var(--border);border-radius:8px;'
+    + 'background:var(--card);color:var(--foreground);font-size:12px;font-weight:500;line-height:1.2;pointer-events:none;';
+
+  const chip = row.querySelector('.node-icon')?.cloneNode(true) as HTMLElement | undefined;
+  if (chip) {
+    chip.style.width = '24px';
+    chip.style.height = '24px';
+    chip.style.flexShrink = '0';
+    ghost.appendChild(chip);
+  }
+
+  const label = document.createElement('span');
+  label.textContent = name;
+  label.style.whiteSpace = 'nowrap';
+  ghost.appendChild(label);
+
+  document.body.appendChild(ghost);
+  return ghost;
+}
+
+/**
  * One row of the nodes or skills library. Built-in, custom and community entries all render through
  * this component — the row carries a rounded card surface like a workflow card (`bg-card` and
  * border, no drop shadow) so it reads as a distinct item against the sidebar. Community entries
@@ -64,6 +93,20 @@ export function LibraryRow({
   // names truncating instead of pushing the actions out.
   const titleClasses = 'lib-item h-auto min-w-0 flex-1 items-center justify-start gap-2.5 rounded-lg px-2 py-2 text-left';
 
+  const handleDragStart = (event: DragEvent<HTMLLIElement>) => {
+    onDragStart?.(event);
+    if (!draggable || !event.dataTransfer) return;
+    try {
+      const ghost = createDragGhost(event.currentTarget, name);
+      // Force layout so the hotspot lands on the icon chip's centre, then hand the ghost over.
+      const hotspotY = ghost.getBoundingClientRect().height / 2;
+      event.dataTransfer.setDragImage(ghost, 18, hotspotY);
+      event.currentTarget.addEventListener('dragend', () => ghost.remove(), { once: true });
+    } catch {
+      // A synthetic drag or an unsupported setDragImage must never break the data payload.
+    }
+  };
+
   return (
     <li
       className={cn(
@@ -73,7 +116,7 @@ export function LibraryRow({
       )}
       data-testid={`library-${kind}`}
       draggable={draggable}
-      onDragStart={onDragStart}
+      onDragStart={handleDragStart}
     >
       {onActivate ? (
         <Button variant="ghost" className={titleClasses} data-testid="lib-item" onClick={onActivate} title={tooltip}>
