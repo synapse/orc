@@ -61,7 +61,7 @@ test('starter workflow recipes have connected graphs and resolvable templates', 
 
 test('bundled skills retain complete source instructions independently of task context', () => {
   const source = process.env.AGENT_SKILLS_DIR;
-  assert.equal(BUILTIN_SKILLS.length, 33);
+  assert.equal(BUILTIN_SKILLS.length, 35);
   assert.ok(!BUILTIN_LIBRARY.some(node => node.id.startsWith('skill-')));
   const pluginSkills = BUILTIN_SKILLS.filter(skill => skillManifest.skills.some(entry => entry.id === skill.id));
   assert.equal(pluginSkills.length, skillManifest.skills.length, 'every plugin skill is bundled');

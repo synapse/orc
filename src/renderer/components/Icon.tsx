@@ -1,11 +1,11 @@
 import {
   Sun, Moon, Monitor, Activity, ArrowDown, ArrowDownToLine, ArrowLeft, ArrowRight, Blocks, BookOpen, Bot, Braces, Brain, Bug, Check,
-  ChevronDown, ChevronUp, ChevronRight, CircleAlert, CircleCheck, CircleDashed, Clock3, Compass, Copy, FileSearch,
+  ChevronDown, ChevronUp, ChevronRight, CircleAlert, CircleCheck, CircleDashed, Clock3, Compass, Copy, Feather, FileSearch,
   FileText, Flag, FlaskConical, Folder, FolderOpen, Gauge, GitBranch, GripVertical, Hammer, Info,
-  Layers, LayoutGrid, Lightbulb, ListChecks, ListFilter, LockKeyhole, Maximize2, MessagesSquare,
+  Layers, LayoutGrid, Lighthouse, Lightbulb, ListChecks, ListFilter, LockKeyhole, Maximize2, MessagesSquare,
   MoreHorizontal, Package, Palette, PanelBottom, PanelLeftClose, PanelLeftOpen, PanelsTopLeft, Play, Plus,
-  RefreshCw, Rocket, Route, Ruler, Save, ScanEye, Search, Settings, ShieldCheck, Sparkles, Square,
-  Terminal, Trash2, Upload, Workflow, Wrench, X, Globe, FileCode, Split, Merge, Repeat, UserCheck, GitFork, Trophy, Bell, History, Type,
+  RefreshCw, Rocket, Route, Ruler, Save, ScanEye, Search, Settings, Shield, ShieldCheck, Sparkles, Square,
+  Terminal, Trash2, Upload, Workflow, Wrench, X, Globe, Grid3x3, FileCode, Split, Merge, Repeat, UserCheck, GitFork, Trophy, Bell, History, Type,
   Clock, Calendar, Mail, Link, Download, Eye, EyeOff, Star, Zap, Cpu, Database, Server, Code, Target, Filter, Shuffle, Scale, Puzzle,
   Camera, Megaphone, ChartBar, CircleHelp, EllipsisVertical, WandSparkles, Undo2, Redo2, type LucideIcon,
 } from 'lucide-react';
@@ -29,6 +29,7 @@ const icons: Record<string, LucideIcon> = {
   database: Database, server: Server, code: Code, target: Target, filter: Filter, shuffle: Shuffle, scale: Scale, puzzle: Puzzle,
   camera: Camera, megaphone: Megaphone, 'chart-bar': ChartBar, 'circle-help': CircleHelp, 'more-vertical': EllipsisVertical, 'wand-sparkles': WandSparkles,
   'undo-2': Undo2, 'redo-2': Redo2,
+  feather: Feather, grid: Grid3x3, lighthouse: Lighthouse, shield: Shield,
 };
 const legacy: Record<string, string> = { '▶️': 'play', '▶': 'play', '🏁': 'flag', '■': 'flag', '🧭': 'compass', '🛠️': 'hammer', '⚖️': 'scan-eye', '⚖': 'scan-eye', '🔧': 'wrench', '❓': 'messages-square', '🧪': 'flask-conical', '🤖': 'bot', '✦': 'bot', '›_': 'terminal' };
 export function Icon({ name, size = 18, className = '' }: { name: string; size?: number; className?: string }) {
