@@ -64,6 +64,35 @@ test('validation accepts a chained loop whose back-edges are themselves loops', 
   assert.deepEqual(validate(doc).issues, []);
 });
 
+// Live smoke run 2026-12-23 template-refactor·alternate: the test guard looped back to fix-test,
+// but its only forward incoming edge (tests:fail) was stale after tests passed, so the scheduler
+// branch-skipped the loop target; checks/test-guard re-ran until the loop exhausted.
+test('a loop rewind runs its target even when only a stale forward fail edge enters it', async () => {
+  const dir = tmp();
+  const doc: any = {
+    schemaVersion: 1, id: 'rewind-target', name: 'rewind-target', cwd: dir,
+    nodes: [
+      { id: 'start', type: 'start', position: at, config: {} },
+      { id: 'tests', type: 'code', position: at, config: { language: 'bash', branch: true, code: 'exit 0' } },
+      script('fix', ['echo', 'fixed']),
+      { id: 'check', type: 'code', position: at, config: { language: 'bash', branch: true, code: 'n=$(cat .count 2>/dev/null || echo 0); echo $((n+1)) > .count; [ "$n" -ge 1 ]' } },
+      { id: 'end', type: 'end', position: at, config: {} },
+    ],
+    edges: [
+      { id: 'e0', source: 'start', target: 'tests' },
+      { id: 'e1', source: 'tests', sourceHandle: 'fail', target: 'fix' },
+      { id: 'e2', source: 'tests', sourceHandle: 'pass', target: 'check' },
+      { id: 'e3', source: 'fix', target: 'check' },
+      { id: 'e4', source: 'check', sourceHandle: 'fail', target: 'fix', loop: { maxCycles: 3, onExhausted: 'fail' } },
+      { id: 'e5', source: 'check', sourceHandle: 'pass', target: 'end' },
+    ],
+  };
+  const run = await runWorkflow(doc, { runId: 'loop-target' });
+  assert.equal(run.status, 'succeeded', run.error ?? '');
+  assert.equal(run.nodes.fix.attempt, 1, 'the loop target ran after the rewind');
+  assert.equal(fs.readFileSync(path.join(dir, '.count'), 'utf8').trim(), '2', 'the checker ran again after the fixer');
+});
+
 test('runs nodes in order and passes named outputs downstream', async () => {
   const events: RunEvent[] = [];
   const run = await runWorkflow(
@@ -836,6 +865,8 @@ test('requirement ids come from their own list items and Covers: lines, never fr
   assert.deepEqual(uncoveredIds(PLAN), []);
   assert.deepEqual(uncoveredIds(PLAN.replace('Covers: R-arch-1, R-arch-2', 'Covers: R-arch-1')), ['R-arch-2'], 'the unclaimed id is reported');
   assert.deepEqual(coveredIds('# Covers: R-arch-1'), [], 'a heading is not a claim');
+  assert.deepEqual(requirementIds('- R-IDs were not supplied in the review JSON\n- R-1 fixed'), ['R-1'], 'prose like R-IDs is not a requirement id');
+  assert.deepEqual(coveredIds('Covers: R-IDs, R-arch-1'), ['R-arch-1']);
 });
 
 test('a checklist must account for every requirement id the reviewed plan numbers', async () => {

@@ -377,7 +377,10 @@ test('library prompts carry the completion/reporting gates the node-test failure
   assert.match(promptOf('role-review'), /Completion gate: a progress announcement is not a final reply/);
   assert.match(promptOf('role-review'), /relevant test currently failing/, 'the Tests role must not verdict good over a red suite in its focus');
   assert.match(String(nodeTemplates()['best-of-n']?.config.routingPrompt ?? ''), /functionally equivalent on correctness, completeness, risk, and testability/, 'best-of-n judge needs an explicit tie rule instead of invented formatting/testability advantages');
-  assert.match(String(nodeTemplates().reviewer?.config.routingPrompt ?? ''), /copied verbatim \(R-qa-2 stays R-qa-2\)/, 'reviewer checklist ids are copied verbatim, never renumbered (template-build/design-system smoke runs renumbered R-SMOKE-* to R-*)');
+  assert.match(String(nodeTemplates().reviewer?.config.routingPrompt ?? ''), /Copy the ids verbatim \(R-qa-2 stays R-qa-2\)/, 'reviewer checklist ids are copied verbatim, never renumbered (template-build/design-system smoke runs renumbered R-SMOKE-* to R-*)');
+  assert.match(String(nodeTemplates().reviewer?.config.routingPrompt ?? ''), /in a task review, only the current item's acceptance criteria, never a requirement owned by another task/, 'a task review checklist is scoped to the current task, not the whole plan');
+  assert.match(String(nodeTemplates().reviewer?.config.routingPrompt ?? ''), /a requirement that belongs to another task is out of scope — mark it `na` if listed, never `unmet`/);
+  assert.match(String(nodeTemplates().reviewer?.config.routingPrompt ?? ''), /the checklist `id` is the id alone \(e\.g\. `R-4`\), not its criterion text/);
   assert.match(promptOf('fixer'), /Existence precondition:/);
   assert.match(promptOf('fixer'), /## Regression evidence/);
   assert.match(promptOf('devils-advocate'), /Completion contract \(overrides any skill step/);
@@ -409,6 +412,7 @@ test('library prompts carry the completion/reporting gates the node-test failure
   assert.match(promptOf('reviewer'), /is a blocking defect and gates the verdict, whatever its tone or the author's confidence/, 'a swapped operator on a primary export is blocking');
   assert.match(promptOf('reviewer'), /mismatched task or requirement ids \(T-2 vs T2\)/, 'internal inconsistencies are tagged findings, not prose dismissals');
   assert.match(promptOf('reviewer'), /For a plan review, reproduce the complete plan you were given verbatim inside <plan>\.\.\.<\/plan>/);
+  assert.match(promptOf('reviewer'), /The <plan> block holds only the material under review[\s\S]*never copy this charter, your role, or any review instruction or placement text into it/, 'a plan review quotes only the reviewed plan, never its own prompt');
   assert.match(promptOf('reviewer'), /the next planning round receives only your reply, so a summary is not a substitute/);
   assert.match(promptOf('reviewer'), /in every diff or task review, do not restate the material under review/);
   assert.match(promptOf('scope-guard'), /Never take the third route merely because you could not run git yourself/, 'route names stay positional — the catalog test forbids hardcoding them');
@@ -456,6 +460,7 @@ test('library prompts carry the completion/reporting gates the node-test failure
   // The heading contract must not fight the actionable-request pass-through: the run expanded an
   // already-actionable request into 11 sections and blew the 2500-char reply bound.
   assert.match(promptOf('task-amplifier'), /This pass-through overrides the section and heading contract/, 'pass-through beats the template');
+  assert.ok(promptOf('task-amplifier').startsWith('Pass-through precedence:'), 'the pass-through rule is stated first so the judge (which clips long prompts) sees it');
   assert.match(promptOf('manual-tests'), /Before returning, check every case against the plan and implementation report/, 'a pre-return self-check drops cases the report never states');
   assert.match(promptOf('release-notes'), /Consumer-visible only:/);
   assert.match(promptOf('docs-sync'), /Search root: work only under the provided case working directory/);

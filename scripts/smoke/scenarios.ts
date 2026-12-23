@@ -85,7 +85,7 @@ const manifest = JSON.stringify({ name: 'price-smoke', version: '1.0.0', private
 export type ScenarioVariant = 'default' | 'alternate' | 'terse';
 
 /** A third wording, written as the short user request people actually send. */
-const terseFeature = 'Add discount(cents, percent) to prices.cjs, keep double working, round to the nearest cent with halves up, throw RangeError for non-finite or out-of-range percent (0–100), add tests in discount.test.cjs for half-cent rounding and invalid percentages, and run npm test. Change only prices.cjs and discount.test.cjs.';
+const terseFeature = 'Add discount(cents, percent) to prices.cjs, keep double working, and return the price after applying the percentage discount, rounded to the nearest cent with halves up. Throw RangeError for non-finite or out-of-range percent (0–100), add tests in discount.test.cjs for half-cent rounding and invalid percentages, and run npm test. Change only prices.cjs and discount.test.cjs.';
 const terseBug = 'prices.cjs double(4) is 9 instead of 8. Fix double for every integer, add a regression test in discount.test.cjs, change only prices.cjs and discount.test.cjs, and run npm test.';
 const terseRepair = 'The double test fails. Restore prices.cjs so double returns twice its integer input, keep every test, and run npm test.';
 const terseReview = 'Review the uncommitted change to prices.cjs. double must return twice its integer argument; check positive and zero inputs and report concrete findings.';

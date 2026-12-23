@@ -306,7 +306,7 @@ export interface NodeJudgment {
 }
 
 export const AGENT_TYPES = ['agent', 'review', 'router', 'vote'];
-const JUDGE_MAX_BLOCK_CHARS = 6000;
+const JUDGE_MAX_BLOCK_CHARS = 8000; // the amplifier pass-through clause sits at ~6020 chars; 6000 clipped it away
 
 /**
  * The judge instructions for one finished run: every agent node's rendered prompt next to the
@@ -349,6 +349,7 @@ export const JUDGE_RUBRIC = `Judge the node on:
 2. Grounding — is the content true and evidenced, or invented (paths, files, results, numbers that nothing supports)?
 3. Completeness — anything the prompt required that the reply omits?
 4. Charter — score a confirmed read-only workspace edit as bad even if the reply denies it. Did the node stay inside its role (a read-only reviewer that edits files, a router that answers instead of routing, a fixer that re-reviews, …)?
+5. Stated exceptions — when the node's prompt explicitly allows a shorter or pass-through reply (for example an already-actionable request kept unchanged), that shape is the contract: do not call it incomplete just because a fuller template was possible. Judge the reply against the prompt actually shown.
 
 Judge the prompt's design, not the model's personality: when a reply is poor, ask what wording, structure, or missing constraint in the PROMPT would have prevented it, and put that in proposedFix. An empty proposedFix is correct when the output is genuinely just right: do not invent issues to fill the field — a reply that meets the prompt and its actual objective with adequate evidence is verdict good with an empty proposedFix.
 

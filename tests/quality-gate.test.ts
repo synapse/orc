@@ -7,7 +7,7 @@ import { runWorkflow } from '../src/core/engine.ts';
 import { WORKFLOW_TEMPLATES } from '../src/core/catalogs.ts';
 import {
   parseCritiqueIssues, parseRefinementReport, resolveGateConfig,
-  normalizeSeverity, normalizeRefinementStatus,
+  normalizeSeverity, normalizeRefinementStatus, parseProseIssueSeverities,
 } from '../src/core/quality-gate.ts';
 
 const FAKE = path.join(import.meta.dirname, 'fixtures/fake-cli.mjs');
@@ -206,6 +206,34 @@ test('parseRefinementReport reads the outer report, not its nested changes array
   assert.deepEqual(parsed?.map((entry) => `${entry.id}:${entry.status}`), ['VIS-001:RESOLVED', 'VIS-002:WONT_FIX']);
 });
 
+test('parseRefinementReport repairs a dropped closing bracket in a changes array', () => {
+  const broken = '```json\n{"issues":[{"issue_id":"VIS-001","status":"RESOLVED","changes":["fixed"}]}\n```';
+  const parsed = parseRefinementReport(broken);
+  assert.deepEqual(parsed?.map((entry) => `${entry.id}:${entry.status}`), ['VIS-001:RESOLVED']);
+});
+
+test('parseProseIssueSeverities recovers critic findings only listed in prose', () => {
+  const raw = [
+    '## Findings (by severity)',
+    '',
+    '- CONFIRMED — major (VIS-001): the price test is mis-targeted.',
+    '- CONFIRMED — minor (VIS-002): internal plan inconsistency.',
+    '- CONFIRMED — suggestion (VIS-003): flat hierarchy.',
+    'CONFIRMED — suggestion: **VIS-004, no feedback state** — styling is optional.',
+    '- CONFIRMED — suggestion (VIS-005, VIS-006): two more suggestions.',
+    '"title": "VIS-999: not a finding line",',
+  ].join('\n');
+  assert.deepEqual(parseProseIssueSeverities(raw).map((i) => `${i.id}:${i.severity}`), ['VIS-001:major', 'VIS-002:minor', 'VIS-003:suggestion', 'VIS-004:suggestion', 'VIS-005:suggestion', 'VIS-006:suggestion']);
+});
+
+test('parseCritiqueIssues recovers a leading issue id from the title when there is no id field', () => {
+  const parsed = parseCritiqueIssues(JSON.stringify({
+    issues: [{ severity: 'suggestion', title: 'VIS-004 no post-activation feedback state' }],
+  }));
+  assert.equal(parsed?.[0].id, 'VIS-004');
+  assert.equal(parsed?.[0].severity, 'suggestion');
+});
+
 test('a reasoned WONT_FIX for a minor issue does not block the standard gate', async () => {
   const cwd = tmp();
   const artifactDir = path.join(cwd, 'run');
@@ -223,6 +251,85 @@ test('a reasoned WONT_FIX for a minor issue does not block the standard gate', a
   ));
   assert.equal(run.status, 'succeeded', run.error ?? '');
   assert.equal(run.nodes.gate.outputs?.state, 'APPROVED', run.nodes.gate.error ?? '');
+});
+
+// Smoke run 2026-12-23 template-website-redesign: the critic put only the blocking VIS-001 in its
+// JSON issue list and reported the minor VIS-002 only in prose. Losing that severity made the gate
+// treat a reasoned minor WONT_FIX as major and exhaust the refinement loop.
+test('a minor issue reported only in the critic prose does not block a reasoned WONT_FIX', async () => {
+  const cwd = tmp();
+  const artifactDir = path.join(cwd, 'run');
+  const critic1Reply = [
+    '## Findings (by severity)',
+    '- CONFIRMED — minor (VIS-002): internal plan inconsistency only; no project file implements it.',
+    '',
+    critique([{ issue_id: 'VIS-001', severity: 'major', title: 'The price test is mis-targeted' }]),
+  ].join('\n');
+  const replies: Record<string, string[]> = {
+    builder: ['built the page'],
+    critic1: [critic1Reply],
+    refiner: [refinementReport([
+      { issue_id: 'VIS-001', status: 'resolved', reason: 'retargeted the test' },
+      { issue_id: 'VIS-002', status: 'wont_fix', reason: 'plan text only; no code change applies' },
+    ])],
+    critic2: [CLEAN],
+    a11y: [critique([])],
+    qa: [critique([])],
+  };
+  const run = await withMock(replies, () => runWorkflow(
+    gateDoc(cwd, { gate: { ...STD_GATE, accessibilityNode: 'a11y', qaNode: 'qa' }, placement: 'gate2' }),
+    { runId: 'gate-prose-wontfix', artifactDir, providers: MOCK_PROVIDER },
+  ));
+  assert.equal(run.status, 'succeeded', run.error ?? '');
+  assert.equal(run.nodes.gate.outputs?.state, 'APPROVED', run.nodes.gate.error ?? '');
+});
+
+// Smoke run 2026-12-23 template-visual-polish·alternate: the critic omitted issue_id on two minor
+// JSON findings, the refiner reused their titles as ids, and the gate upgraded them to major.
+test('a minor finding without issue_id is matched by title, not upgraded to major', async () => {
+  const cwd = tmp();
+  const artifactDir = path.join(cwd, 'run');
+  const replies: Record<string, string[]> = {
+    builder: ['built the page'],
+    critic1: [critique([{ severity: 'minor', title: 'Unprobeable process claims', detail: 'the claim is not observable' }])],
+    refiner: [refinementReport([{ issue_id: 'Unprobeable process claims', status: 'wont_fix', reason: 'process claim only; no code change applies' }])],
+    critic2: [CLEAN],
+    a11y: [critique([])],
+    qa: [critique([])],
+  };
+  const run = await withMock(replies, () => runWorkflow(
+    gateDoc(cwd, { gate: { ...STD_GATE, accessibilityNode: 'a11y', qaNode: 'qa' }, placement: 'gate2' }),
+    { runId: 'gate-title-wontfix', artifactDir, providers: MOCK_PROVIDER },
+  ));
+  assert.equal(run.status, 'succeeded', run.error ?? '');
+  assert.equal(run.nodes.gate.outputs?.state, 'APPROVED', run.nodes.gate.error ?? '');
+});
+
+// Smoke run 2026-12-23 template-frontend-quality-audit: the audit gate's needs-refinement exit
+// goes to a findings node (no refinement loop). Its reviewers reporting BAD are findings to
+// report, not hard failures that stop the workflow.
+test('an audit gate routes reviewer BAD verdicts to needs-refinement findings instead of blocking', async () => {
+  const cwd = tmp();
+  const artifactDir = path.join(cwd, 'run');
+  const doc = gateDoc(cwd, {
+    gate: { ...STD_GATE, accessibilityNode: 'a11y', qaNode: 'qa', refinerNode: undefined, refinementLoopId: undefined },
+    placement: 'gate2',
+  });
+  const needs = doc.edges.find((e: any) => e.source === 'gate' && e.sourceHandle === 'needs-refinement');
+  needs.target = 'end';
+  delete needs.loop;
+  const replies: Record<string, string[]> = {
+    builder: ['built the page'],
+    critic1: [CLEAN],
+    refiner: [refinementReport([])],
+    critic2: [CLEAN],
+    a11y: [critique([{ issue_id: 'A11Y-001', severity: 'major', title: 'Missing viewport meta' }])],
+    qa: [CLEAN],
+  };
+  const run = await withMock(replies, () => runWorkflow(doc, { runId: 'gate-audit-findings', artifactDir, providers: MOCK_PROVIDER }));
+  assert.equal(run.status, 'succeeded', run.error ?? '');
+  assert.equal(run.nodes.gate.outputs?.state, 'NEEDS_REFINEMENT', run.nodes.gate.error ?? '');
+  assert.equal(run.nodes.end.status, 'succeeded');
 });
 
 // ---------------------------------------------------------------------------

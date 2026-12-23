@@ -201,12 +201,52 @@ function looksLikeRefinementList(list: unknown[]): boolean {
   });
 }
 
+/**
+ * Models sometimes drop the closing `]` of a nested array before the outer `}` (smoke run
+ * 2026-12-23 template-visual-polish: the refiner's changes array was never closed). Insert the
+ * missing closers so an otherwise-valid report is not thrown away.
+ */
+function repairMissingClosers(text: string): string {
+  const stack: string[] = [];
+  let out = '';
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      out += c;
+      if (c === '\\') out += text[++i] ?? '';
+      else if (c === '"') quoted = false;
+      continue;
+    }
+    if (c === '"') { quoted = true; out += c; continue; }
+    if (c === '{') stack.push('}');
+    else if (c === '[') stack.push(']');
+    else if (c === '}' || c === ']') {
+      while (stack.length && stack[stack.length - 1] !== c) out += stack.pop();
+      if (stack.length) stack.pop();
+    }
+    out += c;
+  }
+  while (stack.length) out += stack.pop();
+  return out;
+}
+
+/** JSON.parse, with one repair attempt for a dropped closing bracket. */
+function parseJsonCandidate(candidate: string): unknown {
+  try { return JSON.parse(candidate); } catch {}
+  const repaired = repairMissingClosers(candidate);
+  if (repaired !== candidate) {
+    try { return JSON.parse(repaired); } catch {}
+  }
+  return undefined;
+}
+
 /** Parse a critique's issue list. Accepts a JSON fence or a bare balanced object/array with an `issues` array. */
 export function parseCritiqueIssues(raw: string | undefined): GateIssue[] | undefined {
   if (!raw?.trim()) return undefined;
   for (const candidate of jsonCandidates(raw)) {
-    let value: unknown;
-    try { value = JSON.parse(candidate); } catch { continue; }
+    const value = parseJsonCandidate(candidate);
+    if (value === undefined) continue;
     let list: unknown[] | undefined;
     if (Array.isArray(value)) list = value;
     else if (value && typeof value === 'object' && Array.isArray((value as { issues?: unknown }).issues)) list = (value as { issues: unknown[] }).issues;
@@ -217,7 +257,10 @@ export function parseCritiqueIssues(raw: string | undefined): GateIssue[] | unde
       if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return [];
       const e = entry as Record<string, unknown>;
       const title = text(e.title) || text(e.message) || text(e.issue) || '(untitled issue)';
-      const id = text(e.issue_id) || text(e.issueId) || text(e.id) || undefined;
+      // The reviewer schema has no id field, so critics often carry the stable id at the front of
+      // the title (`VIS-004 no post-activation feedback state`). Recover it for the gate's
+      // severity lookup (a minor WONT_FIX must not default to major).
+      const id = text(e.issue_id) || text(e.issueId) || text(e.id) || title.match(/^\s*([A-Za-z][A-Za-z0-9_.-]*-\d+)\b/)?.[1] || undefined;
       return [{
         severity: normalizeSeverity(e.severity),
         title,
@@ -231,12 +274,36 @@ export function parseCritiqueIssues(raw: string | undefined): GateIssue[] | unde
   return undefined;
 }
 
+/**
+ * A critic can list minor/suggestion findings only in its prose (`- CONFIRMED — minor (VIS-002): …`)
+ * while its JSON issue list carries just the blocking ones. Recover those ids' severities so
+ * severityOfRefinement does not upgrade a reasoned minor WONT_FIX to major (smoke run
+ * 2026-12-23 template-website-redesign: VIS-002 was a plan-text minor, but the gate marked it major
+ * and failed after the refinement loop).
+ */
+const PROSE_SEVERITY_LINE = /^\s*[-*+]?\s*(?:(?:CONFIRMED|SUSPECTED)\b[^—–-]*[—–-]\s*)?(critical|major|minor|suggestion|blocker|high|medium|low|nit)\b/i;
+export function parseProseIssueSeverities(...raw: (string | undefined)[]): GateIssue[] {
+  const found = new Map<string, GateIssue>();
+  for (const text of raw) {
+    for (const line of (text ?? '').split(/\r?\n/)) {
+      const m = PROSE_SEVERITY_LINE.exec(line);
+      if (!m) continue;
+      // Formats seen: `minor (VIS-002): …`, `suggestion: **VIS-004, …**`, `suggestion (VIS-004, VIS-005): …`.
+      const tail = line.slice(m.index + m[0].length, m.index + m[0].length + 120);
+      for (const id of tail.match(/[A-Z][A-Z0-9]+-\d+/g) ?? []) {
+        if (!found.has(id)) found.set(id, { id, severity: normalizeSeverity(m[1]), title: line.trim().slice(0, 160) });
+      }
+    }
+  }
+  return [...found.values()];
+}
+
 /** Parse a refinement report: a JSON object (with an `issues`/`results` array) or a bare JSON array of status entries. */
 export function parseRefinementReport(raw: string | undefined): RefinementEntry[] | undefined {
   if (!raw?.trim()) return undefined;
   for (const candidate of jsonCandidates(raw)) {
-    let value: unknown;
-    try { value = JSON.parse(candidate); } catch { continue; }
+    const value = parseJsonCandidate(candidate);
+    if (value === undefined) continue;
     const list = Array.isArray(value) ? value
       : value && typeof value === 'object' && (Array.isArray((value as { issues?: unknown }).issues) || Array.isArray((value as { results?: unknown }).results))
         ? (Array.isArray((value as { issues?: unknown }).issues) ? (value as { issues: unknown[] }).issues : (value as { results: unknown[] }).results)
@@ -282,6 +349,9 @@ export interface GateContext {
   /** Absolute directory artifacts are checked against (the project folder). */
   cwd: string;
   fileAccess?: FileAccess;
+  /** The gate's needs-refinement exit goes to findings without a loop (an audit gate). Reviewer
+   *  BAD verdicts are then findings to report, not hard failures that stop the workflow. */
+  findingsRoute?: boolean;
 }
 
 export interface ResolvedGateConfig {
@@ -351,6 +421,7 @@ async function evaluate(ctx: GateContext, options: EvaluateOptions): Promise<Gat
   const cfg = resolveGateConfig(ctx.config);
   const access = ctx.fileAccess ?? fsFileAccess;
   const cwd = ctx.cwd;
+  const auditFindings = ctx.findingsRoute === true && !cfg.refinerNode;
   const run = ctx.run;
   const checks: GateCheck[] = [];
   const add = (id: string, label: string, status: 'pass' | 'fail' | 'unverifiable', evidence: string) => checks.push({ id, label, status, evidence });
@@ -422,7 +493,12 @@ async function evaluate(ctx: GateContext, options: EvaluateOptions): Promise<Gat
   const firstCritiqueIssues = cfg.critiqueNode && cfg.critiqueNode !== critiqueSource
     ? parseCritiqueIssues(nodeRun(cfg.critiqueNode)?.outputs?.text) ?? []
     : [];
-  const severityIssues = [...critiqueIssues, ...firstCritiqueIssues];
+  // Prose-only findings still carry severity for the refiner's ids (see parseProseIssueSeverities).
+  const proseSeverities = parseProseIssueSeverities(
+    nodeRun(critiqueSource)?.outputs?.text,
+    cfg.critiqueNode === critiqueSource ? undefined : nodeRun(cfg.critiqueNode)?.outputs?.text,
+  );
+  const severityIssues = [...critiqueIssues, ...firstCritiqueIssues, ...proseSeverities];
   const refinerReport = parseRefinementReport(nodeRun(cfg.refinerNode)?.outputs?.text ?? nodeRun(cfg.refinerNode)?.outputs?.review);
   // A refinement report that exists must be parseable: "Refinement completed" means the refinement happened and reported.
   if (cfg.refinerNode) {
@@ -453,6 +529,14 @@ async function evaluate(ctx: GateContext, options: EvaluateOptions): Promise<Gat
     const key = entry.id;
     const existing = remaining.get(key);
     if (!existing) remaining.set(key, { id: entry.id, severity: severityOfRefinement(entry, severityIssues), title: `${entry.id}: ${entry.status}`, detail: entry.reason });
+  }
+  // An audit gate reports the blockers its reviewers found instead of failing on their BAD verdicts.
+  if (auditFindings) {
+    for (const id of [cfg.accessibilityNode, cfg.qaNode]) {
+      if (!id) continue;
+      const issues = parseCritiqueIssues(nodeRun(id)?.outputs?.review ?? nodeRun(id)?.outputs?.text) ?? [];
+      for (const issue of issues) if (blocked.has(issue.severity)) remaining.set(issue.id ?? `${id}:${issue.title}`, issue);
+    }
   }
   const remainingIssues = [...remaining.values()];
 
@@ -527,7 +611,7 @@ async function evaluate(ctx: GateContext, options: EvaluateOptions): Promise<Gat
     const a11yVerdict = a11y?.outputs?.verdict;
     if (!a11y) add('accessibility', 'Accessibility review completed', 'fail', 'accessibility node never ran');
     else if (a11y.status !== 'succeeded') add('accessibility', 'Accessibility review completed', 'fail', `status: ${a11y.status}`);
-    else if (a11yVerdict === 'bad' || /\bVERDICT\s*:\s*BAD\b/i.test(a11yOutput)) add('accessibility', 'Accessibility review completed', 'fail', 'accessibility reviewer reported BAD');
+    else if (a11yVerdict === 'bad' || /\bVERDICT\s*:\s*BAD\b/i.test(a11yOutput)) add('accessibility', 'Accessibility review completed', auditFindings ? 'pass' : 'fail', auditFindings ? 'accessibility reviewer reported BAD — findings routed to the audit findings' : 'accessibility reviewer reported BAD');
     else if (!a11yOutput.trim() && !a11y?.outputs?.review) add('accessibility', 'Accessibility review completed', 'unverifiable', 'accessibility output is empty');
     else add('accessibility', 'Accessibility review completed', 'pass', 'accessibility reviewer reported good');
   }
@@ -539,7 +623,7 @@ async function evaluate(ctx: GateContext, options: EvaluateOptions): Promise<Gat
     const qaVerdict = qa?.outputs?.verdict ?? (qaOutput.match(/\bVERDICT\s*:?\s*(GOOD|BAD)\b/i)?.[1].toLowerCase());
     if (!qa) add('qa', 'Frontend QA completed successfully', 'fail', 'QA node never ran');
     else if (qa.status !== 'succeeded') add('qa', 'Frontend QA completed successfully', 'fail', `status: ${qa.status}`);
-    else if (qaVerdict === 'bad' || /\bVERDICT\s*:\s*BAD\b/i.test(qaOutput) || /\bQA\s*:\s*FAIL\b/i.test(qaOutput)) add('qa', 'Frontend QA completed successfully', 'fail', 'QA reviewer reported BAD');
+    else if (qaVerdict === 'bad' || /\bVERDICT\s*:\s*BAD\b/i.test(qaOutput) || /\bQA\s*:\s*FAIL\b/i.test(qaOutput)) add('qa', 'Frontend QA completed successfully', auditFindings ? 'pass' : 'fail', auditFindings ? 'QA reviewer reported BAD — findings routed to the audit findings' : 'QA reviewer reported BAD');
     else if (!qaOutput.trim() && !qa?.outputs?.review) add('qa', 'Frontend QA completed successfully', 'unverifiable', 'QA output is empty; no pass verdict');
     else add('qa', 'Frontend QA completed successfully', 'pass', 'QA reported pass');
   }
@@ -605,9 +689,16 @@ async function evaluate(ctx: GateContext, options: EvaluateOptions): Promise<Gat
   };
 }
 
-/** Heuristic severity for a refiner entry lacking a severity: carry the matching critique severity, else major. */
+/**
+ * Heuristic severity for a refiner entry lacking a severity: carry the matching critique severity,
+ * else major. A critic sometimes omits `issue_id` for a minor finding, and the refiner then uses
+ * that finding's title as the id (smoke run 2026-12-23 template-visual-polish); match titles too
+ * so such a minor WONT_FIX is not upgraded to a blocking major.
+ */
 function severityOfRefinement(entry: RefinementEntry, critiqueIssues: GateIssue[]): IssueSeverity {
-  const match = critiqueIssues.find((i) => i.id === entry.id);
+  const wanted = entry.id.trim().toLowerCase();
+  const match = critiqueIssues.find((i) => i.id?.trim().toLowerCase() === wanted)
+    ?? critiqueIssues.find((i) => i.title.trim().toLowerCase() === wanted);
   return match?.severity ?? 'major';
 }
 

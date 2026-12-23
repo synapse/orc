@@ -539,8 +539,15 @@ test('the judge prompt shares one rubric and shows the workspace the run left be
   const report = htmlReport({ workspace: 'git status --short:\n M a.txt' });
   const prompt = buildJudgePrompt(report);
   assert.ok(prompt.includes(JUDGE_RUBRIC));
+  assert.match(JUDGE_RUBRIC, /Stated exceptions — when the node's prompt explicitly allows a shorter or pass-through reply/);
+  assert.match(JUDGE_RUBRIC, /do not call it incomplete just because a fuller template was possible/);
   assert.match(prompt, /WORKSPACE AFTER RUN[\s\S]*M a\.txt[\s\S]*=== MATERIAL END ===/);
   assert.ok(!buildJudgePrompt(htmlReport()).includes('WORKSPACE AFTER RUN'), 'no workspace block when none was captured');
+  // The Task Amplifier's pass-through clause sat at ~6021 chars, just past the old 6000-char clip,
+  // so the judge never saw the exception and scored the intended echo as a missing specification.
+  const longPrompt = 'x'.repeat(6100) + ' PASS-THROUGH-CLAUSE-VISIBLE';
+  const longJudge = buildJudgePrompt(htmlReport({ nodes: [{ ...htmlReport().nodes[0], prompt: longPrompt }] }));
+  assert.match(longJudge, /PASS-THROUGH-CLAUSE-VISIBLE/, 'the judge sees a prompt past 6000 chars');
 });
 
 test('buildReport records the route the run took', () => {

@@ -243,3 +243,16 @@ test('terse scenarios keep the same acceptance check but use a shorter request',
     assert.deepEqual(fs.readdirSync(c).sort(), fs.readdirSync(a).sort(), id + ' seeds the same repository shape');
   }
 });
+
+// Live smoke run 2026-12-23 template-feature·terse: the terse wording omitted what discount()
+// returns, so the model read it as the discount amount and the independent acceptance gate
+// (which expects the post-discount price) failed. Every wording must state the return value.
+test('the terse feature wording keeps the post-discount return contract', (t) => {
+  const a = prepareWorkflowCwd();
+  const c = prepareWorkflowCwd();
+  t.after(() => { for (const d of [a, c]) fs.rmSync(d, { recursive: true, force: true }); });
+  const base = seedScenario('template-feature', a);
+  const terse = seedScenario('template-feature', c, 'terse');
+  assert.match(base.task, /after the percentage discount/i);
+  assert.match(terse.task, /return the price after applying the percentage discount/i);
+});

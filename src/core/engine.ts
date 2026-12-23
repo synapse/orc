@@ -553,10 +553,18 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
   emit({ type: 'run', status: 'running' });
   save();
 
+  // A loop rewind lands back on its target even when the only forward edge into that target now
+  // comes from an untaken exit (template-refactor: tests pass, yet the test guard loops to
+  // fix-test, whose forward incoming edge is tests:fail). Loop edges are not in `forward`, so
+  // without this the target is branch-skipped, the guard re-runs by falling through and the loop
+  // exhausts without the fixer ever running.
+  let forcedRun: string | undefined;
   for (let i = first; i < order.length; ) {
     const id = order[i++];
     const node = byId.get(id)!;
     const nr = run.nodes[id];
+    const forced = forcedRun === id;
+    if (forcedRun === id) forcedRun = undefined;
     if (kept.has(id)) continue;
     const pre = batched.delete(id);
     if (pre && (run.status as RunStatus) !== 'running') continue; // ran alongside a sibling that ended the run
@@ -568,7 +576,7 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
     // Branching: run when at least one incoming edge is live (source succeeded, and for exits the taken one matches).
     // Nodes only reachable through untaken exits are skipped; joins run if any branch reached them.
     const incoming = forward.filter((e) => e.target === id);
-    if (!pre && incoming.length && !incoming.some(isLive)) {
+    if (!pre && !forced && incoming.length && !incoming.some(isLive)) {
       nr.status = 'skipped';
       emit({ type: 'node', nodeId: id, status: 'skipped', attempt: 0 });
       continue;
@@ -672,6 +680,7 @@ export async function runWorkflow(input: unknown, o: RunOptions): Promise<RunRec
             if (prev.status !== 'pending') run.nodes[d] = { status: 'pending', attempt: 0, history: [...history, prev] };
           }
           i = order.indexOf(direct.target);
+          forcedRun = direct.target;
           rewound = true;
         }
       }
@@ -1391,6 +1400,7 @@ const executors: { [T in WorkflowNode['type']]: Executor<Extract<WorkflowNode, {
       config: n.config,
       cwd: ctx.gate.cwd,
       fileAccess: fsFileAccess,
+      findingsRoute: ctx.doc.edges.some((e) => e.source === n.id && e.sourceHandle === 'needs-refinement' && !e.loop),
     }, {
       runBuild: n.config.buildCommand ? async (command, cwd) => {
         // The build command is a user-typed shell string: whitespace splitting breaks quoted
@@ -1741,9 +1751,12 @@ export function parseReview(reply: string): Review | undefined {
 
 export interface Verdict { verdict: 'good' | 'bad'; review?: Review; issues?: ReviewIssue[] }
 
-/** Requirement ids a plan numbers: a line or list item that starts with one (`R-arch-2`, `- **R-po-1**: …`). */
-const REQUIREMENT_ID = /\bR-[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*/g;
-const DECLARED_ID = new RegExp(`^\\s*(?:[-*+]|\\d+[.)])?\\s*\\**\\s*(${'R-[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*'})\\b`, 'gm');
+/** Requirement ids a plan numbers: a line or list item that starts with one (`R-arch-2`, `- **R-po-1**: …`).
+ *  The id must end in a digit: prose like "the R-IDs were not supplied" is not a declared requirement
+ *  (smoke run 2026-12-23 template-visual-polish: a checklist line starting "- R-IDs …" created a
+ *  phantom requirement the review hadn't covered, so the whole review was forced to bad). */
+const REQUIREMENT_ID = /\bR-(?:[A-Za-z0-9]+[.-])*\d+\b/g;
+const DECLARED_ID = new RegExp(`^\\s*(?:[-*+]|\\d+[.)])?\\s*\\**\\s*(R-(?:[A-Za-z0-9]+[.-])*\\d+)\\b`, 'gm');
 const idOf = (line: string, re: RegExp) => [...line.matchAll(re)].map((m) => m[1] ?? m[0]);
 export const requirementIds = (body: string): string[] => [...new Set([...body.matchAll(DECLARED_ID)].map((m) => m[1]))];
 

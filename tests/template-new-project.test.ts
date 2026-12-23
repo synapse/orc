@@ -114,6 +114,10 @@ test('New project: an empty folder runs questions → recommendation → plan ga
     // The recommender must scaffold into the current folder (never a named subdir) and its
     // summary must not promise tools/extras the body skips (smoke run: `create vite smoke-test-task`
     // plus a summary promising git hooks the table then skipped).
+    assert.match(String(run.nodes.recommend.inputs!.prompt), /^Output contract, checked first:/, 'the reply format is stated before the body');
+    assert.match(String(run.nodes.recommend.inputs!.prompt), /very first line of your reply is exactly `SUMMARY:/);
+    assert.match(String(run.nodes.recommend.inputs!.prompt), /must each run a package script from package\.json/);
+    assert.match(String(run.nodes.recommend.inputs!.prompt), /never a bare binary such as npx tsc or npx vitest/);
     assert.match(String(run.nodes.recommend.inputs!.prompt), /must initialize the project in the current working folder/);
     assert.match(String(run.nodes.recommend.inputs!.prompt), /SUMMARY: <stack, tools and extras actually included>/);
     assert.match(String(run.nodes.recommend.inputs!.prompt), /installCommand must embed its browser prerequisite/);
@@ -126,6 +130,7 @@ test('New project: an empty folder runs questions → recommendation → plan ga
     // it wrote a prose remark plus the one-line format, duplicating the no-skip note).
     assert.match(String(run.nodes.recommend.inputs!.prompt), /consist of exactly one line/);
     assert.match(String(run.nodes.recommend.inputs!.prompt), /no prose before or after/);
+    assert.match(String(run.nodes.recommend.inputs!.prompt), /that line is literally `Skipped chosen items: none` on its own line/, 'the no-skip line has a literal standalone form');
     // The fenced JSON block is the reply's last content (smoke run: a trailing "No steps left
     // empty" remark after the fence broke the output contract the extract node parses).
     assert.match(String(run.nodes.recommend.inputs!.prompt), /The block must be the LAST content of your reply/);
@@ -136,6 +141,7 @@ test('New project: an empty folder runs questions → recommendation → plan ga
     // the install halves and pasted their codes, but the combined run's `$?` was never shown).
     assert.match(String(run.nodes.scaffold.inputs!.prompt), /is ONE command: run it exactly as written/);
     assert.match(String(run.nodes.scaffold.inputs!.prompt), /still show the combined run's exit code/);
+    assert.match(String(run.nodes.scaffold.inputs!.prompt), /re-run the affected checks on the final tree; a pass printed before that change is stale/, 'auto-fixing checks make an earlier pass stale');
     // The committed tree must equal the verified working tree (smoke run: `git status --short` left
     // `M pnpm-lock.yaml` after the "first commit", contradicting the reply).
     assert.match(String(run.nodes.scaffold.inputs!.prompt), /Leave a clean tree/);

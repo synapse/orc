@@ -149,6 +149,22 @@ test('the planner contract requires at least one path per task', () => {
   assert.match(hints, /never an empty array/);
 });
 
+// Live smoke run 2026-12-23 template-build·terse: the revise directive said to END the plan with
+// "## Review decisions" while the planner contract said to END it with the task array. The model
+// followed the directive and the task validator rejected the approved plan ("must end with a
+// task array"), so the revision contract must put Review decisions BEFORE the final array.
+test('the planner revision contract keeps the review decisions before the final task array', () => {
+  const planner = template().nodes.find(n => n.id === 'step-1')!;
+  const config = planner.config as { promptHints?: string; modeDirectives?: Record<string, string> };
+  const revise = String(config.modeDirectives?.revise ?? '');
+  const hints = String(config.promptHints ?? '');
+  assert.match(revise, /before the final fenced task array/i);
+  assert.match(revise, /must still end with the fenced task array/i);
+  assert.doesNotMatch(revise, /End the plan with a "## Review decisions" section/i, 'the old directive put the array second');
+  assert.match(hints, /immediately before the final fenced task array/i);
+  assert.match(hints, /must end with the task array — no heading or prose after it/i);
+});
+
 test('the task validator accepts a bare trailing task array and still rejects trailing prose', async () => {
   const ok = await simulate(template(), ['GOOD', 'GOOD', 'GOOD'], [], ['GOOD'], 'Plan body.\n'+JSON.stringify(TASKS));
   assert.equal(ok.result.status, 'succeeded', ok.result.error ?? '');
@@ -165,6 +181,8 @@ test('the importable workflow preserves exported provider settings and runs the 
   const reviewer = doc.nodes.find(n => n.id === 'node-b7fbcb63')!;
   assert.ok(reviewer.type === 'review');
   assert.equal(reviewer.config.provider, 'claude');
+  assert.match(String((reviewer.config as { routingPrompt?: string }).routingPrompt), /in a task review, only the current item's acceptance criteria, never a requirement owned by another task/, 'the example task reviewer is scoped to the current task');
+  assert.match(String((reviewer.config as { routingPrompt?: string }).routingPrompt), /a requirement that belongs to another task is out of scope — mark it `na` if listed, never `unmet`/);
   // The planner publishes "plan" and the plan reviewer reads it by that name instead of the merged input, so the
   // example exercises the port it declares.
   const planReview = doc.nodes.find(n => n.id === 'node-0e97b4a1')!;
