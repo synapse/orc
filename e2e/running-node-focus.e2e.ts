@@ -67,7 +67,7 @@ async function settleViewport(env: SmokeEnv) {
 
 /**
  * The "Follow running node" preference pans/zooms the canvas to a newly running node, the
- * fourth canvas control button focuses the running node on demand, and selecting a running
+ * extra canvas control button focuses the running node on demand while a run is active, and selecting a running
  * node swaps the floating bar's Delete for Stop (then Start again).
  * Uses the seeded Background wait workflow: a single `wait` script node sleeping ~5s, so the
  * running window is long enough to assert the viewport and the stop flow deterministically.
@@ -112,12 +112,12 @@ export async function runRunningNodeFocus(env: SmokeEnv) {
   await pressText('[data-testid="dialog"] button', 'Cancel');
   await wait(`!document.querySelector('[data-testid="dialog"][data-open]')`, 'follow-running-node settings dialog closes');
   await wait(`!!document.querySelector('[data-node-id="wait"]')`, 'follow-running-node wait node rendered');
-  // The fourth control is present from the start but disabled while nothing runs.
-  await wait(`!!document.querySelector('[aria-label="Focus running node"]') && document.querySelector('[aria-label="Focus running node"]').disabled`, 'focus-running control is present and disabled when idle');
+  // The focus control is absent while the workflow is idle; only the three standard controls show.
+  await wait(`!document.querySelector('[aria-label="Focus running node"]')`, 'focus-running control is hidden when idle');
   await check(`(() => {
     const buttons = [...document.querySelectorAll('.react-flow__controls-button')];
-    return buttons.length === 4 && buttons[3].getAttribute('aria-label') === 'Focus running node';
-  })()`, 'the focus control is the fourth canvas control button');
+    return buttons.length === 3 && buttons.every((button) => button.getAttribute('aria-label') !== 'Focus running node');
+  })()`, 'idle controls show only zoom and fit');
 
   // The automatic fit centres the middle node (wait) already, so pan the canvas away first:
   // only the follow behaviour can bring it back to the middle.
@@ -148,6 +148,10 @@ export async function runRunningNodeFocus(env: SmokeEnv) {
   await click('[data-testid="run-dialog"] [data-testid="dialog-footer"] [data-testid="primary-action"]');
   await wait(newRunMatches(`run.nodes.wait?.status === 'running'`), 'wait node is running');
   await wait(`!!document.querySelector('[aria-label="Focus running node"]') && !document.querySelector('[aria-label="Focus running node"]').disabled`, 'focus-running control enables while a node runs');
+  await check(`(() => {
+    const buttons = [...document.querySelectorAll('.react-flow__controls-button')];
+    return buttons.length === 4 && buttons[3].getAttribute('aria-label') === 'Focus running node';
+  })()`, 'the focus control is the fourth canvas control button while the workflow runs');
 
   // Auto-focus centres the running node at zoom 1 without selecting it.
   await wait(WAIT_NODE_CENTERED, 'follow running node pans and zooms to the newly running wait node');
@@ -178,6 +182,8 @@ export async function runRunningNodeFocus(env: SmokeEnv) {
   await click('[aria-label="Focus running node"]');
   await wait(WAIT_NODE_CENTERED, 'the fourth control pans and zooms to the running node at zoom 1');
   await wait(newRunMatches(`run.status === 'succeeded' && run.nodes.wait?.status === 'succeeded'`), 'resumed run completes', 150);
+  await wait(`!document.querySelector('[aria-label="Focus running node"]')`, 'focus-running control hides when the workflow finishes');
+  await check(`document.querySelectorAll('.react-flow__controls-button').length === 3`, 'finished controls show only zoom and fit');
 
   // Restore the default so later scenarios see follow-running-node off.
   await click('[aria-label="Preferences"]');

@@ -19,6 +19,7 @@ export function buildRunContext({ doc, monitor, providerDefs, busy, perform, ret
   return {
     nodes: runOnScreen ? runOnScreen.nodes : {},
     runId: runOnScreen?.id ?? null,
+    runStatus: runOnScreen?.status,
     issues: new Set(doc.issues.flatMap((issue) => issue.nodeId ? [issue.nodeId] : [])),
     edgeCounts: runOnScreen ? runOnScreen.edgeCounts ?? {} : {},
     setLoopMax: doc.setLoopMax,

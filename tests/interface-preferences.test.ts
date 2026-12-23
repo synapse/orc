@@ -259,15 +259,22 @@ test('CanvasFlow auto-focuses a newly running node once per turn and swaps Delet
   assert.match(view, /onRestartNode=\{onRestartNode\}/);
 });
 
-test('canvas Controls carry a fourth button that focuses the running node, disabled when idle', () => {
+test('canvas Controls show the focus-running button only while a workflow run is active', () => {
   const source = read('../src/renderer/components/CanvasFlow.tsx');
   assert.match(source, /useReactFlow, Background, ControlButton, Controls, MiniMap, ReactFlow/);
   assert.match(source, /const runningId = runningNodeId\(nodes, runNodes\);/);
-  assert.match(source, /\{showControls && \(\s*<Controls showInteractive=\{false\}>\s*<ControlButton aria-label="Focus running node" title="Focus running node" disabled=\{!runningId\} onClick=\{\(\) => \{ if \(runningId\) focusNode\(runningId\); \}\}>/, 'the focus button is a child of Controls, so it inherits showControls and the controls styling');
+  assert.match(source, /const \{ nodes: runNodes, runId, runStatus \} = useContext\(RunCtx\);/);
+  assert.match(source, /const runActive = runStatus === 'running';/);
+  assert.match(source, /\{showControls && \(\s*<Controls showInteractive=\{false\}>\s*\{runActive && \(\s*<ControlButton aria-label="Focus running node" title="Focus running node" disabled=\{!runningId\} onClick=\{\(\) => \{ if \(runningId\) focusNode\(runningId\); \}\}>/, 'the focus button is a child of Controls and is rendered only while the run is active');
   assert.match(source, /<Icon name="locate-fixed" size=\{16\} \/>/, 'the focus button uses the registered locate-fixed icon');
   const iconSource = read('../src/renderer/components/Icon.tsx');
   assert.match(iconSource, /LocateFixed/);
   assert.match(iconSource, /'locate-fixed': LocateFixed/);
+});
+
+test('canvas controls have a theme-aware background behind their buttons', () => {
+  const css = read('../src/renderer/components/CanvasFlow.css');
+  assert.match(css, /\.react-flow__controls\s*\{[^}]*background-color:\s*var\(--card\);/s, 'the controls toolbar paints an opaque theme token behind its buttons');
 });
 
 test('connectionLineTypeFor maps each edge type to its ReactFlow connection line type', () => {

@@ -114,6 +114,17 @@ export async function runPreferences(env: SmokeEnv) {
       await click(`[data-testid="${testId}"]`);
       await wait(`!!document.querySelector('[data-testid="${rfId}"]')`, `${rfId} returns after re-checking ${testId}`);
     }
+    const darkControlsBackground = await js<string>(`return getComputedStyle(document.querySelector('[data-testid="rf__controls"]')).backgroundColor`);
+    await check(`${JSON.stringify(darkControlsBackground)} !== 'rgba(0, 0, 0, 0)'`, 'controls toolbar has an opaque background behind its buttons');
+    await press('#preferences-appearance-tab');
+    await click('[data-testid="mode-light"]');
+    await wait(`!document.documentElement.classList.contains('dark')`, 'light mode applies while checking the controls background');
+    await press('#preferences-interface-tab');
+    const lightControlsBackground = await js<string>(`return getComputedStyle(document.querySelector('[data-testid="rf__controls"]')).backgroundColor`);
+    await check(`${JSON.stringify(darkControlsBackground)} !== ${JSON.stringify(lightControlsBackground)} && ${JSON.stringify(lightControlsBackground)} !== 'rgba(0, 0, 0, 0)'`, 'controls toolbar background follows the active theme');
+    await press('#preferences-appearance-tab');
+    await click('[data-testid="mode-dark"]');
+    await press('#preferences-interface-tab');
     // Base UI nests the select portal inside the dialog's portal container, so the
     // popup must stack above the dialog content or every option is invisible and
     // unclickable — synthetic clicks bypass hit-testing and never catch it.
@@ -221,5 +232,4 @@ export async function runPreferences(env: SmokeEnv) {
     await click('[data-testid="mode-light"]');
     await click('[aria-label="Close preferences"]');
 }
-
 

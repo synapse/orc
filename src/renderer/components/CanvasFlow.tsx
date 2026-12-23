@@ -38,10 +38,11 @@ export function CanvasFlow({ meta, nodes, edges, selectedNode, selectedEdge, ini
 }) {
   const rf = useReactFlow();
   // Run state drives which edges animate; interface preferences drive the canvas chrome.
-  const { nodes: runNodes, runId } = useContext(RunCtx);
+  const { nodes: runNodes, runId, runStatus } = useContext(RunCtx);
   const { edgeType, animateRunEdges, showBackground, showControls, showMinimap, focusRunningNode } = useInterfacePreferences();
   const animatedEdges = useMemo(() => edges.map((edge) => ({ ...edge, animated: shouldAnimateEdge(edge, runNodes, animateRunEdges) })), [edges, runNodes, animateRunEdges]);
   const connectionLineType = connectionLineTypeFor(edgeType);
+  const runActive = runStatus === 'running';
   const runningId = runningNodeId(nodes, runNodes);
   // The ReactFlow instance identity changes per render, but its methods read the store at call time.
   const rfRef = useRef(rf);
@@ -109,9 +110,11 @@ export function CanvasFlow({ meta, nodes, edges, selectedNode, selectedEdge, ini
         {showBackground && <Background gap={24} size={1} />}
         {showControls && (
           <Controls showInteractive={false}>
-            <ControlButton aria-label="Focus running node" title="Focus running node" disabled={!runningId} onClick={() => { if (runningId) focusNode(runningId); }}>
-              <Icon name="locate-fixed" size={16} />
-            </ControlButton>
+            {runActive && (
+              <ControlButton aria-label="Focus running node" title="Focus running node" disabled={!runningId} onClick={() => { if (runningId) focusNode(runningId); }}>
+                <Icon name="locate-fixed" size={16} />
+              </ControlButton>
+            )}
           </Controls>
         )}
         {showMinimap && <MiniMap pannable zoomable nodeColor={(node) => node.selected ? 'var(--foreground)' : 'var(--minimap-node)'} />}

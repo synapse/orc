@@ -1,5 +1,5 @@
 import { createContext } from 'react';
-import type { NodeRun } from '../../core/schema.ts';
+import type { NodeRun, RunStatus } from '../../core/schema.ts';
 
 export const RunCtx = createContext<{
   nodes: Record<string, NodeRun>;
@@ -8,6 +8,8 @@ export const RunCtx = createContext<{
   setLoopMax: (edgeId: string, max: number) => void;
   /** The run the canvas is showing — lets gate cards link to the report inside its artifacts folder. */
   runId?: string | null;
+  /** Status of that run: the focus-running control is only offered while it is active. */
+  runStatus?: RunStatus;
   defaultProvider: string;
   providerNames?: Record<string, string>;
   onRetry?: (nodeId: string) => void;
@@ -19,5 +21,6 @@ export const RunCtx = createContext<{
   edgeCounts: {},
   setLoopMax: () => {},
   runId: null,
+  runStatus: undefined,
   defaultProvider: '',
 });
