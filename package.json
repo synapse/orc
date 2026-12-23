@@ -46,6 +46,7 @@
   },
   "devDependencies": {
     "@electron/packager": "^20.3.0",
+    "@orc/plist": "npm:plist@5.2.2",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
@@ -60,6 +61,7 @@
   },
   "private": true,
   "overrides": {
-    "tar": "8.1.10"
+    "tar": "8.1.10",
+    "plist": "file:vendor/plist-compat"
   }
 }
