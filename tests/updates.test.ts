@@ -18,6 +18,7 @@ import {
   downloadUpdate,
   expectedChecksum,
   fileChecksum,
+  installedReleaseNotes,
   selectUpdate,
   type GitHubCommand,
 } from "../src/main/updates.ts";
@@ -89,6 +90,27 @@ test("empty feeds and unordered releases do not trigger a downgrade", async () =
   });
   assert.equal(update?.version, "0.3.0");
 });
+test("selected releases carry their Markdown description, including a known empty one", async () => {
+  assert.equal(selectUpdate({ ...release(), body: "# Fixed\n\n- a bug" }, "0.1.0", target)?.notes, "# Fixed\n\n- a bug");
+  assert.equal(selectUpdate({ ...release(), body: null }, "0.1.0", target)?.notes, "");
+  assert.throws(() => selectUpdate({ ...release(), body: 42 }, "0.1.0", target), /description/);
+});
+test("installed notes fetch the exact release instead of the latest release", async () => {
+  let asked = "";
+  const notes = await installedReleaseNotes("1.2.3", async (args) => {
+    asked = args.at(-1) ?? "";
+    return JSON.stringify({ tag_name: "v1.2.3", draft: false, prerelease: false, body: "## Fixed" });
+  });
+  assert.equal(notes, "## Fixed");
+  assert.match(asked, /releases\/tags\/v1\.2\.3$/);
+  assert.equal(await installedReleaseNotes("1.2.3", async () => JSON.stringify({ tag_name: "v1.2.3", body: null })), "");
+  await assert.rejects(
+    () => installedReleaseNotes("1.2.3", async () => JSON.stringify({ tag_name: "v9.9.9", body: "wrong" })),
+    /installed Orc release/,
+  );
+  await assert.rejects(() => installedReleaseNotes("1.2.3", async () => JSON.stringify({ tag_name: "v1.2.3", draft: true, body: "draft" })), /installed Orc release/);
+});
+
 test("checksums require one exact asset entry", () => {
   const hash = "a".repeat(64);
   assert.equal(expectedChecksum(`${hash}  app.zip\n`, "app.zip"), hash);

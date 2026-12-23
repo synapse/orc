@@ -1,6 +1,8 @@
 /* Rendered Markdown for any dialog pane. Shared by the help and plan review dialogs. */
 .markdown-body { line-height: 1.6; overflow-wrap: anywhere; }
 .markdown-body > :first-child { margin-top: 0; }
+.markdown-body h1 { margin: 1.25rem 0 0.45rem; font-size: 1.125rem; line-height: 1.35; font-weight: 600; }
+.markdown-body h2 { margin: 1.1rem 0 0.4rem; font-size: 1rem; line-height: 1.4; font-weight: 600; }
 .markdown-body h3 { margin: 1.1rem 0 0.35rem; font-size: 0.875rem; font-weight: 600; }
 .markdown-body h4 { margin: 0.9rem 0 0.3rem; font-size: 0.8125rem; font-weight: 600; }
 .markdown-body p { margin: 0.55rem 0; }

@@ -32,7 +32,9 @@ import { createScheduler } from './schedule.ts';
 import { createWebhookServer } from './webhook-server.ts';
 import { seedCommunityFixture, seedSmoke, runSmoke } from './smoke.ts';
 import { UpdateManager, trustedUpdateOrigin } from './update-manager.ts';
-import { checkLatest, downloadUpdate } from './updates.ts';
+import { ChangelogController, jsonChangelogStorage } from './changelog.ts';
+import { SMOKE_CHANGELOG_MARKDOWN } from './smoke-changelog.ts';
+import { checkLatest, downloadUpdate, installedReleaseNotes } from './updates.ts';
 import { installUpdate } from './install-update.ts';
 import { installAcpAdapter } from './acp-install.ts';
 import { desktopTarget } from './release-config.ts';
@@ -69,12 +71,35 @@ store.recoverStaleRuns();
 const active = new Map<string, { root?: string; ac: AbortController; done: Promise<unknown>; retryOf?: string; workflowId: string; nodes: Map<string, AbortController> }>();
 let win: BrowserWindow | undefined;
 const downloads = new AbortController();
+const smokeChangelog = !!process.env.ORC_SMOKE;
+const changelogStorage = jsonChangelogStorage(path.join(app.getPath('userData'), 'changelog.json'));
+if (smokeChangelog && !changelogStorage.read().baselineVersion) {
+  // The smoke sweep starts as the launch after an update and never calls GitHub.
+  changelogStorage.write({ ...changelogStorage.read(), baselineVersion: '0.0.0' });
+}
+const changelog = new ChangelogController({
+  current: app.getVersion(),
+  packaged: app.isPackaged || smokeChangelog,
+  storage: changelogStorage,
+  loadNotes: version => smokeChangelog
+    ? Promise.resolve(SMOKE_CHANGELOG_MARKDOWN)
+    : installedReleaseNotes(version, undefined, downloads.signal),
+  publish: state => {
+    if (win && !win.isDestroyed()) win.webContents.send('changelog:changed', state);
+  },
+});
 const updates = new UpdateManager({
   current: app.getVersion(),
   packaged: app.isPackaged && !process.env.ORC_SMOKE,
   signal: downloads.signal,
   check: () => checkLatest(app.getVersion(), desktopTarget(), undefined, downloads.signal),
   download: update => downloadUpdate(update, path.join(app.getPath('userData'), 'updates'), undefined, downloads.signal),
+  rememberNotes: update => {
+    if (typeof update.notes === 'string') {
+      try { changelog.rememberNotes(update.version, update.notes); }
+      catch { /* A release description is auxiliary; never fail a verified update over it. */ }
+    }
+  },
   install: (file) => installUpdate({ archive: file, exe: app.getPath('exe'), pid: process.pid, appImage: process.env.APPIMAGE }),
   quit: () => app.quit(),
   reveal: file => shell.showItemInFolder(file),
@@ -84,12 +109,23 @@ const updates = new UpdateManager({
   },
 });
 
+function showChangelog() {
+  if (!win || win.isDestroyed()) createWindow();
+  else {
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  }
+  changelog.openFromMenu();
+}
+
 function updateMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'Orc', submenu: [
       { role: 'about', label: 'About Orc' },
       { label: updates.state.status === 'ready' ? `Update ${updates.state.version} ready…` : 'Check for updates…',
         enabled: !['checking', 'downloading'].includes(updates.state.status), click: () => void updates.check(true) },
+      { label: 'Changelog...', id: 'app-changelog', click: showChangelog },
       { type: 'separator' },
       ...(process.platform === 'darwin' ? [{ role: 'hide' as const }, { role: 'hideOthers' as const }, { role: 'unhide' as const }, { type: 'separator' as const }] : []),
       { role: 'quit', label: 'Quit Orc' },
@@ -212,6 +248,17 @@ handle('updates:action', z.enum(['check', 'install', 'show_download', 'dismiss']
   else if (action === 'show_download') updates.showDownload();
   else updates.dismiss();
 });
+handle('changelog:state', None, (_arg, event) => {
+  assertUpdateSender(event);
+  return { ...changelog.state };
+});
+handle('changelog:action', z.enum(['close', 'retry', 'presented']), (action, event) => {
+  assertUpdateSender(event);
+  if (action === 'close') changelog.close();
+  else if (action === 'retry') changelog.retry();
+  else changelog.presented();
+});
+
 handle('updates:preferences', None, (_arg, event) => {
   assertUpdateSender(event);
   return store.getPreferences();
@@ -677,6 +724,7 @@ app.whenReady().then(async () => {
   app.dock?.setIcon(nativeImage.createFromPath(path.join(root, 'assets/icons/orc-1024.png')));
   createWindow();
   updateMenu();
+  changelog.start();
   // Smoke runs must never start real workflows. Every other launch arms the in-app schedule once the
   // login-shell PATH probe has settled, so a due run can resolve `claude`/`codex` just like Run.
   await loginShellProbe;

@@ -10,7 +10,7 @@ import {
   createSmokeEnv,
   runWorkspace, runResponsiveSweep,
   runProjectCreate, runProjectRemove,
-  runHelp, runWorkflows, runLibrary, runSidebar, runCanvas, runViewport,
+  runHelp, runChangelogNotice, runChangelogMenu, runWorkflows, runLibrary, runSidebar, runCanvas, runViewport,
   runSkills, runSkillIpc, runCommunity, runRuns, runSerialChecks, runRetryChecks, runInspector,
   runPreferences, runRunningNodeFocus, runApproval, runPorts, runProviders, runHotkeys, runUndo, runTranscripts,
 } from '../../e2e/index.ts';
@@ -160,6 +160,7 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     if (event.level === 'error' && event.message !== 'ResizeObserver loop completed with undelivered notifications.') errors.push(`${env.getStep()}: ${event.message}`);
   });
   try {
+    await runChangelogNotice(env);
     await runWorkspace(env);
     await runProjectCreate(env);
     await runHelp(env);
@@ -185,6 +186,7 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await runHotkeys(env);
     await runUndo(env);
     await runTranscripts(env);
+    await runChangelogMenu(env);
     console.log('smoke: all project, modal, run, notification, keyboard and desktop layout checks passed');
   } catch (error) {
     await env.snap('-failed');

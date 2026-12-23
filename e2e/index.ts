@@ -2,6 +2,7 @@ export { createSmokeEnv, type SmokeEnv } from './utils.ts';
 export { runWorkspace, runResponsiveSweep } from './workspace.e2e.ts';
 export { runProjectCreate, runProjectRemove } from './projects.e2e.ts';
 export { runHelp } from './help.e2e.ts';
+export { runChangelogNotice, runChangelogMenu } from './changelog.e2e.ts';
 export { runWorkflows } from './workflows.e2e.ts';
 export { runLibrary } from './library.e2e.ts';
 export { runSidebar } from './sidebar.e2e.ts';

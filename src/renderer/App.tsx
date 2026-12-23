@@ -8,6 +8,7 @@ import { Notifications, useNotifications } from './components/Notifications.tsx'
 import { RunCtx } from './components/RunContext.tsx';
 import { SkillsContext } from './components/skills/SkillsContext.tsx';
 import { UpdateNotice } from './components/Updates.tsx';
+import { ChangelogDialog } from './components/ChangelogDialog.tsx';
 import { useConfirm } from './components/ConfirmProvider.tsx';
 import { WorkspaceSurface } from './components/WorkspaceSurface.tsx';
 import { useCatalogs } from './hooks/useCatalogs.ts';
@@ -246,6 +247,7 @@ export function App() {
           <Notifications>
             <UpdateNotice />
           </Notifications>
+          <ChangelogDialog />
           <AppOverlays
             catalogs={catalogs}
             doc={doc}

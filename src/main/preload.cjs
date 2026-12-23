@@ -9,6 +9,9 @@ const listen = (ch) => (cb) => {
 };
 
 contextBridge.exposeInMainWorld('orc', {
+  getChangelogState: invoke('changelog:state'),
+  changelogAction: invoke('changelog:action'),
+  onChangelogState: listen('changelog:changed'),
   getUpdateState: invoke('updates:state'),
   updateAction: invoke('updates:action'),
   getUpdatePreferences: invoke('updates:preferences'),

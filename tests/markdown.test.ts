@@ -58,6 +58,15 @@ test('renderMarkdown keeps the alt text as inert plain text', () => {
   assert.ok(img.includes('alt="bold"'), 'a markup-bearing alt is rendered as plain text');
 });
 
+test('link-only image rendering does not make automatic image requests', () => {
+  const html = renderMarkdown('![Release screenshot](https://example.com/shot.png)', { images: 'link' });
+  assert.doesNotMatch(html, /<img/);
+  assert.match(html, /<a href="https:\/\/example\.com\/shot\.png">Release screenshot<\/a>/);
+  const unsafe = renderMarkdown('![Unsafe](javascript:x)', { images: 'link' });
+  assert.doesNotMatch(unsafe, /javascript:|<img|<a/);
+  assert.match(unsafe, />Unsafe</);
+});
+
 test('planPaneText shows the message framing until the user edits the response', () => {
   assert.equal(planPaneText('the plan', 'the plan', 'Review this plan: the plan'), 'Review this plan: the plan', 'the framing shows before any edit');
   assert.equal(planPaneText('edited plan', 'the plan', 'Review this plan: the plan'), 'edited plan', 'the edited text shows once the user changes it');

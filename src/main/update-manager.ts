@@ -12,6 +12,8 @@ export class UpdateManager {
       check(): Promise<AvailableUpdate | undefined>;
       download(update: AvailableUpdate): Promise<string>;
       install(file: string): Promise<void>;
+      /** Called only after the update archive itself has been verified. */
+      rememberNotes?(update: AvailableUpdate): void;
       quit(): void;
       reveal(file: string): void;
       publish(state: DesktopUpdateState): void;
@@ -111,6 +113,7 @@ export class UpdateManager {
       const archive = await this.dependencies.download(update);
       if (this.dependencies.signal?.aborted) return;
       this.archive = archive;
+      this.dependencies.rememberNotes?.(update);
       this.announced = update.version;
       this.set({
         status: "ready",

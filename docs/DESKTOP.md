@@ -99,7 +99,12 @@ support macOS arm64 ZIP and Windows x64 EXE; other architectures keep local
 packaging support but cannot use this release feed.
 
 Downloads run in the background and must match their SHA-256 checksum before
-Orc shows **Show download**. Dismiss the notification to keep working; the
+Orc shows **Show download**. The release description is retained with that
+verified download. On the first launch of a newer installed version, Orc opens
+a **What’s new** dialog with that release’s description rendered as Markdown;
+**Orc → Changelog...** reopens the same dialog for the installed version, with
+no update check or installation. If no description was retained, Orc fetches
+it for the exact installed release using the same `gh` access. Dismiss the notification to keep working; the
 download remains available from Preferences. Failed checks/downloads can be
 retried from the menu or Preferences. Quit Orc and replace the macOS app or run
 the Windows installer when convenient. Installation is manual, as in Double
@@ -108,9 +113,9 @@ data directory, separately from the application bundle.
 
 ## Verification scope
 
-Unit tests cover release prompts, version/asset selection, checksum validation,
-cache reuse, incomplete downloads, update state transitions, and renderer IPC
-URL restrictions. The release preview is exercised without publishing. Local
+Unit tests cover release prompts, version/asset selection, release-description
+capture, checksum validation, cache reuse, incomplete downloads, update state
+transitions, changelog launch decisions, and renderer IPC URL restrictions. The release preview is exercised without publishing. Local
 packaged smoke validation exercises the real Electron app. Testing an update
 from an older installed version requires a published newer release and an
 authenticated `gh` account with repository access.

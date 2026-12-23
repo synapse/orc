@@ -161,3 +161,25 @@ test("packaged update IPC accepts only the application file", () => {
   assert.equal(trustedUpdateOrigin("file:///tmp/untrusted.html", app), false);
   assert.equal(trustedUpdateOrigin("data:text/html,test", app), false);
 });
+
+test("a release description is remembered only after the archive is verified", async () => {
+  const remembered: string[] = [];
+  const manager = new UpdateManager({
+    current: "0.2.0", packaged: true,
+    check: async () => ({ ...update, notes: "# Release" }),
+    download: async () => "/private/verified.zip",
+    install: async () => {}, quit: () => {}, reveal: () => {}, publish: () => {},
+    rememberNotes: (candidate) => remembered.push(candidate.notes ?? ""),
+  });
+  await manager.check();
+  assert.deepEqual(remembered, ["# Release"]);
+  const failed = new UpdateManager({
+    current: "0.2.0", packaged: true,
+    check: async () => ({ ...update, notes: "# Release" }),
+    download: async () => { throw new Error("checksum failed"); },
+    install: async () => {}, quit: () => {}, reveal: () => {}, publish: () => {},
+    rememberNotes: (candidate) => remembered.push(candidate.notes ?? ""),
+  });
+  await failed.check();
+  assert.deepEqual(remembered, ["# Release"]);
+});

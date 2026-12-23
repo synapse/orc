@@ -9,6 +9,7 @@ import {
   type DesktopTarget,
   checksumFile,
   newerVersion,
+  releaseVersion,
   releaseSource,
   repository,
 } from "./release-config.ts";
@@ -32,10 +33,21 @@ export const githubCommand: GitHubCommand = async (args, signal) => {
     );
   }
 };
+export const MAX_RELEASE_NOTES = 250_000;
+/** GitHub stores the visible changelog in the release description (`body`). */
+export function releaseNotes(body: unknown) {
+  if (body === undefined || body === null) return "";
+  if (typeof body !== "string") throw new Error("Invalid GitHub release description.");
+  if (body.length > MAX_RELEASE_NOTES)
+    throw new Error("The GitHub release description is too long to display.");
+  return body;
+}
 export interface AvailableUpdate {
   version: string;
   tag: string;
   asset: string;
+  /** Markdown from the release description. Absent on updates selected before this field existed. */
+  notes?: string;
 }
 export function selectUpdate(
   value: unknown,
@@ -70,7 +82,7 @@ export function selectUpdate(
     throw new Error(
       `The latest release is missing a complete ${target} bundle or its checksums.`,
     );
-  return { version, tag: release.tag_name, asset };
+  return { version, tag: release.tag_name, asset, notes: releaseNotes(release.body) };
 }
 export function expectedChecksum(contents: string, filename: string) {
   const matches = contents
@@ -86,6 +98,35 @@ export async function fileChecksum(file: string) {
   for await (const bytes of createReadStream(file)) hash.update(bytes);
   return hash.digest("hex");
 }
+/** Fetch the description for an installed release, never for a newer available one. */
+export async function installedReleaseNotes(
+  version: string,
+  gh = githubCommand,
+  signal?: AbortSignal,
+) {
+  const stable = releaseVersion(version);
+  const output = await gh(
+    [
+      "api",
+      "--hostname",
+      releaseSource.host,
+      `repos/${releaseSource.owner}/${releaseSource.repo}/releases/tags/v${stable}`,
+    ],
+    signal,
+  );
+  const release: unknown = JSON.parse(output);
+  if (!release || typeof release !== "object")
+    throw new Error("Invalid GitHub release response.");
+  const metadata = release as Record<string, unknown>;
+  if (
+    metadata.draft ||
+    metadata.prerelease ||
+    metadata.tag_name !== `v${stable}`
+  )
+    throw new Error("The installed Orc release does not have published notes.");
+  return releaseNotes(metadata.body);
+}
+
 export async function downloadUpdate(
   update: AvailableUpdate,
   cache: string,

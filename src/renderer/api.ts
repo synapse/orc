@@ -3,6 +3,7 @@ import type { Issue } from '../core/graph.ts';
 import type { ArtifactFile, WorkflowSummary } from '../core/store.ts';
 import type { LibraryEntry } from '../core/library.ts';
 import type { DesktopUpdateAction, DesktopUpdateState } from '../core/updates.ts';
+import type { DesktopChangelogAction, DesktopChangelogState } from '../core/changelog.ts';
 import type { AppPreferences, InterfacePreferences } from '../core/preferences.ts';
 import type { Automation } from '../core/schedule.ts';
 import type { WebhookTrigger } from '../core/webhook.ts';
@@ -27,6 +28,9 @@ export interface AcpInstallResult { ok: boolean; command?: string; args?: string
 
 /** Typed view of the bridge exposed by src/main/preload.cjs. */
 export interface OrcApi {
+  getChangelogState(): Promise<DesktopChangelogState>;
+  changelogAction(action: DesktopChangelogAction): Promise<void>;
+  onChangelogState(cb: (state: DesktopChangelogState) => void): () => void;
   getUpdateState(): Promise<DesktopUpdateState>;
   updateAction(action: DesktopUpdateAction): Promise<void>;
   getUpdatePreferences(): Promise<AppPreferences>;
