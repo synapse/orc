@@ -17,7 +17,7 @@ test('CanvasFlow applies the remembered viewport on mount, unconstrained', () =>
 });
 
 test('the remembered viewport effect is re-run when the workflow changes', () => {
-  const match = canvasFlow.match(/useEffect\([\s\S]*?\]\);/);
+  const match = canvasFlow.match(/useEffect\([\s\S]*?setViewport\(initialViewport\)[\s\S]*?\]\);/);
   assert.ok(match, 'effect not found');
   assert.match(match[0], /\[meta\.id[^\]]*initialViewport/, 'effect depends on the workflow id and the remembered viewport');
   assert.doesNotMatch(match[0], /useLayoutEffect/, 'the restore must not run from a layout effect, which fires before the panZoom exists');

@@ -68,6 +68,9 @@ test('normalizeInterfacePreferences falls back per field and preserves valid fie
   assert.equal(mixed.preventNodeCollision, true);
   assert.equal(mixed.animateRunEdges, false);
   assert.equal(mixed.showControls, true);
+  assert.equal(mixed.focusRunningNode, false);
+  assert.equal(normalizeInterfacePreferences({ focusRunningNode: true }).focusRunningNode, true);
+  assert.equal(normalizeInterfacePreferences({ focusRunningNode: 'yes' }).focusRunningNode, false);
   for (const edgeType of ['default', 'straight', 'step', 'smoothstep'] as const) {
     assert.equal(normalizeInterfacePreferences({ edgeType }).edgeType, edgeType);
   }
@@ -88,6 +91,9 @@ test('interface preferences persist and a partial interface patch merges one lev
     const again = createStore(dir).savePreferences({ interface: { showControls: false } });
     assert.equal(again.interface.edgeType, 'straight');
     assert.equal(again.interface.showControls, false);
+    const follow = store.savePreferences({ interface: { focusRunningNode: true } });
+    assert.equal(follow.interface.focusRunningNode, true);
+    assert.equal(follow.interface.showControls, false, 'follow patch preserves earlier interface fields');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

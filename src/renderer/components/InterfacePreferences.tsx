@@ -59,6 +59,13 @@ export function InterfacePreferences() {
       onChange: (checked) => update({ showControls: checked }),
     },
     {
+      testId: 'interface-focus-running-node',
+      title: 'Follow running node',
+      description: 'Pan and zoom to a node when it starts running. Fires once per turn, including each loop round.',
+      checked: prefs.focusRunningNode,
+      onChange: (checked) => update({ focusRunningNode: checked }),
+    },
+    {
       testId: 'interface-prevent-node-collision',
       title: 'Prevent node collisions',
       description: 'Shift newly added nodes clear of existing nodes when they would overlap.',

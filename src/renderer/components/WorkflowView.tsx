@@ -86,6 +86,8 @@ export function WorkflowView({
           onDeleteNode={doc.removeNode}
           onDeleteEdge={doc.removeEdge}
           onLoopExhaustedChange={doc.setLoopExhausted}
+          onStopNode={onStopNode}
+          onRestartNode={onRestartNode}
         />
       )}
     </CanvasWorkspace>

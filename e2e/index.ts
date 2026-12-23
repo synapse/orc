@@ -12,6 +12,7 @@ export { runCommunity } from './community.e2e.ts';
 export { runRuns, runSerialChecks, runRetryChecks } from './runs.e2e.ts';
 export { runInspector } from './inspector.e2e.ts';
 export { runPreferences } from './preferences.e2e.ts';
+export { runRunningNodeFocus } from './running-node-focus.e2e.ts';
 export { runApproval } from './approval.e2e.ts';
 export { runPorts } from './ports.e2e.ts';
 export { runProviders } from './providers.e2e.ts';

@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { connectionLineTypeFor, isLatestCall, resolveCollision, resolveDragCollisions, shouldAnimateEdge } from '../src/renderer/utils/interface-preferences.ts';
+import type { NodeStatus } from '../src/core/schema.ts';
+import { connectionLineTypeFor, createRunningFocusState, isLatestCall, observeRunningFocus, resolveCollision, resolveDragCollisions, runningNodeId, runningTurnKey, shouldAnimateEdge } from '../src/renderer/utils/interface-preferences.ts';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
@@ -127,9 +128,9 @@ test('CanvasFlow reads run state in the component body and maps animated edges w
   assert.match(source, /\[edges,\s*runNodes,\s*animateRunEdges\]/);
   assert.match(source, /connectionLineType=\{connectionLineType\}/);
   assert.match(source, /const connectionLineType = connectionLineTypeFor\(edgeType\)/);
-  assert.match(source, /import \{ connectionLineTypeFor, shouldAnimateEdge \} from '..\/utils\/interface-preferences\.ts'/);
+  assert.match(source, /import \{ connectionLineTypeFor, createRunningFocusState, observeRunningFocus, runningNodeId, shouldAnimateEdge \} from '..\/utils\/interface-preferences\.ts'/);
   assert.match(source, /\{showBackground && <Background/);
-  assert.match(source, /\{showControls && <Controls/);
+  assert.match(source, /\{showControls && \(\s*<Controls showInteractive=\{false\}>/);
   assert.match(source, /\{showMinimap && <MiniMap/);
   assert.match(source, /useInterfacePreferences\(\)/);
 });
@@ -145,17 +146,128 @@ test('insertNode resolves collisions through nodesRef only when the toggle is on
   assert.match(source, /node\.measured\?\.height \?\? NEW_NODE_SIZE\.height/);
 });
 
-test('InterfacePreferences panel exposes a labelled field wrapper and the five interface controls', () => {
+test('runningNodeId returns the first running node in canvas order, or undefined', () => {
+  const nodes = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+  assert.equal(runningNodeId(nodes, { a: { status: 'succeeded' }, b: { status: 'running' }, c: { status: 'running' } }), 'b');
+  assert.equal(runningNodeId(nodes, { a: { status: 'running' }, b: { status: 'running' } }), 'a');
+  assert.equal(runningNodeId(nodes, { a: { status: 'pending' }, b: { status: 'succeeded' } }), undefined);
+  assert.equal(runningNodeId(nodes, {}), undefined);
+  assert.equal(runningNodeId([], { a: { status: 'running' } }), undefined);
+});
+
+test('runningTurnKey advances only with history length (loop rounds), not with attempt retries', () => {
+  assert.equal(runningTurnKey('run-1', 'node-a', 0), 'run-1/node-a/0');
+  assert.notEqual(runningTurnKey('run-1', 'node-a', 0), runningTurnKey('run-1', 'node-a', 1), 'a loop rewind pushes history and starts a new turn');
+  assert.equal(runningTurnKey('run-1', 'node-a', 2), runningTurnKey('run-1', 'node-a', 2), 'same history length is the same turn even across retries');
+  assert.notEqual(runningTurnKey('run-1', 'node-a', 0), runningTurnKey('run-2', 'node-a', 0), 'a new run is a new turn');
+});
+
+type FocusRun = { status: NodeStatus; history?: readonly unknown[] };
+const focusNodes = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+const runEntry = (history = 0, status: NodeStatus = 'running'): FocusRun => ({ status, history: Array.from({ length: history }, () => ({})) });
+const observe = (
+  state: ReturnType<typeof createRunningFocusState>,
+  runNodes: Record<string, FocusRun | undefined>,
+  options: Partial<Parameters<typeof observeRunningFocus>[1]> = {},
+) => observeRunningFocus(state, { workflowId: 'wf', runId: 'run-1', nodes: focusNodes, runNodes, enabled: true, ...options });
+
+test('observeRunningFocus focuses a fresh run once per turn and again after a loop rewind', () => {
+  let result = observe(createRunningFocusState(), {}, { runId: null });
+  let state = result.state;
+  assert.equal(result.focusNodeId, undefined, 'the no-run seed does not focus');
+
+  result = observe(state, { a: runEntry() });
+  state = result.state;
+  assert.equal(result.focusNodeId, 'a', 'a node switching idle to running is focused');
+  assert.equal(observe(state, { a: runEntry() }).focusNodeId, undefined, 'the same running turn is not focused twice');
+
+  state = observe(state, { a: runEntry(0, 'failed') }).state;
+  assert.equal(observe(state, { a: runEntry() }).focusNodeId, undefined, 'an internal attempt retry keeps the turn and does not re-focus');
+
+  state = observe(state, { a: runEntry(0, 'cancelled') }).state;
+  assert.equal(observe(state, { a: runEntry() }).focusNodeId, undefined, 'stop then start-again keeps the turn and does not re-focus');
+
+  state = observe(state, { a: { status: 'pending', history: [{}] } }).state;
+  result = observe(state, { a: runEntry(1) });
+  state = result.state;
+  assert.equal(result.focusNodeId, 'a', 'a loop rewind grows history and re-focuses the node');
+  assert.equal(observe(state, { a: runEntry(1) }).focusNodeId, undefined, 'the loop turn is focused only once');
+});
+
+test('observeRunningFocus queues every newly running parallel branch instead of masking the second', () => {
+  let result = observe(createRunningFocusState(), {}, { runId: null });
+  let state = result.state;
+  // Both branches enter running in the same snapshot: only one viewport move can happen per observation.
+  result = observe(state, { a: runEntry(), b: runEntry() });
+  state = result.state;
+  assert.equal(result.focusNodeId, 'a', 'the first running branch in canvas order is focused');
+  result = observe(state, { a: runEntry(), b: runEntry() });
+  state = result.state;
+  assert.equal(result.focusNodeId, 'b', 'the second branch is still pending and gets focused on the next observation');
+  assert.equal(observe(state, { a: runEntry(), b: runEntry() }).focusNodeId, undefined, 'both parallel turns are focused once each');
+});
+
+test('observeRunningFocus seeds identity changes and turns seen while the preference is off', () => {
+  let result = observe(createRunningFocusState(), { a: runEntry() });
+  assert.equal(result.focusNodeId, undefined, 'the first observation of an already-running run seeds without jumping');
+  let state = result.state;
+
+  result = observe(createRunningFocusState(), {}, { runId: null });
+  state = result.state;
+  result = observe(state, { a: runEntry() }, { enabled: false });
+  state = result.state;
+  assert.equal(result.focusNodeId, undefined, 'a turn seen with the preference off is not focused');
+  result = observe(state, { a: runEntry() }, { enabled: true });
+  assert.equal(result.focusNodeId, undefined, 'enabling the preference mid-turn does not jump to the running node');
+  state = result.state;
+  result = observe(state, { a: runEntry(1) }, { enabled: true });
+  assert.equal(result.focusNodeId, 'a', 'a loop retrigger after enabling the preference does focus');
+  state = result.state;
+  result = observe(state, { b: runEntry() }, { workflowId: 'wf-2', runId: 'run-2' });
+  assert.equal(result.focusNodeId, undefined, 'switching workflow seeds an already-running node as seen');
+});
+
+test('InterfacePreferences panel exposes a labelled field wrapper and the six interface controls', () => {
   const source = read('../src/renderer/components/InterfacePreferences.tsx');
   assert.match(source, /<div data-testid="field">/);
   assert.match(source, /<label>Edge type<\/label>/);
   assert.match(source, /data-testid="interface-edge-type"/);
   for (const label of ['Default', 'Straight', 'Step', 'Smoothstep']) assert.ok(source.includes(`label: '${label}'`), `${label} option label`);
-  for (const id of ['interface-animate-run-edges', 'interface-show-background', 'interface-show-minimap', 'interface-show-controls', 'interface-prevent-node-collision']) {
+  for (const id of ['interface-animate-run-edges', 'interface-show-background', 'interface-show-minimap', 'interface-show-controls', 'interface-focus-running-node', 'interface-prevent-node-collision']) {
     assert.ok(source.includes(`'${id}'`), `${id} control`);
   }
   assert.match(source, /role="alert"/);
   assert.match(source, /setInterfacePreferences\(/);
+});
+
+test('CanvasFlow auto-focuses a newly running node once per turn and swaps Delete for Stop', () => {
+  const source = read('../src/renderer/components/CanvasFlow.tsx');
+  assert.match(source, /focusRunningNode/);
+  assert.match(source, /runningNodeId\(nodes,\s*runNodes\)/);
+  assert.match(source, /useRef\(createRunningFocusState\(\)\)/);
+  assert.match(source, /observeRunningFocus\(focusStateRef\.current/);
+  assert.match(source, /enabled: focusRunningNode/);
+  assert.match(source, /focusNode\(observation\.focusNodeId\)/);
+  assert.match(source, /setCenter\([\s\S]*?\{ zoom: 1, duration: 300 \}\)/);
+  assert.match(source, /aria-label="Stop running node"/);
+  assert.match(source, /aria-label="Start again"/);
+  assert.match(source, /waiting\?\.kind === 'stopped'/);
+  assert.match(source, /onStopNode: \(nodeId: string\) => void;/);
+  assert.match(source, /onRestartNode: \(nodeId: string\) => void;/);
+  const view = read('../src/renderer/components/WorkflowView.tsx');
+  assert.match(view, /onStopNode=\{onStopNode\}/);
+  assert.match(view, /onRestartNode=\{onRestartNode\}/);
+});
+
+test('canvas Controls carry a fourth button that focuses the running node, disabled when idle', () => {
+  const source = read('../src/renderer/components/CanvasFlow.tsx');
+  assert.match(source, /useReactFlow, Background, ControlButton, Controls, MiniMap, ReactFlow/);
+  assert.match(source, /const runningId = runningNodeId\(nodes, runNodes\);/);
+  assert.match(source, /\{showControls && \(\s*<Controls showInteractive=\{false\}>\s*<ControlButton aria-label="Focus running node" title="Focus running node" disabled=\{!runningId\} onClick=\{\(\) => \{ if \(runningId\) focusNode\(runningId\); \}\}>/, 'the focus button is a child of Controls, so it inherits showControls and the controls styling');
+  assert.match(source, /<Icon name="locate-fixed" size=\{16\} \/>/, 'the focus button uses the registered locate-fixed icon');
+  const iconSource = read('../src/renderer/components/Icon.tsx');
+  assert.match(iconSource, /LocateFixed/);
+  assert.match(iconSource, /'locate-fixed': LocateFixed/);
 });
 
 test('connectionLineTypeFor maps each edge type to its ReactFlow connection line type', () => {

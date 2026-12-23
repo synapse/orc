@@ -108,6 +108,7 @@ export function createStore(dir: string) {
     showMinimap: z.boolean(),
     showControls: z.boolean(),
     preventNodeCollision: z.boolean(),
+    focusRunningNode: z.boolean(),
   });
   const Preferences = z.object({ autoUpdate: z.boolean(), windowBounds: WindowBounds.optional(), interface: z.unknown().optional() });
   const readPreferences = (): AppPreferences => {

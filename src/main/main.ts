@@ -178,6 +178,7 @@ const InterfacePatchSchema = z.object({
   showMinimap: z.boolean().optional(),
   showControls: z.boolean().optional(),
   preventNodeCollision: z.boolean().optional(),
+  focusRunningNode: z.boolean().optional(),
 });
 
 function assertUpdateSender(event: IpcMainInvokeEvent) {

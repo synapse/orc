@@ -16,6 +16,7 @@ export interface InterfacePreferences {
   showMinimap: boolean;
   showControls: boolean;
   preventNodeCollision: boolean;
+  focusRunningNode: boolean;
 }
 
 export const DEFAULT_INTERFACE_PREFERENCES: InterfacePreferences = {
@@ -25,6 +26,7 @@ export const DEFAULT_INTERFACE_PREFERENCES: InterfacePreferences = {
   showMinimap: true,
   showControls: true,
   preventNodeCollision: false,
+  focusRunningNode: false,
 };
 
 const EDGE_TYPES: InterfaceEdgeType[] = ['default', 'straight', 'step', 'smoothstep'];
@@ -33,7 +35,7 @@ const EDGE_TYPES: InterfaceEdgeType[] = ['default', 'straight', 'step', 'smooths
 export function normalizeInterfacePreferences(input: unknown): InterfacePreferences {
   if (!input || typeof input !== 'object') return { ...DEFAULT_INTERFACE_PREFERENCES };
   const fields = input as Record<string, unknown>;
-  type BooleanKey = 'animateRunEdges' | 'showBackground' | 'showMinimap' | 'showControls' | 'preventNodeCollision';
+  type BooleanKey = 'animateRunEdges' | 'showBackground' | 'showMinimap' | 'showControls' | 'preventNodeCollision' | 'focusRunningNode';
   const booleanField = (key: BooleanKey): boolean =>
     typeof fields[key] === 'boolean' ? fields[key] : DEFAULT_INTERFACE_PREFERENCES[key];
   return {
@@ -44,6 +46,7 @@ export function normalizeInterfacePreferences(input: unknown): InterfacePreferen
     showMinimap: booleanField('showMinimap'),
     showControls: booleanField('showControls'),
     preventNodeCollision: booleanField('preventNodeCollision'),
+    focusRunningNode: booleanField('focusRunningNode'),
   };
 }
 
