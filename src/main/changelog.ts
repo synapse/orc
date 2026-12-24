@@ -137,9 +137,35 @@ export class ChangelogController {
     }
   }
 
-  /** The native menu can reopen the cached changelog at any time. */
+  /**
+   * The native menu can reopen the changelog at any time. An explicit open is a deliberate
+   * request for the current notes, so it refreshes from GitHub in the background (the cached
+   * copy is shown first) — release descriptions edited after publishing must not stay stale.
+   * Automatic post-update launches keep using the cache via showCurrent().
+   */
   openFromMenu() {
-    this.showCurrent();
+    if (this.state.open) return;
+    const markdown = this.cached(this.current);
+    if (markdown !== undefined) {
+      this.set({ open: true, version: this.current, status: markdown ? "ready" : "empty", markdown });
+      void this.refreshCached();
+      return;
+    }
+    void this.fetchCurrent();
+  }
+
+  /** Replace a cached copy with the live one when reachable; silently keep the cache otherwise. */
+  private async refreshCached() {
+    const version = this.current;
+    const request = ++this.request;
+    try {
+      const markdown = await this.loadNotes(version);
+      if (request !== this.request || version !== this.current || markdown === null) return;
+      this.rememberNotes(version, markdown);
+      this.set({ open: this.state.open, version, status: markdown ? "ready" : "empty", markdown });
+    } catch {
+      /* Offline or GitHub unreachable: the cached notes already on screen stand. */
+    }
   }
 
   private showCurrent() {

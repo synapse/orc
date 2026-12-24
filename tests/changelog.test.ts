@@ -65,7 +65,10 @@ test("a first launch records a baseline; a later update opens its own release on
   reopened.controller.openFromMenu();
   assert.equal(reopened.controller.state.open, true);
   assert.equal(reopened.controller.state.status, "ready");
-  assert.deepEqual(reopened.fetched, []);
+  await flush();
+  // A menu open tries to refresh, but offline it keeps the cached notes.
+  assert.deepEqual(reopened.fetched, ["1.1.0"]);
+  assert.match(reopened.controller.state.markdown ?? "", /# New/);
 });
 
 test("verified download notes win over network fetching, but only for their version", async () => {
@@ -78,9 +81,13 @@ test("verified download notes win over network fetching, but only for their vers
   assert.match(updated.controller.state.markdown ?? "", /# Two/);
   assert.deepEqual(updated.fetched, []);
   updated.controller.close();
-  updated.controller.openFromMenu();
-  assert.equal(updated.controller.state.status, "ready");
-  assert.deepEqual(updated.fetched, []);
+  const refreshed = fixture({ storage: first.storage, current: "2.0.0", loadNotes: async () => { throw new Error("must fall back to verified notes"); } });
+  refreshed.controller.openFromMenu();
+  assert.equal(refreshed.controller.state.status, "ready");
+  await flush();
+  // A menu open tries to refresh, but when unreachable the verified notes stand.
+  assert.deepEqual(refreshed.fetched, ["2.0.0"]);
+  assert.match(refreshed.controller.state.markdown ?? "", /# Two/);
 });
 
 test("downgrades, same-version launches and a corrupt baseline never prompt", async () => {
@@ -124,7 +131,7 @@ test("a crash before presentation retries the pending update without refetching 
   assert.equal(later.controller.state.open, false);
 });
 
-test("loading can be closed without the response reopening the dialog, and a menu click reuses it", async () => {
+test("loading can be closed without the response reopening the dialog, and a menu click refreshes it", async () => {
   let finish!: (value: string) => void;
   const notes = fixture({ current: "1.0.0" });
   notes.controller.start();
@@ -139,7 +146,7 @@ test("loading can be closed without the response reopening the dialog, and a men
   assert.equal(updated.controller.state.status, "ready");
   updated.controller.openFromMenu();
   assert.equal(updated.controller.state.open, true);
-  assert.equal(updated.fetched.length, 1);
+  assert.equal(updated.fetched.length, 2);
 });
 
 test("a failed fetch is distinct from empty notes and retries on request", async () => {
@@ -160,7 +167,30 @@ test("a failed fetch is distinct from empty notes and retries on request", async
   updated.controller.close();
   updated.controller.openFromMenu();
   assert.equal(updated.controller.state.status, "empty");
-  assert.equal(updated.fetched.length, 2);
+  assert.equal(updated.fetched.length, 3);
+});
+
+test("a menu open refreshes cached notes so post-publish edits show, falling back to the cache offline", async () => {
+  const storage = new MemoryStorage();
+  storage.value = { baselineVersion: "1.0.0", notes: [{ version: "1.0.0", markdown: "# Old" }] };
+  const edited = fixture({ storage, loadNotes: async () => "# Edited after publishing" });
+  edited.controller.start();
+  assert.deepEqual(edited.fetched, []);
+  edited.controller.openFromMenu();
+  assert.equal(edited.controller.state.status, "ready");
+  assert.match(edited.controller.state.markdown ?? "", /# Old/);
+  await flush();
+  assert.deepEqual(edited.fetched, ["1.0.0"]);
+  assert.match(edited.controller.state.markdown ?? "", /# Edited after publishing/);
+  assert.match(storage.read().notes[0].markdown, /# Edited after publishing/);
+
+  const offline = fixture({ storage, loadNotes: async () => { throw new Error("offline"); } });
+  offline.controller.start();
+  offline.controller.openFromMenu();
+  await flush();
+  assert.deepEqual(offline.fetched, ["1.0.0"]);
+  assert.equal(offline.controller.state.status, "ready");
+  assert.match(offline.controller.state.markdown ?? "", /# Edited after publishing/);
 });
 
 test("development builds leave launch history and automatic dialogs alone", () => {
