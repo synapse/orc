@@ -4,12 +4,14 @@ import type { Automation } from '../../../core/schedule.ts';
 import { describeTiming } from '../../../core/schedule.ts';
 import { useAutomations } from '../../hooks/useAutomations.ts';
 import { useWebhooks } from '../../hooks/useWebhooks.ts';
+import { useCompanion } from '../../hooks/useCompanion.ts';
 import { errorMessage } from '../../utils/errors.ts';
 import { useConfirm } from '../ConfirmProvider.tsx';
 import { Icon } from '../Icon.tsx';
 import { SearchInput } from '../SearchInput.tsx';
 import { AutomationDialog, workflowChoices, type WorkflowChoice } from './AutomationDialog.tsx';
 import { WebhooksSection } from './WebhooksSection.tsx';
+import { CompanionSection } from './CompanionSection.tsx';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -99,6 +101,7 @@ function AutomationRow({ automation, workflow, onEdit, save, remove, runNow }: {
 export function AutomationsPane({ projects }: { projects: ProjectSummary[] }) {
   const { automations, loading, refresh, save, remove, runNow } = useAutomations();
   const { webhooks, port, loading: webhooksLoading, save: saveWebhook, remove: removeWebhook } = useWebhooks();
+  const companion = useCompanion();
   const [query, setQuery] = useState('');
   const [dialog, setDialog] = useState<{ automation?: Automation } | null>(null);
 
@@ -153,6 +156,15 @@ export function AutomationsPane({ projects }: { projects: ProjectSummary[] }) {
             remove={removeWebhook}
             query={query}
           />
+          <CompanionSection
+            status={companion.status}
+            devices={companion.devices}
+            port={companion.port}
+            loading={companion.loading}
+            setEnabled={companion.setEnabled}
+            regenerate={companion.regenerate}
+            revoke={companion.revoke}
+          />
         </div>
       ) : (
         <ScrollFade edges={['bottom']} fadeFrom="var(--sidebar)" className="flex min-h-0 flex-1 flex-col">
@@ -182,6 +194,15 @@ export function AutomationsPane({ projects }: { projects: ProjectSummary[] }) {
                 save={saveWebhook}
                 remove={removeWebhook}
                 query={query}
+              />
+              <CompanionSection
+                status={companion.status}
+                devices={companion.devices}
+                port={companion.port}
+                loading={companion.loading}
+                setEnabled={companion.setEnabled}
+                regenerate={companion.regenerate}
+                revoke={companion.revoke}
               />
             </div>
           </ScrollArea>

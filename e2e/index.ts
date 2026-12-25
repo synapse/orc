@@ -20,3 +20,4 @@ export { runProviders } from './providers.e2e.ts';
 export { runHotkeys } from './hotkeys.e2e.ts';
 export { runUndo } from './undo.e2e.ts';
 export { runTranscripts } from './transcripts.e2e.ts';
+export { runCompanion } from './companion.e2e.ts';
