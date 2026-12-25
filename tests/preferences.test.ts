@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createStore } from '../src/core/store.ts';
-import { DEFAULT_INTERFACE_PREFERENCES, normalizeInterfacePreferences } from '../src/core/preferences.ts';
+import { DEFAULT_COMPANION_PREFERENCES, DEFAULT_INTERFACE_PREFERENCES, normalizeInterfacePreferences } from '../src/core/preferences.ts';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'orc-preferences-'));
 
@@ -12,9 +12,9 @@ test('automatic updates default on and persist when disabled', () => {
   const dir = tmp();
   try {
     const store = createStore(dir);
-    assert.deepEqual(store.getPreferences(), { autoUpdate: true, interface: DEFAULT_INTERFACE_PREFERENCES });
-    assert.deepEqual(store.savePreferences({ autoUpdate: false }), { autoUpdate: false, interface: DEFAULT_INTERFACE_PREFERENCES });
-    assert.deepEqual(createStore(dir).getPreferences(), { autoUpdate: false, interface: DEFAULT_INTERFACE_PREFERENCES });
+    assert.deepEqual(store.getPreferences(), { autoUpdate: true, interface: DEFAULT_INTERFACE_PREFERENCES, companion: DEFAULT_COMPANION_PREFERENCES });
+    assert.deepEqual(store.savePreferences({ autoUpdate: false }), { autoUpdate: false, interface: DEFAULT_INTERFACE_PREFERENCES, companion: DEFAULT_COMPANION_PREFERENCES });
+    assert.deepEqual(createStore(dir).getPreferences(), { autoUpdate: false, interface: DEFAULT_INTERFACE_PREFERENCES, companion: DEFAULT_COMPANION_PREFERENCES });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -25,7 +25,7 @@ test('a corrupt preferences file falls back to defaults instead of crashing star
   try {
     createStore(dir);
     fs.writeFileSync(path.join(dir, 'preferences.json'), 'not json');
-    assert.deepEqual(createStore(dir).getPreferences(), { autoUpdate: true, interface: DEFAULT_INTERFACE_PREFERENCES });
+    assert.deepEqual(createStore(dir).getPreferences(), { autoUpdate: true, interface: DEFAULT_INTERFACE_PREFERENCES, companion: DEFAULT_COMPANION_PREFERENCES });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -50,7 +50,7 @@ test('malformed stored window bounds fall back to defaults instead of crashing',
   const dir = tmp();
   try {
     fs.writeFileSync(path.join(dir, 'preferences.json'), JSON.stringify({ autoUpdate: true, windowBounds: { width: 'big' } }));
-    assert.deepEqual(createStore(dir).getPreferences(), { autoUpdate: true, interface: DEFAULT_INTERFACE_PREFERENCES });
+    assert.deepEqual(createStore(dir).getPreferences(), { autoUpdate: true, interface: DEFAULT_INTERFACE_PREFERENCES, companion: DEFAULT_COMPANION_PREFERENCES });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

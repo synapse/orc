@@ -9,10 +9,12 @@ import { mergeSkills } from './skills.ts';
 import { SkillDefinition } from './schema.ts';
 import { skillFilename } from './sharing.ts';
 import { BUILTIN_PROVIDERS, ProviderDef, Workflow, type RunEvent, type RunRecord } from './schema.ts';
-import { DEFAULT_INTERFACE_PREFERENCES, DEFAULT_PREFERENCES, normalizeInterfacePreferences, type AppPreferences, type InterfacePreferences } from './preferences.ts';
+import { DEFAULT_COMPANION_PREFERENCES, DEFAULT_INTERFACE_PREFERENCES, DEFAULT_PREFERENCES, normalizeCompanionPreferences, normalizeInterfacePreferences, type AppPreferences, type CompanionPreferences, type InterfacePreferences } from './preferences.ts';
 import { runUsage } from './usage.ts';
 import { Automation } from './schedule.ts';
 import { WebhookTrigger } from './webhook.ts';
+import { CompanionDevice } from './companion-contract.ts';
+import { StringDecoder } from 'node:string_decoder';
 
 /**
  * File-based persistence: <dir>/workflows/<id>.json, <dir>/runs/<runId>.json + <runId>.events.jsonl.
@@ -79,6 +81,34 @@ const tailLines = (file: string, size: number, wanted: number): string[] => {
   }
 };
 
+/** Read event lines forward in chunks so a cursor poll does not load a huge JSONL file into one string. */
+const scanEventLines = (file: string, onEvent: (event: RunEvent) => void) => {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const chunkSize = 1024 * 1024;
+    const decoder = new StringDecoder('utf8');
+    const buffer = Buffer.allocUnsafe(chunkSize);
+    let carry = '';
+    for (;;) {
+      const read = fs.readSync(fd, buffer, 0, chunkSize, null);
+      carry += read > 0 ? decoder.write(buffer.subarray(0, read)) : decoder.end();
+      let newline: number;
+      while ((newline = carry.indexOf('\n')) >= 0) {
+        const line = carry.slice(0, newline);
+        carry = carry.slice(newline + 1);
+        if (line) onEvent(JSON.parse(line) as RunEvent);
+      }
+      if (read === 0) break;
+    }
+    if (carry.trim()) {
+      try { onEvent(JSON.parse(carry) as RunEvent); }
+      catch { /* a crash can leave the final line half-written; it is not an event yet */ }
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+};
+
 export function createStore(dir: string) {
   const wfDir = path.join(dir, 'workflows');
   const runDir = path.join(dir, 'runs');
@@ -110,12 +140,22 @@ export function createStore(dir: string) {
     preventNodeCollision: z.boolean(),
     focusRunningNode: z.boolean(),
   });
-  const Preferences = z.object({ autoUpdate: z.boolean(), windowBounds: WindowBounds.optional(), interface: z.unknown().optional() });
+  const Preferences = z.object({ autoUpdate: z.boolean(), windowBounds: WindowBounds.optional(), interface: z.unknown().optional(), companion: z.unknown().optional() });
   const readPreferences = (): AppPreferences => {
     try {
       const parsed = Preferences.parse(readJson(preferenceFile));
-      return { ...parsed, interface: normalizeInterfacePreferences(parsed.interface) };
-    } catch { return { ...DEFAULT_PREFERENCES, interface: { ...DEFAULT_INTERFACE_PREFERENCES } }; }
+      return {
+        ...parsed,
+        interface: normalizeInterfacePreferences(parsed.interface),
+        companion: normalizeCompanionPreferences(parsed.companion),
+      };
+    } catch {
+      return {
+        ...DEFAULT_PREFERENCES,
+        interface: { ...DEFAULT_INTERFACE_PREFERENCES },
+        companion: { ...DEFAULT_COMPANION_PREFERENCES },
+      };
+    }
   };
   const jsonFiles = (d: string) => fs.readdirSync(d).filter((f) => f.endsWith('.json'));
 
@@ -160,6 +200,17 @@ export function createStore(dir: string) {
       return { ...webhook, active: false, updatedAt: now, skipReason: reason };
     });
     if (changed) writeWebhooks(next);
+  };
+
+  // ── Companion devices: per-device bearer tokens stored only as SHA-256 hashes. Read fresh on every
+  // request so revoking a device takes effect immediately; owner-only like webhooks.json.
+  const companionDeviceFile = path.join(dir, 'companion-devices.json');
+  const readCompanionDevices = (): CompanionDevice[] => {
+    try { return z.array(CompanionDevice).parse(readJson(companionDeviceFile)); } catch { return []; }
+  };
+  const writeCompanionDevices = (list: CompanionDevice[]) => {
+    writeJson(companionDeviceFile, list);
+    try { fs.chmodSync(companionDeviceFile, 0o600); } catch { /* best effort where chmod is unsupported */ }
   };
 
   // ── Run index: the expensive part of every list operation is parsing every run file (hundreds of MB).
@@ -331,6 +382,14 @@ export function createStore(dir: string) {
     },
     deleteWebhook: (id: string) => writeWebhooks(readWebhooks().filter((webhook) => webhook.id !== safe(id))),
 
+    listCompanionDevices: (): CompanionDevice[] => readCompanionDevices(),
+    saveCompanionDevice: (doc: unknown): CompanionDevice => {
+      const device = CompanionDevice.parse(doc);
+      writeCompanionDevices([...readCompanionDevices().filter((item) => item.id !== device.id), device]);
+      return device;
+    },
+    deleteCompanionDevice: (id: string) => writeCompanionDevices(readCompanionDevices().filter((item) => item.id !== safe(id))),
+
     /** Saved overrides plus removal markers keep catalog providers from reappearing after restart. */
     getProviders: (): ProviderDef[] => {
       const f = path.join(dir, 'providers.json');
@@ -404,16 +463,21 @@ export function createStore(dir: string) {
       return mergeLibrary(entries);
     },
     getPreferences: readPreferences,
-    savePreferences: (patch: Omit<Partial<AppPreferences>, 'interface'> & { interface?: Partial<InterfacePreferences> }): AppPreferences => {
+    savePreferences: (patch: Omit<Partial<AppPreferences>, 'interface' | 'companion'> & { interface?: Partial<InterfacePreferences>; companion?: Partial<CompanionPreferences> }): AppPreferences => {
       const patchSchema = z.object({
         autoUpdate: z.boolean().optional(),
         windowBounds: WindowBounds.optional(),
         interface: Interface.partial().optional(),
+        companion: z.object({
+          enabled: z.boolean().optional(),
+          port: z.number().int().min(1).max(65535).optional(),
+        }).optional(),
       });
-      const { interface: interfacePatch, ...rest } = patchSchema.parse(patch);
+      const { interface: interfacePatch, companion: companionPatch, ...rest } = patchSchema.parse(patch);
       const current = readPreferences();
       const mergedInterface = interfacePatch ? { ...current.interface, ...interfacePatch } : current.interface;
-      const next = { ...current, ...rest, interface: mergedInterface };
+      const mergedCompanion = companionPatch ? { ...current.companion, ...companionPatch } : current.companion;
+      const next = { ...current, ...rest, interface: mergedInterface, companion: mergedCompanion };
       writeJson(preferenceFile, next);
       return next;
     },
@@ -458,6 +522,37 @@ export function createStore(dir: string) {
           throw error;
         }
       });
+    },
+    /**
+     * Companion polling tail. Omitted `sinceSeq` returns the newest retained MAX_EVENTS events with
+     * `truncated` when older events were omitted. With `sinceSeq=N`, scans forward and returns events
+     * with `seq > N`; if the first returned event skips sequence numbers the response is marked
+     * `truncated` with `earliestSeq` so the phone can reset its cursor. A partial trailing line from
+     * an interrupted append is ignored.
+     */
+    tailEvents: (id: string, sinceSeq?: number): { events: RunEvent[]; earliestSeq?: number; truncated: boolean } => {
+      const f = path.join(runDir, `${safe(id)}.events.jsonl`);
+      if (!fs.existsSync(f)) return { events: [], truncated: false };
+      if (sinceSeq === undefined) {
+        const stat = fs.statSync(f);
+        // One extra line lets a partial trailing append be discarded without hiding truncation.
+        const lines = tailLines(f, stat.size, MAX_EVENTS + 2);
+        const events: RunEvent[] = [];
+        for (let i = 0; i < lines.length; i++) {
+          try { events.push(JSON.parse(lines[i]) as RunEvent); }
+          catch (error) {
+            if (i === lines.length - 1) continue;
+            throw error;
+          }
+        }
+        const truncated = events.length > MAX_EVENTS;
+        const tail = truncated ? events.slice(-MAX_EVENTS) : events;
+        return { events: tail, truncated, ...(tail.length ? { earliestSeq: tail[0].seq } : {}) };
+      }
+      const events: RunEvent[] = [];
+      scanEventLines(f, (event) => { if (event.seq > sinceSeq) events.push(event); });
+      const truncated = events.length > 0 && events[0].seq > sinceSeq + 1;
+      return { events, truncated, ...(truncated ? { earliestSeq: events[0].seq } : {}) };
     },
     listRuns: (workflowId?: string) =>
       ensureIndex()

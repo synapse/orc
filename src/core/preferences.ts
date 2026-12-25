@@ -50,6 +50,26 @@ export function normalizeInterfacePreferences(input: unknown): InterfacePreferen
   };
 }
 
+export interface CompanionPreferences {
+  /** Allow paired companion apps on the LAN. Off by default; disabling leaves existing device tokens dormant. */
+  enabled: boolean;
+  /** TCP port the companion server binds when enabled. Changes apply after an app restart. */
+  port: number;
+}
+
+export const DEFAULT_COMPANION_PREFERENCES: CompanionPreferences = { enabled: false, port: 8798 };
+
+/** Per-field fallback: invalid fields reset individually, never throwing. Port must be a valid TCP port. */
+export function normalizeCompanionPreferences(input: unknown): CompanionPreferences {
+  if (!input || typeof input !== 'object') return { ...DEFAULT_COMPANION_PREFERENCES };
+  const fields = input as Record<string, unknown>;
+  const enabled = typeof fields.enabled === 'boolean' ? fields.enabled : DEFAULT_COMPANION_PREFERENCES.enabled;
+  const port = typeof fields.port === 'number' && Number.isInteger(fields.port) && fields.port >= 1 && fields.port <= 65535
+    ? fields.port
+    : DEFAULT_COMPANION_PREFERENCES.port;
+  return { enabled, port };
+}
+
 export interface AppPreferences {
   /** Check for and download updates in the background. Manual checks still work when false. */
   autoUpdate: boolean;
@@ -57,6 +77,8 @@ export interface AppPreferences {
   windowBounds?: WindowBounds;
   /** Canvas appearance and behaviour, applied to every workflow. */
   interface: InterfacePreferences;
+  /** LAN companion server settings. */
+  companion: CompanionPreferences;
 }
 
-export const DEFAULT_PREFERENCES: AppPreferences = { autoUpdate: true, interface: DEFAULT_INTERFACE_PREFERENCES };
+export const DEFAULT_PREFERENCES: AppPreferences = { autoUpdate: true, interface: DEFAULT_INTERFACE_PREFERENCES, companion: DEFAULT_COMPANION_PREFERENCES };
