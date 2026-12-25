@@ -160,6 +160,10 @@ export default function RunDetailScreen() {
         historyTruncated={tail.historyTruncated}
         now={now}
         onClose={() => setSelectedNodeId(null)}
+        onApprovalSubmitted={() => {
+          setSelectedNodeId(null);
+          void refresh();
+        }}
       />
     </>
   );

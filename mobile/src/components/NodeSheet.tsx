@@ -1,4 +1,4 @@
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NodeRun, RunEvent, RunRecord } from '../contract';
 import {
@@ -11,6 +11,7 @@ import {
 } from '../lib/run-view';
 import { formatNodeDuration, nodeStatusLabel } from '../lib/time';
 import { colors, nodeStatusColor, radius, spacing } from '../theme';
+import { ApprovalControls } from './ApprovalControls';
 import { MonoText, Notice, StatusChip } from './ui';
 
 export interface NodeSheetProps {
@@ -22,6 +23,7 @@ export interface NodeSheetProps {
   historyTruncated: boolean;
   now: number;
   onClose: () => void;
+  onApprovalSubmitted: () => void;
 }
 
 export function NodeSheet({
@@ -33,6 +35,7 @@ export function NodeSheet({
   historyTruncated,
   now,
   onClose,
+  onApprovalSubmitted,
 }: NodeSheetProps) {
   const node: NodeRun | undefined = nodeId ? row?.node ?? run.nodes[nodeId] : undefined;
   const nodeEvents = nodeId ? nodeLogEvents(events, nodeId) : [];
@@ -46,7 +49,7 @@ export function NodeSheet({
 
   return (
     <Modal visible={visible && nodeId !== null} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.overlay}>
+      <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close node details" />
         <SafeAreaView edges={['bottom']} style={styles.sheet}>
           <View style={styles.sheetHeader}>
@@ -72,6 +75,15 @@ export function NodeSheet({
               <Notice tone={stoppedWaiting ? 'info' : 'warning'} title={approvalWaiting ? 'Waiting for approval' : 'Stopped'}>
                 {waiting.message || 'This node is waiting.'}
               </Notice>
+            ) : null}
+
+            {approvalWaiting && nodeId ? (
+              <ApprovalControls
+                runId={run.id}
+                nodeId={nodeId}
+                form={waiting?.form}
+                onSubmitted={onApprovalSubmitted}
+              />
             ) : null}
 
             {node?.error ? (
@@ -124,7 +136,7 @@ export function NodeSheet({
             </View>
           </ScrollView>
         </SafeAreaView>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

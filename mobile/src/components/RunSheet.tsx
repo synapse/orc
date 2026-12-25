@@ -1,0 +1,315 @@
+import { useEffect, useState } from 'react';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import type { AskDefinition, WorkflowResponse } from '../contract';
+import { isUnauthorizedError, userMessageForError } from '../lib/api';
+import {
+  askHint,
+  buildStartRunRequest,
+  initialRunAnswers,
+  isFileAsk,
+  selectedMultiChoice,
+  setRunAnswer,
+  toggleMultiChoice,
+  type RunAnswerValues,
+} from '../lib/run-start';
+import { useSession } from '../session';
+import { colors, radius, spacing } from '../theme';
+import { Button, ErrorNotice, Notice } from './ui';
+
+export interface RunSheetProps {
+  visible: boolean;
+  workflowId: string | null;
+  workflowName: string;
+  projectName: string;
+  onClose: () => void;
+  onStarted: (runId: string, projectName: string) => void;
+}
+
+export function RunSheet({ visible, workflowId, workflowName, projectName, onClose, onStarted }: RunSheetProps) {
+  const { api, requireReauth } = useSession();
+  const [response, setResponse] = useState<WorkflowResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [answers, setAnswers] = useState<RunAnswerValues>({});
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    if (!workflowId || !api) {
+      setResponse(null);
+      setLoading(false);
+      setLoadError(null);
+      return;
+    }
+    let cancelled = false;
+    setResponse(null);
+    setAnswers({});
+    setLoadError(null);
+    setStartError(null);
+    setStarting(false);
+    setLoading(true);
+    (async () => {
+      try {
+        const result = await api.workflow(workflowId);
+        if (cancelled) return;
+        setResponse(result);
+        setAnswers(initialRunAnswers(result.asks));
+      } catch (caught) {
+        if (cancelled) return;
+        if (isUnauthorizedError(caught)) requireReauth();
+        setLoadError(userMessageForError(caught));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [api, workflowId, requireReauth, reloadKey]);
+
+  const start = async () => {
+    if (!api || !workflowId || !response) return;
+    setStarting(true);
+    setStartError(null);
+    try {
+      const result = await api.startRun(workflowId, buildStartRunRequest(response.asks, answers));
+      onStarted(result.runId, projectName);
+    } catch (caught) {
+      if (isUnauthorizedError(caught)) requireReauth();
+      setStartError(userMessageForError(caught));
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const asks = response?.asks ?? [];
+
+  return (
+    <Modal visible={visible && workflowId !== null} transparent animationType="slide" onRequestClose={onClose}>
+      <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close run form" />
+        <SafeAreaView edges={['bottom']} style={styles.sheet}>
+          <View style={styles.header}>
+            <View style={styles.headerText}>
+              <Text style={styles.title} numberOfLines={2}>{workflowName || 'Start run'}</Text>
+              <Text style={styles.subtitle}>{projectName}</Text>
+            </View>
+            <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={styles.closeButton}>
+              <Text style={styles.closeLabel}>Close</Text>
+            </Pressable>
+          </View>
+
+          <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+            {loading ? (
+              <Text style={styles.muted}>Loading workflow inputs…</Text>
+            ) : loadError ? (
+              <ErrorNotice message={loadError} onRetry={() => setReloadKey((key) => key + 1)} />
+            ) : response ? (
+              <>
+                {response.workflow.description ? (
+                  <Text style={styles.description}>{response.workflow.description}</Text>
+                ) : null}
+                {asks.length === 0 ? (
+                  <Text style={styles.muted}>This workflow has no run inputs. Start it now.</Text>
+                ) : (
+                  asks.map((ask) => (
+                    <AskControl
+                      key={ask.key}
+                      ask={ask}
+                      answers={answers}
+                      onChange={setAnswers}
+                      disabled={starting}
+                    />
+                  ))
+                )}
+                {startError ? <Notice tone="danger" title="Could not start the run">{startError}</Notice> : null}
+              </>
+            ) : null}
+          </ScrollView>
+
+          <View style={styles.footer}>
+            <Button label="Cancel" onPress={onClose} variant="secondary" style={styles.footerButton} disabled={starting} />
+            <Button
+              label="Start run"
+              onPress={() => { void start(); }}
+              style={styles.footerButton}
+              disabled={!response || loading || !!loadError || starting}
+              busy={starting}
+            />
+          </View>
+        </SafeAreaView>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+function AskControl({
+  ask,
+  answers,
+  onChange,
+  disabled,
+}: {
+  ask: AskDefinition;
+  answers: RunAnswerValues;
+  onChange: (answers: RunAnswerValues) => void;
+  disabled: boolean;
+}) {
+  const value = answers[ask.key] ?? '';
+  const hint = askHint(ask);
+
+  if (isFileAsk(ask)) {
+    return (
+      <View style={styles.field}>
+        <Text style={styles.fieldLabel}>{ask.title}</Text>
+        <View style={styles.fileHintBox}>
+          <Text style={styles.fileHintLabel}>Set on desktop</Text>
+          <Text style={styles.fieldHint}>{hint}</Text>
+        </View>
+      </View>
+    );
+  }
+
+  if (ask.kind === 'singleChoice' || ask.kind === 'multiChoice') {
+    const options = ask.options ?? [];
+    const selected = ask.kind === 'multiChoice' ? selectedMultiChoice(ask, answers) : value ? [value] : [];
+    const toggle = (optionValue: string) => {
+      if (ask.kind === 'multiChoice') {
+        onChange(toggleMultiChoice(ask, answers, optionValue));
+      } else {
+        onChange(setRunAnswer(answers, ask.key, value === optionValue ? '' : optionValue));
+      }
+    };
+    return (
+      <View style={styles.field}>
+        <Text style={styles.fieldLabel}>{ask.title}</Text>
+        {hint ? <Text style={styles.fieldHint}>{hint}</Text> : null}
+        <View style={styles.chipWrap} accessibilityRole="radiogroup">
+          {options.map((option) => {
+            const isSelected = selected.includes(option.value);
+            return (
+              <Pressable
+                key={option.value}
+                onPress={() => toggle(option.value)}
+                disabled={disabled}
+                accessibilityRole={ask.kind === 'multiChoice' ? 'checkbox' : 'radio'}
+                accessibilityState={{ checked: isSelected, disabled }}
+                style={({ pressed }) => [
+                  styles.choiceChip,
+                  isSelected && styles.choiceChipSelected,
+                  pressed && !disabled && { opacity: 0.75 },
+                  disabled && { opacity: 0.5 },
+                ]}
+              >
+                <Text style={[styles.choiceLabel, isSelected && styles.choiceLabelSelected]}>{option.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.field}>
+      <Text style={styles.fieldLabel}>{ask.title}</Text>
+      <TextInput
+        value={value}
+        onChangeText={(text) => onChange(setRunAnswer(answers, ask.key, text))}
+        editable={!disabled}
+        placeholder="Type an answer"
+        placeholderTextColor={colors.faint}
+        style={[styles.input, styles.multiline]}
+        multiline
+        textAlignVertical="top"
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  overlay: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
+  sheet: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: radius.lg,
+    borderTopRightRadius: radius.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    maxHeight: '90%',
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+  headerText: { flex: 1, gap: 2 },
+  title: { color: colors.text, fontSize: 18, fontWeight: '700' },
+  subtitle: { color: colors.muted, fontSize: 13 },
+  closeButton: { paddingHorizontal: spacing.sm, paddingVertical: spacing.xs },
+  closeLabel: { color: colors.accent, fontSize: 14, fontWeight: '600' },
+  scroll: { flexGrow: 0 },
+  content: { padding: spacing.lg, gap: spacing.lg },
+  description: { color: colors.muted, fontSize: 14, lineHeight: 20 },
+  muted: { color: colors.muted, fontSize: 13 },
+  field: { gap: spacing.sm },
+  fieldLabel: { color: colors.text, fontSize: 14, fontWeight: '600' },
+  fieldHint: { color: colors.faint, fontSize: 12, lineHeight: 17 },
+  fileHintBox: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    borderStyle: 'dashed',
+    borderRadius: radius.sm,
+    padding: spacing.md,
+    backgroundColor: colors.surfaceRaised,
+    gap: 2,
+  },
+  fileHintLabel: { color: colors.warning, fontSize: 12, fontWeight: '700' },
+  input: {
+    backgroundColor: colors.surfaceRaised,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    color: colors.text,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    fontSize: 15,
+  },
+  multiline: { minHeight: 76 },
+  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  choiceChip: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceRaised,
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  choiceChipSelected: { borderColor: colors.accent, backgroundColor: 'rgba(110, 168, 254, 0.16)' },
+  choiceLabel: { color: colors.text, fontSize: 14 },
+  choiceLabelSelected: { color: colors.accent, fontWeight: '600' },
+  footer: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+  footerButton: { flex: 1 },
+});

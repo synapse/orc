@@ -51,11 +51,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const clearLocalSession = useCallback(async () => {
-    try {
-      await SecureStore.deleteItemAsync(SESSION_STORAGE_KEY, SECURE_STORE_OPTIONS);
-    } finally {
-      setSession(null);
-    }
+    await SecureStore.deleteItemAsync(SESSION_STORAGE_KEY, SECURE_STORE_OPTIONS);
+    setSession(null);
+    setReauthMessage(null);
   }, []);
 
   const requireReauth = useCallback(() => {
