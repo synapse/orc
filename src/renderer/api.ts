@@ -7,7 +7,8 @@ import type { DesktopChangelogAction, DesktopChangelogState } from '../core/chan
 import type { AppPreferences, InterfacePreferences } from '../core/preferences.ts';
 import type { Automation } from '../core/schedule.ts';
 import type { WebhookTrigger } from '../core/webhook.ts';
-export type { ArtifactFile, WorkflowSummary };
+import type { CompanionDeviceSummary, CompanionStatus } from '../core/companion-contract.ts';
+export type { ArtifactFile, WorkflowSummary, CompanionDeviceSummary, CompanionStatus };
 import type { SkillDefinition, ProviderDef, RunEvent, RunRecord, RunStatus, Workflow } from '../core/schema.ts';
 import type { CommunityResult } from '../core/community.ts';
 
@@ -94,6 +95,11 @@ export interface OrcApi {
   /** The port the loopback webhook server bound, or null while it is not listening (a busy or
    *  unusable port disables it); the UI then shows its not-running placeholder. */
   webhookPort(): Promise<number | null>;
+  companionStatus(): Promise<CompanionStatus>;
+  setCompanionEnabled(enabled: boolean): Promise<CompanionStatus>;
+  regenerateCompanionCode(): Promise<CompanionStatus>;
+  listCompanionDevices(): Promise<CompanionDeviceSummary[]>;
+  revokeCompanionDevice(id: string): Promise<void>;
   /** Called with one batch of events per ~100ms flush. */
   onRunEvent(cb: (events: RunEvent[]) => void): () => void;
   onRunUpdate(cb: (r: RunRecord) => void): () => void;

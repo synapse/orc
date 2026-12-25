@@ -28,8 +28,11 @@ import { assertAnswerKinds, fillAsks, findAskDefinitions } from '../core/asks.ts
 import { FILE_READ_EXTENSIONS, resolveFileReadAnswers, resolveRunInput } from '../core/fileInputs.ts';
 import { buildAutomation } from '../core/schedule.ts';
 import { buildWebhookTrigger } from '../core/webhook.ts';
+import { clearPairingState, createPairingState, currentPairingCode, hostCandidates, issuePairingCode } from '../core/companion.ts';
+import { CompanionDeviceSummary, type CompanionStatus } from '../core/companion-contract.ts';
 import { createScheduler } from './schedule.ts';
 import { createWebhookServer } from './webhook-server.ts';
+import { createCompanionServer } from './companion-server.ts';
 import { seedCommunityFixture, seedSmoke, runSmoke } from './smoke.ts';
 import { UpdateManager, trustedUpdateOrigin } from './update-manager.ts';
 import { ChangelogController, jsonChangelogStorage } from './changelog.ts';
@@ -687,6 +690,113 @@ handle('webhook:delete', Id, (id) => store.deleteWebhook(id));
  *  placeholder instead of a link that leads nowhere. */
 handle('webhook:port', None, () => (webhookServer.isListening() ? webhookServer.port() : null));
 
+// ── Companion: opt-in LAN HTTP API for the phone app. Off by default; binds 0.0.0.0 only while enabled. ──
+const companionPairing = createPairingState();
+const companionServer = createCompanionServer({
+  version: app.getVersion(),
+  now: () => Date.now(),
+  pairing: companionPairing,
+  listDevices: () => store.listCompanionDevices(),
+  saveDevice: (device) => store.saveCompanionDevice(device),
+  deleteDeviceByTokenHash: (tokenHash) => {
+    for (const device of store.listCompanionDevices()) {
+      if (device.tokenHash === tokenHash) store.deleteCompanionDevice(device.id);
+    }
+  },
+  listProjects: () => store.listProjects(),
+  listRuns: () => store.listRuns(),
+  getRun: (id) => store.getRun(id),
+  tailEvents: (id, sinceSeq) => store.tailEvents(id, sinceSeq),
+  findWorkflow: (workflowId) => store.findWorkflow(workflowId),
+  isWorkflowActive: (workflowId) => [...active.values()].some((entry) => entry.workflowId === workflowId),
+  // Same path as webhooks and automations: answers fill in main, then the normal run pipeline starts
+  // synchronously so companion runs show up in the desktop UI like any other run.
+  startWorkflow: (workflow, answers) => startRun(fillRunAnswers(workflow, answers), scheduledSend),
+  resolveApproval: (runId, nodeId, decision) => {
+    const key = `${runId}/${nodeId}`;
+    const resolve = approvals.get(key);
+    if (!resolve) throw new Error('This step is no longer waiting for approval.');
+    approvals.delete(key);
+    resolve(decision);
+  },
+  ...(process.env.ORC_SMOKE ? { port: 0 } : {}),
+  defaultPort: store.getPreferences().companion.port,
+  onError: (error) => console.error('[companion]', error),
+});
+
+const companionHosts = () => hostCandidates(os.networkInterfaces());
+
+function companionStatus(): CompanionStatus {
+  const listening = companionServer.isListening();
+  const candidates = companionHosts();
+  const host = candidates[0] ?? null;
+  const port = companionServer.port();
+  const active = currentPairingCode(companionPairing);
+  return {
+    enabled: store.getPreferences().companion.enabled,
+    listening,
+    port,
+    host,
+    hostCandidates: candidates,
+    ...(listening && host && active ? { pairing: { host, port, code: active.code } } : {}),
+  };
+}
+
+const NO_LAN_HOST_MESSAGE = 'Connect this computer to Wi-Fi or a LAN, then try again: no LAN IPv4 address was found.';
+
+handle('companion:status', None, () => companionStatus());
+
+handle('companion:setEnabled', z.boolean(), async (enabled) => {
+  await loginShellProbe;
+  if (!enabled) {
+    clearPairingState(companionPairing);
+    store.savePreferences({ companion: { enabled: false } });
+    await companionServer.stop();
+    return companionStatus();
+  }
+  if (!companionHosts().length) {
+    clearPairingState(companionPairing);
+    if (!companionServer.isListening()) store.savePreferences({ companion: { enabled: false } });
+    throw new Error(NO_LAN_HOST_MESSAGE);
+  }
+  if (!companionServer.isListening()) {
+    try {
+      await companionServer.start();
+    } catch (error) {
+      clearPairingState(companionPairing);
+      store.savePreferences({ companion: { enabled: false } });
+      throw error;
+    }
+  }
+  if (!companionServer.isListening()) {
+    clearPairingState(companionPairing);
+    store.savePreferences({ companion: { enabled: false } });
+    throw new Error(`Companion port ${companionServer.port()} is already in use.`);
+  }
+  store.savePreferences({ companion: { enabled: true } });
+  if (!currentPairingCode(companionPairing)) issuePairingCode(companionPairing);
+  return companionStatus();
+});
+
+handle('companion:regenerateCode', None, async () => {
+  await loginShellProbe;
+  if (!companionServer.isListening()) throw new Error('Companion mode is not enabled.');
+  if (!companionHosts().length) {
+    clearPairingState(companionPairing);
+    throw new Error(NO_LAN_HOST_MESSAGE);
+  }
+  issuePairingCode(companionPairing);
+  return companionStatus();
+});
+
+/** Device list for the settings UI: explicitly strips token hashes so secrets never reach the renderer. */
+handle('companion:devices', None, () =>
+  CompanionDeviceSummary.array().parse(
+    store.listCompanionDevices().map(({ id, label, createdAt, lastSeenAt }) => ({ id, label, createdAt, lastSeenAt })),
+  ));
+
+handle('companion:revokeDevice', Id, (id) => store.deleteCompanionDevice(id));
+
 handle('automation:run', Id, async (id) => {
   await loginShellProbe;
   const automation = store.getAutomation(id);
@@ -734,6 +844,13 @@ app.whenReady().then(async () => {
   // failure — an out-of-range or privileged ORC_WEBHOOK_PORT — is reported here too: an unhandled
   // rejection would take the whole app down for an optional surface.
   if (!process.env.ORC_SMOKE && !quitting) void webhookServer.start().catch((error) => console.error('[webhook]', error));
+  // Companion mode autostarts only when the user enabled it; smoke never autostarts it (the smoke
+  // scenario enables it explicitly through IPC, using an ephemeral port 0).
+  if (!process.env.ORC_SMOKE && !quitting && store.getPreferences().companion.enabled) {
+    void companionServer.start().then(() => {
+      if (companionServer.isListening() && !currentPairingCode(companionPairing)) issuePairingCode(companionPairing);
+    }).catch((error) => console.error('[companion]', error));
+  }
   if (app.isPackaged && !process.env.ORC_SMOKE) {
     const check = () => { if (store.getPreferences().autoUpdate) void updates.check(); };
     const startup = setTimeout(check, 10_000);
@@ -743,7 +860,14 @@ app.whenReady().then(async () => {
     app.once('will-quit', () => { clearTimeout(startup); clearInterval(periodic); });
   }
 });
-app.once('will-quit', () => { quitting = true; scheduler.stop(); void webhookServer.stop(); downloads.abort(); });
+app.once('will-quit', () => {
+  quitting = true;
+  scheduler.stop();
+  void webhookServer.stop();
+  clearPairingState(companionPairing);
+  void companionServer.stop();
+  downloads.abort();
+});
 app.on('window-all-closed', () => app.quit());
 app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
 

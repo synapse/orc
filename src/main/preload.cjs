@@ -74,5 +74,10 @@ contextBridge.exposeInMainWorld('orc', {
   saveWebhook: invoke('webhook:save'),
   deleteWebhook: invoke('webhook:delete'),
   webhookPort: invoke('webhook:port'),
+  companionStatus: invoke('companion:status'),
+  setCompanionEnabled: invoke('companion:setEnabled'),
+  regenerateCompanionCode: invoke('companion:regenerateCode'),
+  listCompanionDevices: invoke('companion:devices'),
+  revokeCompanionDevice: invoke('companion:revokeDevice'),
   setDirty: (v) => ipcRenderer.send('dirty', v === true),
 });
