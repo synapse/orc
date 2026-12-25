@@ -1,0 +1,44 @@
+{
+  "expo": {
+    "name": "Orc Companion",
+    "slug": "orc-companion",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "orc-companion",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "dev.orc.companion",
+      "infoPlist": {
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        },
+        "NSLocalNetworkUsageDescription": "Orc Companion connects to the Orc desktop app on your local Wi-Fi network."
+      }
+    },
+    "android": {
+      "package": "dev.orc.companion",
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow Orc Companion to scan the pairing QR code shown in Orc on your desktop.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
+    ]
+  }
+}

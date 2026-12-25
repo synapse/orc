@@ -1,0 +1,269 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { ActivityIndicator, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { NodeSheet } from '../../src/components/NodeSheet';
+import { EmptyState, ErrorNotice, MonoText, Notice, Screen, ScreenScroll, StatusChip } from '../../src/components/ui';
+import { useNow } from '../../src/hooks/useNow';
+import { useRun } from '../../src/hooks/useRun';
+import { isUnauthorizedError } from '../../src/lib/api';
+import { formatNodeDuration, formatClock, formatElapsed, nodeStatusLabel, runStatusLabel } from '../../src/lib/time';
+import { timelineNodes, type TimelineNode } from '../../src/lib/run-view';
+import { useSession } from '../../src/session';
+import { colors, nodeStatusColor, radius, runStatusColor, spacing } from '../../src/theme';
+
+function firstParam(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+export default function RunDetailScreen() {
+  const router = useRouter();
+  const params = useLocalSearchParams<{ id?: string; project?: string; node?: string }>();
+  const runId = firstParam(params.id);
+  const projectParam = firstParam(params.project) ?? '';
+  const nodeParam = firstParam(params.node);
+  const { api, requireReauth } = useSession();
+  const { detail, tail, loading, refreshing, error, refresh } = useRun(api, runId, requireReauth);
+  const now = useNow(1000);
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(nodeParam ?? null);
+  const [resolvedProject, setResolvedProject] = useState(projectParam);
+
+  useEffect(() => {
+    setSelectedNodeId(nodeParam ?? null);
+  }, [nodeParam]);
+
+  useEffect(() => {
+    setResolvedProject(projectParam);
+  }, [projectParam, runId]);
+
+  const workflowId = detail?.run.workflowId;
+  useEffect(() => {
+    if (projectParam || !api || !workflowId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const response = await api.projects();
+        if (cancelled) return;
+        const project = response.projects.find((item) => item.workflows.some((workflow) => workflow.id === workflowId));
+        if (project) setResolvedProject(project.name);
+      } catch (caught) {
+        if (!cancelled && isUnauthorizedError(caught)) requireReauth();
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [api, projectParam, workflowId, requireReauth]);
+
+  const rows = useMemo(
+    () => (detail ? timelineNodes(detail.run, detail.order) : []),
+    [detail],
+  );
+
+  const goBack = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
+  };
+
+  const selectedRow = selectedNodeId ? rows.find((row) => row.id === selectedNodeId) : undefined;
+
+  if (!runId) {
+    return (
+      <Screen style={styles.center}>
+        <EmptyState title="Run not found" body="This run link is missing an id." />
+      </Screen>
+    );
+  }
+
+  if (!detail) {
+    return (
+      <Screen style={styles.plain}>
+        <View style={styles.topBar}>
+          <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back to runs" style={styles.backButton}>
+            <Text style={styles.backLabel}>‹ Runs</Text>
+          </Pressable>
+        </View>
+        <View style={styles.center}>
+          {loading ? (
+            <ActivityIndicator color={colors.accent} />
+          ) : error ? (
+            <View style={styles.padded}>
+              <ErrorNotice message={error} onRetry={() => { void refresh(); }} />
+            </View>
+          ) : (
+            <EmptyState title="Run unavailable" body="Pull back and try opening the run again." />
+          )}
+        </View>
+      </Screen>
+    );
+  }
+
+  const { run } = detail;
+  const statusColor = runStatusColor(run.status);
+  const timelineDuration = formatElapsed(run.startedAt, run.finishedAt, now);
+
+  return (
+    <>
+      <ScreenScroll
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { void refresh(); }} tintColor={colors.accent} />}
+      >
+          <View style={styles.topBar}>
+            <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back to runs" style={styles.backButton}>
+              <Text style={styles.backLabel}>‹ Runs</Text>
+            </Pressable>
+          </View>
+
+          <View style={styles.header}>
+            <Text style={styles.workflowName}>{run.snapshot.name}</Text>
+            {resolvedProject ? <Text style={styles.projectName}>{resolvedProject}</Text> : null}
+            <View style={styles.statusRow}>
+              <StatusChip label={runStatusLabel(run.status)} color={statusColor} />
+              <Text style={styles.elapsed}>
+                {run.status === 'running'
+                  ? `Running for ${timelineDuration}`
+                  : run.finishedAt
+                    ? `${formatClock(run.startedAt)} → ${formatClock(run.finishedAt)} (${timelineDuration})`
+                    : `Started ${formatClock(run.startedAt)}`}
+              </Text>
+            </View>
+          </View>
+
+          {error ? <ErrorNotice message={error} onRetry={() => { void refresh(); }} /> : null}
+          {run.error ? (
+            <Notice tone="danger" title="Run error">
+              <MonoText style={styles.runError}>{run.error}</MonoText>
+            </Notice>
+          ) : null}
+          {tail.historyTruncated ? (
+            <Notice tone="warning">
+              Some earlier events were truncated by the desktop log cap. This timeline shows the latest events.
+            </Notice>
+          ) : null}
+
+          <Text style={styles.sectionTitle}>Node timeline</Text>
+          <View style={styles.timeline}>
+            {rows.map((row, index) => (
+              <TimelineRow
+                key={row.id}
+                row={row}
+                now={now}
+                isLast={index === rows.length - 1}
+                onPress={() => setSelectedNodeId(row.id)}
+              />
+            ))}
+          </View>
+      </ScreenScroll>
+
+      <NodeSheet
+        visible={selectedNodeId !== null}
+        nodeId={selectedNodeId}
+        run={run}
+        row={selectedRow}
+        events={tail.events}
+        historyTruncated={tail.historyTruncated}
+        now={now}
+        onClose={() => setSelectedNodeId(null)}
+      />
+    </>
+  );
+}
+
+function TimelineRow({
+  row,
+  now,
+  isLast,
+  onPress,
+}: {
+  row: TimelineNode;
+  now: number;
+  isLast: boolean;
+  onPress: () => void;
+}) {
+  const color = nodeStatusColor(row.status);
+  const duration = formatNodeDuration(row.node, now);
+  const waiting = row.node?.waiting;
+  const approvalWaiting = !!waiting && waiting.kind !== 'stopped';
+  return (
+    <View style={styles.timelineRow}>
+      <View style={styles.rail}>
+        <View style={[styles.dot, { backgroundColor: color }]} />
+        {!isLast ? <View style={styles.railLine} /> : null}
+      </View>
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={`${row.name}, ${nodeStatusLabel(row.status)}`}
+        style={({ pressed }) => [styles.nodeCard, pressed && styles.nodeCardPressed]}
+      >
+        <View style={styles.nodeTopRow}>
+          <Text style={styles.nodeName} numberOfLines={2}>{row.name}</Text>
+          <StatusChip label={nodeStatusLabel(row.status)} color={color} />
+        </View>
+        <View style={styles.nodeMetaRow}>
+          <Text style={styles.nodeType}>{row.type}</Text>
+          {duration ? <Text style={styles.nodeDuration}>{duration}</Text> : null}
+        </View>
+        {waiting ? (
+          <View style={styles.waitingBox}>
+            <Text style={[styles.waitingLabel, approvalWaiting ? styles.waitingApproval : styles.waitingStopped]}>
+              {approvalWaiting ? 'Waiting for your approval' : 'Stopped'}
+            </Text>
+            {waiting.message ? <Text style={styles.waitingMessage}>{waiting.message}</Text> : null}
+          </View>
+        ) : null}
+      </Pressable>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  plain: { flex: 1 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  padded: { padding: spacing.lg, alignSelf: 'stretch' },
+  topBar: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.xs },
+  backButton: { paddingVertical: spacing.xs, paddingRight: spacing.sm },
+  backLabel: { color: colors.accent, fontSize: 15, fontWeight: '600' },
+  header: { gap: spacing.xs, marginBottom: spacing.xs },
+  workflowName: { color: colors.text, fontSize: 22, fontWeight: '700' },
+  projectName: { color: colors.muted, fontSize: 14 },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap', marginTop: spacing.xs },
+  elapsed: { color: colors.muted, fontSize: 12 },
+  runError: { color: colors.danger },
+  sectionTitle: {
+    color: colors.muted,
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    marginTop: spacing.sm,
+  },
+  timeline: { gap: 0 },
+  timelineRow: { flexDirection: 'row', gap: spacing.sm },
+  rail: { width: 16, alignItems: 'center', paddingTop: spacing.lg },
+  dot: { width: 10, height: 10, borderRadius: 5 },
+  railLine: { flex: 1, width: 1.5, backgroundColor: colors.border, marginTop: 4 },
+  nodeCard: {
+    flex: 1,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    padding: spacing.md,
+    marginBottom: spacing.sm,
+    gap: spacing.xs,
+  },
+  nodeCardPressed: { opacity: 0.72 },
+  nodeTopRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.sm },
+  nodeName: { color: colors.text, fontSize: 15, fontWeight: '600', flex: 1 },
+  nodeMetaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  nodeType: { color: colors.faint, fontSize: 12, fontFamily: 'Menlo' },
+  nodeDuration: { color: colors.faint, fontSize: 12 },
+  waitingBox: {
+    marginTop: spacing.xs,
+    borderLeftWidth: 2,
+    borderLeftColor: colors.warning,
+    paddingLeft: spacing.sm,
+    gap: 2,
+  },
+  waitingLabel: { fontSize: 12, fontWeight: '700' },
+  waitingApproval: { color: colors.warning },
+  waitingStopped: { color: colors.info },
+  waitingMessage: { color: colors.text, fontSize: 13, lineHeight: 18 },
+});
