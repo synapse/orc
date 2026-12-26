@@ -23,6 +23,7 @@ function listSourceFiles(dir: string): string[] {
 
 test('app config enables LAN cleartext deliberately and camera permission without microphone', () => {
   const app = readJson(path.join(mobileRoot, 'app.json')).expo;
+  assert.equal(app.scheme, 'orc');
   assert.equal(app.ios.infoPlist.NSAppTransportSecurity.NSAllowsLocalNetworking, true);
   assert.match(app.ios.infoPlist.NSLocalNetworkUsageDescription, /local Wi-Fi network/i);
 

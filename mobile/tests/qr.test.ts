@@ -56,11 +56,12 @@ test('parseBaseUrl extracts host and port or returns null', () => {
 
 test('pairingPayloadFromDeepLink extracts only an encoded payload from the test-only pair link', () => {
   const payload = JSON.stringify({ v: 1, host: '192.168.1.20', port: 8798, code });
-  const link = `orc-companion://pair?payload=${encodeURIComponent(payload)}`;
+  const link = `orc://pair?payload=${encodeURIComponent(payload)}`;
   assert.equal(pairingPayloadFromDeepLink(link), payload);
-  assert.equal(pairingPayloadFromDeepLink(`orc-companion://pair?other=1&payload=${encodeURIComponent(payload)}`), payload);
-  assert.equal(pairingPayloadFromDeepLink('orc-companion://pair?payload=%E0%A4%A'), null);
-  assert.equal(pairingPayloadFromDeepLink('orc-companion://pair?payload='), null);
-  assert.equal(pairingPayloadFromDeepLink('orc-companion://pair'), null);
+  assert.equal(pairingPayloadFromDeepLink(`orc://pair?other=1&payload=${encodeURIComponent(payload)}`), payload);
+  assert.equal(pairingPayloadFromDeepLink('orc://pair?payload=%E0%A4%A'), null);
+  assert.equal(pairingPayloadFromDeepLink('orc://pair?payload='), null);
+  assert.equal(pairingPayloadFromDeepLink('orc://pair'), null);
+  assert.equal(pairingPayloadFromDeepLink(`orc-companion://pair?payload=${encodeURIComponent(payload)}`), null);
   assert.equal(pairingPayloadFromDeepLink('https://example.com/pair?payload=x'), null);
 });

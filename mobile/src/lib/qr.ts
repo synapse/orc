@@ -55,11 +55,11 @@ export function pairingBaseUrl(payload: Pick<PairingQrPayload, 'host' | 'port'>)
 export const E2E_PAIRING_ENABLED = process.env.EXPO_PUBLIC_E2E_PAIRING === '1';
 
 /**
- * Extract the raw QR text from the test-only `orc-companion://pair?payload=<encoded>` link.
+ * Extract the raw QR text from the test-only `orc://pair?payload=<encoded>` link.
  * Callers still pass the result through `parsePairingQr`, the same validation as a camera scan.
  */
 export function pairingPayloadFromDeepLink(url: string): string | null {
-  const match = /^orc-companion:\/\/pair\?(.+)$/i.exec(url.trim());
+  const match = /^orc:\/\/pair\?(.+)$/i.exec(url.trim());
   if (!match) return null;
   for (const part of match[1].split('&')) {
     const eq = part.indexOf('=');

@@ -228,7 +228,7 @@ export async function runIosCompanion(env: SmokeEnv) {
     const status = await js<CompanionStatus>(`return await window.orc.companionStatus()`);
     const pairing = status.pairing!;
     const payload = { v: 1 as const, host: pairing.host, port: pairing.port, code: pairing.code };
-    const pairLink = `orc-companion://pair?payload=${encodeURIComponent(JSON.stringify(payload))}`;
+    const pairLink = `orc://pair?payload=${encodeURIComponent(JSON.stringify(payload))}`;
     const hostPort = `${pairing.host}:${pairing.port}`;
 
     // ── Flow 1: pair, start echo from the phone, approve the form, verify on the desktop ──

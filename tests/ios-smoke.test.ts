@@ -102,6 +102,9 @@ test('smoke:ios builds the pairing test seam, resets the simulator and runs the 
 
   const qr = read('mobile/src/lib/qr.ts');
   assert.match(qr, /E2E_PAIRING_ENABLED = process\.env\.EXPO_PUBLIC_E2E_PAIRING === '1'/);
+  assert.match(qr, /const match = \/\^orc:\\\/\\\/pair\\\?\(\.\+\)\$\/i/);
+  assert.match(read('e2e/ios-companion.e2e.ts'), /`orc:\/\/pair\?payload=\$\{encodeURIComponent\(JSON\.stringify\(payload\)\)\}`/);
+  assert.equal(JSON.parse(read('mobile/app.json')).expo.scheme, 'orc');
   const pair = read('mobile/app/pair.tsx');
   assert.match(pair, /if \(!E2E_PAIRING_ENABLED\) return/);
   assert.match(pair, /handleScannedRef\.current\(payload\)/);

@@ -4,7 +4,7 @@
     "slug": "orc-companion",
     "version": "0.1.0",
     "orientation": "portrait",
-    "scheme": "orc-companion",
+    "scheme": "orc",
     "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": true,
