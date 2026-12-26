@@ -106,6 +106,7 @@ function ApprovalBannerCard({ banner, onPress }: { banner: ApprovalBanner; onPre
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`Waiting for your approval: ${banner.workflowName}`}
+      testID="approval-banner"
       style={({ pressed }) => [styles.banner, pressed && { opacity: 0.78 }]}
     >
       <View style={styles.bannerBadge}>

@@ -136,6 +136,7 @@ export function ApprovalControls({ runId, nodeId, form, onSubmitted }: ApprovalC
           style={styles.actionButton}
           disabled={submitting !== null}
           busy={submitting === 'deny'}
+          testID="deny-button"
         />
         <Button
           label="Approve"
@@ -143,6 +144,7 @@ export function ApprovalControls({ runId, nodeId, form, onSubmitted }: ApprovalC
           style={styles.actionButton}
           disabled={submitting !== null || !canApprove}
           busy={submitting === 'approve'}
+          testID="approve-button"
         />
       </View>
     </View>
@@ -170,6 +172,7 @@ function ApprovalFieldControl({
         <Pressable
           onPress={() => update(field.key, !checked)}
           disabled={disabled}
+          testID={`approval-field-${field.key}`}
           accessibilityRole="checkbox"
           accessibilityState={{ checked, disabled }}
           accessibilityLabel={field.label || field.key}
@@ -194,6 +197,7 @@ function ApprovalFieldControl({
                 key={option}
                 onPress={() => update(field.key, isSelected ? '' : option)}
                 disabled={disabled}
+                testID={`approval-choice-${field.key}-${option}`}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: isSelected, disabled }}
                 style={[styles.choiceChip, isSelected && styles.choiceChipSelected, disabled && { opacity: 0.5 }]}
@@ -220,6 +224,7 @@ function ApprovalFieldControl({
                   isSelected ? selected.filter((item) => item !== option) : [...selected, option],
                 )}
                 disabled={disabled}
+                testID={`approval-choice-${field.key}-${option}`}
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: isSelected, disabled }}
                 style={[styles.choiceChip, isSelected && styles.choiceChipSelected, disabled && { opacity: 0.5 }]}
@@ -270,6 +275,7 @@ function ApprovalFieldControl({
               placeholderTextColor={colors.faint}
               style={[styles.input, styles.numberInput]}
               accessibilityLabel={field.label || field.key}
+              testID={`approval-field-${field.key}`}
             />
             <Pressable
               onPress={() => update(field.key, clamp(current + step))}
@@ -301,6 +307,7 @@ function ApprovalFieldControl({
           autoCorrect={false}
           style={styles.input}
           accessibilityLabel={field.label || field.key}
+          testID={`approval-field-${field.key}`}
         />
       );
 
@@ -315,6 +322,7 @@ function ApprovalFieldControl({
           placeholderTextColor={colors.faint}
           style={styles.input}
           accessibilityLabel={field.label || field.key}
+          testID={`approval-field-${field.key}`}
         />
       );
 
@@ -330,6 +338,7 @@ function ApprovalFieldControl({
           multiline
           textAlignVertical="top"
           accessibilityLabel={field.label || field.key}
+          testID={`approval-field-${field.key}`}
         />
       );
   }

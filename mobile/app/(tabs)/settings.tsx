@@ -128,6 +128,7 @@ export default function SettingsScreen() {
             small
             disabled={forgetting}
             busy={forgetting && !forgetError}
+            testID="forget-device-button"
           />
         </View>
       </Card>

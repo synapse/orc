@@ -48,6 +48,32 @@ export function pairingBaseUrl(payload: Pick<PairingQrPayload, 'host' | 'port'>)
   return `http://${payload.host}:${payload.port}`;
 }
 
+/**
+ * Build-time test seam used by the iOS simulator smoke (the simulator has no camera).
+ * Production/dev builds without EXPO_PUBLIC_E2E_PAIRING=1 never read pairing deep links.
+ */
+export const E2E_PAIRING_ENABLED = process.env.EXPO_PUBLIC_E2E_PAIRING === '1';
+
+/**
+ * Extract the raw QR text from the test-only `orc-companion://pair?payload=<encoded>` link.
+ * Callers still pass the result through `parsePairingQr`, the same validation as a camera scan.
+ */
+export function pairingPayloadFromDeepLink(url: string): string | null {
+  const match = /^orc-companion:\/\/pair\?(.+)$/i.exec(url.trim());
+  if (!match) return null;
+  for (const part of match[1].split('&')) {
+    const eq = part.indexOf('=');
+    if (eq < 0 || part.slice(0, eq) !== 'payload') continue;
+    try {
+      const value = decodeURIComponent(part.slice(eq + 1));
+      return value || null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 export function parseBaseUrl(baseUrl: string): { host: string; port: number } | null {
   const match = /^http:\/\/(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})$/.exec(baseUrl);
   if (!match) return null;

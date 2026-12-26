@@ -63,6 +63,7 @@ export default function WorkflowsScreen() {
                       onPress={() => setSelected({ id: workflow.id, name: workflow.name, projectName: project.name })}
                       accessibilityRole="button"
                       accessibilityLabel={`Start ${workflow.name}`}
+                      testID={`workflow-row-${workflow.id}`}
                       style={({ pressed }) => [
                         styles.workflowRow,
                         index > 0 && styles.workflowRowBorder,

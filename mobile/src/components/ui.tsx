@@ -88,6 +88,7 @@ export function Button({
   busy = false,
   style,
   small = false,
+  testID,
 }: {
   label: string;
   onPress: () => void;
@@ -96,12 +97,14 @@ export function Button({
   busy?: boolean;
   style?: StyleProp<ViewStyle>;
   small?: boolean;
+  testID?: string;
 }) {
   const inactive = disabled || busy;
   return (
     <Pressable
       onPress={onPress}
       disabled={inactive}
+      testID={testID}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: inactive, busy }}

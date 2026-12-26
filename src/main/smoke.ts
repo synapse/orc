@@ -13,6 +13,7 @@ import {
   runHelp, runChangelogNotice, runChangelogMenu, runWorkflows, runLibrary, runSidebar, runCanvas, runViewport,
   runSkills, runSkillIpc, runCommunity, runRuns, runSerialChecks, runRetryChecks, runInspector,
   runPreferences, runRunningNodeFocus, runApproval, runPorts, runProviders, runHotkeys, runUndo, runTranscripts, runCompanion,
+  runIosCompanion,
 } from '../../e2e/index.ts';
 
 const APPROVAL_TEXT = Array.from({ length: 40 }, (_, index) => `Line ${index + 1}: release note detail`).join('\n');
@@ -187,6 +188,7 @@ export async function runSmoke(win: BrowserWindow, screenshot: string) {
     await runUndo(env);
     await runTranscripts(env);
     await runCompanion(env);
+    if (process.env.ORC_IOS_SMOKE === '1') await runIosCompanion(env);
     await runChangelogMenu(env);
     console.log('smoke: all project, modal, run, notification, keyboard and desktop layout checks passed');
   } catch (error) {

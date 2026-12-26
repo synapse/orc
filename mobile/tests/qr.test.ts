@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isIpv4Host, parseBaseUrl, parsePairingQr, pairingBaseUrl } from '../src/lib/qr.ts';
+import { isIpv4Host, parseBaseUrl, parsePairingQr, pairingBaseUrl, pairingPayloadFromDeepLink } from '../src/lib/qr.ts';
 
 const code = 'a'.repeat(32);
 
@@ -52,4 +52,15 @@ test('parseBaseUrl extracts host and port or returns null', () => {
   assert.equal(parseBaseUrl('http://192.168.1.20'), null);
   assert.equal(parseBaseUrl('http://192.168.1.20:8798/'), null);
   assert.equal(parseBaseUrl('http://192.168.1.20:99999'), null);
+});
+
+test('pairingPayloadFromDeepLink extracts only an encoded payload from the test-only pair link', () => {
+  const payload = JSON.stringify({ v: 1, host: '192.168.1.20', port: 8798, code });
+  const link = `orc-companion://pair?payload=${encodeURIComponent(payload)}`;
+  assert.equal(pairingPayloadFromDeepLink(link), payload);
+  assert.equal(pairingPayloadFromDeepLink(`orc-companion://pair?other=1&payload=${encodeURIComponent(payload)}`), payload);
+  assert.equal(pairingPayloadFromDeepLink('orc-companion://pair?payload=%E0%A4%A'), null);
+  assert.equal(pairingPayloadFromDeepLink('orc-companion://pair?payload='), null);
+  assert.equal(pairingPayloadFromDeepLink('orc-companion://pair'), null);
+  assert.equal(pairingPayloadFromDeepLink('https://example.com/pair?payload=x'), null);
 });

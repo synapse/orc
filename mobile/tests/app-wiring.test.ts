@@ -72,6 +72,12 @@ test('pairing is QR-only through expo-camera and stores the session in SecureSto
   assert.match(pair, /parsePairingQr/);
   assert.match(pair, /Linking\.openSettings/);
   assert.doesNotMatch(pair, /placeholder="[^"]*(?:code|http|host|port)/i);
+  // The simulator smoke seam is compile-time gated; production builds ignore pairing deep links.
+  assert.match(pair, /E2E_PAIRING_ENABLED/);
+  assert.match(pair, /pairingPayloadFromDeepLink/);
+  assert.match(pair, /handleScannedRef\.current\(payload\)/);
+  const qr = fs.readFileSync(path.join(mobileRoot, 'src/lib/qr.ts'), 'utf8');
+  assert.match(qr, /E2E_PAIRING_ENABLED\s*=\s*process\.env\.EXPO_PUBLIC_E2E_PAIRING === '1'/);
 
   const session = fs.readFileSync(path.join(mobileRoot, 'src/session.tsx'), 'utf8');
   assert.match(session, /expo-secure-store/);

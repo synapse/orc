@@ -1,8 +1,13 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Linking, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import { createCompanionApi, userMessageForError } from '../src/lib/api';
-import { pairingBaseUrl, parsePairingQr } from '../src/lib/qr';
+import {
+  E2E_PAIRING_ENABLED,
+  pairingBaseUrl,
+  pairingPayloadFromDeepLink,
+  parsePairingQr,
+} from '../src/lib/qr';
 import { createStoredSession } from '../src/lib/session';
 import { useSession } from '../src/session';
 import { Button, Notice, Screen } from '../src/components/ui';
@@ -47,6 +52,27 @@ export default function PairScreen() {
       );
     }
   }, [clearReauthMessage, deviceLabel, saveSession]);
+
+  // iOS simulator smoke has no camera: a build-time-gated deep link feeds the exact same scan path.
+  const handleScannedRef = useRef(handleScanned);
+  useEffect(() => {
+    handleScannedRef.current = handleScanned;
+  }, [handleScanned]);
+  useEffect(() => {
+    if (!E2E_PAIRING_ENABLED) return;
+    let active = true;
+    const handleUrl = (url: string | null | undefined) => {
+      if (!active || !url) return;
+      const payload = pairingPayloadFromDeepLink(url);
+      if (payload) void handleScannedRef.current(payload);
+    };
+    void Linking.getInitialURL().then(handleUrl).catch(() => {});
+    const subscription = Linking.addEventListener('url', (event) => handleUrl(event.url));
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, []);
 
   const resetScan = () => {
     processingRef.current = false;
@@ -116,6 +142,7 @@ export default function PairScreen() {
                 maxLength={60}
                 autoCapitalize="words"
                 editable={!pairing}
+                testID="pair-device-label"
               />
             </View>
             <Text style={styles.footnote}>

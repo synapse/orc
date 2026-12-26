@@ -1,0 +1,31 @@
+appId: dev.orc.companion
+---
+# Tandem iOS companion smoke, part 2: the paired session survives an app relaunch,
+# Settings shows the live desktop connection, and Forget revokes this device and returns to Pair.
+# ORC_HOST_PORT is supplied by e2e/ios-companion.e2e.ts from the desktop's bound companion address.
+- launchApp
+- extendedWaitUntil:
+    visible: "Connected to ${ORC_HOST_PORT}"
+    timeout: 15000
+- tapOn: "Settings, tab.*"
+- extendedWaitUntil:
+    visible: "Connection"
+    timeout: 10000
+- assertVisible: "Desktop host"
+- assertVisible: "${ORC_HOST_PORT}"
+- assertVisible: "iOS Smoke Phone"
+- extendedWaitUntil:
+    visible: "Companion mode"
+    timeout: 10000
+- extendedWaitUntil:
+    visible: "On"
+    timeout: 10000
+- tapOn:
+    id: "forget-device-button"
+- extendedWaitUntil:
+    visible: "Forget this device?"
+    timeout: 5000
+- tapOn: "Forget"
+- extendedWaitUntil:
+    visible: "Pair with Orc"
+    timeout: 15000

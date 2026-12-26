@@ -9,6 +9,7 @@ The app talks to Orc's LAN companion API (`src/core/companion-contract.ts`, mirr
 - Node.js ≥ 24 and npm (same as Orc).
 - Desktop Orc running on the same Wi-Fi/LAN as the phone, with Companion mode on.
 - For a phone build: Expo Go/dev build via `npm start` (`npm run android` / `npm run ios`), or a standalone/dev build from this directory. Use a dev or standalone build to verify the platform config below; Expo Go can differ in native network/camera configuration.
+- For the optional iOS simulator smoke (macOS only): Xcode with an iPhone simulator runtime, CocoaPods (`pod`), Maestro CLI (Java 17+), and a LAN IPv4 interface on the Mac.
 
 ```sh
 npm install                 # from the repo root
@@ -17,6 +18,7 @@ npm --prefix mobile install # installs Expo/React Native deps in mobile/
 npm run mobile:typecheck    # tsc --noEmit in mobile/
 npm run mobile:test         # node:test + tsx over mobile/tests/
 node scripts/sync-companion-contract.mjs --check
+npm run smoke:ios           # optional macOS simulator tandem smoke (from the repo root)
 ```
 
 Useful while iterating from `mobile/`:
@@ -41,6 +43,19 @@ The companion API is plain HTTP on the local network in this version. Real build
 
 **Do not ship this app as a general-purpose internet client.** Cleartext LAN HTTP is enabled only for trusted local networks. There is no TLS in the MVP; for anything beyond trusted home/office Wi-Fi, use a VPN or tailnet. Verify on a real iOS and Android dev/standalone build that pairing and cleartext HTTP work and that the permission prompts/strings appear; Expo Go defaults alone are not proof of release behavior.
 
+## Simulator smoke (tandem with Electron)
+
+On macOS, `npm run smoke:ios` runs the app in an iOS simulator against the live companion server while the existing Electron smoke suite runs in the same process. The runner resolves an available iPhone simulator (prefers a booted one, or pass `-- --udid <udid>` / set `ORC_IOS_SIM_UDID`), builds the Release simulator app with `EXPO_PUBLIC_E2E_PAIRING=1`, resets the simulator app and keychain, installs the build, and runs the full Electron smoke with `ORC_IOS_SMOKE=1`. The first run generates the gitignored `mobile/ios` project with Expo prebuild (restoring the tracked `mobile/package.json`) and runs `pod install`. `MAESTRO_BIN` overrides the Maestro executable, and `npm run smoke:ios -- --headed` shows both the Electron window and Simulator.
+
+The extra scenario seeds an **iOS smoke** project and drives two Maestro flows in `mobile/e2e/`:
+
+- `ios-companion-runs.yaml` pairs the simulator with the desktop's ephemeral QR payload, starts the echo workflow with text/single-choice/multi-choice inputs and file hints, opens the node output, then starts the approval workflow, opens the **Needs attention** banner and submits a typed form (enum, multiselect, boolean, `showWhen`, note ignored) from the phone.
+- `ios-companion-settings.yaml` relaunches the app to confirm the stored session survives, verifies Settings connection/device info, and forgets the device through the iOS confirmation alert.
+
+After each flow the desktop scenario asserts the paired-device list, single-use pairing consumption, stored run inputs/outputs, approval decision/form values, and that forgetting removes only the simulator while leaving the other paired device intact. Companion mode is always turned back off. This requires a LAN IPv4 address because the simulator reaches the desktop over the companion HTTP listener.
+
+Because the simulator has no camera for QR pairing, the smoke build enables a compile-time-gated seam: `orc-companion://pair?payload=<encoded>` in `mobile/app/pair.tsx` only listens when `EXPO_PUBLIC_E2E_PAIRING === '1'` (`E2E_PAIRING_ENABLED` in `mobile/src/lib/qr.ts`), and the payload still goes through `parsePairingQr` and the same scan path as the camera. Production/dev builds without that env var ignore pairing deep links, and there is still no manual pairing entry. The simulator build keeps ad-hoc code signing so `expo-secure-store` can use the Keychain. Flow failures print Maestro's debug artifact folder under `~/.maestro/tests/`.
+
 ## Screens and behavior
 
 - **Pair** — shown when no session is stored. Uses `expo-camera` to scan the QR code from Orc's **Automations → Companion** panel, posts the code with an optional sanitized device label to `POST /v1/pair`, and stores `{ baseUrl, sessionToken, deviceId, deviceLabel }` in `expo-secure-store`. No manual host/port or code entry. If camera permission is denied, the screen explains why the camera is needed and links to system Settings; the desktop QR must be regenerated if it expired.
@@ -61,7 +76,7 @@ Pure logic lives in `mobile/src/lib/` with no React Native imports so it can be 
 
 ## Manual checklist (real desktop + dev/standalone build)
 
-Run these against the desktop app and a real device/dev build; there is no automated React Native e2e suite yet.
+The simulator smoke above automates the core pair, run-start, approval, Settings/relaunch and Forget path on a macOS simulator. Run this checklist against the desktop app and a real device/dev build for camera, permissions and other device-specific behavior.
 
 - [ ] **Pairing:** enable Companion mode on desktop (confirm LAN-exposure warning); QR appears; scan with the phone; device appears in Paired devices with label/last-seen and no token/hash. Verify the QR/pairing code disappears or is rejected on a second use.
 - [ ] **Regenerate:** click Regenerate; old QR is rejected, new QR pairs.

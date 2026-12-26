@@ -194,6 +194,7 @@ function TimelineRow({
         onPress={onPress}
         accessibilityRole="button"
         accessibilityLabel={`${row.name}, ${nodeStatusLabel(row.status)}`}
+        testID={`run-node-${row.id}`}
         style={({ pressed }) => [styles.nodeCard, pressed && styles.nodeCardPressed]}
       >
         <View style={styles.nodeTopRow}>

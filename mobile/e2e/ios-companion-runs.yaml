@@ -1,0 +1,108 @@
+appId: dev.orc.companion
+---
+# Tandem iOS companion smoke, part 1: pair with the desktop's live companion payload,
+# start a workflow from the phone, inspect its output, then approve a waiting form run.
+# ORC_PAIR_LINK is supplied by e2e/ios-companion.e2e.ts with the desktop's ephemeral port and code.
+- launchApp
+- assertVisible: "Pair with Orc"
+- tapOn:
+    id: "pair-device-label"
+- inputText: "iOS Smoke Phone"
+- tapOn: "Pair with Orc"
+- openLink: "${ORC_PAIR_LINK}"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "Connected to .*"
+    timeout: 20000
+- assertVisible: "Active runs"
+- tapOn: "Workflows, tab.*"
+- extendedWaitUntil:
+    visible:
+      id: "workflow-row-ios-smoke-echo"
+    timeout: 10000
+- tapOn:
+    id: "workflow-row-ios-smoke-echo"
+- extendedWaitUntil:
+    visible: "Set on desktop"
+    timeout: 10000
+- assertVisible: "Task"
+- tapOn:
+    id: "run-ask-Task"
+- inputText: "Hello from iOS"
+- tapOn:
+    id: "run-ask-Environment-prod"
+- tapOn:
+    id: "run-ask-Checks-e2e"
+- tapOn:
+    id: "start-run-button"
+- extendedWaitUntil:
+    visible: "iOS smoke echo"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "Succeeded"
+    timeout: 20000
+- tapOn:
+    id: "run-node-echo"
+- extendedWaitUntil:
+    visible: "Outputs"
+    timeout: 10000
+- assertVisible: ".*TASK=Hello from iOS.*"
+- assertVisible: ".*ENV=prod.*"
+- assertVisible: ".*CHECKS=e2e.*"
+- tapOn: "Close"
+- tapOn: "Back to runs"
+- tapOn: "Workflows, tab.*"
+- extendedWaitUntil:
+    visible:
+      id: "workflow-row-ios-smoke-approval"
+    timeout: 10000
+- tapOn:
+    id: "workflow-row-ios-smoke-approval"
+- extendedWaitUntil:
+    visible: "This workflow has no run inputs. Start it now."
+    timeout: 10000
+- tapOn:
+    id: "start-run-button"
+- extendedWaitUntil:
+    visible: "iOS smoke approval"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "run-node-signoff"
+    timeout: 15000
+- tapOn: "Back to runs"
+- tapOn: "Runs, tab.*"
+- extendedWaitUntil:
+    visible:
+      id: "approval-banner"
+    timeout: 15000
+- assertVisible: "Needs attention"
+- tapOn:
+    id: "approval-banner"
+- extendedWaitUntil:
+    visible: "Phone approval"
+    timeout: 15000
+- assertVisible: "Complete the required fields to approve. You can still deny."
+- tapOn:
+    id: "approval-choice-channel-beta"
+- tapOn:
+    id: "approval-choice-checks-e2e"
+- assertNotVisible: "Notification topic"
+- tapOn:
+    id: "approval-field-notify"
+- extendedWaitUntil:
+    visible: "Notification topic"
+    timeout: 5000
+- tapOn:
+    id: "approval-choice-topic-release"
+- scrollUntilVisible:
+    element:
+      id: "approve-button"
+    direction: DOWN
+- tapOn:
+    id: "approve-button"
+- extendedWaitUntil:
+    visible: "Succeeded"
+    timeout: 20000

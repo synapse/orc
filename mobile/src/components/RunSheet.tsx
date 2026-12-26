@@ -145,6 +145,7 @@ export function RunSheet({ visible, workflowId, workflowName, projectName, onClo
               style={styles.footerButton}
               disabled={!response || loading || !!loadError || starting}
               busy={starting}
+              testID="start-run-button"
             />
           </View>
         </SafeAreaView>
@@ -201,6 +202,7 @@ function AskControl({
                 key={option.value}
                 onPress={() => toggle(option.value)}
                 disabled={disabled}
+                testID={`run-ask-${ask.key}-${option.value}`}
                 accessibilityRole={ask.kind === 'multiChoice' ? 'checkbox' : 'radio'}
                 accessibilityState={{ checked: isSelected, disabled }}
                 style={({ pressed }) => [
@@ -231,6 +233,7 @@ function AskControl({
         style={[styles.input, styles.multiline]}
         multiline
         textAlignVertical="top"
+        testID={`run-ask-${ask.key}`}
       />
     </View>
   );
