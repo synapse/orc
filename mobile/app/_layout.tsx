@@ -1,15 +1,18 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, useColorScheme, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SessionProvider, useSession } from '../src/session';
-import { colors } from '../src/theme';
+import { type ThemeColors } from '../src/theme';
+import { ThemeProvider, useTheme } from '../src/theme-context';
 
 function RootNavigator() {
   const { loading, session } = useSession();
   const segments = useSegments();
   const router = useRouter();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
   useEffect(() => {
     if (loading) return;
@@ -24,7 +27,7 @@ function RootNavigator() {
   if (loading) {
     return (
       <View style={styles.loading}>
-        <ActivityIndicator color={colors.accent} />
+        <ActivityIndicator color={colors.primary} />
       </View>
     );
   }
@@ -44,17 +47,27 @@ function RootNavigator() {
   );
 }
 
+/** StatusBar follows the active theme: light glyphs on dark, dark glyphs on light. */
+function ThemedStatusBar() {
+  const scheme = useColorScheme();
+  return <StatusBar style={scheme === 'light' ? 'dark' : 'light'} />;
+}
+
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
+    loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },
+  });
+}
+
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
-      <SessionProvider>
-        <StatusBar style="light" />
-        <RootNavigator />
-      </SessionProvider>
+      <ThemeProvider>
+        <SessionProvider>
+          <ThemedStatusBar />
+          <RootNavigator />
+        </SessionProvider>
+      </ThemeProvider>
     </SafeAreaProvider>
   );
 }
-
-const styles = StyleSheet.create({
-  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },
-});

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Check, Minus, Plus, X } from 'lucide-react-native';
 import type { ApprovalField, ApprovalWaitingForm } from '../contract';
 import { isUnauthorizedError, userMessageForError } from '../lib/api';
 import {
@@ -15,7 +16,8 @@ import {
   type ApprovalAnswers,
 } from '../lib/approval-form';
 import { useSession } from '../session';
-import { colors, radius, spacing } from '../theme';
+import { radius, spacing, tint, type ThemeColors } from '../theme';
+import { useTheme } from '../theme-context';
 import { Button, Notice } from './ui';
 
 export interface ApprovalControlsProps {
@@ -27,6 +29,8 @@ export interface ApprovalControlsProps {
 
 export function ApprovalControls({ runId, nodeId, form, onSubmitted }: ApprovalControlsProps) {
   const { api, requireReauth } = useSession();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [answers, setAnswers] = useState<ApprovalAnswers>(() => (form ? initialApprovalAnswers(form) : {}));
   const [submitting, setSubmitting] = useState<'approve' | 'deny' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -137,6 +141,7 @@ export function ApprovalControls({ runId, nodeId, form, onSubmitted }: ApprovalC
           disabled={submitting !== null}
           busy={submitting === 'deny'}
           testID="deny-button"
+          icon={<X size={14} color={colors.onSecondary} />}
         />
         <Button
           label="Approve"
@@ -145,6 +150,7 @@ export function ApprovalControls({ runId, nodeId, form, onSubmitted }: ApprovalC
           disabled={submitting !== null || !canApprove}
           busy={submitting === 'approve'}
           testID="approve-button"
+          icon={<Check size={14} color={colors.onPrimary} />}
         />
       </View>
     </View>
@@ -162,6 +168,8 @@ function ApprovalFieldControl({
   update: (key: string, value: ApprovalAnswer) => void;
   disabled: boolean;
 }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const value = answers[field.key];
   const raw = value === undefined || value === null ? '' : Array.isArray(value) ? value.join(', ') : String(value);
 
@@ -176,10 +184,10 @@ function ApprovalFieldControl({
           accessibilityRole="checkbox"
           accessibilityState={{ checked, disabled }}
           accessibilityLabel={field.label || field.key}
-          style={({ pressed }) => [styles.checkboxRow, pressed && !disabled && { opacity: 0.75 }, disabled && { opacity: 0.5 }]}
+          style={({ pressed }) => [styles.checkboxRow, pressed && !disabled && styles.chipPressed, disabled && styles.chipDisabled]}
         >
           <View style={[styles.checkbox, checked && styles.checkboxChecked]}>
-            {checked ? <Text style={styles.checkboxMark}>✓</Text> : null}
+            {checked ? <Check size={13} color={colors.onPrimary} /> : null}
           </View>
           <Text style={styles.checkboxLabel}>{checked ? 'Yes' : 'No'}</Text>
         </Pressable>
@@ -200,8 +208,9 @@ function ApprovalFieldControl({
                 testID={`approval-choice-${field.key}-${option}`}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: isSelected, disabled }}
-                style={[styles.choiceChip, isSelected && styles.choiceChipSelected, disabled && { opacity: 0.5 }]}
+                style={[styles.choiceChip, isSelected && styles.choiceChipSelected, disabled && styles.chipDisabled]}
               >
+                {isSelected ? <Check size={13} color={colors.text} /> : null}
                 <Text style={[styles.choiceLabel, isSelected && styles.choiceLabelSelected]}>{option}</Text>
               </Pressable>
             );
@@ -227,8 +236,9 @@ function ApprovalFieldControl({
                 testID={`approval-choice-${field.key}-${option}`}
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: isSelected, disabled }}
-                style={[styles.choiceChip, isSelected && styles.choiceChipSelected, disabled && { opacity: 0.5 }]}
+                style={[styles.choiceChip, isSelected && styles.choiceChipSelected, disabled && styles.chipDisabled]}
               >
+                {isSelected ? <Check size={13} color={colors.text} /> : null}
                 <Text style={[styles.choiceLabel, isSelected && styles.choiceLabelSelected]}>{option}</Text>
               </Pressable>
             );
@@ -262,9 +272,9 @@ function ApprovalFieldControl({
               disabled={disabled || current <= min}
               accessibilityRole="button"
               accessibilityLabel={`Decrease ${field.label || field.key}`}
-              style={[styles.stepButton, (disabled || current <= min) && { opacity: 0.4 }]}
+              style={[styles.stepButton, (disabled || current <= min) && styles.chipDisabled]}
             >
-              <Text style={styles.stepButtonLabel}>−</Text>
+              <Minus size={16} color={colors.onSecondary} />
             </Pressable>
             <TextInput
               value={raw}
@@ -282,9 +292,9 @@ function ApprovalFieldControl({
               disabled={disabled || current >= max}
               accessibilityRole="button"
               accessibilityLabel={`Increase ${field.label || field.key}`}
-              style={[styles.stepButton, (disabled || current >= max) && { opacity: 0.4 }]}
+              style={[styles.stepButton, (disabled || current >= max) && styles.chipDisabled]}
             >
-              <Text style={styles.stepButtonLabel}>+</Text>
+              <Plus size={16} color={colors.onSecondary} />
             </Pressable>
           </View>
           <View style={styles.sliderTrack}>
@@ -344,87 +354,90 @@ function ApprovalFieldControl({
   }
 }
 
-const styles = StyleSheet.create({
-  container: { gap: spacing.md },
-  formTitle: { color: colors.text, fontSize: 16, fontWeight: '700' },
-  field: { gap: spacing.xs },
-  fieldLabel: { color: colors.text, fontSize: 14, fontWeight: '600' },
-  required: { color: colors.danger },
-  fieldDescription: { color: colors.muted, fontSize: 12, lineHeight: 17 },
-  noteBox: {
-    backgroundColor: colors.surfaceRaised,
-    borderRadius: radius.sm,
-    padding: spacing.md,
-    gap: 2,
-  },
-  noteLabel: { color: colors.text, fontSize: 12, fontWeight: '700' },
-  noteText: { color: colors.muted, fontSize: 13, lineHeight: 18 },
-  input: {
-    backgroundColor: colors.surfaceRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    borderRadius: radius.sm,
-    color: colors.text,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    fontSize: 15,
-  },
-  multiline: { minHeight: 76 },
-  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  choiceChip: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    backgroundColor: colors.surfaceRaised,
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  choiceChipSelected: { borderColor: colors.accent, backgroundColor: 'rgba(110, 168, 254, 0.16)' },
-  choiceLabel: { color: colors.text, fontSize: 14 },
-  choiceLabelSelected: { color: colors.accent, fontWeight: '600' },
-  checkboxRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, alignSelf: 'flex-start' },
-  checkbox: {
-    width: 22,
-    height: 22,
-    borderRadius: 5,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surfaceRaised,
-  },
-  checkboxChecked: { backgroundColor: colors.accent, borderColor: colors.accent },
-  checkboxMark: { color: colors.accentText, fontSize: 14, fontWeight: '800', lineHeight: 16 },
-  checkboxLabel: { color: colors.text, fontSize: 14 },
-  fileBox: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    borderStyle: 'dashed',
-    borderRadius: radius.sm,
-    padding: spacing.md,
-    backgroundColor: colors.surfaceRaised,
-  },
-  fileText: { color: colors.muted, fontSize: 13, lineHeight: 18 },
-  fileTextRequired: { color: colors.warning, fontWeight: '600' },
-  sliderBlock: { gap: spacing.sm },
-  sliderRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  numberInput: { flex: 1, textAlign: 'center' },
-  stepButton: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.sm,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    backgroundColor: colors.surfaceRaised,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepButtonLabel: { color: colors.text, fontSize: 20, lineHeight: 22, fontWeight: '600' },
-  sliderTrack: { height: 4, borderRadius: 2, backgroundColor: colors.border, overflow: 'hidden' },
-  sliderFill: { height: 4, backgroundColor: colors.accent },
-  rangeText: { color: colors.faint, fontSize: 11 },
-  problemText: { color: colors.danger, fontSize: 12 },
-  hintText: { color: colors.muted, fontSize: 12, lineHeight: 17 },
-  actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },
-  actionButton: { flex: 1 },
-});
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
+    container: { gap: spacing.md },
+    formTitle: { color: colors.text, fontSize: 16, fontWeight: '600' },
+    field: { gap: spacing.xs },
+    fieldLabel: { color: colors.text, fontSize: 14, fontWeight: '500' },
+    required: { color: colors.destructive },
+    fieldDescription: { color: colors.muted, fontSize: 12, lineHeight: 17 },
+    noteBox: {
+      backgroundColor: colors.fill,
+      borderRadius: radius.sm,
+      padding: spacing.md,
+      gap: 2,
+    },
+    noteLabel: { color: colors.text, fontSize: 12, fontWeight: '600' },
+    noteText: { color: colors.muted, fontSize: 13, lineHeight: 18 },
+    input: {
+      backgroundColor: 'transparent',
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+      borderRadius: radius.sm,
+      color: colors.text,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+      fontSize: 14,
+    },
+    multiline: { minHeight: 76 },
+    chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+    choiceChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.xs,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+      borderRadius: radius.sm,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+    },
+    choiceChipSelected: { borderColor: colors.ring, backgroundColor: tint(colors.ring, 0.12) },
+    chipPressed: { opacity: 0.8 },
+    chipDisabled: { opacity: 0.5 },
+    choiceLabel: { color: colors.text, fontSize: 14 },
+    choiceLabelSelected: { fontWeight: '600' },
+    checkboxRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, alignSelf: 'flex-start' },
+    checkbox: {
+      width: 22,
+      height: 22,
+      borderRadius: radius.sm - 1,
+      borderWidth: 1.5,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    checkboxChecked: { backgroundColor: colors.primary, borderColor: colors.primary },
+    checkboxLabel: { color: colors.text, fontSize: 14 },
+    fileBox: {
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+      borderStyle: 'dashed',
+      borderRadius: radius.sm,
+      padding: spacing.md,
+      backgroundColor: colors.fill,
+    },
+    fileText: { color: colors.muted, fontSize: 13, lineHeight: 18 },
+    fileTextRequired: { color: colors.warning, fontWeight: '600' },
+    sliderBlock: { gap: spacing.sm },
+    sliderRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+    numberInput: { flex: 1, textAlign: 'center' },
+    stepButton: {
+      width: 40,
+      height: 40,
+      borderRadius: radius.sm,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+      backgroundColor: colors.secondary,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    sliderTrack: { height: 4, borderRadius: 2, backgroundColor: colors.border, overflow: 'hidden' },
+    sliderFill: { height: 4, backgroundColor: colors.primary },
+    rangeText: { color: colors.faint, fontSize: 11 },
+    problemText: { color: colors.destructive, fontSize: 12 },
+    hintText: { color: colors.muted, fontSize: 12, lineHeight: 17 },
+    actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },
+    actionButton: { flex: 1 },
+  });
+}

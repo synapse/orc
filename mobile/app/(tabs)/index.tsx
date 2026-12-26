@@ -1,5 +1,6 @@
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useRouter } from 'expo-router';
+import { ChevronRight, ListChecks, Activity, ShieldExclamationPoint } from 'lucide-react-native';
 import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { RunCard } from '../../src/components/RunCard';
 import { EmptyState, ErrorNotice, ScreenScroll, SectionTitle } from '../../src/components/ui';
@@ -8,11 +9,14 @@ import { useNow } from '../../src/hooks/useNow';
 import type { ApprovalBanner } from '../../src/lib/polling';
 import { formatClock } from '../../src/lib/time';
 import { useSession } from '../../src/session';
-import { colors, radius, spacing } from '../../src/theme';
+import { radius, spacing, tint, type ThemeColors } from '../../src/theme';
+import { useTheme } from '../../src/theme-context';
 
 export default function RunsScreen() {
   const router = useRouter();
   const { api, requireReauth, session } = useSession();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const active = useActiveRuns(api, requireReauth);
   const recent = useRecentRuns(api, requireReauth);
   const now = useNow(1000);
@@ -37,7 +41,13 @@ export default function RunsScreen() {
 
   return (
     <ScreenScroll
-      refreshControl={<RefreshControl refreshing={active.refreshing || recent.refreshing} onRefresh={() => { void refreshAll(); }} tintColor={colors.accent} />}
+      refreshControl={(
+        <RefreshControl
+          refreshing={active.refreshing || recent.refreshing}
+          onRefresh={() => { void refreshAll(); }}
+          tintColor={colors.primary}
+        />
+      )}
     >
       <View style={styles.pageHeader}>
         <View>
@@ -68,7 +78,13 @@ export default function RunsScreen() {
         {activeRuns.length === 0 ? (
           activeLoading
             ? <Text style={styles.muted}>Loading active runs…</Text>
-            : <EmptyState title="No active runs" body="Runs started on the desktop or from this phone appear here while they run." />
+            : (
+              <EmptyState
+                title="No active runs"
+                body="Runs started on the desktop or from this phone appear here while they run."
+                icon={<Activity size={20} color={colors.muted} />}
+              />
+            )
         ) : (
           <View style={styles.gap}>
             {activeRuns.map((run) => (
@@ -83,7 +99,13 @@ export default function RunsScreen() {
         {recentRuns.length === 0 ? (
           recentLoading
             ? <Text style={styles.muted}>Loading recent runs…</Text>
-            : <EmptyState title="No recent runs" body="Finished runs appear here. Pull down to refresh." />
+            : (
+              <EmptyState
+                title="No recent runs"
+                body="Finished runs appear here. Pull down to refresh."
+                icon={<ListChecks size={20} color={colors.muted} />}
+              />
+            )
         ) : (
           <View style={styles.gap}>
             {recentRuns.map((run) => (
@@ -101,45 +123,55 @@ export default function RunsScreen() {
 }
 
 function ApprovalBannerCard({ banner, onPress }: { banner: ApprovalBanner; onPress: () => void }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`Waiting for your approval: ${banner.workflowName}`}
       testID="approval-banner"
-      style={({ pressed }) => [styles.banner, pressed && { opacity: 0.78 }]}
+      style={({ pressed }) => [styles.banner, pressed && styles.bannerPressed]}
     >
       <View style={styles.bannerBadge}>
+        <ShieldExclamationPoint size={12} color={colors.warning} />
         <Text style={styles.bannerBadgeText}>WAITING FOR YOUR APPROVAL</Text>
       </View>
       <Text style={styles.bannerTitle}>{banner.workflowName}</Text>
       <Text style={styles.bannerMeta}>
         {banner.projectName} · started {formatClock(banner.startedAt)}
       </Text>
-      <Text style={styles.bannerAction}>Review approval →</Text>
+      <View style={styles.bannerAction}>
+        <Text style={styles.bannerActionText}>Review approval</Text>
+        <ChevronRight size={14} color={colors.primary} />
+      </View>
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
-  pageHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: spacing.xs },
-  pageTitle: { color: colors.text, fontSize: 26, fontWeight: '700' },
-  pageSubtitle: { color: colors.muted, fontSize: 13, marginTop: 2 },
-  section: { gap: spacing.xs },
-  gap: { gap: spacing.sm },
-  muted: { color: colors.muted, fontSize: 13 },
-  banner: {
-    backgroundColor: 'rgba(210, 153, 34, 0.12)',
-    borderWidth: 1,
-    borderColor: colors.warning,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    gap: 4,
-  },
-  bannerBadge: { alignSelf: 'flex-start' },
-  bannerBadgeText: { color: colors.warning, fontSize: 10, fontWeight: '800', letterSpacing: 0.7 },
-  bannerTitle: { color: colors.text, fontSize: 16, fontWeight: '700' },
-  bannerMeta: { color: colors.muted, fontSize: 12 },
-  bannerAction: { color: colors.warning, fontSize: 13, fontWeight: '600', marginTop: spacing.xs },
-  footerHint: { color: colors.faint, fontSize: 12, textAlign: 'center', marginTop: spacing.md },
-});
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
+    pageHeader: { marginBottom: spacing.xs },
+    pageTitle: { color: colors.text, fontSize: 22, fontWeight: '600' },
+    pageSubtitle: { color: colors.muted, fontSize: 13, marginTop: 2 },
+    section: { gap: spacing.sm },
+    gap: { gap: spacing.sm },
+    muted: { color: colors.muted, fontSize: 13 },
+    footerHint: { color: colors.faint, fontSize: 12, textAlign: 'center', marginTop: spacing.sm },
+    banner: {
+      backgroundColor: tint(colors.warning, 0.08),
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: tint(colors.warning, 0.4),
+      borderRadius: radius.md,
+      padding: spacing.md,
+      gap: spacing.xs,
+    },
+    bannerPressed: { opacity: 0.8 },
+    bannerBadge: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+    bannerBadgeText: { color: colors.warning, fontSize: 10, fontWeight: '700', letterSpacing: 0.6 },
+    bannerTitle: { color: colors.text, fontSize: 15, fontWeight: '600' },
+    bannerMeta: { color: colors.muted, fontSize: 12 },
+    bannerAction: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: spacing.xs },
+    bannerActionText: { color: colors.primary, fontSize: 13, fontWeight: '600' },
+  });
+}

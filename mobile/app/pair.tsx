@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import { CameraOff } from 'lucide-react-native';
 import { Linking, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import { createCompanionApi, userMessageForError } from '../src/lib/api';
 import {
@@ -11,10 +12,13 @@ import {
 import { createStoredSession } from '../src/lib/session';
 import { useSession } from '../src/session';
 import { Button, Notice, Screen } from '../src/components/ui';
-import { colors, radius, spacing } from '../src/theme';
+import { radius, spacing, type ThemeColors } from '../src/theme';
+import { useTheme } from '../src/theme-context';
 
 export default function PairScreen() {
   const { saveSession, reauthMessage, clearReauthMessage } = useSession();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [permission, requestPermission] = useCameraPermissions();
   const [deviceLabel, setDeviceLabel] = useState('');
   const [scanError, setScanError] = useState<string | null>(null);
@@ -97,6 +101,9 @@ export default function PairScreen() {
 
         {permission?.granted === false ? (
           <View style={styles.permissionBox}>
+            <View style={styles.permissionIcon}>
+              <CameraOff size={20} color={colors.muted} />
+            </View>
             <Text style={styles.permissionTitle}>Camera access is needed to scan the pairing code</Text>
             <Text style={styles.permissionText}>
               There is no manual code entry. Allow camera access in Settings, then scan the QR code.
@@ -161,54 +168,65 @@ export default function PairScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, padding: spacing.lg, gap: spacing.md },
-  header: { gap: spacing.xs },
-  title: { color: colors.text, fontSize: 24, fontWeight: '700' },
-  subtitle: { color: colors.muted, fontSize: 14, lineHeight: 20 },
-  cameraFrame: {
-    flex: 1,
-    minHeight: 240,
-    borderRadius: radius.lg,
-    overflow: 'hidden',
-    backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  scanTarget: {
-    position: 'absolute',
-    width: 200,
-    height: 200,
-    borderRadius: radius.md,
-    borderWidth: 2,
-    borderColor: colors.accent,
-    alignSelf: 'center',
-    top: '50%',
-    marginTop: -100,
-  },
-  hint: { color: colors.muted, fontSize: 13, textAlign: 'center' },
-  permissionBox: {
-    gap: spacing.md,
-    padding: spacing.lg,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  permissionTitle: { color: colors.text, fontSize: 16, fontWeight: '600' },
-  permissionText: { color: colors.muted, fontSize: 14, lineHeight: 20 },
-  permissionActions: { gap: spacing.sm },
-  labelField: { gap: spacing.xs },
-  labelCaption: { color: colors.muted, fontSize: 12, fontWeight: '600' },
-  input: {
-    backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    borderRadius: radius.sm,
-    color: colors.text,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    fontSize: 15,
-  },
-  footnote: { color: colors.faint, fontSize: 12, lineHeight: 17 },
-});
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
+    container: { flex: 1, padding: spacing.lg, gap: spacing.md },
+    header: { gap: spacing.xs },
+    title: { color: colors.text, fontSize: 24, fontWeight: '600' },
+    subtitle: { color: colors.muted, fontSize: 14, lineHeight: 20 },
+    cameraFrame: {
+      flex: 1,
+      minHeight: 240,
+      borderRadius: radius.lg,
+      overflow: 'hidden',
+      backgroundColor: colors.surface,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+    },
+    // The frame sits over the camera feed, so it stays light in both themes.
+    scanTarget: {
+      position: 'absolute',
+      width: 200,
+      height: 200,
+      borderRadius: radius.md,
+      borderWidth: 2,
+      borderColor: colors.scanFrame,
+      alignSelf: 'center',
+      top: '50%',
+      marginTop: -100,
+    },
+    hint: { color: colors.muted, fontSize: 13, textAlign: 'center' },
+    permissionBox: {
+      gap: spacing.md,
+      padding: spacing.lg,
+      borderRadius: radius.md,
+      backgroundColor: colors.surface,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+    },
+    permissionIcon: {
+      width: 40,
+      height: 40,
+      borderRadius: radius.sm,
+      backgroundColor: colors.fill,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    permissionTitle: { color: colors.text, fontSize: 16, fontWeight: '600' },
+    permissionText: { color: colors.muted, fontSize: 14, lineHeight: 20 },
+    permissionActions: { gap: spacing.sm },
+    labelField: { gap: spacing.xs },
+    labelCaption: { color: colors.muted, fontSize: 12, fontWeight: '600' },
+    input: {
+      backgroundColor: 'transparent',
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+      borderRadius: radius.sm,
+      color: colors.text,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+      fontSize: 14,
+    },
+    footnote: { color: colors.faint, fontSize: 12, lineHeight: 17 },
+  });
+}

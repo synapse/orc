@@ -40,6 +40,18 @@ test('app config enables LAN cleartext deliberately and camera permission withou
   assert.ok(plugins.includes('expo-router'));
 });
 
+test('tabs and root layout use lucide icons and the shared theme provider', () => {
+  const tabs = fs.readFileSync(path.join(mobileRoot, 'app/(tabs)/_layout.tsx'), 'utf8');
+  assert.match(tabs, /from 'lucide-react-native'/);
+  assert.match(tabs, /<Play size=/);
+  assert.match(tabs, /<Workflow size=/);
+  assert.match(tabs, /<Settings size=/);
+
+  const root = fs.readFileSync(path.join(mobileRoot, 'app/_layout.tsx'), 'utf8');
+  assert.match(root, /<ThemeProvider>/);
+  assert.match(root, /StatusBar style=\{scheme === 'light' \? 'dark' : 'light'\}/);
+});
+
 test('mobile dependencies keep zod parity and avoid AsyncStorage / deprecated barcode scanner', () => {
   const mobilePkg = readJson(path.join(mobileRoot, 'package.json'));
   const rootPkg = readJson(path.join(repoRoot, 'package.json'));

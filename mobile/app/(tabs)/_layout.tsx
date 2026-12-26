@@ -1,17 +1,17 @@
+import { useMemo } from 'react';
 import { Tabs } from 'expo-router';
-import { StyleSheet, Text, type ColorValue } from 'react-native';
-import { colors } from '../../src/theme';
-
-function TabGlyph({ glyph, color }: { glyph: string; color: ColorValue }) {
-  return <Text style={[styles.glyph, { color }]}>{glyph}</Text>;
-}
+import { Play, Settings, Workflow } from 'lucide-react-native';
+import { StyleSheet } from 'react-native';
+import { useTheme } from '../../src/theme-context';
 
 export default function TabsLayout() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.accent,
+        tabBarActiveTintColor: colors.text,
         tabBarInactiveTintColor: colors.muted,
         tabBarStyle: styles.tabBar,
         tabBarLabelStyle: styles.tabLabel,
@@ -22,33 +22,34 @@ export default function TabsLayout() {
         name="index"
         options={{
           title: 'Runs',
-          tabBarIcon: ({ color }) => <TabGlyph glyph="▶" color={color} />,
+          tabBarIcon: ({ color }) => <Play size={20} color={color} />,
         }}
       />
       <Tabs.Screen
         name="workflows"
         options={{
           title: 'Workflows',
-          tabBarIcon: ({ color }) => <TabGlyph glyph="≡" color={color} />,
+          tabBarIcon: ({ color }) => <Workflow size={20} color={color} />,
         }}
       />
       <Tabs.Screen
         name="settings"
         options={{
           title: 'Settings',
-          tabBarIcon: ({ color }) => <TabGlyph glyph="⚙" color={color} />,
+          tabBarIcon: ({ color }) => <Settings size={20} color={color} />,
         }}
       />
     </Tabs>
   );
 }
 
-const styles = StyleSheet.create({
-  tabBar: {
-    backgroundColor: colors.surface,
-    borderTopColor: colors.border,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  tabLabel: { fontSize: 11 },
-  glyph: { fontSize: 16, lineHeight: 20 },
-});
+function createStyles(colors: ReturnType<typeof useTheme>['colors']) {
+  return StyleSheet.create({
+    tabBar: {
+      backgroundColor: colors.surface,
+      borderTopColor: colors.border,
+      borderTopWidth: StyleSheet.hairlineWidth,
+    },
+    tabLabel: { fontSize: 11, fontWeight: '500' },
+  });
+}

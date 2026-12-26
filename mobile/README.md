@@ -56,6 +56,16 @@ After each flow the desktop scenario asserts the paired-device list, single-use 
 
 Because the simulator has no camera for QR pairing, the smoke build enables a compile-time-gated seam: `orc://pair?payload=<encoded>` in `mobile/app/pair.tsx` only listens when `EXPO_PUBLIC_E2E_PAIRING === '1'` (`E2E_PAIRING_ENABLED` in `mobile/src/lib/qr.ts`), and the payload still goes through `parsePairingQr` and the same scan path as the camera. Production/dev builds without that env var ignore pairing deep links, and there is still no manual pairing entry. The simulator build keeps ad-hoc code signing so `expo-secure-store` can use the Keychain. Flow failures print Maestro's debug artifact folder under `~/.maestro/tests/`.
 
+## Design language (desktop parity)
+
+The app mirrors the desktop's neutral shadcn theme so both ends read as one product:
+
+- **Tokens:** `mobile/src/theme.ts` holds light and dark palettes copied 1:1 from the desktop's neutral tokens in `src/renderer/styles.css` (`--background`, `--card`, `--secondary`, `--border`, `--foreground`, `--muted-foreground`, `--primary`, `--destructive`, `--success`, `--warning`, `--info`, `--ring`). `mobile/tests/theme.test.ts` parses the desktop CSS and fails if either palette drifts.
+- **Themes:** `ThemeProvider` in `mobile/src/theme-context.tsx` follows the system appearance (`userInterfaceStyle: "automatic"`), like the desktop's Light/Dark/Auto preference. Components read colors through `useTheme()`; screens and components must not hard-code hex or rgb values (the parity test enforces this).
+- **Shapes:** 6px control radii (desktop `rounded-md`), 12px card radii (`rounded-xl`), 4px spacing steps, and system sans with `Menlo`/`monospace` for logs and node types — the desktop's `--font-mono` stack.
+- **Controls:** primary buttons are the desktop's `bg-primary text-primary-foreground` (near-black in light, near-white in dark), not an accent blue; secondary buttons use `--secondary`; destructive buttons use the `dark:bg-destructive/60` blend. Choice chips are square-ish `rounded-md` controls with a check mark when selected, matching the desktop's segmented/select states. Status chips are desktop badges (pill, tinted fill, dot + label).
+- **Icons:** lucide (`lucide-react-native` + `react-native-svg`), the same icon family as the desktop's icon registry, used for tabs, back/close, approve/deny, checkbox marks, notices and empty states.
+
 ## Screens and behavior
 
 - **Pair** — shown when no session is stored. Uses `expo-camera` to scan the QR code from Orc's **Automations → Companion** panel, posts the code with an optional sanitized device label to `POST /v1/pair`, and stores `{ baseUrl, sessionToken, deviceId, deviceLabel }` in `expo-secure-store`. No manual host/port or code entry. If camera permission is denied, the screen explains why the camera is needed and links to system Settings; the desktop QR must be regenerated if it expired.

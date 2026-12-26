@@ -80,7 +80,9 @@ test('smoke:ios builds the pairing test seam, resets the simulator and runs the 
   const runner = read('scripts/ios-smoke.mjs');
   assert.match(runner, /EXPO_PUBLIC_E2E_PAIRING: '1'/);
   assert.doesNotMatch(runner, /CODE_SIGNING_ALLOWED=NO/, 'ad-hoc simulator signing is required for SecureStore/Keychain');
-  assert.match(runner, /restore the checked-in package\.json/);
+  assert.match(runner, /needsPrebuild = !fs\.existsSync\(projectFile\) \|\| recordedHash !== appJsonHash/);
+  assert.match(runner, /\.orc-app-json-sha256/, 'app.json changes must trigger a fresh prebuild');
+  assert.match(runner, /restored \$\{path\.relative\(root, file\)\} after Expo prebuild/);
   assert.match(runner, /simctl', 'keychain', udid, 'reset'/);
   assert.match(runner, /argValue\('--udid'\)/);
   assert.match(runner, /ORC_IOS_SMOKE: '1'/);

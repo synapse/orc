@@ -1,4 +1,6 @@
+import { useMemo } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { X } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NodeRun, RunEvent, RunRecord } from '../contract';
 import {
@@ -10,9 +12,10 @@ import {
   type TimelineNode,
 } from '../lib/run-view';
 import { formatNodeDuration, nodeStatusLabel } from '../lib/time';
-import { colors, nodeStatusColor, radius, spacing } from '../theme';
+import { nodeStatusColor, radius, spacing, tint, type ThemeColors } from '../theme';
+import { fonts, useTheme } from '../theme-context';
 import { ApprovalControls } from './ApprovalControls';
-import { MonoText, Notice, StatusChip } from './ui';
+import { Button, MonoText, Notice, StatusChip } from './ui';
 
 export interface NodeSheetProps {
   visible: boolean;
@@ -37,6 +40,8 @@ export function NodeSheet({
   onClose,
   onApprovalSubmitted,
 }: NodeSheetProps) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const node: NodeRun | undefined = nodeId ? row?.node ?? run.nodes[nodeId] : undefined;
   const nodeEvents = nodeId ? nodeLogEvents(events, nodeId) : [];
   const logText = formatLogText(nodeEvents);
@@ -58,16 +63,20 @@ export function NodeSheet({
               <View style={styles.sheetMetaRow}>
                 <Text style={styles.nodeType}>{row?.type ?? 'node'}</Text>
                 {node ? (
-                  <StatusChip label={nodeStatusLabel(node.status)} color={nodeStatusColor(node.status)} />
+                  <StatusChip label={nodeStatusLabel(node.status)} color={nodeStatusColor(node.status, colors)} />
                 ) : (
                   <StatusChip label="Not started" color={colors.muted} />
                 )}
                 {duration ? <Text style={styles.duration}>{duration}</Text> : null}
               </View>
             </View>
-            <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={styles.closeButton}>
-              <Text style={styles.closeLabel}>Close</Text>
-            </Pressable>
+            <Button
+              label="Close"
+              onPress={onClose}
+              variant="ghost"
+              small
+              icon={<X size={14} color={colors.muted} />}
+            />
           </View>
 
           <ScrollView style={styles.sheetScroll} contentContainerStyle={styles.sheetContent}>
@@ -141,66 +150,66 @@ export function NodeSheet({
   );
 }
 
-const styles = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
-  sheet: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    maxHeight: '88%',
-  },
-  sheetHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-  },
-  sheetTitleBlock: { flex: 1, gap: spacing.xs },
-  sheetTitle: { color: colors.text, fontSize: 18, fontWeight: '700' },
-  sheetMetaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' },
-  nodeType: { color: colors.muted, fontSize: 12, fontFamily: 'Menlo' },
-  duration: { color: colors.faint, fontSize: 12 },
-  closeButton: { paddingHorizontal: spacing.sm, paddingVertical: spacing.xs },
-  closeLabel: { color: colors.accent, fontSize: 14, fontWeight: '600' },
-  sheetScroll: { flexGrow: 0 },
-  sheetContent: { padding: spacing.lg, gap: spacing.lg, paddingBottom: spacing.xl },
-  section: { gap: spacing.sm },
-  sectionLabel: {
-    color: colors.muted,
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-  },
-  recordBlock: {
-    backgroundColor: colors.surfaceRaised,
-    borderRadius: radius.sm,
-    padding: spacing.md,
-    gap: spacing.xs,
-  },
-  recordKey: { color: colors.muted, fontSize: 12, fontWeight: '600' },
-  errorBox: {
-    backgroundColor: 'rgba(248, 81, 73, 0.12)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.danger,
-    borderRadius: radius.sm,
-    padding: spacing.md,
-  },
-  errorText: { color: colors.danger },
-  logBox: {
-    backgroundColor: '#0b0d11',
-    borderRadius: radius.sm,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    padding: spacing.md,
-    minHeight: 60,
-  },
-  emptyLog: { color: colors.faint, fontSize: 12 },
-});
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
+    overlay: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
+    sheet: {
+      backgroundColor: colors.surface,
+      borderTopLeftRadius: radius.lg,
+      borderTopRightRadius: radius.lg,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+      maxHeight: '88%',
+    },
+    sheetHeader: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      justifyContent: 'space-between',
+      gap: spacing.md,
+      paddingHorizontal: spacing.lg,
+      paddingTop: spacing.lg,
+      paddingBottom: spacing.md,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.border,
+    },
+    sheetTitleBlock: { flex: 1, gap: spacing.xs },
+    sheetTitle: { color: colors.text, fontSize: 17, fontWeight: '600' },
+    sheetMetaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' },
+    nodeType: { color: colors.muted, fontSize: 12, fontFamily: fonts.mono },
+    duration: { color: colors.faint, fontSize: 12 },
+    sheetScroll: { flexGrow: 0 },
+    sheetContent: { padding: spacing.lg, gap: spacing.lg, paddingBottom: spacing.xl },
+    section: { gap: spacing.sm },
+    sectionLabel: {
+      color: colors.muted,
+      fontSize: 11,
+      fontWeight: '600',
+      letterSpacing: 0.3,
+      textTransform: 'uppercase',
+    },
+    recordBlock: {
+      backgroundColor: colors.fill,
+      borderRadius: radius.sm,
+      padding: spacing.md,
+      gap: spacing.xs,
+    },
+    recordKey: { color: colors.muted, fontSize: 12, fontWeight: '600' },
+    errorBox: {
+      backgroundColor: tint(colors.destructive, 0.08),
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: tint(colors.destructive, 0.4),
+      borderRadius: radius.sm,
+      padding: spacing.md,
+    },
+    errorText: { color: colors.destructive },
+    logBox: {
+      backgroundColor: colors.fill,
+      borderRadius: radius.sm,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+      padding: spacing.md,
+      minHeight: 60,
+    },
+    emptyLog: { color: colors.faint, fontSize: 12 },
+  });
+}

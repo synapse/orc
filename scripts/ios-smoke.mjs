@@ -7,6 +7,7 @@
 //   npm run smoke:ios -- --udid <simulator-udid>
 //   ORC_IOS_SIM_UDID=<udid> MAESTRO_BIN=/path/to/maestro npm run smoke:ios
 import { spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -94,10 +95,21 @@ function ensureMobileProject() {
     fail('mobile dependencies are missing. Run `npm --prefix mobile install` first.');
   }
   const projectFile = path.join(iosDir, 'OrcCompanion.xcodeproj', 'project.pbxproj');
-  if (!fs.existsSync(projectFile)) {
-    console.log('ios-smoke: generating mobile/ios with Expo prebuild (first run only)');
-    const packageJsonPath = path.join(mobileDir, 'package.json');
-    const before = fs.readFileSync(packageJsonPath, 'utf8');
+  const appJsonPath = path.join(mobileDir, 'app.json');
+  const hashFile = path.join(iosDir, '.orc-app-json-sha256');
+  const appJsonHash = crypto.createHash('sha256').update(fs.readFileSync(appJsonPath)).digest('hex');
+  const recordedHash = fs.existsSync(hashFile) ? fs.readFileSync(hashFile, 'utf8').trim() : '';
+  // app.json drives native config (URL scheme, Info.plist keys); a changed hash means the
+  // generated project is stale and must be prebuilt again even when it already exists.
+  const needsPrebuild = !fs.existsSync(projectFile) || recordedHash !== appJsonHash;
+  if (needsPrebuild) {
+    console.log(fs.existsSync(projectFile)
+      ? 'ios-smoke: app.json changed since the last prebuild; regenerating mobile/ios'
+      : 'ios-smoke: generating mobile/ios with Expo prebuild (first run only)');
+    // `expo prebuild` rewrites some tracked files; snapshot and restore them so the ignored
+    // native folder never dirties the worktree, even when prebuild fails halfway.
+    const tracked = [path.join(mobileDir, 'package.json'), path.join(mobileDir, 'tsconfig.json')];
+    const before = tracked.map((file) => [file, fs.readFileSync(file, 'utf8')]);
     let prebuild;
     try {
       prebuild = spawnSync('npx', ['expo', 'prebuild', '--platform', 'ios', '--no-install'], {
@@ -106,15 +118,16 @@ function ensureMobileProject() {
         env: { ...process.env, CI: '1' },
       });
     } finally {
-      // `expo prebuild` rewrites the tracked start scripts; restore the checked-in package.json
-      // even when prebuild fails so the ignored native folder never dirties the worktree.
-      if (fs.readFileSync(packageJsonPath, 'utf8') !== before) {
-        fs.writeFileSync(packageJsonPath, before);
-        console.log('ios-smoke: restored mobile/package.json after Expo prebuild');
+      for (const [file, contents] of before) {
+        if (fs.readFileSync(file, 'utf8') !== contents) {
+          fs.writeFileSync(file, contents);
+          console.log(`ios-smoke: restored ${path.relative(root, file)} after Expo prebuild`);
+        }
       }
     }
     if (prebuild.error) fail(`could not run npx expo prebuild: ${prebuild.error.message}`);
     if (prebuild.status !== 0) fail(`npx expo prebuild failed with exit ${prebuild.status ?? '?'}`);
+    fs.writeFileSync(hashFile, appJsonHash);
   }
   const workspace = path.join(iosDir, 'OrcCompanion.xcworkspace');
   if (!fs.existsSync(path.join(iosDir, 'Pods')) || !fs.existsSync(workspace)) {

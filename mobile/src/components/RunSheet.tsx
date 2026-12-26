@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -10,6 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Check, FileText, Play, X } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { AskDefinition, WorkflowResponse } from '../contract';
 import { isUnauthorizedError, userMessageForError } from '../lib/api';
@@ -24,7 +25,8 @@ import {
   type RunAnswerValues,
 } from '../lib/run-start';
 import { useSession } from '../session';
-import { colors, radius, spacing } from '../theme';
+import { radius, spacing, tint, type ThemeColors } from '../theme';
+import { useTheme } from '../theme-context';
 import { Button, ErrorNotice, Notice } from './ui';
 
 export interface RunSheetProps {
@@ -38,6 +40,8 @@ export interface RunSheetProps {
 
 export function RunSheet({ visible, workflowId, workflowName, projectName, onClose, onStarted }: RunSheetProps) {
   const { api, requireReauth } = useSession();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [response, setResponse] = useState<WorkflowResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -104,9 +108,13 @@ export function RunSheet({ visible, workflowId, workflowName, projectName, onClo
               <Text style={styles.title} numberOfLines={2}>{workflowName || 'Start run'}</Text>
               <Text style={styles.subtitle}>{projectName}</Text>
             </View>
-            <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={styles.closeButton}>
-              <Text style={styles.closeLabel}>Close</Text>
-            </Pressable>
+            <Button
+              label="Close"
+              onPress={onClose}
+              variant="ghost"
+              small
+              icon={<X size={14} color={colors.muted} />}
+            />
           </View>
 
           <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -146,6 +154,7 @@ export function RunSheet({ visible, workflowId, workflowName, projectName, onClo
               disabled={!response || loading || !!loadError || starting}
               busy={starting}
               testID="start-run-button"
+              icon={<Play size={14} color={colors.onPrimary} />}
             />
           </View>
         </SafeAreaView>
@@ -165,6 +174,8 @@ function AskControl({
   onChange: (answers: RunAnswerValues) => void;
   disabled: boolean;
 }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const value = answers[ask.key] ?? '';
   const hint = askHint(ask);
 
@@ -173,7 +184,10 @@ function AskControl({
       <View style={styles.field}>
         <Text style={styles.fieldLabel}>{ask.title}</Text>
         <View style={styles.fileHintBox}>
-          <Text style={styles.fileHintLabel}>Set on desktop</Text>
+          <View style={styles.fileHintRow}>
+            <FileText size={13} color={colors.warning} />
+            <Text style={styles.fileHintLabel}>Set on desktop</Text>
+          </View>
           <Text style={styles.fieldHint}>{hint}</Text>
         </View>
       </View>
@@ -208,10 +222,11 @@ function AskControl({
                 style={({ pressed }) => [
                   styles.choiceChip,
                   isSelected && styles.choiceChipSelected,
-                  pressed && !disabled && { opacity: 0.75 },
-                  disabled && { opacity: 0.5 },
+                  pressed && !disabled && styles.chipPressed,
+                  disabled && styles.chipDisabled,
                 ]}
               >
+                {isSelected ? <Check size={13} color={colors.text} /> : null}
                 <Text style={[styles.choiceLabel, isSelected && styles.choiceLabelSelected]}>{option.label}</Text>
               </Pressable>
             );
@@ -239,80 +254,85 @@ function AskControl({
   );
 }
 
-const styles = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
-  sheet: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    maxHeight: '90%',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-  },
-  headerText: { flex: 1, gap: 2 },
-  title: { color: colors.text, fontSize: 18, fontWeight: '700' },
-  subtitle: { color: colors.muted, fontSize: 13 },
-  closeButton: { paddingHorizontal: spacing.sm, paddingVertical: spacing.xs },
-  closeLabel: { color: colors.accent, fontSize: 14, fontWeight: '600' },
-  scroll: { flexGrow: 0 },
-  content: { padding: spacing.lg, gap: spacing.lg },
-  description: { color: colors.muted, fontSize: 14, lineHeight: 20 },
-  muted: { color: colors.muted, fontSize: 13 },
-  field: { gap: spacing.sm },
-  fieldLabel: { color: colors.text, fontSize: 14, fontWeight: '600' },
-  fieldHint: { color: colors.faint, fontSize: 12, lineHeight: 17 },
-  fileHintBox: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    borderStyle: 'dashed',
-    borderRadius: radius.sm,
-    padding: spacing.md,
-    backgroundColor: colors.surfaceRaised,
-    gap: 2,
-  },
-  fileHintLabel: { color: colors.warning, fontSize: 12, fontWeight: '700' },
-  input: {
-    backgroundColor: colors.surfaceRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    borderRadius: radius.sm,
-    color: colors.text,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    fontSize: 15,
-  },
-  multiline: { minHeight: 76 },
-  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  choiceChip: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    backgroundColor: colors.surfaceRaised,
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  choiceChipSelected: { borderColor: colors.accent, backgroundColor: 'rgba(110, 168, 254, 0.16)' },
-  choiceLabel: { color: colors.text, fontSize: 14 },
-  choiceLabelSelected: { color: colors.accent, fontWeight: '600' },
-  footer: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-  },
-  footerButton: { flex: 1 },
-});
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
+    overlay: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
+    sheet: {
+      backgroundColor: colors.surface,
+      borderTopLeftRadius: radius.lg,
+      borderTopRightRadius: radius.lg,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+      maxHeight: '90%',
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      justifyContent: 'space-between',
+      gap: spacing.md,
+      paddingHorizontal: spacing.lg,
+      paddingTop: spacing.lg,
+      paddingBottom: spacing.md,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.border,
+    },
+    headerText: { flex: 1, gap: 2 },
+    title: { color: colors.text, fontSize: 17, fontWeight: '600' },
+    subtitle: { color: colors.muted, fontSize: 13 },
+    scroll: { flexGrow: 0 },
+    content: { padding: spacing.lg, gap: spacing.lg },
+    description: { color: colors.muted, fontSize: 14, lineHeight: 20 },
+    muted: { color: colors.muted, fontSize: 13 },
+    field: { gap: spacing.sm },
+    fieldLabel: { color: colors.text, fontSize: 14, fontWeight: '500' },
+    fieldHint: { color: colors.faint, fontSize: 12, lineHeight: 17 },
+    fileHintBox: {
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+      borderStyle: 'dashed',
+      borderRadius: radius.sm,
+      padding: spacing.md,
+      backgroundColor: colors.fill,
+      gap: 2,
+    },
+    fileHintRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+    fileHintLabel: { color: colors.warning, fontSize: 12, fontWeight: '700' },
+    input: {
+      backgroundColor: 'transparent',
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+      borderRadius: radius.sm,
+      color: colors.text,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+      fontSize: 14,
+    },
+    multiline: { minHeight: 76 },
+    chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+    choiceChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.xs,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+      borderRadius: radius.sm,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+    },
+    choiceChipSelected: { borderColor: colors.ring, backgroundColor: tint(colors.ring, 0.12) },
+    chipPressed: { opacity: 0.8 },
+    chipDisabled: { opacity: 0.5 },
+    choiceLabel: { color: colors.text, fontSize: 14 },
+    choiceLabelSelected: { fontWeight: '600' },
+    footer: {
+      flexDirection: 'row',
+      gap: spacing.sm,
+      paddingHorizontal: spacing.lg,
+      paddingTop: spacing.md,
+      paddingBottom: spacing.sm,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.border,
+    },
+    footerButton: { flex: 1 },
+  });
+}
