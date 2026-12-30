@@ -36,6 +36,29 @@ npm --prefix mobile run sync-contract
 
 `mobile/src/contract.ts` is generated from `src/core/companion-contract.ts`; do not edit it by hand. Run `node scripts/sync-companion-contract.mjs` after changing the canonical contract. Root `tests/companion-contract*.test.ts` checks the mirror, zod version parity between root and mobile, and checks the sync script with `--check`.
 
+## Building and installing on a phone or tablet
+
+`npm --prefix mobile start` (or `npm run ios` / `npm run android`) opens the app through the Expo dev server, including in Expo Go. Expo Go is fine for UI iteration, but it does not prove this project's native setup: LAN cleartext policy, camera/notification permissions, icons/splash, local notifications/background refresh, and the `orc://` URL scheme are generated from `app.json`. Use a dev or standalone build on a physical device to verify those.
+
+Both `mobile/ios` and `mobile/android` are gitignored generated projects. Generate or refresh them with Expo prebuild whenever `app.json`, native dependencies, or plugins change:
+
+```sh
+npm --prefix mobile install
+cd mobile
+npx expo prebuild --platform ios       # or --platform android
+```
+
+Prebuild can rewrite tracked files such as `package.json` and `tsconfig.json`; inspect `git diff` and restore unrelated changes before committing. The smoke runners snapshot and restore those files automatically.
+
+### Local device build
+
+- **iOS (macOS + Xcode + CocoaPods):** from `mobile/`, `npx expo run:ios --device` builds and installs a development build on a connected iPhone/iPad. A signing team is required; open `mobile/ios/OrcCompanion.xcworkspace` if you prefer to select the device and team in Xcode. For a release build, use the Release configuration (`npx expo run:ios --configuration Release --device`, or archive the workspace in Xcode).
+- **Android (Android Studio/SDK + JDK 17+):** `npx expo run:android --device` installs a development build on a USB-connected device with USB debugging enabled, or on a running emulator. `npx expo run:android --variant release --device` builds the release variant. For distribution, configure your own signing config/keystore in the generated Gradle project. The Android smoke runner builds `app-release.apk` with `./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a` and installs it with `adb install -r -g`.
+
+Do not set `EXPO_PUBLIC_E2E_PAIRING=1` for normal builds. That compile-time flag enables the `orc://pair?...` deep-link test seam used only by the simulator/emulator smokes; without it, dev and production builds ignore pairing deep links and pair only through the camera.
+
+This repository does not configure EAS Build or app-store credentials. For cloud builds or store submission later, configure EAS with your Expo account and signing credentials and use `eas build` in place of the local native steps.
+
 ## Platform configuration (LAN cleartext, camera, assets, notifications)
 
 The companion API is plain HTTP on the local network in this version. Real builds must deliberately allow that:
