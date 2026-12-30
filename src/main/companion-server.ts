@@ -9,12 +9,25 @@ import {
 /** Fixed fallback port when neither ORC_COMPANION_PORT nor the persisted preference is set. */
 export const DEFAULT_COMPANION_PORT = 8798;
 
+/** Slow/stalled LAN clients must not hold sockets or a body forever. */
+export const COMPANION_HEADERS_TIMEOUT_MS = 10_000;
+export const COMPANION_REQUEST_TIMEOUT_MS = 15_000;
+export const COMPANION_KEEP_ALIVE_TIMEOUT_MS = 5_000;
+export const COMPANION_CONNECTIONS_CHECKING_INTERVAL_MS = 5_000;
+export const COMPANION_MAX_CONNECTIONS = 64;
+
 export interface CompanionServerDeps extends CompanionDeps {
   /** Explicit port including 0 for an ephemeral bind (tests and smoke). Wins over env/persisted. */
   port?: number;
   /** Persisted preference port; used when no explicit port or env override is set. */
   defaultPort?: number;
   maxBodyBytes?: number;
+  /** Socket guard overrides, mainly for bounded tests. */
+  headersTimeout?: number;
+  requestTimeout?: number;
+  keepAliveTimeout?: number;
+  connectionsCheckingInterval?: number;
+  maxConnections?: number;
   onError?: (error: unknown) => void;
 }
 
@@ -126,7 +139,18 @@ export function createCompanionServer(deps: CompanionServerDeps) {
     });
   };
 
-  const server = http.createServer(handle);
+  // Node only enforces headers/request timeouts on the connections-checking sweep interval;
+  // shorten it so the 10–15s limits below are enforced promptly instead of on the 30s default tick.
+  const server = http.createServer(
+    { connectionsCheckingInterval: deps.connectionsCheckingInterval ?? COMPANION_CONNECTIONS_CHECKING_INTERVAL_MS },
+    handle,
+  );
+  // Bound slow/stalled LAN clients and connection count so an untrusted neighbour on the Wi-Fi
+  // cannot tie up the desktop's sockets indefinitely.
+  server.headersTimeout = deps.headersTimeout ?? COMPANION_HEADERS_TIMEOUT_MS;
+  server.requestTimeout = deps.requestTimeout ?? COMPANION_REQUEST_TIMEOUT_MS;
+  server.keepAliveTimeout = deps.keepAliveTimeout ?? COMPANION_KEEP_ALIVE_TIMEOUT_MS;
+  server.maxConnections = deps.maxConnections ?? COMPANION_MAX_CONNECTIONS;
   let started = false;
 
   return {

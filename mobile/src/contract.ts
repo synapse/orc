@@ -226,6 +226,12 @@ export const ApprovalResponse = z.looseObject({
 });
 export type ApprovalResponse = z.infer<typeof ApprovalResponse>;
 
+export const CancelRunResponse = z.looseObject({
+  ok: z.literal(true),
+  runId: z.string().min(1),
+});
+export type CancelRunResponse = z.infer<typeof CancelRunResponse>;
+
 export const RunDetailResponse = z.looseObject({
   run: RunRecord,
   events: z.array(RunEvent),

@@ -24,6 +24,7 @@ import {
   toggleMultiChoice,
   type RunAnswerValues,
 } from '../lib/run-start';
+import { useAndroidKeyboardInset } from '../hooks/useKeyboardInset';
 import { useSession } from '../session';
 import { radius, spacing, tint, type ThemeColors } from '../theme';
 import { useTheme } from '../theme-context';
@@ -49,6 +50,7 @@ export function RunSheet({ visible, workflowId, workflowName, projectName, onClo
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const keyboardInset = useAndroidKeyboardInset(visible && workflowId !== null);
 
   useEffect(() => {
     if (!workflowId || !api) {
@@ -100,7 +102,10 @@ export function RunSheet({ visible, workflowId, workflowName, projectName, onClo
 
   return (
     <Modal visible={visible && workflowId !== null} transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView
+        style={[styles.overlay, keyboardInset > 0 ? { paddingBottom: keyboardInset } : null]}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close run form" />
         <SafeAreaView edges={['bottom']} style={styles.sheet}>
           <View style={styles.header}>

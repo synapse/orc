@@ -27,7 +27,7 @@ export function Modal({ title, description, children, footer, onClose, className
       aria-labelledby={titleId}
       aria-describedby={description ? `${titleId}-description` : undefined}
       className={cn('flex max-h-[calc(100dvh-64px)] w-[min(600px,calc(100vw-32px))] flex-col gap-0 overflow-hidden p-0 sm:max-w-150 max-[600px]:max-h-[calc(100dvh-24px)] max-[600px]:w-[calc(100vw-16px)]', className)}
-      initialFocus={() => document.querySelector<HTMLElement>('[role="dialog"] [data-autofocus], [role="dialog"] input:not([type="checkbox"]):not([readonly]), [role="dialog"] textarea') ?? undefined}
+      initialFocus={() => document.querySelector<HTMLElement>('[role="dialog"] [data-autofocus], [role="dialog"] input:not([type="checkbox"]):not([readonly]), [role="dialog"] textarea') ?? null}
     >
       <div className="modal-header flex shrink-0 items-start gap-3 border-b px-6 pb-4 pt-5 max-[600px]:px-3.5 max-[600px]:pb-3 max-[600px]:pt-4">
         <div className="min-w-0 flex-1">

@@ -3,14 +3,22 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
+  COMPANION_SMOKE_APPROVAL_WORKFLOW_ID,
+  COMPANION_SMOKE_CANCEL_WORKFLOW_ID,
+  COMPANION_SMOKE_ECHO_WORKFLOW_ID,
+  COMPANION_SMOKE_FLOWS,
   IOS_SMOKE_APPROVAL_WORKFLOW_ID,
+  IOS_SMOKE_DEVICE_LABEL,
   IOS_SMOKE_ECHO_WORKFLOW_ID,
+  IOS_SMOKE_FLOW_FORGET,
+  IOS_SMOKE_FLOW_OFFLINE,
+  IOS_SMOKE_FLOW_REPAIR,
   IOS_SMOKE_FLOW_RUNS,
   IOS_SMOKE_FLOW_SETTINGS,
   IOS_SMOKE_PROJECT_ID,
   IOS_SMOKE_PROJECT_NAME,
   buildIosSmokeProject,
-} from '../e2e/ios-companion.e2e.ts';
+} from '../e2e/mobile-companion.e2e.ts';
 import { validate } from '../src/core/graph.ts';
 
 const root = path.join(import.meta.dirname, '..');
@@ -22,7 +30,16 @@ test('iOS smoke fixtures form valid phone-drivable workflows in the desktop sche
   assert.equal(project.id, IOS_SMOKE_PROJECT_ID);
   assert.equal(project.name, IOS_SMOKE_PROJECT_NAME);
   assert.equal(project.cwd, cwd);
-  assert.deepEqual(project.workflows.map((workflow) => workflow.id), [IOS_SMOKE_ECHO_WORKFLOW_ID, IOS_SMOKE_APPROVAL_WORKFLOW_ID]);
+  assert.deepEqual(
+    project.workflows.map((workflow) => workflow.id),
+    [IOS_SMOKE_ECHO_WORKFLOW_ID, IOS_SMOKE_APPROVAL_WORKFLOW_ID, COMPANION_SMOKE_CANCEL_WORKFLOW_ID],
+  );
+  assert.equal(IOS_SMOKE_ECHO_WORKFLOW_ID, COMPANION_SMOKE_ECHO_WORKFLOW_ID);
+  assert.equal(IOS_SMOKE_APPROVAL_WORKFLOW_ID, COMPANION_SMOKE_APPROVAL_WORKFLOW_ID);
+  assert.equal(IOS_SMOKE_DEVICE_LABEL, 'iOS Smoke Phone');
+  assert.equal(project.workflows[0].name, 'iOS smoke echo');
+  assert.equal(project.workflows[1].name, 'iOS smoke approval');
+  assert.equal(project.workflows[2].name, 'iOS smoke cancel');
 
   for (const workflow of project.workflows) {
     assert.equal(workflow.cwd, cwd, 'project workflows share the project folder');
@@ -53,25 +70,38 @@ test('iOS smoke fixtures form valid phone-drivable workflows in the desktop sche
   assert.deepEqual(form.fields[3].showWhen, { key: 'notify', equals: true });
   assert.ok(approval.edges.some((edge) => edge.source === 'signoff' && edge.sourceHandle === 'approve' && edge.target === 'publish'));
   assert.ok(approval.edges.some((edge) => edge.source === 'signoff' && edge.sourceHandle === 'reject' && edge.target === 'end'));
+
+  const cancel = project.workflows[2];
+  const wait = cancel.nodes.find((node) => node.id === 'wait');
+  assert.equal(wait?.type, 'script');
+  const waitConfig = wait?.config as { command?: string; args?: string[] } | undefined;
+  assert.ok(waitConfig?.args?.length, 'cancel workflow runs a long-lived script');
+  assert.ok(cancel.edges.some((edge) => edge.source === 'wait' && edge.target === 'end'));
 });
 
-test('the iOS scenario is opt-in after the desktop companion smoke and never blocks the main event loop', () => {
+test('the mobile scenario runs per platform after the desktop companion smoke and never blocks the event loop', () => {
   const smoke = read('src/main/smoke.ts');
   assert.match(smoke, /runIosCompanion/);
+  assert.match(smoke, /runAndroidCompanion/);
   assert.match(smoke, /await runCompanion\(env\);\s*\n\s*if \(process\.env\.ORC_IOS_SMOKE === '1'\) await runIosCompanion\(env\);/);
-  assert.match(read('e2e/index.ts'), /export \{ runIosCompanion \} from '\.\/ios-companion\.e2e\.ts'/);
+  assert.match(smoke, /\n\s*if \(process\.env\.ORC_ANDROID_SMOKE === '1'\) await runAndroidCompanion\(env\);/);
+  assert.match(read('e2e/index.ts'), /export \{ runAndroidCompanion, runIosCompanion \} from '\.\/mobile-companion\.e2e\.ts'/);
 
-  const scenario = read('e2e/ios-companion.e2e.ts');
+  const scenario = read('e2e/mobile-companion.e2e.ts');
   assert.match(scenario, /spawn\(maestro/);
   assert.doesNotMatch(scenario, /spawnSync\s*\(/, 'Maestro must run asynchronously so the in-process companion server can answer the phone');
   assert.match(scenario, /window\.orc\.saveProject/);
   assert.match(scenario, /window\.orc\.listCompanionDevices/);
   assert.match(scenario, /window\.orc\.listRuns/);
   assert.match(scenario, /window\.orc\.getRun/);
+  assert.match(scenario, /window\.orc\.regenerateCompanionCode/);
   assert.match(scenario, /ORC_PAIR_LINK/);
   assert.match(scenario, /ORC_HOST_PORT/);
   assert.match(scenario, /ORC_IOS_SIM_UDID/);
+  assert.match(scenario, /ORC_ANDROID_SERIAL/);
   assert.match(scenario, /MAESTRO_BIN/);
+  assert.match(scenario, /`orc:\/\/pair\?payload=\$\{encodeURIComponent\(JSON\.stringify\(payload\)\)\}`/);
+  assert.match(scenario, /ORC_DEVICE_LABEL/);
 });
 
 test('smoke:ios builds the pairing test seam, resets the simulator and runs the tandem flows', () => {
@@ -90,7 +120,7 @@ test('smoke:ios builds the pairing test seam, resets the simulator and runs the 
   assert.match(runner, /MAESTRO_BIN: maestro/);
   assert.match(runner, /delete smokeEnv\.ELECTRON_RUN_AS_NODE/);
 
-  for (const flow of [IOS_SMOKE_FLOW_RUNS, IOS_SMOKE_FLOW_SETTINGS]) {
+  for (const flow of COMPANION_SMOKE_FLOWS) {
     const flowPath = path.join('mobile', 'e2e', flow);
     assert.ok(existsSync(path.join(root, flowPath)), `${flowPath} exists`);
     const source = read(flowPath);
@@ -98,14 +128,30 @@ test('smoke:ios builds the pairing test seam, resets the simulator and runs the 
   }
   assert.match(read(path.join('mobile', 'e2e', IOS_SMOKE_FLOW_RUNS)), /\$\{ORC_PAIR_LINK\}/);
   assert.match(read(path.join('mobile', 'e2e', IOS_SMOKE_FLOW_RUNS)), /Pair with Orc/);
-  assert.match(read(path.join('mobile', 'e2e', IOS_SMOKE_FLOW_SETTINGS)), /ORC_HOST_PORT/);
+  assert.match(read(path.join('mobile', 'e2e', IOS_SMOKE_FLOW_RUNS)), /\$\{ORC_DEVICE_LABEL\}/);
+  assert.match(read(path.join('mobile', 'e2e', IOS_SMOKE_FLOW_RUNS)), /\$\{ORC_TASK_TEXT\}/);
+  assert.match(read(path.join('mobile', 'e2e', IOS_SMOKE_FLOW_RUNS)), /copy-outputs/);
+  assert.match(read(path.join('mobile', 'e2e', IOS_SMOKE_FLOW_RUNS)), /Copied/);
+  assert.match(read(path.join('mobile', 'e2e', IOS_SMOKE_FLOW_RUNS)), /cancel-run-button/);
+  assert.match(read(path.join('mobile', 'e2e', IOS_SMOKE_FLOW_RUNS)), /Cancel this run\?/);
+  assert.match(read(path.join('mobile', 'e2e', IOS_SMOKE_FLOW_RUNS)), /Stop run/);
   assert.match(read(path.join('mobile', 'e2e', IOS_SMOKE_FLOW_RUNS)), /ios-smoke-echo/);
   assert.match(read(path.join('mobile', 'e2e', IOS_SMOKE_FLOW_RUNS)), /ios-smoke-approval/);
+  assert.match(read(path.join('mobile', 'e2e', IOS_SMOKE_FLOW_RUNS)), /ios-smoke-cancel/);
+  assert.match(read(path.join('mobile', 'e2e', IOS_SMOKE_FLOW_OFFLINE)), /connection-banner/);
+  assert.match(read(path.join('mobile', 'e2e', IOS_SMOKE_FLOW_OFFLINE)), /Disconnected from/);
+  assert.match(read(path.join('mobile', 'e2e', IOS_SMOKE_FLOW_SETTINGS)), /ORC_HOST_PORT/);
+  assert.match(read(path.join('mobile', 'e2e', IOS_SMOKE_FLOW_SETTINGS)), /notifications-toggle/);
+  assert.match(read(path.join('mobile', 'e2e', IOS_SMOKE_FLOW_SETTINGS)), /pair-different-button/);
+  assert.match(read(path.join('mobile', 'e2e', IOS_SMOKE_FLOW_SETTINGS)), /Pair a different desktop\?/);
+  assert.match(read(path.join('mobile', 'e2e', IOS_SMOKE_FLOW_REPAIR)), /\$\{ORC_PAIR_LINK\}/);
+  assert.match(read(path.join('mobile', 'e2e', IOS_SMOKE_FLOW_REPAIR)), /ORC_DEVICE_LABEL/);
+  assert.match(read(path.join('mobile', 'e2e', IOS_SMOKE_FLOW_FORGET)), /forget-device-button/);
+  assert.match(read(path.join('mobile', 'e2e', IOS_SMOKE_FLOW_FORGET)), /Forget this device\?/);
 
   const qr = read('mobile/src/lib/qr.ts');
   assert.match(qr, /E2E_PAIRING_ENABLED = process\.env\.EXPO_PUBLIC_E2E_PAIRING === '1'/);
   assert.match(qr, /const match = \/\^orc:\\\/\\\/pair\\\?\(\.\+\)\$\/i/);
-  assert.match(read('e2e/ios-companion.e2e.ts'), /`orc:\/\/pair\?payload=\$\{encodeURIComponent\(JSON\.stringify\(payload\)\)\}`/);
   assert.equal(JSON.parse(read('mobile/app.json')).expo.scheme, 'orc');
   const pair = read('mobile/app/pair.tsx');
   assert.match(pair, /if \(!E2E_PAIRING_ENABLED\) return/);

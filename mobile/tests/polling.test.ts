@@ -9,6 +9,7 @@ import {
   RUN_DETAIL_POLL_MS,
   applyRunDetail,
   approvalBanners,
+  createRequestGate,
   isEventGap,
   nextSinceSeq,
   recentRuns,
@@ -36,6 +37,18 @@ test('polling intervals match the plan', () => {
   assert.equal(ACTIVE_RUNS_POLL_MS, 2000);
   assert.equal(RECENT_RUNS_POLL_MS, 10000);
   assert.equal(RUN_DETAIL_POLL_MS, 2000);
+});
+
+test('request gate accepts only the newest request and invalidates on session/run changes', () => {
+  const gate = createRequestGate();
+  const first = gate.next();
+  const second = gate.next();
+  assert.equal(gate.isCurrent(first), false, 'a slower older request is stale once a newer one starts');
+  assert.equal(gate.isCurrent(second), true);
+  gate.invalidate();
+  assert.equal(gate.isCurrent(second), false, 'switching API/run drops in-flight responses');
+  const third = gate.next();
+  assert.equal(gate.isCurrent(third), true);
 });
 
 test('initial run detail stores events and starts the cursor at the last seq', () => {

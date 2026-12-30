@@ -5,6 +5,7 @@ import {
   EMPTY_RUN_TAIL,
   RUN_DETAIL_POLL_MS,
   applyRunDetail,
+  createRequestGate,
   nextSinceSeq,
   type RunTailState,
 } from '../lib/polling';
@@ -33,36 +34,47 @@ export function useRun(api: CompanionApi | null, runId: string | undefined, onUn
   const tailRef = useRef<RunTailState>(EMPTY_RUN_TAIL);
   tailRef.current = tail;
   const activeRunRef = useRef<string | undefined>(undefined);
+  const activeApiRef = useRef<CompanionApi | null>(null);
   const mountedRef = useRef(true);
+  const gateRef = useRef(createRequestGate());
   useEffect(() => () => { mountedRef.current = false; }, []);
 
   useEffect(() => {
     activeRunRef.current = runId;
+    activeApiRef.current = api;
+    gateRef.current.invalidate();
     tailRef.current = EMPTY_RUN_TAIL;
     setTail(EMPTY_RUN_TAIL);
     setDetail(null);
     setError(null);
     setLoading(true);
+    setRefreshing(false);
   }, [runId, api]);
 
   const load = useCallback(async (manual = false) => {
     if (!api || !runId) return;
+    if (!mountedRef.current || activeRunRef.current !== runId || activeApiRef.current !== api) return;
+    const token = gateRef.current.next();
     if (manual) setRefreshing(true);
     const sinceSeq = tailRef.current.runId === runId ? nextSinceSeq(tailRef.current) : undefined;
+    const isCurrent = () => mountedRef.current
+      && activeRunRef.current === runId
+      && activeApiRef.current === api
+      && gateRef.current.isCurrent(token);
     try {
       const response = await api.run(runId, sinceSeq);
-      if (!mountedRef.current || activeRunRef.current !== runId) return;
+      if (!isCurrent()) return;
       const nextTail = applyRunDetail(tailRef.current, response);
       tailRef.current = nextTail;
       setTail(nextTail);
       setDetail(response);
       setError(null);
     } catch (caught) {
-      if (!mountedRef.current || activeRunRef.current !== runId) return;
+      if (!isCurrent()) return;
       if (isUnauthorizedError(caught)) onUnauthorized();
       setError(userMessageForError(caught));
     } finally {
-      if (mountedRef.current) {
+      if (isCurrent()) {
         setLoading(false);
         setRefreshing(false);
       }

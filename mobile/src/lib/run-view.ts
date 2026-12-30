@@ -90,6 +90,11 @@ export function formatRecordEntries(record: Record<string, unknown> | undefined)
   return Object.entries(record).map(([key, value]) => ({ key, text: formatStructuredValue(value) }));
 }
 
+/** Plain-text block for copying a node's inputs/outputs: `key: value` pairs separated by blank lines. */
+export function formatRecordText(entries: RecordEntry[]): string {
+  return entries.map((entry) => `${entry.key}: ${entry.text}`).join('\n\n');
+}
+
 export function snapshotNodeTitle(run: RunRecord, nodeId: string): string {
   const node = run.snapshot.nodes.find((item) => item.id === nodeId);
   return node?.name || node?.type || nodeId;

@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ActivityIndicator, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { ChevronLeft, Clock, Inbox } from 'lucide-react-native';
+import { ActivityIndicator, Alert, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { ChevronLeft, Clock, Inbox, Square } from 'lucide-react-native';
 import { NodeSheet } from '../../src/components/NodeSheet';
-import { EmptyState, ErrorNotice, MonoText, Notice, Screen, ScreenScroll, StatusChip } from '../../src/components/ui';
+import { Button, EmptyState, ErrorNotice, MonoText, Notice, Screen, ScreenScroll, StatusChip } from '../../src/components/ui';
 import { useNow } from '../../src/hooks/useNow';
 import { useRun } from '../../src/hooks/useRun';
-import { isUnauthorizedError } from '../../src/lib/api';
+import { isUnauthorizedError, userMessageForError } from '../../src/lib/api';
 import { formatNodeDuration, formatClock, formatElapsed, nodeStatusLabel, runStatusLabel } from '../../src/lib/time';
 import { timelineNodes, type TimelineNode } from '../../src/lib/run-view';
 import { useSession } from '../../src/session';
@@ -30,10 +30,22 @@ export default function RunDetailScreen() {
   const now = useNow(1000);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(nodeParam ?? null);
   const [resolvedProject, setResolvedProject] = useState(projectParam);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  const activeRunIdRef = useRef(runId);
+  activeRunIdRef.current = runId;
+
+  useEffect(() => () => { mountedRef.current = false; }, []);
 
   useEffect(() => {
     setSelectedNodeId(nodeParam ?? null);
   }, [nodeParam]);
+
+  useEffect(() => {
+    setCancelError(null);
+    setCancelling(false);
+  }, [runId]);
 
   useEffect(() => {
     setResolvedProject(projectParam);
@@ -64,6 +76,36 @@ export default function RunDetailScreen() {
   const goBack = () => {
     if (router.canGoBack()) router.back();
     else router.replace('/');
+  };
+
+  const performCancel = async (id: string) => {
+    if (!api) return;
+    const isCurrent = () => mountedRef.current && activeRunIdRef.current === id;
+    if (!isCurrent()) return;
+    setCancelling(true);
+    setCancelError(null);
+    try {
+      await api.cancelRun(id);
+      if (!isCurrent()) return;
+      await refresh();
+    } catch (caught) {
+      if (!isCurrent()) return;
+      if (isUnauthorizedError(caught)) requireReauth();
+      setCancelError(userMessageForError(caught));
+    } finally {
+      if (isCurrent()) setCancelling(false);
+    }
+  };
+
+  const confirmCancel = (id: string) => {
+    Alert.alert(
+      'Cancel this run?',
+      'Orc will stop this run. Nodes that already finished keep their results.',
+      [
+        { text: 'Keep running', style: 'cancel' },
+        { text: 'Stop run', style: 'destructive', onPress: () => { void performCancel(id); } },
+      ],
+    );
   };
 
   const selectedRow = selectedNodeId ? rows.find((row) => row.id === selectedNodeId) : undefined;
@@ -129,8 +171,23 @@ export default function RunDetailScreen() {
                   : `Started ${formatClock(run.startedAt)}`}
             </Text>
           </View>
+          {run.status === 'running' ? (
+            <View style={styles.cancelRow}>
+              <Button
+                label="Cancel run"
+                onPress={() => confirmCancel(run.id)}
+                variant="danger"
+                small
+                disabled={cancelling}
+                busy={cancelling}
+                testID="cancel-run-button"
+                icon={<Square size={12} color={colors.onDestructive} />}
+              />
+            </View>
+          ) : null}
         </View>
 
+        {cancelError ? <Notice tone="danger" title="Could not cancel run">{cancelError}</Notice> : null}
         {error ? <ErrorNotice message={error} onRetry={() => { void refresh(); }} /> : null}
         {run.error ? (
           <Notice tone="danger" title="Run error">
@@ -253,6 +310,7 @@ function createStyles(colors: ThemeColors) {
     workflowName: { color: colors.text, fontSize: 22, fontWeight: '600' },
     projectName: { color: colors.muted, fontSize: 14 },
     statusRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap', marginTop: spacing.xs },
+    cancelRow: { flexDirection: 'row', marginTop: spacing.xs },
     elapsed: { color: colors.muted, fontSize: 12 },
     runError: { color: colors.destructive },
     sectionTitle: {

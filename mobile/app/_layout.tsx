@@ -1,8 +1,11 @@
 import { useEffect, useMemo } from 'react';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import * as Notifications from 'expo-notifications';
 import { ActivityIndicator, StyleSheet, useColorScheme, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { notificationRunId } from '../src/lib/notifications';
+import { NotificationsProvider } from '../src/notifications';
 import { SessionProvider, useSession } from '../src/session';
 import { type ThemeColors } from '../src/theme';
 import { ThemeProvider, useTheme } from '../src/theme-context';
@@ -23,6 +26,31 @@ function RootNavigator() {
       router.replace('/');
     }
   }, [loading, session, segments, router]);
+
+  // Tapping a local alert opens the run it refers to once this phone has a session.
+  useEffect(() => {
+    if (!session) return;
+    let active = true;
+    const openResponse = (response: Notifications.NotificationResponse | null) => {
+      if (!active || !response) return;
+      const runId = notificationRunId(response.notification.request.content.data);
+      if (!runId) return;
+      router.push({ pathname: '/run/[id]', params: { id: runId } });
+    };
+    const subscription = Notifications.addNotificationResponseReceivedListener(openResponse);
+    void Notifications.getLastNotificationResponseAsync()
+      .then((response) => {
+        if (response) {
+          openResponse(response);
+          void Notifications.clearLastNotificationResponseAsync().catch(() => {});
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, [session, router]);
 
   if (loading) {
     return (
@@ -64,8 +92,10 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <ThemeProvider>
         <SessionProvider>
-          <ThemedStatusBar />
-          <RootNavigator />
+          <NotificationsProvider>
+            <ThemedStatusBar />
+            <RootNavigator />
+          </NotificationsProvider>
         </SessionProvider>
       </ThemeProvider>
     </SafeAreaProvider>

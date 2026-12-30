@@ -12,11 +12,24 @@ export function usePolling(callback: () => void | Promise<void>, intervalMs: num
   useEffect(() => {
     if (!active) return;
     let cancelled = false;
+    let inFlight = false;
     let timer: ReturnType<typeof setInterval> | null = null;
 
     const tick = () => {
-      if (cancelled || AppState.currentState !== 'active') return;
-      void callbackRef.current();
+      if (cancelled || inFlight || AppState.currentState !== 'active') return;
+      let result: void | Promise<void>;
+      try {
+        result = callbackRef.current();
+      } catch {
+        return;
+      }
+      if (result && typeof result.then === 'function') {
+        inFlight = true;
+        void result.then(
+          () => { inFlight = false; },
+          () => { inFlight = false; },
+        );
+      }
     };
 
     const start = () => {

@@ -99,8 +99,10 @@ function ensureMobileProject() {
   const hashFile = path.join(iosDir, '.orc-app-json-sha256');
   const appJsonHash = crypto.createHash('sha256').update(fs.readFileSync(appJsonPath)).digest('hex');
   const recordedHash = fs.existsSync(hashFile) ? fs.readFileSync(hashFile, 'utf8').trim() : '';
-  // app.json drives native config (URL scheme, Info.plist keys); a changed hash means the
-  // generated project is stale and must be prebuilt again even when it already exists.
+  // app.json drives native config (URL scheme, Info.plist keys, icons, splash, notification
+  // permissions); a changed hash means the generated project is stale and must be prebuilt again
+  // even when it already exists.
+  let prebuilt = false;
   const needsPrebuild = !fs.existsSync(projectFile) || recordedHash !== appJsonHash;
   if (needsPrebuild) {
     console.log(fs.existsSync(projectFile)
@@ -128,10 +130,13 @@ function ensureMobileProject() {
     if (prebuild.error) fail(`could not run npx expo prebuild: ${prebuild.error.message}`);
     if (prebuild.status !== 0) fail(`npx expo prebuild failed with exit ${prebuild.status ?? '?'}`);
     fs.writeFileSync(hashFile, appJsonHash);
+    prebuilt = true;
   }
   const workspace = path.join(iosDir, 'OrcCompanion.xcworkspace');
-  if (!fs.existsSync(path.join(iosDir, 'Pods')) || !fs.existsSync(workspace)) {
-    console.log('ios-smoke: installing CocoaPods dependencies (first run only)');
+  // Prebuild regenerates Podfile from the current package.json, so new native modules (or a
+  // first run) need a fresh pod install even when an old Pods directory is still on disk.
+  if (prebuilt || !fs.existsSync(path.join(iosDir, 'Pods')) || !fs.existsSync(workspace)) {
+    console.log('ios-smoke: installing CocoaPods dependencies');
     const podInstall = runInherited('pod', ['install'], { cwd: iosDir, env: process.env });
     if (!fs.existsSync(workspace)) fail(`pod install did not create ${path.relative(root, workspace)}`);
     return podInstall;

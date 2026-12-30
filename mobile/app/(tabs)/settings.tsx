@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
-import { RefreshCw, Trash } from 'lucide-react-native';
+import { Alert, Linking, StyleSheet, Switch, Text, View } from 'react-native';
+import { RefreshCw, Smartphone, Trash } from 'lucide-react-native';
 import type { StatusResponse } from '../../src/contract';
 import { Button, Card, ErrorNotice, Notice, ScreenScroll, SectionTitle } from '../../src/components/ui';
 import { isUnauthorizedError, userMessageForError } from '../../src/lib/api';
 import { connectionInfo } from '../../src/lib/session';
+import { useNotifications } from '../../src/notifications';
 import { useSession } from '../../src/session';
 import { spacing, type ThemeColors } from '../../src/theme';
 import { useTheme } from '../../src/theme-context';
 
 export default function SettingsScreen() {
   const { api, session, requireReauth, clearLocalSession } = useSession();
+  const notifications = useNotifications();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [status, setStatus] = useState<StatusResponse | null>(null);
@@ -18,6 +20,8 @@ export default function SettingsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [forgetting, setForgetting] = useState(false);
   const [forgetError, setForgetError] = useState<string | null>(null);
+  const [switching, setSwitching] = useState(false);
+  const [switchError, setSwitchError] = useState<string | null>(null);
   const mountedRef = useRef(true);
 
   useEffect(() => () => { mountedRef.current = false; }, []);
@@ -92,6 +96,37 @@ export default function SettingsScreen() {
     );
   };
 
+  const replaceSession = useCallback(async () => {
+    setSwitching(true);
+    setSwitchError(null);
+    try {
+      // Revoke the old session when the current desktop answers; pairing again works even offline from it.
+      if (api) {
+        try {
+          await api.deleteSession();
+        } catch {
+          // Best-effort; clearing the local session opens the QR scanner either way.
+        }
+      }
+      await clearLocalSession();
+    } catch (caught) {
+      if (mountedRef.current) setSwitchError(userMessageForError(caught));
+    } finally {
+      if (mountedRef.current) setSwitching(false);
+    }
+  }, [api, clearLocalSession]);
+
+  const confirmPairDifferent = () => {
+    Alert.alert(
+      'Pair a different desktop?',
+      'This opens the QR scanner and replaces the saved session on this phone. The current desktop session is revoked when reachable.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Pair different desktop', onPress: () => { void replaceSession(); } },
+      ],
+    );
+  };
+
   if (!session) return null;
   const info = connectionInfo(session);
 
@@ -142,13 +177,76 @@ export default function SettingsScreen() {
             testID="forget-device-button"
             icon={<Trash size={14} color={colors.onDestructive} />}
           />
+          <Button
+            label="Pair a different desktop"
+            onPress={confirmPairDifferent}
+            variant="secondary"
+            small
+            disabled={switching}
+            busy={switching}
+            testID="pair-different-button"
+            icon={<Smartphone size={14} color={colors.onSecondary} />}
+          />
         </View>
+        {switchError ? <Notice tone="warning">{switchError}</Notice> : null}
+      </Card>
+
+      <SectionTitle>Notifications</SectionTitle>
+      <Card style={styles.stack}>
+        <View style={styles.toggleRow}>
+          <View style={styles.toggleText}>
+            <Text style={styles.toggleTitle}>Run notifications</Text>
+            <Text style={styles.bodyText}>
+              Local alerts on this phone when a run needs your approval or finishes. No push service is used.
+            </Text>
+          </View>
+          <Switch
+            value={notifications.enabled}
+            onValueChange={(next) => { void notifications.setNotificationsEnabled(next); }}
+            disabled={!notifications.loaded || notifications.busy}
+            testID="notifications-toggle"
+            accessibilityLabel="Run notifications"
+            trackColor={{ false: colors.fill, true: colors.primary }}
+            thumbColor={colors.surface}
+            ios_backgroundColor={colors.fill}
+          />
+        </View>
+        {notifications.enabled ? (
+          <Text style={styles.mutedText}>
+            Background checks run when iOS or Android schedules them; they may be delayed or skipped while the app is
+            closed.
+          </Text>
+        ) : null}
+        {notifications.enabled && notifications.permissionDenied ? (
+          <Text style={styles.mutedText}>
+            Checkpoints pause while notification permission is missing so alerts are not silently lost.
+          </Text>
+        ) : null}
+        {notifications.permissionDenied ? (
+          <View style={styles.stack}>
+            <Notice tone="warning" title="Notifications are off in system settings">
+              {notifications.enabled
+                ? 'Allow notifications for Orc Companion in system settings. Alerts stay paused until permission is allowed.'
+                : 'Allow notifications for Orc Companion in system settings, then turn this on again.'}
+            </Notice>
+            <View style={styles.actions}>
+              <Button
+                label="Open notification settings"
+                onPress={() => { void Linking.openSettings(); }}
+                variant="secondary"
+                small
+                testID="open-notification-settings"
+              />
+            </View>
+          </View>
+        ) : null}
+        {notifications.error ? <Notice tone="danger">{notifications.error}</Notice> : null}
       </Card>
 
       {forgetError ? (
         <View style={styles.forgetError}>
           <Notice tone="warning" title="Could not confirm revocation on Orc">
-            {`${forgetError}\n\nThis phone's session token may still be valid until you revoke this device in Orc on your desktop (Automations → Companion). You can retry, or forget this phone's copy of the token only.`}
+            {`${forgetError}\n\nThis phone's session token may still be valid until you revoke this device in Orc on your desktop (Preferences → Companion). You can retry, or forget this phone's copy of the token only.`}
           </Notice>
           <View style={styles.actions}>
             <Button
@@ -183,7 +281,7 @@ export default function SettingsScreen() {
       <Notice>
         The desktop Orc app serves its companion API only on your local network while Companion mode is on.
         This connection uses plain HTTP, so use it only on Wi-Fi you trust. Turning Companion mode off does
-        not revoke this device; revoke it from the desktop Automations pane or forget this device here.
+        not revoke this device; revoke it in Orc on your desktop (Preferences → Companion) or forget this device here.
       </Notice>
     </ScreenScroll>
   );
@@ -211,6 +309,10 @@ function createStyles(colors: ThemeColors) {
     infoValue: { color: colors.text, fontSize: 13, fontWeight: '500', flexShrink: 1, textAlign: 'right' },
     actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.xs },
     bodyText: { color: colors.muted, fontSize: 13, lineHeight: 19 },
+    mutedText: { color: colors.muted, fontSize: 12, lineHeight: 17 },
+    toggleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
+    toggleText: { flex: 1, gap: 2 },
+    toggleTitle: { color: colors.text, fontSize: 14, fontWeight: '600' },
     forgetError: { gap: spacing.sm },
   });
 }

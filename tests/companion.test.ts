@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createStore } from '../src/core/store.ts';
+import { RunInputError } from '../src/core/fileInputs.ts';
 import {
   DEFAULT_COMPANION_PREFERENCES,
   DEFAULT_INTERFACE_PREFERENCES,
@@ -148,6 +149,7 @@ function harness(options: { runs?: CompanionRunIndexEntry[] } = {}) {
   const index: CompanionRunIndexEntry[] = options.runs ?? [];
   const started: { workflow: WorkflowType; answers: Record<string, string> }[] = [];
   const approvals: { runId: string; nodeId: string; decision: CompanionApprovalDecision }[] = [];
+  const cancelled: string[] = [];
   const active = new Set<string>();
   const hashesSeen: string[] = [];
   let nextRunId = 'run-new';
@@ -184,6 +186,10 @@ function harness(options: { runs?: CompanionRunIndexEntry[] } = {}) {
     resolveApproval: (runId, nodeId, decision) => {
       approvals.push({ runId, nodeId, decision });
     },
+    cancelRun: (runId) => {
+      cancelled.push(runId);
+      return runs.get(runId)?.status === 'running';
+    },
   };
 
   const req = (
@@ -211,7 +217,7 @@ function harness(options: { runs?: CompanionRunIndexEntry[] } = {}) {
     return { ...body, token: body.sessionToken, code };
   };
 
-  return { deps, clock, pairing, devices, runs, events, index, started, approvals, active, hashesSeen, req, pair, setNextRunId: (id: string) => { nextRunId = id; } };
+  return { deps, clock, pairing, devices, runs, events, index, started, approvals, cancelled, active, hashesSeen, req, pair, setNextRunId: (id: string) => { nextRunId = id; } };
 }
 
 // ── Contract mirror & sync script ────────────────────────────────────────────────────────────────
@@ -242,6 +248,7 @@ test('sync-companion-contract --check passes and both contract copies agree on f
     startRunResponse: { runId: 'run-new' },
     approvalDecisionRequest: { approved: true, form: { why: 'ok', count: 2, ok: true, multi: ['x'] } },
     approvalResponse: { ok: true, approved: true },
+    cancelRunResponse: { ok: true, runId: 'run-1' },
     runDetailResponse: {
       run,
       events: sampleEvents(),
@@ -266,6 +273,7 @@ test('sync-companion-contract --check passes and both contract copies agree on f
     ['startRunResponse', 'StartRunResponse'],
     ['approvalDecisionRequest', 'ApprovalDecisionRequest'],
     ['approvalResponse', 'ApprovalResponse'],
+    ['cancelRunResponse', 'CancelRunResponse'],
     ['runDetailResponse', 'RunDetailResponse'],
     ['errorResponse', 'ErrorResponse'],
     ['companionQrPayload', 'CompanionQrPayload'],
@@ -414,6 +422,7 @@ test('every non-pair route requires a valid fresh bearer token and /v1/status ne
     ['GET', '/v1/runs'],
     ['GET', '/v1/runs/run-1'],
     ['POST', '/v1/workflows/wf-demo/runs'],
+    ['POST', '/v1/runs/run-1/cancel'],
     ['POST', '/v1/runs/run-1/approvals/approve'],
     ['DELETE', '/v1/session'],
   ];
@@ -636,9 +645,15 @@ test('POST /v1/workflows/:id/runs guards existence, answer keys, choice values, 
   h.deps.startWorkflow = () => { throw new Error('Another workflow can write to this project or an overlapping folder. Wait for it to finish or stop it first.'); };
   assert.equal(h.req('POST', '/v1/workflows/wf-demo/runs', { token, body: { answers: {} } }).status, 409);
 
-  // Fill-time validation errors map to 400; unexpected pipeline failures stay generic 500s.
+  // Typed fill-time file/answer validation errors map to 400, even when their text does not match
+  // an old message heuristic; unexpected pipeline failures stay generic 500s.
+  h.deps.startWorkflow = () => { throw new RunInputError('"Spec": EACCES: permission denied, open "/secret/spec.md"'); };
+  const fileError = h.req('POST', '/v1/workflows/wf-demo/runs', { token, body: { answers: {} } });
+  assert.equal(fileError.status, 400);
+  assert.match((fileError.body as { error: string }).error, /Spec/);
   h.deps.startWorkflow = () => { throw new Error('"Task": {{filePath}} answer "nope.txt" does not exist'); };
-  assert.equal(h.req('POST', '/v1/workflows/wf-demo/runs', { token, body: { answers: {} } }).status, 400);
+  const untagged = h.req('POST', '/v1/workflows/wf-demo/runs', { token, body: { answers: {} } });
+  assert.equal(untagged.status, 500, 'plain pipeline errors are not guessed into 400s');
   h.deps.startWorkflow = () => { throw new Error('boom with secret-like detail'); };
   const failure = h.req('POST', '/v1/workflows/wf-demo/runs', { token, body: { answers: {} } });
   assert.equal(failure.status, 500);
@@ -654,6 +669,38 @@ test('POST /v1/workflows/:id/runs caps body size before parsing', () => {
 });
 
 // ── Router: approvals ────────────────────────────────────────────────────────────────────────────
+
+test('POST /v1/runs/:id/cancel aborts active runs and rejects missing or finished runs', () => {
+  const h = harness();
+  const { token } = h.pair();
+  h.runs.set('run-1', waitingRun());
+
+  const res = h.req('POST', '/v1/runs/run-1/cancel', { token });
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.body, { ok: true, runId: 'run-1' });
+  assert.deepEqual(h.cancelled, ['run-1']);
+
+  // Unknown run id is 404; a finished record is 409 without touching the engine.
+  assert.equal(h.req('POST', '/v1/runs/run-missing/cancel', { token }).status, 404);
+  const finished = waitingRun('run-finished');
+  finished.status = 'succeeded';
+  h.runs.set('run-finished', finished);
+  const conflict = h.req('POST', '/v1/runs/run-finished/cancel', { token });
+  assert.equal(conflict.status, 409);
+  assert.match((conflict.body as { error: string }).error, /not active/i);
+  assert.equal(h.cancelled.includes('run-finished'), false);
+
+  // A record still marked running after the engine dropped it also maps to 409.
+  h.deps.cancelRun = () => false;
+  assert.equal(h.req('POST', '/v1/runs/run-1/cancel', { token }).status, 409);
+
+  // Unexpected engine errors become a generic 500; wrong method stays 405.
+  h.deps.cancelRun = () => { throw new Error('secret detail'); };
+  const failure = h.req('POST', '/v1/runs/run-1/cancel', { token });
+  assert.equal(failure.status, 500);
+  assert.equal(JSON.stringify(failure.body).includes('secret detail'), false);
+  assert.equal(h.req('GET', '/v1/runs/run-1/cancel', { token }).status, 405);
+});
 
 test('POST approvals validates the form before consuming the resolver and blocks incomplete file fields', () => {
   const h = harness();
@@ -741,7 +788,7 @@ test('approvals 404 for missing runs/nodes, stopped nodes, nodes not waiting, an
 
 // ── Host selection ───────────────────────────────────────────────────────────────────────────────
 
-test('hostCandidates prefers private non-virtual IPv4 and excludes link-local and virtual interfaces', () => {
+test('hostCandidates returns only private non-virtual IPv4 addresses and excludes public/link-local/virtual interfaces', () => {
   const candidates = hostCandidates({
     lo0: [{ address: '127.0.0.1', family: 'IPv4', internal: true }],
     utun0: [{ address: '10.8.0.2', family: 'IPv4', internal: false }],
@@ -754,10 +801,18 @@ test('hostCandidates prefers private non-virtual IPv4 and excludes link-local an
     ],
     en1: [{ address: '203.0.113.5', family: 4, internal: false }],
     en2: [{ address: '192.168.1.20', family: 'IPv4', internal: false }],
+    en3: [{ address: '100.64.1.5', family: 'IPv4', internal: false }],
   });
-  assert.deepEqual(candidates, ['192.168.1.20', '203.0.113.5']);
+  assert.deepEqual(candidates, ['192.168.1.20']);
   assert.deepEqual(hostCandidates({ lo0: [{ address: '127.0.0.1', family: 'IPv4', internal: true }] }), []);
   assert.deepEqual(hostCandidates({ utun1: [{ address: '10.0.0.5', family: 'IPv4', internal: false }] }), []);
+  // A desktop with only public/CGNAT addressing has no pairing candidate; enabling reports the no-LAN error.
+  assert.deepEqual(hostCandidates({
+    en0: [
+      { address: '203.0.113.5', family: 'IPv4', internal: false },
+      { address: '100.64.1.5', family: 'IPv4', internal: false },
+    ],
+  }), []);
 });
 
 // ── Preferences & store ──────────────────────────────────────────────────────────────────────────
@@ -932,6 +987,31 @@ test('store.tailEvents caps the omitted tail at 5000 events and marks truncation
     const cursor = store.tailEvents('run-1', 5002);
     assert.deepEqual(cursor.events.map((event) => event.seq), [5003, 5004]);
     assert.equal(cursor.truncated, false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('store.tailEvents caps a sinceSeq backlog to the newest 5000 events and marks the gap', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orc-companion-tail-'));
+  try {
+    const store = createStore(dir);
+    const eventsFile = path.join(dir, 'runs', 'run-1.events.jsonl');
+    const lines = Array.from({ length: 5005 }, (_, index) => JSON.stringify(eventLine(index + 1))).join('\n');
+    fs.writeFileSync(eventsFile, `${lines}\n`);
+    const backlog = store.tailEvents('run-1', 0);
+    assert.equal(backlog.events.length, 5000);
+    assert.equal(backlog.events[0].seq, 6);
+    assert.equal(backlog.events.at(-1)!.seq, 5005);
+    assert.equal(backlog.truncated, true);
+    assert.equal(backlog.earliestSeq, 6);
+
+    // Exactly within the cap remains an ordinary non-truncated cursor response.
+    const exact = store.tailEvents('run-1', 5);
+    assert.equal(exact.events.length, 5000);
+    assert.equal(exact.events[0].seq, 6);
+    assert.equal(exact.truncated, false);
+    assert.equal('earliestSeq' in exact, false);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

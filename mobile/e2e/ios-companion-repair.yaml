@@ -1,0 +1,27 @@
+appId: dev.orc.companion
+---
+# Tandem mobile companion smoke, part 4: pair again with a freshly regenerated desktop code,
+# confirm the new session reaches the desktop, and verify it in Settings.
+# ORC_PAIR_LINK, ORC_DEVICE_LABEL and ORC_HOST_PORT are supplied by e2e/mobile-companion.e2e.ts.
+- launchApp
+- extendedWaitUntil:
+    visible: "Pair with Orc"
+    timeout: 10000
+- tapOn:
+    id: "pair-device-label"
+- inputText: "${ORC_DEVICE_LABEL}"
+- tapOn: "Pair with Orc"
+- openLink: "${ORC_PAIR_LINK}"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "Connected to ${ORC_HOST_PORT}"
+    timeout: 20000
+- tapOn:
+    id: "tab-settings"
+- extendedWaitUntil:
+    visible: "Connection"
+    timeout: 10000
+- assertVisible: "${ORC_HOST_PORT}"
+- assertVisible: "${ORC_DEVICE_LABEL}"

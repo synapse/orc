@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { CameraOff } from 'lucide-react-native';
 import { Linking, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useAndroidKeyboardInset } from '../src/hooks/useKeyboardInset';
 import { createCompanionApi, userMessageForError } from '../src/lib/api';
 import {
   E2E_PAIRING_ENABLED,
@@ -23,6 +24,7 @@ export default function PairScreen() {
   const [deviceLabel, setDeviceLabel] = useState('');
   const [scanError, setScanError] = useState<string | null>(null);
   const [pairing, setPairing] = useState(false);
+  const keyboardInset = useAndroidKeyboardInset(true);
   const processingRef = useRef(false);
 
   const handleScanned = useCallback(async (data: string) => {
@@ -88,11 +90,11 @@ export default function PairScreen() {
 
   return (
     <Screen>
-      <View style={styles.container}>
+      <View style={[styles.container, keyboardInset > 0 ? { paddingBottom: spacing.lg + keyboardInset } : null]}>
         <View style={styles.header}>
           <Text style={styles.title}>Pair with Orc</Text>
           <Text style={styles.subtitle}>
-            Scan the pairing QR code from Orc on your desktop (Automations → Companion).
+            Scan the pairing QR code from Orc on your desktop (Preferences → Companion).
           </Text>
         </View>
 

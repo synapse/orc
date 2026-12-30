@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ProjectSummary } from '../contract';
 import { isUnauthorizedError, userMessageForError, type CompanionApi } from '../lib/api';
+import { createRequestGate } from '../lib/polling';
 
 export interface ProjectsState {
   projects: ProjectSummary[];
@@ -16,22 +17,24 @@ export function useProjects(api: CompanionApi | null, onUnauthorized: () => void
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const mountedRef = useRef(true);
+  const gateRef = useRef(createRequestGate());
   useEffect(() => () => { mountedRef.current = false; }, []);
 
   const load = useCallback(async (manual = false) => {
     if (!api) return;
+    const token = gateRef.current.next();
     if (manual) setRefreshing(true);
     try {
       const response = await api.projects();
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || !gateRef.current.isCurrent(token)) return;
       setProjects(response.projects);
       setError(null);
     } catch (caught) {
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || !gateRef.current.isCurrent(token)) return;
       if (isUnauthorizedError(caught)) onUnauthorized();
       setError(userMessageForError(caught));
     } finally {
-      if (mountedRef.current) {
+      if (mountedRef.current && gateRef.current.isCurrent(token)) {
         setLoading(false);
         setRefreshing(false);
       }
@@ -39,6 +42,7 @@ export function useProjects(api: CompanionApi | null, onUnauthorized: () => void
   }, [api, onUnauthorized]);
 
   useEffect(() => {
+    gateRef.current.invalidate();
     setLoading(true);
     setProjects([]);
     setError(null);

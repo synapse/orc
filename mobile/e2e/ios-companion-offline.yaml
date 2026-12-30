@@ -1,0 +1,11 @@
+appId: dev.orc.companion
+---
+# Tandem mobile companion smoke, part 2: the desktop companion listener is stopped before
+# launch. The stored session survives, so Runs shows the disconnected banner and retries.
+- launchApp
+- extendedWaitUntil:
+    visible: "Disconnected from .*"
+    timeout: 20000
+- assertVisible:
+    id: "connection-banner"
+- assertVisible: "No answer yet. Retrying…"

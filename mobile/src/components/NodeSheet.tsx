@@ -1,11 +1,13 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import * as Clipboard from 'expo-clipboard';
+import { Check, Copy, X } from 'lucide-react-native';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { X } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NodeRun, RunEvent, RunRecord } from '../contract';
 import {
   formatLogText,
   formatRecordEntries,
+  formatRecordText,
   isApprovalWaiting,
   isStoppedWaiting,
   nodeLogEvents,
@@ -14,6 +16,7 @@ import {
 import { formatNodeDuration, nodeStatusLabel } from '../lib/time';
 import { nodeStatusColor, radius, spacing, tint, type ThemeColors } from '../theme';
 import { fonts, useTheme } from '../theme-context';
+import { useAndroidKeyboardInset } from '../hooks/useKeyboardInset';
 import { ApprovalControls } from './ApprovalControls';
 import { Button, MonoText, Notice, StatusChip } from './ui';
 
@@ -51,10 +54,50 @@ export function NodeSheet({
   const stoppedWaiting = isStoppedWaiting(node);
   const inputs = formatRecordEntries(node?.inputs);
   const outputs = formatRecordEntries(node?.outputs);
+  const inputsText = formatRecordText(inputs);
+  const outputsText = formatRecordText(outputs);
+  const [copied, setCopied] = useState<string | null>(null);
+  const keyboardInset = useAndroidKeyboardInset(visible && nodeId !== null);
+
+  // Keep the confirmation visible until another copy or until the sheet closes. A timed
+  // reset can disappear before slow input/accessibility tools observe it.
+  useEffect(() => {
+    setCopied(null);
+  }, [nodeId, visible]);
+
+  const copyText = async (key: string, text: string) => {
+    if (!text) return;
+    try {
+      await Clipboard.setStringAsync(text);
+      setCopied(key);
+    } catch {
+      // Clipboard can be unavailable briefly while the app is backgrounded; leave the label unchanged.
+    }
+  };
+
+  const copyButton = (key: string, label: string, text: string, testID: string) => {
+    const done = copied === key;
+    return (
+      <Button
+        label={done ? 'Copied' : 'Copy'}
+        accessibilityLabel={done ? 'Copied' : `Copy ${label}`}
+        onPress={() => { void copyText(key, text); }}
+        variant="secondary"
+        small
+        testID={testID}
+        icon={done
+          ? <Check size={14} color={colors.onSecondary} />
+          : <Copy size={14} color={colors.onSecondary} />}
+      />
+    );
+  };
 
   return (
     <Modal visible={visible && nodeId !== null} transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView
+        style={[styles.overlay, keyboardInset > 0 ? { paddingBottom: keyboardInset } : null]}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close node details" />
         <SafeAreaView edges={['bottom']} style={styles.sheet}>
           <View style={styles.sheetHeader}>
@@ -106,7 +149,10 @@ export function NodeSheet({
 
             {inputs.length > 0 ? (
               <View style={styles.section}>
-                <Text style={styles.sectionLabel}>Inputs</Text>
+                <View style={styles.sectionHeader}>
+                  <Text style={styles.sectionLabel}>Inputs</Text>
+                  {copyButton('inputs', 'inputs', inputsText, 'copy-inputs')}
+                </View>
                 {inputs.map((entry) => (
                   <View key={entry.key} style={styles.recordBlock}>
                     <Text style={styles.recordKey}>{entry.key}</Text>
@@ -118,7 +164,10 @@ export function NodeSheet({
 
             {outputs.length > 0 ? (
               <View style={styles.section}>
-                <Text style={styles.sectionLabel}>Outputs</Text>
+                <View style={styles.sectionHeader}>
+                  <Text style={styles.sectionLabel}>Outputs</Text>
+                  {copyButton('outputs', 'outputs', outputsText, 'copy-outputs')}
+                </View>
                 {outputs.map((entry) => (
                   <View key={entry.key} style={styles.recordBlock}>
                     <Text style={styles.recordKey}>{entry.key}</Text>
@@ -129,7 +178,10 @@ export function NodeSheet({
             ) : null}
 
             <View style={styles.section}>
-              <Text style={styles.sectionLabel}>Log tail</Text>
+              <View style={styles.sectionHeader}>
+                <Text style={styles.sectionLabel}>Log tail</Text>
+                {logText ? copyButton('log', 'log', logText, 'copy-log') : null}
+              </View>
               {historyTruncated ? (
                 <Notice tone="warning">
                   Earlier events were truncated; showing the most recent events returned by Orc.
@@ -180,6 +232,7 @@ function createStyles(colors: ThemeColors) {
     sheetScroll: { flexGrow: 0 },
     sheetContent: { padding: spacing.lg, gap: spacing.lg, paddingBottom: spacing.xl },
     section: { gap: spacing.sm },
+    sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
     sectionLabel: {
       color: colors.muted,
       fontSize: 11,

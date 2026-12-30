@@ -65,6 +65,7 @@ interface Recorder {
   errors: Error[];
   approvals: { runId: string; nodeId: string; approved: boolean }[];
   started: { workflow: Workflow; answers: Record<string, string> }[];
+  cancelled: string[];
 }
 
 function makeServer(options: {
@@ -73,6 +74,11 @@ function makeServer(options: {
   maxBodyBytes?: number;
   failListDevices?: boolean;
   listDevicesThrows?: Error;
+  headersTimeout?: number;
+  requestTimeout?: number;
+  keepAliveTimeout?: number;
+  connectionsCheckingInterval?: number;
+  maxConnections?: number;
 } = {}) {
   const rec: Recorder = {
     devices: [],
@@ -80,6 +86,7 @@ function makeServer(options: {
     errors: [],
     approvals: [],
     started: [],
+    cancelled: [],
   };
   const events = sampleEvents;
   const index: CompanionRunIndexEntry[] = [{
@@ -124,9 +131,18 @@ function makeServer(options: {
     resolveApproval: (runId, nodeId, decision) => {
       rec.approvals.push({ runId, nodeId, approved: decision.approved });
     },
+    cancelRun: (runId) => {
+      rec.cancelled.push(runId);
+      return runId === 'run-1';
+    },
     ...(options.port !== undefined ? { port: options.port } : {}),
     ...(options.defaultPort !== undefined ? { defaultPort: options.defaultPort } : {}),
     ...(options.maxBodyBytes !== undefined ? { maxBodyBytes: options.maxBodyBytes } : {}),
+    ...(options.headersTimeout !== undefined ? { headersTimeout: options.headersTimeout } : {}),
+    ...(options.requestTimeout !== undefined ? { requestTimeout: options.requestTimeout } : {}),
+    ...(options.keepAliveTimeout !== undefined ? { keepAliveTimeout: options.keepAliveTimeout } : {}),
+    ...(options.connectionsCheckingInterval !== undefined ? { connectionsCheckingInterval: options.connectionsCheckingInterval } : {}),
+    ...(options.maxConnections !== undefined ? { maxConnections: options.maxConnections } : {}),
     onError: (error) => { rec.errors.push(error instanceof Error ? error : new Error(String(error))); },
   };
   const server = createCompanionServer(deps);
@@ -469,11 +485,23 @@ test('source wiring: companion IPC handlers, preload bridge, and api types are c
     main,
     /resolveApproval: \(runId, nodeId, decision\) => \{[\s\S]*?const resolve = approvals\.get\(key\);[\s\S]*?approvals\.delete\(key\);[\s\S]*?resolve\(decision\);/,
   );
+  // Cancelling reuses the active run abort controller, not a parallel stop mechanism.
+  assert.match(
+    main,
+    /cancelRun: \(runId\) => \{[\s\S]*?const entry = active\.get\(runId\);[\s\S]*?if \(!entry\) return false;[\s\S]*?entry\.ac\.abort\(\);[\s\S]*?return true;/,
+  );
 
-  // Smoke uses an ephemeral port and never autostarts; normal launches autostart only when enabled.
-  assert.match(main, /process\.env\.ORC_SMOKE \? \{ port: 0 \} : \{\}/);
+  // Smoke uses a free port (or ephemeral fallback) and never autostarts; normal launches autostart only when enabled.
+  assert.match(main, /process\.env\.ORC_SMOKE \? \{ port: Number\(process\.env\.ORC_SMOKE_COMPANION_PORT \?\? 0\) \} : \{\}/);
   assert.match(main, /if \(!process\.env\.ORC_SMOKE && !quitting && store\.getPreferences\(\)\.companion\.enabled\)/);
   assert.match(main, /issuePairingCode\(companionPairing\)/);
+
+  // The smoke runner reserves one port for the whole Electron process so toggling companion mode
+  // does not strand a paired phone's saved baseUrl on the previous ephemeral port.
+  const smokeRunner = readFileSync(new URL('../scripts/smoke.mjs', import.meta.url), 'utf8');
+  assert.match(smokeRunner, /probe\.listen\(0, '0\.0\.0\.0'/);
+  assert.match(smokeRunner, /const companionPort = await findFreePort\(\);/);
+  assert.match(smokeRunner, /ORC_SMOKE_COMPANION_PORT: String\(companionPort\)/);
 
   // No request secrets are logged in the server or main wiring.
   const serverSource = readFileSync(new URL('src/main/companion-server.ts', root), 'utf8');
@@ -482,8 +510,70 @@ test('source wiring: companion IPC handlers, preload bridge, and api types are c
   assert.equal(/access-control-allow/i.test(main), false, 'no CORS headers');
 });
 
+test('server: stalled requests time out instead of holding a socket forever', async () => {
+  const { server } = makeServer({
+    port: 0,
+    headersTimeout: 100,
+    requestTimeout: 120,
+    keepAliveTimeout: 100,
+    connectionsCheckingInterval: 20,
+  });
+  await server.start();
+  const socket = net.connect({ host: '127.0.0.1', port: server.port() });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      socket.once('connect', () => resolve());
+      socket.once('error', reject);
+    });
+    let received = '';
+    socket.setEncoding('utf8');
+    socket.on('data', (chunk: string) => { received += chunk; });
+    socket.write('POST /v1/pair HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{');
+    const deadline = Date.now() + 2000;
+    while (!received.includes(' 408 ') && socket.readyState !== 'closed' && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    assert.match(received, /^HTTP\/1\.1 408/, 'the server answers a timed-out request with 408');
+  } finally {
+    socket.destroy();
+    await server.stop();
+  }
+});
+
+test('server: excess connections beyond maxConnections are dropped', async () => {
+  const { server } = makeServer({ port: 0, maxConnections: 2, headersTimeout: 5000, requestTimeout: 5000 });
+  await server.start();
+  const sockets = [
+    net.connect({ host: '127.0.0.1', port: server.port() }),
+    net.connect({ host: '127.0.0.1', port: server.port() }),
+  ];
+  const extra = net.connect({ host: '127.0.0.1', port: server.port() });
+  try {
+    await Promise.all(sockets.map((socket) => new Promise<void>((resolve, reject) => {
+      socket.once('connect', () => resolve());
+      socket.once('error', reject);
+    })));
+    const dropped = await new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => resolve(false), 1500);
+      const done = () => { clearTimeout(timer); resolve(true); };
+      extra.once('close', done);
+      extra.once('error', done);
+      if (extra.readyState === 'closed') done();
+    });
+    assert.equal(dropped, true, 'a third connection over the cap is closed');
+  } finally {
+    for (const socket of [...sockets, extra]) socket.destroy();
+    await server.stop();
+  }
+});
+
 test('source wiring: server binds 0.0.0.0 explicitly and drops connections before closing', () => {
   const serverSource = readFileSync(new URL('../src/main/companion-server.ts', import.meta.url), 'utf8');
   assert.match(serverSource, /server\.listen\(requestedPort, '0\.0\.0\.0'\)/);
   assert.match(serverSource, /server\.closeAllConnections\?\.\(\);/);
+  assert.match(serverSource, /server\.headersTimeout = deps\.headersTimeout \?\? COMPANION_HEADERS_TIMEOUT_MS;/);
+  assert.match(serverSource, /server\.requestTimeout = deps\.requestTimeout \?\? COMPANION_REQUEST_TIMEOUT_MS;/);
+  assert.match(serverSource, /server\.keepAliveTimeout = deps\.keepAliveTimeout \?\? COMPANION_KEEP_ALIVE_TIMEOUT_MS;/);
+  assert.match(serverSource, /connectionsCheckingInterval: deps\.connectionsCheckingInterval \?\? COMPANION_CONNECTIONS_CHECKING_INTERVAL_MS/);
+  assert.match(serverSource, /server\.maxConnections = deps\.maxConnections \?\? COMPANION_MAX_CONNECTIONS;/);
 });

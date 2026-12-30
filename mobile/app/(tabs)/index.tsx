@@ -1,11 +1,12 @@
 import { useCallback, useMemo } from 'react';
 import { useRouter } from 'expo-router';
-import { ChevronRight, ListChecks, Activity, ShieldExclamationPoint } from 'lucide-react-native';
+import { ChevronRight, ListChecks, Activity, ShieldExclamationPoint, WifiOff } from 'lucide-react-native';
 import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { RunCard } from '../../src/components/RunCard';
 import { EmptyState, ErrorNotice, ScreenScroll, SectionTitle } from '../../src/components/ui';
 import { useActiveRuns, useRecentRuns } from '../../src/hooks/useRuns';
 import { useNow } from '../../src/hooks/useNow';
+import { connectionState } from '../../src/lib/connection';
 import type { ApprovalBanner } from '../../src/lib/polling';
 import { formatClock } from '../../src/lib/time';
 import { useSession } from '../../src/session';
@@ -38,6 +39,19 @@ export default function RunsScreen() {
   const error = active.error ?? recent.error;
   const empty = activeRuns.length === 0 && recentRuns.length === 0 && active.banners.length === 0;
   const connectedHost = session?.baseUrl.replace(/^http:\/\//, '') ?? '';
+  const activeLast = active.lastUpdatedAt;
+  const recentLast = recent.lastUpdatedAt;
+  const lastUpdatedAt = activeLast !== null && recentLast !== null
+    ? Math.max(activeLast, recentLast)
+    : activeLast ?? recentLast;
+  const connection = connectionState({ error, lastUpdatedAt, now });
+  const subtitle = !connectedHost
+    ? 'Local Orc companion'
+    : connection.kind === 'disconnected'
+      ? `Disconnected from ${connectedHost}`
+      : connection.kind === 'connecting'
+        ? `Connecting to ${connectedHost}…`
+        : `Connected to ${connectedHost}`;
 
   return (
     <ScreenScroll
@@ -52,9 +66,23 @@ export default function RunsScreen() {
       <View style={styles.pageHeader}>
         <View>
           <Text style={styles.pageTitle}>Runs</Text>
-          <Text style={styles.pageSubtitle}>{connectedHost ? `Connected to ${connectedHost}` : 'Local Orc companion'}</Text>
+          <Text style={styles.pageSubtitle}>{subtitle}</Text>
         </View>
       </View>
+
+      {connection.kind === 'disconnected' ? (
+        <View testID="connection-banner" accessibilityRole="alert" style={styles.connectionBanner}>
+          <WifiOff size={16} color={colors.warning} />
+          <View style={styles.connectionBannerBody}>
+            <Text style={styles.connectionBannerTitle}>
+              {connectedHost ? `Disconnected from ${connectedHost}` : 'Disconnected'}
+            </Text>
+            <Text style={styles.connectionBannerText}>
+              {connection.lastSeen ? `Last seen ${connection.lastSeen}. Retrying…` : 'No answer yet. Retrying…'}
+            </Text>
+          </View>
+        </View>
+      ) : null}
 
       {error ? <ErrorNotice message={error} onRetry={() => { void refreshAll(); }} /> : null}
 
@@ -158,6 +186,19 @@ function createStyles(colors: ThemeColors) {
     gap: { gap: spacing.sm },
     muted: { color: colors.muted, fontSize: 13 },
     footerHint: { color: colors.faint, fontSize: 12, textAlign: 'center', marginTop: spacing.sm },
+    connectionBanner: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: spacing.sm,
+      backgroundColor: tint(colors.warning, 0.08),
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: tint(colors.warning, 0.4),
+      borderRadius: radius.md,
+      padding: spacing.md,
+    },
+    connectionBannerBody: { flex: 1, gap: 2 },
+    connectionBannerTitle: { color: colors.warning, fontSize: 13, fontWeight: '600' },
+    connectionBannerText: { color: colors.muted, fontSize: 12, lineHeight: 17 },
     banner: {
       backgroundColor: tint(colors.warning, 0.08),
       borderWidth: StyleSheet.hairlineWidth,

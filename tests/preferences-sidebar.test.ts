@@ -18,20 +18,27 @@ test('ui/sidebar.tsx exports Sidebar and SidebarContent alongside the existing p
   }
 });
 
-test('preferences dialog renders tabs with General, Appearance, Providers and Support sections', () => {
+test('preferences dialog renders tabs with General, Providers, Appearance, Interface, Companion and Support sections', () => {
   assert.doesNotMatch(preferencesSource, /ui\/sidebar/, 'sidebar imports are gone');
   assert.match(preferencesSource, /from '@\/components\/ui\/tabs'/, 'imports shadcn tabs');
   assert.match(preferencesSource, /<TabsList/, 'tab list is rendered');
   assert.match(preferencesSource, /<TabsTrigger/, 'tab triggers are rendered');
-  for (const section of ['general', 'appearance', 'providers', 'support']) {
+  const tabOrder = ['general', 'providers', 'appearance', 'interface', 'companion', 'support'];
+  for (const section of tabOrder) {
     assert.match(preferencesSource, new RegExp(`preferences-${section}-tab`), `${section} trigger exists`);
     assert.match(preferencesSource, new RegExp(`id="preferences-${section}"`), `${section} section exists`);
     assert.match(preferencesSource, new RegExp(`aria-labelledby="preferences-${section}-tab"`), `${section} panel labelled by its tab`);
   }
+  const sectionList = preferencesSource.slice(preferencesSource.indexOf('const SECTIONS'), preferencesSource.indexOf('];', preferencesSource.indexOf('const SECTIONS')));
+  const listedOrder = [...sectionList.matchAll(/id: '([^']+)'/g)].map((match) => match[1]);
+  assert.deepEqual(listedOrder, tabOrder, 'Providers is the second tab right after General');
+  const panelIds = [...preferencesSource.matchAll(/<section[^>]*id="preferences-([^"]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(panelIds, tabOrder, 'preferences panels follow the tab order');
   assert.match(preferencesSource, /role="tabpanel"/, 'panels carry tabpanel role');
   assert.match(preferencesSource, /hidden=\{tab !== /, 'panels hide inactive sections');
   assert.match(preferencesSource, /initialFocus=\{\(\) => document\.getElementById\('preferences-general-tab'\)/, 'first tab is the initial focus target');
   assert.match(preferencesSource, /<AppearancePreferences/, 'appearance panel is rendered');
+  assert.match(preferencesSource, /<CompanionPreferences/, 'companion panel is rendered');
   assert.match(preferencesSource, /<SupportPreferences/, 'support panel is rendered');
   assert.doesNotMatch(preferencesSource, /preferences-nav-/, 'sidebar nav ids are gone');
   assert.doesNotMatch(preferencesSource, /aria-current=/, 'aria-current nav pattern is gone');

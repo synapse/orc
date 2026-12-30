@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import { z } from 'zod';
 import { fillAsks, findAskDefinitions } from './asks.ts';
 import { validateFormAnswers } from './engine.ts';
+import { RunInputError } from './fileInputs.ts';
 import type { ProjectSummary } from './projects.ts';
 import type { ApprovalForm, RunEvent, RunRecord, RunStatus, Workflow } from './schema.ts';
 import {
@@ -151,6 +152,8 @@ export interface CompanionDeps {
   isWorkflowActive: (id: string) => boolean;
   startWorkflow: (workflow: Workflow, answers: Record<string, string>) => string;
   resolveApproval: (runId: string, nodeId: string, decision: CompanionApprovalDecision) => void;
+  /** Abort an active run; false when the run is not active in the engine any more. */
+  cancelRun: (runId: string) => boolean;
 }
 
 export interface CompanionHttpRequest {
@@ -229,7 +232,7 @@ function splitPath(raw: string): { pathname: string; query: string } {
   return q < 0 ? { pathname: raw, query: '' } : { pathname: raw.slice(0, q), query: raw.slice(q + 1) };
 }
 
-type RouteName = 'status' | 'projects' | 'workflow' | 'workflow-runs' | 'runs' | 'run' | 'approval' | 'session';
+type RouteName = 'status' | 'projects' | 'workflow' | 'workflow-runs' | 'runs' | 'run' | 'cancel-run' | 'approval' | 'session';
 const ROUTES: { name: RouteName; method: string; pattern: RegExp }[] = [
   { name: 'status', method: 'GET', pattern: /^\/v1\/status$/ },
   { name: 'projects', method: 'GET', pattern: /^\/v1\/projects$/ },
@@ -237,6 +240,7 @@ const ROUTES: { name: RouteName; method: string; pattern: RegExp }[] = [
   { name: 'workflow-runs', method: 'POST', pattern: /^\/v1\/workflows\/([\w-]+)\/runs$/ },
   { name: 'runs', method: 'GET', pattern: /^\/v1\/runs$/ },
   { name: 'run', method: 'GET', pattern: /^\/v1\/runs\/([\w-]+)$/ },
+  { name: 'cancel-run', method: 'POST', pattern: /^\/v1\/runs\/([\w-]+)\/cancel$/ },
   { name: 'approval', method: 'POST', pattern: /^\/v1\/runs\/([\w-]+)\/approvals\/([\w-]+)$/ },
   { name: 'session', method: 'DELETE', pattern: /^\/v1\/session$/ },
 ];
@@ -325,13 +329,14 @@ function isPrivateIpv4(octets: number[]): boolean {
 }
 
 /**
- * Ordered LAN IPv4 candidates: private non-virtual addresses first, then any other non-internal
- * IPv4. Link-local (169.254/16), loopback, unspecified, and virtual/tunnel interfaces are excluded.
- * IPv4 only in the MVP; IPv6 is a documented limitation.
+ * Ordered LAN IPv4 candidates: private RFC1918, non-virtual addresses only. The server binds
+ * 0.0.0.0, so advertising a public or carrier-NAT address in the pairing QR would invite the phone
+ * to connect outside the trusted Wi-Fi/LAN the feature is documented for. Link-local (169.254/16),
+ * loopback, unspecified, and virtual/tunnel interfaces are excluded. IPv4 only in the MVP; IPv6 is
+ * a documented limitation.
  */
 export function hostCandidates(interfaces: NetworkInterfacesLike): string[] {
-  const privateHosts: string[] = [];
-  const otherHosts: string[] = [];
+  const candidates: string[] = [];
   const seen = new Set<string>();
   for (const [name, infos] of Object.entries(interfaces)) {
     const lower = name.toLowerCase();
@@ -341,15 +346,13 @@ export function hostCandidates(interfaces: NetworkInterfacesLike): string[] {
       if (!(info.family === 'IPv4' || info.family === 4)) continue;
       const octets = ipv4Octets(info.address);
       if (!octets) continue;
-      if (octets[0] === 169 && octets[1] === 254) continue;
-      if (octets[0] === 127 || octets[0] === 0) continue;
+      if (!isPrivateIpv4(octets)) continue;
       if (seen.has(info.address)) continue;
       seen.add(info.address);
-      if (isPrivateIpv4(octets)) privateHosts.push(info.address);
-      else otherHosts.push(info.address);
+      candidates.push(info.address);
     }
   }
-  return [...privateHosts, ...otherHosts];
+  return candidates;
 }
 
 // ── Route handlers ───────────────────────────────────────────────────────────────────────────────
@@ -485,12 +488,24 @@ function handleStartRun(deps: CompanionDeps, workflowId: string, request: Compan
     if (/another workflow can write|already running|already active/i.test(message)) {
       return { status: 409, body: { error: message.slice(0, 300) } };
     }
-    if (/answer for|ask variable|\{\{(?:fileRead|filePath)\}\}|does not exist|cannot find|only reads|caps files/i.test(message)) {
+    if (error instanceof RunInputError) {
       return { status: 400, body: { error: message.slice(0, 300) } };
     }
     return { status: 500, body: { error: 'Could not start the run' } };
   }
   return ok({ runId });
+}
+
+function handleCancelRun(deps: CompanionDeps, runId: string): CompanionResponse {
+  let record: RunRecord;
+  try { record = deps.getRun(runId); }
+  catch { return notFound('Run not found'); }
+  if (record.status !== 'running') return { status: 409, body: { error: 'Run is not active' } };
+  let cancelled = false;
+  try { cancelled = deps.cancelRun(runId); }
+  catch { return { status: 500, body: { error: 'Could not cancel the run' } }; }
+  if (!cancelled) return { status: 409, body: { error: 'Run is not active' } };
+  return ok({ ok: true, runId });
 }
 
 function handleApproval(deps: CompanionDeps, runId: string, nodeId: string, request: CompanionHttpRequest): CompanionResponse {
@@ -565,6 +580,8 @@ export function handleCompanionRequest(deps: CompanionDeps, request: CompanionHt
       return handleRunsList(deps, query);
     case 'run':
       return handleRunDetail(deps, route.params[0], query);
+    case 'cancel-run':
+      return handleCancelRun(deps, route.params[0]);
     case 'approval':
       return handleApproval(deps, route.params[0], route.params[1], request);
     case 'session':

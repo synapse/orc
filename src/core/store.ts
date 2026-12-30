@@ -525,10 +525,11 @@ export function createStore(dir: string) {
     },
     /**
      * Companion polling tail. Omitted `sinceSeq` returns the newest retained MAX_EVENTS events with
-     * `truncated` when older events were omitted. With `sinceSeq=N`, scans forward and returns events
-     * with `seq > N`; if the first returned event skips sequence numbers the response is marked
-     * `truncated` with `earliestSeq` so the phone can reset its cursor. A partial trailing line from
-     * an interrupted append is ignored.
+     * `truncated` when older events were omitted. With `sinceSeq=N`, scans forward and returns the
+     * newest MAX_EVENTS events with `seq > N`; if that skips events (the cursor is older than the
+     * retained cap or the file has a sequence gap) the response is marked `truncated` with
+     * `earliestSeq` so the phone can reset its cursor. A partial trailing line from an interrupted
+     * append is ignored.
      */
     tailEvents: (id: string, sinceSeq?: number): { events: RunEvent[]; earliestSeq?: number; truncated: boolean } => {
       const f = path.join(runDir, `${safe(id)}.events.jsonl`);
@@ -549,9 +550,23 @@ export function createStore(dir: string) {
         const tail = truncated ? events.slice(-MAX_EVENTS) : events;
         return { events: tail, truncated, ...(tail.length ? { earliestSeq: tail[0].seq } : {}) };
       }
-      const events: RunEvent[] = [];
-      scanEventLines(f, (event) => { if (event.seq > sinceSeq) events.push(event); });
-      const truncated = events.length > 0 && events[0].seq > sinceSeq + 1;
+      // Keep only the newest MAX_EVENTS matches in a ring so a long backlog cannot make the scan
+      // build an unbounded array or send a multi-megabyte response.
+      const ring: RunEvent[] = [];
+      let write = 0;
+      let matched = 0;
+      scanEventLines(f, (event) => {
+        if (event.seq <= sinceSeq) return;
+        matched += 1;
+        if (ring.length < MAX_EVENTS) {
+          ring.push(event);
+          return;
+        }
+        ring[write] = event;
+        write = (write + 1) % MAX_EVENTS;
+      });
+      const events = ring.length < MAX_EVENTS ? ring : [...ring.slice(write), ...ring.slice(0, write)];
+      const truncated = matched > MAX_EVENTS || (events.length > 0 && events[0].seq > sinceSeq + 1);
       return { events, truncated, ...(truncated ? { earliestSeq: events[0].seq } : {}) };
     },
     listRuns: (workflowId?: string) =>

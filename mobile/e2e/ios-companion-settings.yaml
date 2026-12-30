@@ -1,31 +1,55 @@
 appId: dev.orc.companion
 ---
-# Tandem iOS companion smoke, part 2: the paired session survives an app relaunch,
-# Settings shows the live desktop connection, and Forget revokes this device and returns to Pair.
-# ORC_HOST_PORT is supplied by e2e/ios-companion.e2e.ts from the desktop's bound companion address.
+# Tandem mobile companion smoke, part 3: the paired session survives relaunches and an offline
+# stretch, Settings shows the live desktop connection, local notifications can be toggled on
+# (and turned back off), and pairing a different desktop replaces the saved session.
+# ORC_HOST_PORT and ORC_DEVICE_LABEL are supplied by e2e/mobile-companion.e2e.ts.
 - launchApp
 - extendedWaitUntil:
     visible: "Connected to ${ORC_HOST_PORT}"
-    timeout: 15000
-- tapOn: "Settings, tab.*"
+    timeout: 20000
+- tapOn:
+    id: "tab-settings"
 - extendedWaitUntil:
     visible: "Connection"
     timeout: 10000
 - assertVisible: "Desktop host"
 - assertVisible: "${ORC_HOST_PORT}"
-- assertVisible: "iOS Smoke Phone"
+- assertVisible: "${ORC_DEVICE_LABEL}"
 - extendedWaitUntil:
     visible: "Companion mode"
     timeout: 10000
 - extendedWaitUntil:
     visible: "On"
     timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "notifications-toggle"
+    direction: DOWN
+- assertVisible: "Run notifications"
 - tapOn:
-    id: "forget-device-button"
+    id: "notifications-toggle"
+- tapOn:
+    text: "Allow"
+    optional: true
 - extendedWaitUntil:
-    visible: "Forget this device?"
+    visible: "Background checks run when .*"
+    timeout: 10000
+- tapOn:
+    id: "notifications-toggle"
+- extendedWaitUntil:
+    notVisible: "Background checks run when .*"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "pair-different-button"
+    direction: UP
+- tapOn:
+    id: "pair-different-button"
+- extendedWaitUntil:
+    visible: "Pair a different desktop?"
     timeout: 5000
-- tapOn: "Forget"
+- tapOn: "Pair different desktop"
 - extendedWaitUntil:
     visible: "Pair with Orc"
     timeout: 15000

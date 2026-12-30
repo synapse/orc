@@ -35,10 +35,23 @@ const pairRequest = (baseUrl: string, code: string, label: string) => request(`$
 });
 
 export async function runCompanion(env: SmokeEnv) {
-  const { js, wait, check, click, acceptConfirm, snap } = env;
+  const { js, wait, check, click, press, textClick, acceptConfirm, snap } = env;
 
   await click('[data-testid="nav-rail"] [aria-label="Automations"]');
-  await wait(`document.querySelector('[data-testid="companion-section"]')`, 'companion settings section renders in Automations');
+  await wait(`document.querySelector('input[placeholder="Search automations…"]')`, 'Automations pane opens');
+  await check(`!document.querySelector('[data-testid="companion-section"]') && !document.body.textContent.includes('Allow companion apps on the LAN')`, 'companion settings are not in Automations');
+
+  const closePreferences = async () => {
+    await click('[aria-label="Close preferences"]');
+    await wait(`!document.querySelector('[data-testid="preferences-dialog"]')`, 'preferences dialog closes');
+    // Let the dialog's focus restoration settle before a follow-up modal opens from the native menu.
+    await wait(`document.activeElement?.getAttribute('aria-label') === 'Preferences'`, 'preferences focus returns to its trigger');
+  };
+  await click('[aria-label="Preferences"]');
+  await wait(`document.querySelector('[data-testid="preferences-dialog"][data-open]')`, 'preferences dialog opens');
+  await press('#preferences-companion-tab');
+  await wait(`document.querySelector('#preferences-companion-tab')?.getAttribute('aria-selected') === 'true'`, 'Companion preferences tab opens');
+  await wait(`document.querySelector('#preferences-companion [data-testid="companion-section"]')`, 'companion settings section renders in Preferences');
   await wait(`document.querySelector('[data-testid="companion-enabled"]')`, 'companion toggle renders');
   await wait(`document.querySelector('[data-testid="companion-port"]')?.textContent.includes('8798')`, 'companion port is shown read-only');
   await check(`document.querySelector('[data-testid="companion-enabled"]')?.getAttribute('aria-checked') === 'false'`, 'companion mode is off by default');
@@ -49,11 +62,25 @@ export async function runCompanion(env: SmokeEnv) {
   const initial = await js<CompanionStatus>(`return await window.orc.companionStatus()`);
   if (!initial.hostCandidates.length) {
     console.log('smoke: companion scenario skipped (no LAN IPv4 interface)');
+    await closePreferences();
     return;
   }
 
   const readStatus = () => js<CompanionStatus>(`return await window.orc.companionStatus()`);
   let serverTouched = false;
+
+  const openConnectDialog = async () => {
+    await wait(
+      `document.querySelector('[data-testid="companion-connect"]') && !document.querySelector('[data-testid="companion-connect"]').disabled`,
+      'connect phone button is ready',
+    );
+    await click('[data-testid="companion-connect"]');
+    await wait(`document.querySelector('[data-testid="companion-dialog"]')`, 'pairing QR dialog opens');
+  };
+  const closeConnectDialog = async () => {
+    await textClick('[data-testid="companion-dialog"] [data-testid="dialog-footer"] button', 'Close');
+    await wait(`!document.querySelector('[data-testid="companion-dialog"]')`, 'pairing QR dialog closes');
+  };
 
   const disable = async () => {
     await js(`await window.orc.setCompanionEnabled(false)`);
@@ -63,22 +90,26 @@ export async function runCompanion(env: SmokeEnv) {
   };
 
   try {
-    // ── Enable explicitly through the toggle (smoke uses an ephemeral port 0) ──
+    // ── Enable explicitly through the toggle (smoke uses a reserved free port) ──
     await click('[data-testid="companion-enabled"]');
     serverTouched = true;
     await wait(`document.querySelector('[data-testid="companion-enabled"]')?.getAttribute('aria-checked') === 'true'`, 'companion toggle turns on');
-    await wait(`document.querySelector('[data-testid="companion-qr"]')?.src.startsWith('data:image/png;base64,')`, 'pairing QR renders as a data URL');
+    await openConnectDialog();
+    await wait(
+      `document.querySelector('[data-testid="companion-dialog"] [data-testid="companion-qr"]')?.src.startsWith('data:image/png;base64,')`,
+      'pairing QR renders in the dialog as a data URL',
+    );
     const status1 = await readStatus();
     expect(status1.enabled && status1.listening, 'companion status reports enabled and listening');
-    expect(status1.port > 0, 'ephemeral smoke port is reported as the actual bound port');
+    expect(status1.port > 0, 'reserved smoke port is reported as the actual bound port');
     expect(!!status1.pairing, 'companion:status exposes a valid pairing payload');
     const pairing1 = status1.pairing!;
     expect(pairing1.port === status1.port, 'pairing port matches the bound port');
     expect(status1.hostCandidates.includes(pairing1.host), 'pairing host is one of the LAN candidates');
     expect(!JSON.stringify(status1).includes('tokenHash'), 'status never exposes token hashes');
     await check(
-      `document.querySelector('[data-testid="companion-address"]')?.textContent === ${JSON.stringify(`${pairing1.host}:${pairing1.port}`)}`,
-      'settings show host:port matching the pairing payload',
+      `document.querySelector('[data-testid="companion-dialog"] [data-testid="companion-address"]')?.textContent === ${JSON.stringify(`${pairing1.host}:${pairing1.port}`)}`,
+      'pairing dialog shows host:port matching the pairing payload',
     );
 
     // ── Regenerate before pairing: new code, new QR, old code rejected ──
@@ -123,8 +154,15 @@ export async function runCompanion(env: SmokeEnv) {
     const reused = await pairRequest(base1, pairingRegen.code, 'Reused phone');
     expect(reused.ok && reused.result.status === 401, 'used pairing code cannot be replayed');
     if (reused.ok) expect(!JSON.stringify(reused.result.body).includes(pairingRegen.code), 'replay rejection does not echo the code');
-    await wait(`!document.querySelector('[data-testid="companion-qr"]')`, 'consumed pairing QR disappears from settings', 150);
-    await check(`document.querySelector('[data-testid="companion-no-pairing"]')?.textContent.includes('Regenerate a code')`, 'settings point to Regenerate after single-use pairing');
+    await wait(
+      `!document.querySelector('[data-testid="companion-dialog"] [data-testid="companion-qr"]')`,
+      'consumed pairing QR disappears from the dialog',
+      150,
+    );
+    await check(
+      `document.querySelector('[data-testid="companion-dialog"] [data-testid="companion-no-pairing"]')?.textContent.includes('Regenerate a code')`,
+      'dialog points to Regenerate after single-use pairing',
+    );
 
     await wait(
       `[...document.querySelectorAll('[data-testid="companion-device"]')].some(el => el.textContent.includes('Smoke phone'))`,
@@ -140,7 +178,10 @@ export async function runCompanion(env: SmokeEnv) {
 
     // ── Regenerate a fresh code and pair a second device ──
     await click('[data-testid="companion-regenerate"]');
-    await wait(`document.querySelector('[data-testid="companion-qr"]')?.src.startsWith('data:image/png;base64,')`, 'regenerate draws a fresh pairing QR');
+    await wait(
+      `document.querySelector('[data-testid="companion-dialog"] [data-testid="companion-qr"]')?.src.startsWith('data:image/png;base64,')`,
+      'regenerate draws a fresh pairing QR',
+    );
     await wait(`(await window.orc.companionStatus()).pairing?.code`, 'regenerate issues a second pairing code');
     const status2 = await readStatus();
     const pairing2 = status2.pairing!;
@@ -154,6 +195,7 @@ export async function runCompanion(env: SmokeEnv) {
       'second device appears in the settings list',
       150,
     );
+    await closeConnectDialog();
 
     // ── Revoke removes the phone and invalidates its token immediately ──
     await click('[aria-label="Revoke Smoke phone"]');
@@ -171,6 +213,7 @@ export async function runCompanion(env: SmokeEnv) {
     );
 
     // ── Regenerate an unscanned pre-disable code ──
+    await openConnectDialog();
     await click('[data-testid="companion-regenerate"]');
     await wait(
       `(await window.orc.companionStatus()).pairing?.code && (await window.orc.companionStatus()).pairing.code !== ${JSON.stringify(pairing2.code)}`,
@@ -178,12 +221,13 @@ export async function runCompanion(env: SmokeEnv) {
     );
     const preDisable = (await readStatus()).pairing!;
     expect(!!preDisable && preDisable.code !== pairing2.code, 'pre-disable code is fresh');
+    await closeConnectDialog();
 
     // ── Disable stops the listener and clears the QR, but leaves devices paired ──
     await click('[data-testid="companion-enabled"]');
     await wait(`document.querySelector('[data-testid="companion-enabled"]')?.getAttribute('aria-checked') === 'false'`, 'companion toggle turns off');
     await wait(`!(await window.orc.companionStatus()).listening`, 'disable stops the listener');
-    await wait(`!document.querySelector('[data-testid="companion-qr"]')`, 'disable clears the pairing QR');
+    await wait(`!document.querySelector('[data-testid="companion-connect"]')`, 'disable removes the connect phone action');
     serverTouched = false;
     const statusOff = await readStatus();
     expect(!statusOff.listening && !statusOff.pairing, 'disabled status is not listening and exposes no pairing code');
@@ -198,7 +242,11 @@ export async function runCompanion(env: SmokeEnv) {
     await click('[data-testid="companion-enabled"]');
     serverTouched = true;
     await wait(`document.querySelector('[data-testid="companion-enabled"]')?.getAttribute('aria-checked') === 'true'`, 'companion toggle turns back on');
-    await wait(`document.querySelector('[data-testid="companion-qr"]')?.src.startsWith('data:image/png;base64,')`, 're-enable renders a new pairing QR');
+    await openConnectDialog();
+    await wait(
+      `document.querySelector('[data-testid="companion-dialog"] [data-testid="companion-qr"]')?.src.startsWith('data:image/png;base64,')`,
+      're-enable renders a new pairing QR',
+    );
     await wait(`(await window.orc.companionStatus()).pairing?.code`, 're-enable issues a pairing code');
     const status3 = await readStatus();
     const pairing3 = status3.pairing!;
@@ -214,9 +262,11 @@ export async function runCompanion(env: SmokeEnv) {
     if (dormant.ok) expect(!JSON.stringify(dormant.result.body).includes(token2), 'dormant status response echoes no token');
 
     // ── Always stop the listener before leaving the scenario ──
+    await closeConnectDialog();
     await disable();
     const finalStatus = await readStatus();
     expect(!finalStatus.enabled && !finalStatus.listening && !finalStatus.pairing, 'companion mode is fully off at the end');
+    await closePreferences();
   } finally {
     if (serverTouched) {
       await js(`await window.orc.setCompanionEnabled(false)`).catch(() => {});

@@ -5,6 +5,22 @@ export const RECENT_RUNS_POLL_MS = 10000;
 export const RUN_DETAIL_POLL_MS = 2000;
 export const MAX_LOCAL_TAIL_EVENTS = 5000;
 
+/** Tracks the newest async load so stale responses from earlier polls are ignored. */
+export interface RequestGate {
+  next: () => number;
+  isCurrent: (token: number) => boolean;
+  invalidate: () => void;
+}
+
+export function createRequestGate(): RequestGate {
+  let current = 0;
+  return {
+    next: () => ++current,
+    isCurrent: (token) => token === current,
+    invalidate: () => { current += 1; },
+  };
+}
+
 export interface RunTailState {
   runId: string | null;
   events: RunEvent[];

@@ -100,6 +100,7 @@ export function Button({
   small = false,
   testID,
   icon,
+  accessibilityLabel,
 }: {
   label: string;
   onPress: () => void;
@@ -110,6 +111,7 @@ export function Button({
   small?: boolean;
   testID?: string;
   icon?: ReactNode;
+  accessibilityLabel?: string;
 }) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -127,7 +129,7 @@ export function Button({
       disabled={inactive}
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: inactive, busy }}
       style={({ pressed }) => [
         styles.button,

@@ -9,11 +9,14 @@ export async function runPreferences(env: SmokeEnv) {
 
     await click('[aria-label="Preferences"]');
     await wait(`document.querySelector('[data-testid="preferences-dialog"][data-open]')`, 'preferences open');
-    await check(`document.querySelector('#preferences-general-tab').getAttribute('aria-selected')==='true' && document.querySelector('#preferences-appearance').hidden && document.querySelector('#preferences-providers').hidden && document.querySelector('#preferences-support').hidden`, 'General is the default preferences section');
+    await check(`document.querySelector('#preferences-general-tab').getAttribute('aria-selected')==='true' && document.querySelector('#preferences-appearance').hidden && document.querySelector('#preferences-companion').hidden && document.querySelector('#preferences-providers').hidden && document.querySelector('#preferences-support').hidden`, 'General is the default preferences section');
+    await check(`[...document.querySelectorAll('[data-testid="preferences-tabs"] [role="tab"]')].map((tab) => tab.id).join(',')==='preferences-general-tab,preferences-providers-tab,preferences-appearance-tab,preferences-interface-tab,preferences-companion-tab,preferences-support-tab'`, 'Providers is the second preferences tab right after General');
     await press('#preferences-general-tab');
     await focusWidget('#preferences-general-tab');
     await js(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))`);
-    await wait(`document.activeElement?.id==='preferences-appearance-tab'`, 'ArrowRight moves focus to the Appearance tab');
+    await wait(`document.activeElement?.id==='preferences-providers-tab'`, 'ArrowRight moves focus to the Providers tab');
+    await js(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))`);
+    await wait(`document.activeElement?.id==='preferences-appearance-tab'`, 'ArrowRight moves focus from Providers to Appearance');
     await press('#preferences-providers-tab');
     await wait(`document.querySelector('#preferences-providers-tab').getAttribute('aria-selected')==='true'`, 'Providers section opens');
     await check(`document.querySelector('#preferences-general').hidden && !document.querySelector('#preferences-providers').hidden`, 'only selected preferences panel is visible');

@@ -37,6 +37,9 @@ export async function runChangelogMenu(env: SmokeEnv) {
   clickChangelogMenu(env);
   await wait(`document.querySelectorAll('[data-testid="changelog-dialog"]').length === 1`, 'Changelog... reopens the same dialog');
   await check(`document.querySelector('[data-testid="changelog-markdown"]')?.textContent.includes('Long release note paragraph 80')`, 'the menu reuses the installed version’s rendered notes');
+  // Initial dialog focus lands on the next frame; Escape only reaches the dialog's dismiss
+  // handler once focus is inside it rather than on the inert trigger behind it.
+  await wait(`document.querySelector('[data-testid="changelog-dialog"]')?.contains(document.activeElement)`, 'Changelog dialog takes focus');
   win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
   win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
   await wait(`!document.querySelector('[data-testid="changelog-dialog"]')`, 'Escape hides the changelog');

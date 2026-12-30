@@ -107,16 +107,18 @@ test('drag end resolves collisions only when the toggle is on and is wired to th
   assert.match(view, /onNodeDragStop=\{doc\.onNodeDragStop\}/);
 });
 
-test('Interface is the third preferences section wired to InterfacePreferences', () => {
+test('Interface is the fourth preferences section wired to InterfacePreferences', () => {
   const source = read('../src/renderer/Preferences.tsx');
-  const appearance = source.indexOf("id: 'appearance'");
   const providers = source.indexOf("id: 'providers'");
+  const appearance = source.indexOf("id: 'appearance'");
   const iface = source.indexOf("id: 'interface'");
-  assert.ok(iface > appearance && iface < providers, 'interface sits between appearance and providers');
+  const companion = source.indexOf("id: 'companion'");
+  assert.ok(providers > source.indexOf("id: 'general'") && providers < appearance, 'providers sits right after general');
+  assert.ok(iface > appearance && iface < companion, 'interface sits between appearance and companion');
   assert.match(source, /from '.\/components\/InterfacePreferences\.tsx'/);
   assert.match(source, /id="preferences-interface"/);
   assert.match(source, /<InterfacePreferences \/>/);
-  assert.match(source, /'general' \| 'appearance' \| 'interface' \| 'providers' \| 'support'/);
+  assert.match(source, /'general' \| 'providers' \| 'appearance' \| 'interface' \| 'companion' \| 'support'/);
 });
 
 test('CanvasFlow reads run state in the component body and maps animated edges with runNodes in dependencies', () => {

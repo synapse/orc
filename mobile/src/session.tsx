@@ -1,11 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import { createCompanionApi, type CompanionApi } from './lib/api';
 import { SESSION_STORAGE_KEY, parseStoredSession, serializeStoredSession, type StoredSession } from './lib/session';
-
-const SECURE_STORE_OPTIONS: SecureStore.SecureStoreOptions = {
-  keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
-};
+import { createSessionMutationQueue } from './lib/session-queue';
+import { SECURE_STORE_OPTIONS } from './storage';
 
 export const REAUTH_MESSAGE =
   'Your session expired or this device was revoked. Scan the QR code in Orc on your desktop to pair again.';
@@ -17,7 +15,7 @@ interface SessionContextValue {
   reauthMessage: string | null;
   saveSession: (session: StoredSession) => Promise<void>;
   clearLocalSession: () => Promise<void>;
-  requireReauth: () => void;
+  requireReauth: () => Promise<void>;
   clearReauthMessage: () => void;
 }
 
@@ -27,6 +25,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [session, setSession] = useState<StoredSession | null>(null);
   const [reauthMessage, setReauthMessage] = useState<string | null>(null);
+  const mutationsRef = useRef<ReturnType<typeof createSessionMutationQueue> | null>(null);
+  if (!mutationsRef.current) {
+    mutationsRef.current = createSessionMutationQueue({
+      write: async (value) => {
+        await SecureStore.setItemAsync(SESSION_STORAGE_KEY, value, SECURE_STORE_OPTIONS);
+      },
+      remove: async () => {
+        await SecureStore.deleteItemAsync(SESSION_STORAGE_KEY, SECURE_STORE_OPTIONS);
+      },
+    });
+  }
+  const mutations = mutationsRef.current;
 
   useEffect(() => {
     let cancelled = false;
@@ -45,22 +55,28 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const saveSession = useCallback(async (next: StoredSession) => {
-    await SecureStore.setItemAsync(SESSION_STORAGE_KEY, serializeStoredSession(next), SECURE_STORE_OPTIONS);
-    setSession(next);
-    setReauthMessage(null);
-  }, []);
+    await mutations.write(serializeStoredSession(next), () => {
+      setSession(next);
+      setReauthMessage(null);
+    });
+  }, [mutations]);
 
   const clearLocalSession = useCallback(async () => {
-    await SecureStore.deleteItemAsync(SESSION_STORAGE_KEY, SECURE_STORE_OPTIONS);
-    setSession(null);
-    setReauthMessage(null);
-  }, []);
+    await mutations.remove(() => {
+      setSession(null);
+      setReauthMessage(null);
+    });
+  }, [mutations]);
 
-  const requireReauth = useCallback(() => {
+  const requireReauth = useCallback(async () => {
     setReauthMessage(REAUTH_MESSAGE);
     setSession(null);
-    void SecureStore.deleteItemAsync(SESSION_STORAGE_KEY, SECURE_STORE_OPTIONS).catch(() => {});
-  }, []);
+    try {
+      await mutations.removeIfCurrent();
+    } catch {
+      // The in-memory session is already cleared; a storage failure should not keep the app signed in.
+    }
+  }, [mutations]);
 
   const clearReauthMessage = useCallback(() => setReauthMessage(null), []);
 

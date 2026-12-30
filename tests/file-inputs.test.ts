@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FILE_READ_EXTENSIONS, readTextFile, resolveFileReadAnswers, resolveRunInput } from '../src/core/fileInputs.ts';
+import { FILE_READ_EXTENSIONS, RunInputError, readTextFile, resolveFileReadAnswers, resolveRunInput } from '../src/core/fileInputs.ts';
 
 /** {{fileRead}} is limited to Markdown and text; the read enforces that even if a picker filter is bypassed. */
 test('readTextFile reads .md and .txt files as UTF-8, case-insensitively', () => {
@@ -16,6 +16,25 @@ test('readTextFile reads .md and .txt files as UTF-8, case-insensitively', () =>
     fs.writeFileSync(txt, 'plain text');
     assert.equal(readTextFile(txt), 'plain text');
     assert.deepEqual(FILE_READ_EXTENSIONS, ['md', 'txt']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('path inspection failures are typed RunInputErrors instead of raw filesystem exceptions', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orc-fileinputs-'));
+  try {
+    for (const [kind, value] of [['fileRead', 'bad\0.md'], ['filePath', 'bad\0.md']] as const) {
+      assert.throws(
+        () => resolveRunInput(kind, value, dir),
+        (error: unknown) => error instanceof RunInputError,
+        `${kind} wraps invalid-path stat failures`,
+      );
+    }
+    assert.throws(
+      () => readTextFile('bad\0.md'),
+      (error: unknown) => error instanceof RunInputError && /cannot read/.test(error.message),
+    );
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -132,7 +151,11 @@ test('resolveFileReadAnswers swaps a {{fileRead}} path for its contents and leav
     assert.deepEqual(resolveFileReadAnswers(asks, answers, dir), { Spec: '# From disk', Notes: './spec.md', Task: 'typed', Blank: '   ' });
     assert.equal(answers.Spec, './spec.md', 'the collected answers are not mutated');
     assert.deepEqual(resolveFileReadAnswers(asks, { Spec: '  ' }, dir), { Spec: '' }, 'a blank {{fileRead}} answer stays no answer');
-    assert.throws(() => resolveFileReadAnswers(asks, { Spec: 'missing.md' }, dir), /"Spec": \{\{fileRead\}\} cannot find/, 'a missing picked file fails by title');
+    assert.throws(
+      () => resolveFileReadAnswers(asks, { Spec: 'missing.md' }, dir),
+      (error: unknown) => error instanceof RunInputError && /"Spec": \{\{fileRead\}\} cannot find/.test(error.message),
+      'a missing picked file fails by title as a typed input error',
+    );
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

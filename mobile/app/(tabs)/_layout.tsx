@@ -22,6 +22,7 @@ export default function TabsLayout() {
         name="index"
         options={{
           title: 'Runs',
+          tabBarButtonTestID: 'tab-runs',
           tabBarIcon: ({ color }) => <Play size={20} color={color} />,
         }}
       />
@@ -29,6 +30,7 @@ export default function TabsLayout() {
         name="workflows"
         options={{
           title: 'Workflows',
+          tabBarButtonTestID: 'tab-workflows',
           tabBarIcon: ({ color }) => <Workflow size={20} color={color} />,
         }}
       />
@@ -36,6 +38,7 @@ export default function TabsLayout() {
         name="settings"
         options={{
           title: 'Settings',
+          tabBarButtonTestID: 'tab-settings',
           tabBarIcon: ({ color }) => <Settings size={20} color={color} />,
         }}
       />

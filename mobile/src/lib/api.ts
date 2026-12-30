@@ -1,6 +1,7 @@
 import {
   ApprovalDecisionRequest,
   ApprovalResponse,
+  CancelRunResponse,
   ErrorResponse,
   PairRequest,
   PairResponse,
@@ -51,7 +52,7 @@ export interface FetchResponseLike {
 
 export type FetchLike = (
   input: string,
-  init?: { method: string; headers: Record<string, string>; body?: string },
+  init?: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal },
 ) => Promise<FetchResponseLike>;
 
 export interface CompanionApiOptions {
@@ -59,7 +60,11 @@ export interface CompanionApiOptions {
   /** Omitted for the unauthenticated pair call. */
   token?: string;
   fetchImpl?: FetchLike;
+  /** Abort a request that hangs on a slow or unreachable LAN. */
+  timeoutMs?: number;
 }
+
+export const REQUEST_TIMEOUT_MS = 15_000;
 
 export interface RunsQuery {
   status?: 'active' | 'all';
@@ -85,6 +90,7 @@ export function buildApiUrl(
 
 export function createCompanionApi(options: CompanionApiOptions) {
   const { baseUrl, token } = options;
+  const timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
   const fetchImpl: FetchLike = options.fetchImpl
     ?? ((input, init) => fetch(input, init) as unknown as Promise<FetchResponseLike>);
 
@@ -103,22 +109,28 @@ export function createCompanionApi(options: CompanionApiOptions) {
     if (authenticated && token) headers.Authorization = `Bearer ${token}`;
     if (requestOptions.body !== undefined) headers['Content-Type'] = 'application/json';
 
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     let response: FetchResponseLike;
+    let text = '';
     try {
       response = await fetchImpl(buildApiUrl(baseUrl, path, requestOptions.query), {
         method,
         headers,
+        signal: controller.signal,
         ...(requestOptions.body !== undefined ? { body: JSON.stringify(requestOptions.body) } : {}),
       });
-    } catch {
+      try {
+        text = await response.text();
+      } catch {
+        if (controller.signal.aborted) throw new CompanionApiError(OFFLINE_MESSAGE, 'offline');
+        throw new CompanionApiError(INVALID_RESPONSE_MESSAGE, 'invalid-response', response.status);
+      }
+    } catch (caught) {
+      if (caught instanceof CompanionApiError) throw caught;
       throw new CompanionApiError(OFFLINE_MESSAGE, 'offline');
-    }
-
-    let text = '';
-    try {
-      text = await response.text();
-    } catch {
-      throw new CompanionApiError(INVALID_RESPONSE_MESSAGE, 'invalid-response', response.status);
+    } finally {
+      clearTimeout(timer);
     }
 
     let decoded: unknown = undefined;
@@ -183,6 +195,9 @@ export function createCompanionApi(options: CompanionApiOptions) {
         ApprovalResponse,
         { body: validated },
       );
+    },
+    async cancelRun(runId: string) {
+      return request('POST', `/v1/runs/${encodeURIComponent(runId)}/cancel`, CancelRunResponse);
     },
     async deleteSession(): Promise<void> {
       await request('DELETE', '/v1/session', null);

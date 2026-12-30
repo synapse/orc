@@ -5,6 +5,7 @@ import {
   formatEventLine,
   formatLogText,
   formatRecordEntries,
+  formatRecordText,
   formatStructuredValue,
   isApprovalWaiting,
   isStoppedWaiting,
@@ -72,6 +73,14 @@ test('record formatting handles strings, objects, and undefined values', () => {
     { key: 'text', text: 'hi' },
     { key: 'meta', text: '{\n  "n": 1\n}' },
   ]);
+});
+
+test('formatRecordText builds a plain-text clipboard block', () => {
+  assert.equal(formatRecordText([]), '');
+  assert.equal(
+    formatRecordText([{ key: 'text', text: 'hello' }, { key: 'meta', text: '{\n  "n": 1\n}' }]),
+    'text: hello\n\nmeta: {\n  "n": 1\n}',
+  );
 });
 
 test('snapshotNodeTitle prefers name, then type, then id', () => {

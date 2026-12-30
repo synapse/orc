@@ -1,5 +1,5 @@
 import QRCode from 'qrcode';
-import type { CompanionPairing, CompanionQrPayload } from '../../core/companion-contract.ts';
+import type { CompanionDeviceSummary, CompanionPairing, CompanionQrPayload, CompanionStatus } from '../../core/companion-contract.ts';
 
 /** QR payload encoded on the desktop and scanned by the phone (see CompanionQrPayload). */
 export function companionQrPayload(pairing: CompanionPairing): CompanionQrPayload {
@@ -21,4 +21,39 @@ export function companionQrDataUrl(pairing: CompanionPairing): Promise<string> {
 export function formatCompanionTimestamp(iso: string): string {
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? 'Unknown' : date.toLocaleString();
+}
+
+export interface CompanionRefreshSnapshot {
+  status?: CompanionStatus;
+  devices?: CompanionDeviceSummary[];
+  port?: number;
+  /** First rejected request, if any; fulfilled fields are still returned for independent updates. */
+  error?: unknown;
+}
+
+/**
+ * Fetch status, devices and the persisted port independently so one failing IPC call still lets
+ * the others update the settings pane.
+ */
+export async function settleCompanionRefresh(requests: {
+  status: () => Promise<CompanionStatus>;
+  devices: () => Promise<CompanionDeviceSummary[]>;
+  preferences: () => Promise<{ companion: { port: number } }>;
+}): Promise<CompanionRefreshSnapshot> {
+  const [status, devices, preferences] = await Promise.allSettled([
+    requests.status(),
+    requests.devices(),
+    requests.preferences(),
+  ]);
+  const snapshot: CompanionRefreshSnapshot = {};
+  if (status.status === 'fulfilled') snapshot.status = status.value;
+  if (devices.status === 'fulfilled') snapshot.devices = devices.value;
+  if (preferences.status === 'fulfilled') snapshot.port = preferences.value.companion.port;
+  for (const result of [status, devices, preferences]) {
+    if (result.status === 'rejected') {
+      snapshot.error = result.reason;
+      break;
+    }
+  }
+  return snapshot;
 }

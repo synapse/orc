@@ -30,7 +30,9 @@
     "desktop:bundle": "node scripts/desktop-bundle.mjs",
     "test:desktop": "node scripts/desktop-smoke.mjs",
     "check": "npm run typecheck && npm test && npm run build",
-    "smoke:nodes": "tsx scripts/smoke/nodes.ts"
+    "smoke:nodes": "tsx scripts/smoke/nodes.ts",
+    "smoke:android": "node scripts/android-smoke.mjs",
+    "mobile:assets": "node scripts/generate-mobile-assets.mjs"
   },
   "type": "module",
   "dependencies": {

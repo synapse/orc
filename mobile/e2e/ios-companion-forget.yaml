@@ -1,0 +1,26 @@
+appId: dev.orc.companion
+---
+# Tandem mobile companion smoke, part 5: Forget revokes the re-paired device on the desktop
+# and returns the phone to the Pair screen. ORC_HOST_PORT is supplied by the runner.
+- launchApp
+- extendedWaitUntil:
+    visible: "Connected to ${ORC_HOST_PORT}"
+    timeout: 15000
+- tapOn:
+    id: "tab-settings"
+- extendedWaitUntil:
+    visible: "Connection"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "forget-device-button"
+    direction: DOWN
+- tapOn:
+    id: "forget-device-button"
+- extendedWaitUntil:
+    visible: "Forget this device?"
+    timeout: 5000
+- tapOn: "Forget"
+- extendedWaitUntil:
+    visible: "Pair with Orc"
+    timeout: 15000

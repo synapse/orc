@@ -120,6 +120,63 @@ test('offline fetch failures and malformed success bodies map to user-facing err
   assert.equal(userMessageForError('weird'), 'Something went wrong.');
 });
 
+test('a hung request is aborted by the timeout and maps to the offline message', async () => {
+  let signal: AbortSignal | undefined;
+  const api = createCompanionApi({
+    baseUrl: 'http://10.0.0.5:8798',
+    token: 't',
+    timeoutMs: 20,
+    fetchImpl: (_url, init) => {
+      signal = init?.signal;
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+      });
+    },
+  });
+  await assert.rejects(
+    () => api.status(),
+    (error: unknown) => error instanceof CompanionApiError && error.kind === 'offline' && error.message === OFFLINE_MESSAGE,
+  );
+  assert.equal(signal?.aborted, true);
+});
+
+test('a completed request clears its timeout so a later abort does not fire', async () => {
+  let signal: AbortSignal | undefined;
+  const api = createCompanionApi({
+    baseUrl: 'http://10.0.0.5:8798',
+    token: 't',
+    timeoutMs: 20,
+    fetchImpl: async (_url, init) => {
+      signal = init?.signal;
+      return response(200, { version: '1.0.0', companionEnabled: true });
+    },
+  });
+  await api.status();
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.equal(signal?.aborted, false);
+});
+
+test('cancelRun posts to the run cancel endpoint and validates the response', async () => {
+  const { calls, fetchImpl } = mockFetch(response(200, { ok: true, runId: 'run 1' }));
+  const api = createCompanionApi({ baseUrl: 'http://10.0.0.5:8798', token: 'secret-token', fetchImpl });
+  const canceled = await api.cancelRun('run 1');
+  assert.deepEqual(canceled, { ok: true, runId: 'run 1' });
+  assert.equal(calls[0].url, 'http://10.0.0.5:8798/v1/runs/run%201/cancel');
+  assert.equal(calls[0].method, 'POST');
+  assert.equal(calls[0].headers.Authorization, 'Bearer secret-token');
+
+  const conflict = createCompanionApi({
+    baseUrl: 'http://10.0.0.5:8798',
+    token: 'secret-token',
+    fetchImpl: async () => response(409, { error: 'This run has already finished.' }),
+  });
+  await assert.rejects(
+    () => conflict.cancelRun('run-1'),
+    (error: unknown) => error instanceof CompanionApiError && error.kind === 'http' && error.status === 409
+      && error.message === 'This run has already finished.',
+  );
+});
+
 test('approvals and run start send the strict request shapes', async () => {
   const { calls, fetchImpl } = mockFetch((url) => {
     if (url.endsWith('/approvals/approval')) return response(200, { ok: true, approved: false });

@@ -25,7 +25,7 @@ import { isVisibleOn } from './window-bounds.ts';
 import { appleScriptNotification } from './desktop-notification.ts';
 import { Project } from '../core/projects.ts';
 import { assertAnswerKinds, fillAsks, findAskDefinitions } from '../core/asks.ts';
-import { FILE_READ_EXTENSIONS, resolveFileReadAnswers, resolveRunInput } from '../core/fileInputs.ts';
+import { FILE_READ_EXTENSIONS, RunInputError, resolveFileReadAnswers, resolveRunInput } from '../core/fileInputs.ts';
 import { buildAutomation } from '../core/schedule.ts';
 import { buildWebhookTrigger } from '../core/webhook.ts';
 import { clearPairingState, createPairingState, currentPairingCode, hostCandidates, issuePairingCode } from '../core/companion.ts';
@@ -479,7 +479,7 @@ function startRun(doc: unknown, send: (ch: string, v: unknown) => void, options:
       try {
         runInputs[key] = resolveRunInput('filePath', runInputs[key] ?? '', filled.cwd ?? process.cwd());
       } catch (error) {
-        throw new Error(`"${key}": {{filePath}} answer ${(error as Error).message}`);
+        throw new RunInputError(`"${key}": {{filePath}} answer ${(error as Error).message}`);
       }
     }
   }
@@ -719,7 +719,15 @@ const companionServer = createCompanionServer({
     approvals.delete(key);
     resolve(decision);
   },
-  ...(process.env.ORC_SMOKE ? { port: 0 } : {}),
+  cancelRun: (runId) => {
+    const entry = active.get(runId);
+    if (!entry) return false;
+    entry.ac.abort();
+    return true;
+  },
+  // Smoke picks one free port for the whole Electron run so disable/re-enable behaves like the
+  // fixed production port and a phone's stored session can reconnect after the offline flow.
+  ...(process.env.ORC_SMOKE ? { port: Number(process.env.ORC_SMOKE_COMPANION_PORT ?? 0) } : {}),
   defaultPort: store.getPreferences().companion.port,
   onError: (error) => console.error('[companion]', error),
 });
@@ -845,7 +853,7 @@ app.whenReady().then(async () => {
   // rejection would take the whole app down for an optional surface.
   if (!process.env.ORC_SMOKE && !quitting) void webhookServer.start().catch((error) => console.error('[webhook]', error));
   // Companion mode autostarts only when the user enabled it; smoke never autostarts it (the smoke
-  // scenario enables it explicitly through IPC, using an ephemeral port 0).
+  // scenario enables it explicitly through IPC, using a reserved free port or an ephemeral fallback).
   if (!process.env.ORC_SMOKE && !quitting && store.getPreferences().companion.enabled) {
     void companionServer.start().then(() => {
       if (companionServer.isListening() && !currentPairingCode(companionPairing)) issuePairingCode(companionPairing);
