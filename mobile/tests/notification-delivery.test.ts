@@ -278,6 +278,46 @@ test('delivery coordinator renews its persisted lease during a long delivery', a
   assert.equal(lease.raw(), null, 'the renewed lease is released when delivery finishes');
 });
 
+test('delivery coordinator stops when a competitor takes the lease over during renewal', async () => {
+  const state = createState(seededRunning());
+  let raw: string | null = null;
+  const writes: string[] = [];
+  const store: NotificationLeaseStore = {
+    read: async () => raw,
+    write: async (value) => { raw = value; writes.push(value); },
+    remove: async () => { raw = null; },
+  };
+  const presented: LocalNotification[] = [];
+  let now = 10_000;
+  const coordinator = createNotificationDeliveryCoordinator({
+    writer: state.writer,
+    lease: store,
+    getPermission: async () => ({ granted: true }),
+    present: async (notification) => {
+      presented.push(notification);
+      now += 70; // move into the renewal window before the next checkpoint
+    },
+    now: () => now,
+    // After the renewal write (second write), a competitor claims the lease during the settle.
+    wait: async () => {
+      if (writes.length >= 2) raw = serializeNotificationLease({ owner: 'competitor', expiresAt: now + 10_000 });
+    },
+    createOwner: () => 'owner-1',
+    leaseTtlMs: 100,
+    renewWindowMs: 60,
+  });
+
+  const outcome = await coordinator.run({
+    api: {
+      runs: async () => ({ runs: [summary({ waitingNodeIds: ['a', 'b'] })] }),
+    } as unknown as CompanionApi,
+    isCurrent: () => true,
+  });
+  assert.equal(outcome, 'skipped');
+  assert.deepEqual(presented.map((item) => item.nodeId), ['a'], 'only the already-posted alert is delivered');
+  assert.equal(parseNotificationLease(raw)?.owner, 'competitor', 'release must not delete the competitor lease it no longer owns');
+});
+
 test('delivery coordinator releases ownership when an API request fails', async () => {
   const state = createState(seededRunning());
   const lease = createLease();

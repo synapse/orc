@@ -90,6 +90,9 @@ export function createNotificationDeliveryCoordinator(
     const renewed = renewNotificationLease(raw, owner, at, ttlMs);
     if (!renewed) return false;
     await lease.write(renewed);
+    // Confirm after a settle delay, like acquireLease: if the lease expired between our read
+    // and write and another runtime claimed it, our renewal must not silently steal it back.
+    await wait(settleMs);
     const confirmed = parseNotificationLease(await lease.read());
     return confirmed?.owner === owner && confirmed.expiresAt > now();
   };
