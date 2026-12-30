@@ -312,6 +312,33 @@ test('server: a busy port is reported through onError and leaves the server disa
   }
 });
 
+test('server: concurrent start() calls share one bind instead of failing with ERR_SERVER_ALREADY_LISTEN', async () => {
+  const { server, rec } = makeServer({ port: 0 });
+  try {
+    await Promise.all([server.start(), server.start(), server.start()]);
+    assert.equal(server.isListening(), true);
+    assert.equal(rec.errors.length, 0);
+    assert.ok(server.port() > 0);
+  } finally {
+    await server.stop();
+  }
+});
+
+test('server: stop() racing an in-flight start() still closes the socket', async () => {
+  const { server } = makeServer({ port: 0 });
+  const started = server.start();
+  await server.stop();
+  await started.catch(() => {});
+  assert.equal(server.isListening(), false);
+  // The server remains usable after the raced stop.
+  await server.start();
+  try {
+    assert.equal(server.isListening(), true);
+  } finally {
+    await server.stop();
+  }
+});
+
 test('server: stop is idempotent and the same server can restart on a fresh ephemeral port', async () => {
   const { server, rec } = makeServer({ port: 0 });
   assert.equal(server.port(), 0, 'requested ephemeral port before bind');

@@ -152,51 +152,62 @@ export function createCompanionServer(deps: CompanionServerDeps) {
   server.keepAliveTimeout = deps.keepAliveTimeout ?? COMPANION_KEEP_ALIVE_TIMEOUT_MS;
   server.maxConnections = deps.maxConnections ?? COMPANION_MAX_CONNECTIONS;
   let started = false;
+  // IPC handlers run concurrently, so two enable requests can race into start(). Share one
+  // in-flight bind instead of calling listen() twice: a second listen() emits
+  // ERR_SERVER_ALREADY_LISTEN and both callers would reject even though the bind succeeds.
+  let starting: Promise<void> | null = null;
 
+  /**
+   * Bind 0.0.0.0 and start accepting. Resolves once listening; a busy port is reported through
+   * onError and leaves the server disabled rather than crashing the app. Other bind failures reject.
+   * Concurrent calls share the same bind; after it settles, start() may be called again.
+   */
+  function start(): Promise<void> {
+    if (started) return Promise.resolve();
+    if (starting) return starting;
+    if (portError) return Promise.reject(portError);
+    starting = new Promise((resolve, reject) => {
+      const onError = (error: Error) => {
+        server.removeListener('listening', onListening);
+        starting = null;
+        started = false;
+        if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
+          report(new Error(`Companion port ${requestedPort} is already in use; companion mode is disabled.`));
+          resolve(); // disabled, not fatal
+          return;
+        }
+        reject(error);
+      };
+      const onListening = () => {
+        server.removeListener('error', onError);
+        starting = null;
+        started = true;
+        resolve();
+      };
+      server.once('error', onError);
+      server.once('listening', onListening);
+      // LAN bind on purpose: this socket is reachable from paired phones only via bearer tokens.
+      server.listen(requestedPort, '0.0.0.0');
+    });
+    return starting;
+  }
+  function stop(): Promise<void> {
+    if (starting) return starting.then(stop, stop);
+    if (!server.listening) {
+      started = false;
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => {
+      server.closeAllConnections?.();
+      server.close(() => { started = false; resolve(); });
+    });
+  }
   return {
     /** Actual bound port once listening (after port 0 binds); the requested port before start. */
     port: () => (server.address() as AddressInfo | null)?.port ?? requestedPort,
     isListening: () => started,
-    /**
-     * Bind 0.0.0.0 and start accepting. Resolves once listening; a busy port is reported through
-     * onError and leaves the server disabled rather than crashing the app. Other bind failures reject.
-     */
-    start(): Promise<void> {
-      if (started) return Promise.resolve();
-      if (portError) return Promise.reject(portError);
-      return new Promise((resolve, reject) => {
-        const onError = (error: Error) => {
-          server.removeListener('listening', onListening);
-          started = false;
-          if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
-            report(new Error(`Companion port ${requestedPort} is already in use; companion mode is disabled.`));
-            resolve(); // disabled, not fatal
-            return;
-          }
-          reject(error);
-        };
-        const onListening = () => {
-          server.removeListener('error', onError);
-          started = true;
-          resolve();
-        };
-        server.once('error', onError);
-        server.once('listening', onListening);
-        // LAN bind on purpose: this socket is reachable from paired phones only via bearer tokens.
-        server.listen(requestedPort, '0.0.0.0');
-      });
-    },
-    stop(): Promise<void> {
-      if (!server.listening) {
-        started = false;
-        return Promise.resolve();
-      }
-      return new Promise((resolve) => {
-        // Drop idle keep-alive sockets first so a quit never hangs on an open connection.
-        server.closeAllConnections?.();
-        server.close(() => { started = false; resolve(); });
-      });
-    },
+    start,
+    stop,
   };
 }
 
