@@ -318,6 +318,113 @@ test('delivery coordinator stops when a competitor takes the lease over during r
   assert.equal(parseNotificationLease(raw)?.owner, 'competitor', 'release must not delete the competitor lease it no longer owns');
 });
 
+test('delivery coordinator stops when a competitor claims and releases the lease during renewal', async () => {
+  const state = createState(seededRunning());
+  let raw: string | null = null;
+  const writes: string[] = [];
+  let interfered = false;
+  const store: NotificationLeaseStore = {
+    read: async () => raw,
+    write: async (value) => { raw = value; writes.push(value); },
+    remove: async () => { raw = null; },
+  };
+  const presented: LocalNotification[] = [];
+  let now = 10_000;
+  const coordinator = createNotificationDeliveryCoordinator({
+    writer: state.writer,
+    lease: store,
+    getPermission: async () => ({ granted: true }),
+    present: async (notification) => {
+      presented.push(notification);
+      now += 70;
+    },
+    now: () => now,
+    wait: async () => {
+      if (writes.length >= 2 && !interfered) {
+        interfered = true;
+        raw = serializeNotificationLease({ owner: 'competitor', expiresAt: now + 10_000 });
+        raw = null; // the competitor claims, then releases before our confirmation
+      }
+    },
+    createOwner: () => 'owner-1',
+    leaseTtlMs: 100,
+    renewWindowMs: 60,
+  });
+
+  const outcome = await coordinator.run({
+    api: {
+      runs: async () => ({ runs: [summary({ waitingNodeIds: ['a', 'b'] })] }),
+    } as unknown as CompanionApi,
+    isCurrent: () => true,
+  });
+  assert.equal(outcome, 'skipped');
+  assert.deepEqual(presented.map((item) => item.nodeId), ['a'], 'a lost lease stops the remaining alerts');
+  assert.equal(raw, null, 'the released competitor lease is not recreated or deleted');
+});
+
+test('delivery coordinator leaves an alert un-checkpointed when the lease is lost so the next owner re-delivers it', async () => {
+  const state = createState(seededRunning());
+  const initial = state.raw();
+  let raw: string | null = null;
+  const writes: string[] = [];
+  const store: NotificationLeaseStore = {
+    read: async () => raw,
+    write: async (value) => { raw = value; writes.push(value); },
+    remove: async () => { raw = null; },
+  };
+  const presented: LocalNotification[] = [];
+  let now = 10_000;
+  const first = createNotificationDeliveryCoordinator({
+    writer: state.writer,
+    lease: store,
+    getPermission: async () => ({ granted: true }),
+    present: async (notification) => {
+      presented.push(notification);
+      now += 70;
+    },
+    now: () => now,
+    wait: async () => {
+      if (writes.length >= 2) raw = serializeNotificationLease({ owner: 'competitor', expiresAt: now + 10_000 });
+    },
+    createOwner: () => 'owner-1',
+    leaseTtlMs: 100,
+    renewWindowMs: 60,
+  });
+
+  const firstOutcome = await first.run({
+    api: {
+      runs: async () => ({ runs: [summary({ waitingNodeIds: ['a', 'b'] })] }),
+    } as unknown as CompanionApi,
+    isCurrent: () => true,
+  });
+  assert.equal(firstOutcome, 'skipped');
+  assert.deepEqual(presented.map((item) => item.nodeId), ['a']);
+  assert.equal(state.raw(), initial, 'the presented but unconfirmed alert is not checkpointed');
+
+  const secondLease = createLease();
+  const second = createNotificationDeliveryCoordinator({
+    writer: state.writer,
+    lease: secondLease.store,
+    getPermission: async () => ({ granted: true }),
+    present: async (notification) => { presented.push(notification); },
+    now: () => 20_000,
+    wait: async () => {},
+    createOwner: () => 'owner-2',
+  });
+  const secondOutcome = await second.run({
+    api: {
+      runs: async () => ({ runs: [summary({ waitingNodeIds: ['a', 'b'] })] }),
+    } as unknown as CompanionApi,
+    isCurrent: () => true,
+  });
+  assert.equal(secondOutcome, 'delivered');
+  assert.deepEqual(
+    presented.map((item) => item.nodeId),
+    ['a', 'a', 'b'],
+    'the next owner re-delivers the alert the first owner could not checkpoint (at-least-once)',
+  );
+});
+
 test('delivery coordinator releases ownership when an API request fails', async () => {
   const state = createState(seededRunning());
   const lease = createLease();

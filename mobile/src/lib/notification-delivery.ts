@@ -51,6 +51,8 @@ export interface NotificationDeliveryCoordinator {
  * Shared foreground/background notification delivery coordinator. It serializes runs in this JS
  * runtime, claims and renews a persisted lease across runtimes, requires OS permission, and only
  * checkpoints state while the lease, session, and alert-state generation stay current.
+ * Semantics are at-least-once: an alert is checkpointed only after a confirmed post, so a runtime
+ * that loses its lease mid-delivery leaves the alert for the next owner to post again.
  */
 export function createNotificationDeliveryCoordinator(
   options: NotificationDeliveryCoordinatorOptions,
