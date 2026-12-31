@@ -38,7 +38,7 @@ npm --prefix mobile run sync-contract
 
 ## Building and installing on a phone or tablet
 
-`npm --prefix mobile start` (or `npm run ios` / `npm run android`) opens the app through the Expo dev server, including in Expo Go. Expo Go is fine for UI iteration, but it does not prove this project's native setup: LAN cleartext policy, camera/notification permissions, icons/splash, local notifications/background refresh, and the `orc://` URL scheme are generated from `app.json`. Use a dev or standalone build on a physical device to verify those.
+`npm --prefix mobile start` (or `npm --prefix mobile run ios` / `npm --prefix mobile run android`) opens the app through the Expo dev server, including in Expo Go. Expo Go is fine for UI iteration, but it does not prove this project's native setup: LAN cleartext policy, camera/notification permissions, icons/splash, local notifications/background refresh, and the `orc://` URL scheme are generated from `app.json`. Use a dev or standalone build on a physical device to verify those.
 
 Both `mobile/ios` and `mobile/android` are gitignored generated projects. Generate or refresh them with Expo prebuild whenever `app.json`, native dependencies, or plugins change:
 
