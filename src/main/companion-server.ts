@@ -153,8 +153,9 @@ export function createCompanionServer(deps: CompanionServerDeps) {
   server.maxConnections = deps.maxConnections ?? COMPANION_MAX_CONNECTIONS;
   let started = false;
   // IPC handlers run concurrently, so two enable requests can race into start(). Share one
-  // in-flight bind instead of calling listen() twice: a second listen() emits
-  // ERR_SERVER_ALREADY_LISTEN and both callers would reject even though the bind succeeds.
+  // in-flight bind instead of calling listen() twice: Node 24 tolerates a duplicate listen(),
+  // but the shared promise keeps start() deterministic and lets stop() wait out a pending
+  // bind instead of early-returning while the socket is still binding.
   let starting: Promise<void> | null = null;
 
   /**
@@ -187,7 +188,16 @@ export function createCompanionServer(deps: CompanionServerDeps) {
       server.once('error', onError);
       server.once('listening', onListening);
       // LAN bind on purpose: this socket is reachable from paired phones only via bearer tokens.
-      server.listen(requestedPort, '0.0.0.0');
+      try {
+        server.listen(requestedPort, '0.0.0.0');
+      } catch (error) {
+        // A synchronous throw (invalid port/host) rejects the bind; clear `starting` so a
+        // later start() retries instead of returning this rejected promise forever.
+        server.removeListener('error', onError);
+        server.removeListener('listening', onListening);
+        starting = null;
+        reject(error);
+      }
     });
     return starting;
   }
@@ -198,6 +208,7 @@ export function createCompanionServer(deps: CompanionServerDeps) {
       return Promise.resolve();
     }
     return new Promise((resolve) => {
+      // Drop idle keep-alive sockets first so a quit never hangs on an open connection.
       server.closeAllConnections?.();
       server.close(() => { started = false; resolve(); });
     });
