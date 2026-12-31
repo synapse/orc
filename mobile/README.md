@@ -45,7 +45,7 @@ Both `mobile/ios` and `mobile/android` are gitignored generated projects. Genera
 ```sh
 npm --prefix mobile install
 cd mobile
-npx expo prebuild --platform ios       # or --platform android
+npx expo prebuild --platform ios --no-install       # or --platform android
 ```
 
 Prebuild can rewrite tracked files such as `package.json` and `tsconfig.json`; inspect `git diff` and restore unrelated changes before committing. The smoke runners snapshot and restore those files automatically.

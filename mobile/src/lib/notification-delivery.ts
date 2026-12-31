@@ -90,8 +90,10 @@ export function createNotificationDeliveryCoordinator(
     const renewed = renewNotificationLease(raw, owner, at, ttlMs);
     if (!renewed) return false;
     await lease.write(renewed);
-    // Confirm after a settle delay, like acquireLease: if the lease expired between our read
-    // and write and another runtime claimed it, our renewal must not silently steal it back.
+    // Confirm after a settle delay, like acquireLease: a competitor that claimed after our
+    // write but before this re-read is detected instead of being silently overwritten.
+    // This does not close the read-to-write window: the lease store has no compare-and-swap,
+    // so a claim landing between our read above and the write is still overwritten.
     await wait(settleMs);
     const confirmed = parseNotificationLease(await lease.read());
     return confirmed?.owner === owner && confirmed.expiresAt > now();
