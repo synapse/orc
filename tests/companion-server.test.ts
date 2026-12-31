@@ -501,7 +501,7 @@ test('source wiring: companion IPC handlers, preload bridge, and api types are c
   assert.equal(devicesBlock.includes('tokenHash'), false, 'tokenHash must not appear in the companion:devices handler');
 
   // Enabling, regenerating and disabling all wait for the login-shell probe and share the pairing state.
-  assert.match(main, /handle\('companion:setEnabled', z\.boolean\(\), async \(enabled\) => \{\s*await loginShellProbe;/);
+  assert.match(main, /handle\('companion:setEnabled', z\.boolean\(\), \(enabled\) => runSerializedSetEnabled\(async \(\) => \{\s*await loginShellProbe;/);
   assert.match(main, /handle\('companion:regenerateCode', None, async \(\) => \{\s*await loginShellProbe;/);
   assert.match(main, /await companionServer\.stop\(\);/);
   assert.match(main, /void companionServer\.stop\(\);/);

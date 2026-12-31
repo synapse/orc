@@ -33,6 +33,7 @@ import { CompanionDeviceSummary, type CompanionStatus } from '../core/companion-
 import { createScheduler } from './schedule.ts';
 import { createWebhookServer } from './webhook-server.ts';
 import { createCompanionServer } from './companion-server.ts';
+import { createSerializedRunner } from './serialized.ts';
 import { seedCommunityFixture, seedSmoke, runSmoke } from './smoke.ts';
 import { UpdateManager, trustedUpdateOrigin } from './update-manager.ts';
 import { ChangelogController, jsonChangelogStorage } from './changelog.ts';
@@ -754,7 +755,11 @@ const NO_LAN_HOST_MESSAGE = 'Connect this computer to Wi-Fi or a LAN, then try a
 
 handle('companion:status', None, () => companionStatus());
 
-handle('companion:setEnabled', z.boolean(), async (enabled) => {
+// Enable/disable sequences mutate the server, the pairing state, and the
+// persisted preference; run them one at a time so a concurrent enable and
+// disable cannot interleave into a persisted state the socket disagrees with.
+const runSerializedSetEnabled = createSerializedRunner();
+handle('companion:setEnabled', z.boolean(), (enabled) => runSerializedSetEnabled(async () => {
   await loginShellProbe;
   if (!enabled) {
     clearPairingState(companionPairing);
@@ -784,7 +789,7 @@ handle('companion:setEnabled', z.boolean(), async (enabled) => {
   store.savePreferences({ companion: { enabled: true } });
   if (!currentPairingCode(companionPairing)) issuePairingCode(companionPairing);
   return companionStatus();
-});
+}));
 
 handle('companion:regenerateCode', None, async () => {
   await loginShellProbe;
