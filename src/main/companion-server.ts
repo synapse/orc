@@ -167,39 +167,47 @@ export function createCompanionServer(deps: CompanionServerDeps) {
     if (started) return Promise.resolve();
     if (starting) return starting;
     if (portError) return Promise.reject(portError);
-    starting = new Promise((resolve, reject) => {
-      const onError = (error: Error) => {
-        server.removeListener('listening', onListening);
-        starting = null;
-        started = false;
-        if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
-          report(new Error(`Companion port ${requestedPort} is already in use; companion mode is disabled.`));
-          resolve(); // disabled, not fatal
-          return;
-        }
-        reject(error);
-      };
-      const onListening = () => {
-        server.removeListener('error', onError);
-        starting = null;
-        started = true;
-        resolve();
-      };
-      server.once('error', onError);
-      server.once('listening', onListening);
-      // LAN bind on purpose: this socket is reachable from paired phones only via bearer tokens.
-      try {
-        server.listen(requestedPort, '0.0.0.0');
-      } catch (error) {
-        // A synchronous throw (invalid port/host) rejects the bind; clear `starting` so a
-        // later start() retries instead of returning this rejected promise forever.
-        server.removeListener('error', onError);
-        server.removeListener('listening', onListening);
-        starting = null;
-        reject(error);
-      }
+    // Assign `starting` before calling listen(): a Promise executor runs synchronously, so
+    // clearing `starting` inside a catch within the executor would be overwritten by the
+    // outer assignment and strand the rejected bind forever (and loop stop()).
+    let resolveBind!: () => void;
+    let rejectBind!: (error: unknown) => void;
+    const bind = new Promise<void>((resolve, reject) => {
+      resolveBind = resolve;
+      rejectBind = reject;
     });
-    return starting;
+    starting = bind;
+    const onError = (error: Error) => {
+      server.removeListener('listening', onListening);
+      starting = null;
+      started = false;
+      if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
+        report(new Error(`Companion port ${requestedPort} is already in use; companion mode is disabled.`));
+        resolveBind(); // disabled, not fatal
+        return;
+      }
+      rejectBind(error);
+    };
+    const onListening = () => {
+      server.removeListener('error', onError);
+      starting = null;
+      started = true;
+      resolveBind();
+    };
+    server.once('error', onError);
+    server.once('listening', onListening);
+    // LAN bind on purpose: this socket is reachable from paired phones only via bearer tokens.
+    try {
+      server.listen(requestedPort, '0.0.0.0');
+    } catch (error) {
+      // A synchronous throw (invalid port/host) rejects the bind; clear `starting` so a
+      // later start() retries instead of returning this rejected promise forever.
+      server.removeListener('error', onError);
+      server.removeListener('listening', onListening);
+      starting = null;
+      rejectBind(error);
+    }
+    return bind;
   }
   function stop(): Promise<void> {
     if (starting) return starting.then(stop, stop);

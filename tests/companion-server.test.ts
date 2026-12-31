@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import {
@@ -312,7 +313,34 @@ test('server: a busy port is reported through onError and leaves the server disa
   }
 });
 
-test('server: concurrent start() calls share one bind instead of failing with ERR_SERVER_ALREADY_LISTEN', async () => {
+test('server: a synchronous listen() throw rejects start() and a later start() retries the bind', async () => {
+  const { server } = makeServer({ port: 0 });
+  const originalListen = http.Server.prototype.listen;
+  let throwNext = true;
+  const patchedListen = function (this: http.Server, ...args: unknown[]) {
+    if (throwNext) {
+      throwNext = false;
+      throw new Error('injected synchronous listen failure');
+    }
+    return (originalListen as (...listenArgs: unknown[]) => unknown).apply(this, args);
+  };
+  http.Server.prototype.listen = patchedListen as typeof originalListen;
+  try {
+    await assert.rejects(server.start(), /injected synchronous listen failure/);
+    assert.equal(server.isListening(), false);
+    // A second start() must retry the bind, not return the stranded rejected promise.
+    await server.start();
+    assert.equal(server.isListening(), true);
+    assert.ok(server.port() > 0);
+  } finally {
+    http.Server.prototype.listen = originalListen;
+    // Only stop a server that actually bound: stop() waits out `starting`, so calling it
+    // while a bind is stranded would loop forever instead of failing the test cleanly.
+    if (server.isListening()) await server.stop();
+  }
+});
+
+test('server: concurrent start() calls share one bind', async () => {
   const { server, rec } = makeServer({ port: 0 });
   try {
     await Promise.all([server.start(), server.start(), server.start()]);
@@ -326,15 +354,17 @@ test('server: concurrent start() calls share one bind instead of failing with ER
 
 test('server: stop() racing an in-flight start() still closes the socket', async () => {
   const { server } = makeServer({ port: 0 });
-  const started = server.start();
-  await server.stop();
-  await started.catch(() => {});
-  assert.equal(server.isListening(), false);
-  // The server remains usable after the raced stop.
-  await server.start();
   try {
+    const started = server.start();
+    await server.stop();
+    await started.catch(() => {});
+    assert.equal(server.isListening(), false);
+    // The server remains usable after the raced stop.
+    await server.start();
     assert.equal(server.isListening(), true);
   } finally {
+    // Always stop, even on assertion failure: a leaked listening socket would
+    // keep the test process alive and hang the whole file.
     await server.stop();
   }
 });
